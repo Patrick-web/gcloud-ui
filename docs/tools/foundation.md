@@ -36,7 +36,7 @@ Before a login exists, the work area is replaced by a setup page with the exact 
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ ●●●  [sample-prod ▾] PRODUCTION  [Read-only]      [Search ⌘K]│
+│ ●●●  [orders-prod ▾] PRODUCTION  [Read-only]      [Search ⌘K]│
 ├────┬─────────────────────────────────────────────────────────┤
 │ ▤  │                                                         │
 │Span│                 the tool                                │

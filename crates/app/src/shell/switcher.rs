@@ -4,7 +4,6 @@ use super::actions::ToggleFavourite;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::ui::{self, states};
-use cloud_core::Remote;
 use cloud_core::projects::{Listed, Section};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
@@ -62,7 +61,7 @@ impl Switcher {
             window.close_dialog(cx);
         }
         let shell = self.shell.clone();
-        cx.defer_in(window, move |_, window, cx| {
+        window.defer(cx, move |window, cx| {
             shell.update(cx, |s, cx| s.open_project(&id, window, cx));
         });
     }
@@ -123,7 +122,7 @@ impl Render for Switcher {
         let projects = &shell.state.projects;
         let loading = projects.is_busy() && projects.value().is_none();
         let error = projects.error().cloned();
-        let none_at_all = matches!(projects, Remote::Ready(all) if all.is_empty());
+        let none_at_all = projects.value().is_some_and(Vec::is_empty);
 
         let mut groups = vec![];
         self.rows.clear();

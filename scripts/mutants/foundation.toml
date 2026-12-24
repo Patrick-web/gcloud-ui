@@ -1,0 +1,175 @@
+# Breaks that the tests of the shell must notice. Run with scripts/mutate.py.
+
+[[mutant]]
+file = "crates/app/src/shell/setup.rs"
+find = '''"brew install --cask gcloud-cli"'''
+replace = '''"brew install gcloud"'''
+tests = ['a_missing_gcloud_leads_to_a_setup_page']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''auth.sign_in().await'''
+replace = '''auth.account().await'''
+tests = ['signing_in_opens_the_app_without_a_restart']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''                        None => this.open_tool(window, cx),'''
+replace = '''                        None => {}'''
+tests = ['checking_again_notices_a_login_made_in_the_terminal']
+
+[[mutant]]
+file = "crates/core/src/remote.rs"
+find = '''                Remote::Failed(e, Some(v))
+'''
+replace = '''                { drop(v); Remote::Failed(e, None) }
+'''
+tests = ['refresh_keeps_the_previous_value']
+
+[[mutant]]
+file = "crates/core/src/remote.rs"
+find = '''                Remote::Failed(e, Some(v))
+'''
+replace = '''                { drop(v); Remote::Failed(e, None) }
+'''
+tests = ['an_expired_session_keeps_the_data_and_offers_the_way_back']
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/core/src/remote.rs"
+find = '''self.0 == ticket.0'''
+replace = '''self.0 >= ticket.0'''
+tests = ['only_the_newest_ticket_is_current']
+
+[[mutant]]
+file = "crates/gcp/src/transport.rs"
+find = '''if status == 401 && !refreshed {'''
+replace = '''if status == 499 && !refreshed {'''
+tests = ['an_expired_token_is_replaced_without_an_error']
+
+[[mutant]]
+file = "crates/gcp/src/transport.rs"
+find = '''if !safe || !worth_it || attempt >= ATTEMPTS {'''
+replace = '''if !worth_it || attempt >= ATTEMPTS {'''
+tests = ['a_change_is_not_repeated_after_an_unclear_failure']
+
+[[mutant]]
+file = "crates/gcp/src/transport.rs"
+find = '''if !safe || !worth_it || attempt >= ATTEMPTS {'''
+replace = '''if !safe || !worth_it || attempt >= 1 {'''
+tests = ['reads_are_retried_after_429_and_503']
+
+[[mutant]]
+file = "crates/core/src/projects.rs"
+find = '''"{} {}", project.name, project.id'''
+replace = '''"{}{}", project.name, ""'''
+tests = ['search_matches_any_part_of_name_or_id']
+
+[[mutant]]
+file = "crates/core/src/projects.rs"
+find = '''"{} {}", project.name, project.id'''
+replace = '''"{}{}", project.name, ""'''
+tests = ['cmd_p_finds_a_project_by_part_of_its_name_or_id']
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/shell/switcher.rs"
+find = '''s.toggle_favourite(&id);'''
+replace = '''let _ = (s, &id);'''
+tests = ['a_favourite_is_set_from_the_switcher_and_comes_first']
+
+[[mutant]]
+file = "crates/app/src/shell/state.rs"
+find = '''direct.then(|| typed.to_string())'''
+replace = '''direct.then(|| typed.to_string()).filter(|_| self.projects.value().is_some())'''
+tests = ['a_failed_project_list_still_takes_a_typed_id']
+
+[[mutant]]
+file = "crates/app/src/shell/switcher.rs"
+find = '''projects.value().is_some_and(Vec::is_empty)'''
+replace = '''projects.value().is_some()'''
+tests = ['no_projects_and_no_match_read_differently']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''let next = !s.is_production(&project);'''
+replace = '''let next = s.is_production(&project);'''
+tests = ['a_production_project_is_marked_with_a_word']
+
+[[mutant]]
+file = "crates/app/src/state.rs"
+find = '''cx.global::<Self>().editing.contains(project)'''
+replace = '''!project.is_empty()'''
+tests = ['editing_is_off_until_it_is_confirmed_for_this_project']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''&& !self.tools.contains_key(&key)'''
+replace = ''''''
+tests = ['going_back_to_a_project_does_not_load_it_again']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''on::<ShowShortcuts>('''
+replace = '''if false { return; } let _ = ShowShortcuts; #[cfg(any())] on::<ShowShortcuts>('''
+tests = ['the_palette_finds_tools_projects_and_actions', 'every_shortcut_is_listed']
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''super::view::ACTIONS => e.label.to_string(),'''
+replace = '''"" => e.label.to_string(),'''
+tests = ['searching_a_project_in_the_palette_offers_the_project_first']
+
+[[mutant]]
+file = "crates/app/src/store.rs"
+find = '''std::fs::Permissions::from_mode(0o600)'''
+replace = '''std::fs::Permissions::from_mode(0o644)'''
+tests = ['settings_come_back_and_are_private']
+
+[[mutant]]
+file = "crates/app/src/store.rs"
+find = '''std::fs::rename(&path, &aside).is_ok()'''
+replace = '''std::fs::remove_file(&path).is_ok()'''
+tests = ['a_damaged_file_is_set_aside', 'a_damaged_settings_file_is_told_and_kept']
+
+[[mutant]]
+file = "crates/app/src/lib.rs"
+find = '''let p = fit_window(place, &displays, MIN_SIZE);'''
+replace = '''let p = WindowPlace { x: 0., y: 0., width: 900., height: 600. }; let _ = (fit_window, place, &displays);'''
+tests = ['the_window_comes_back_where_it_was']
+
+[[mutant]]
+file = "crates/app/src/shell/state.rs"
+find = '''project: settings.last_project.clone(),'''
+replace = '''project: None,'''
+tests = ['the_last_tool_and_project_open_again', 'the_app_lists_spanner_instances_of_the_last_project']
+
+[[mutant]]
+file = "crates/app/src/shell/settings_view.rs"
+find = '''crate::theme::apply(value, size, cx);'''
+replace = '''let _ = (value, size);'''
+tests = ['appearance_is_chosen_in_settings']
+
+[[mutant]]
+file = "crates/app/src/theme.rs"
+find = '''theme.font_size = px(font_size);'''
+replace = ''''''
+tests = ['zoom_changes_everything_and_is_remembered']
+
+[[mutant]]
+file = "crates/app/src/state.rs"
+find = '''window.close_dialog_by_id(id, cx);'''
+replace = '''let _ = id;'''
+tests = ['one_layer_takes_the_place_of_another_but_never_of_a_question']
+
+[[mutant]]
+file = "crates/core/src/console.rs"
+find = '''home/dashboard?project='''
+replace = '''home/dashboard?p='''
+tests = ['links_point_at_the_same_resource_and_escape_names']
+
+[[mutant]]
+file = "crates/app/src/config.rs"
+find = '''None => Login::MadeUp,'''
+replace = '''None => Login::Gcloud,'''
+tests = ['the_test_endpoint_never_runs_the_real_gcloud']

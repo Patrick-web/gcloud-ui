@@ -50,9 +50,8 @@ impl Palette {
         };
         window.close_dialog(cx);
         // After the dialog gave the focus back, so the command reaches the view below.
-        cx.defer_in(window, move |_, window, cx| {
-            window.defer(cx, move |window, cx| (entry.run)(window, cx));
-        });
+        // The palette itself is gone by then, so the window does the waiting.
+        window.defer(cx, move |window, cx| (entry.run)(window, cx));
     }
 
     /// Groups in the order of their best match.

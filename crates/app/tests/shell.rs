@@ -147,7 +147,12 @@ fn no_projects_and_no_match_read_differently(cx: &mut TestAppContext) {
     ui.until_label("No projects");
     ui.fake.clear_faults();
     ui.press("cmd-r");
-    ui.until_label("No project matches");
+    ui.press("cmd-a");
+    ui.input("atlas");
+    ui.until_text("atlas-services-prod");
+    ui.press("cmd-a");
+    ui.input("Zebra Crossing");
+    assert!(ui.shows("No project matches"));
 }
 
 #[gpui_kit::test]

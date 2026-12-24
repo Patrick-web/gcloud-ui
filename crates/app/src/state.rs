@@ -5,7 +5,7 @@ use cloud_core::settings::Settings;
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::Cloud;
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::dialog::{Dialog, DialogId};
+use gpui_kit::component::dialog::{Dialog, DialogEntrance, DialogId};
 use gpui_kit::{App, BorrowAppContext, Global, SharedString, Task, Window};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -179,7 +179,10 @@ pub fn open_layer(
     if window.has_active_dialog(cx) {
         return;
     }
-    let id = window.open_dialog(cx, build);
+    // Opened by a shortcut many times a day, so it is simply there: no animation.
+    let id = window.open_dialog(cx, move |dialog, window, cx| {
+        build(dialog, window, cx).entrance(DialogEntrance::None)
+    });
     cx.global_mut::<AppState>().layer = Some(id);
 }
 

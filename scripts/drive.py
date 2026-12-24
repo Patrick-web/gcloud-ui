@@ -19,7 +19,7 @@ Lines are driver commands (https://gpui-kit.com/docs/driver.md), or one of these
   !production <id>           mark it as production from the start
   !restart                   quit the app and start it again with the same settings
 
-The screenshots go to docs/screens. Build first: cargo build -p gcloud-ui --features driver && cargo build -p fakecloud
+The screenshots go to docs/screens. Build first: scripts/build-drive.sh
 """
 import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
@@ -39,7 +39,7 @@ class Run:
         self.settings = {}
         self.gcloud = None
         self.app = None
-        self.fake = subprocess.Popen([ROOT / "target/debug/fakecloud", "0"], stdout=subprocess.PIPE, text=True)
+        self.fake = subprocess.Popen([ROOT / "target/drive/fakecloud", "0"], stdout=subprocess.PIPE, text=True)
         self.url = self.fake.stdout.readline().split()[-1]
 
     def start(self):
@@ -54,7 +54,7 @@ class Run:
         if self.gcloud:
             env["GCLOUD_UI_GCLOUD"] = str(self.gcloud)
             env["FAKE_GCLOUD_STATE"] = str(self.dir / "login")
-        self.app = subprocess.Popen([ROOT / "target/debug/gcloud-ui"], env=env, text=True,
+        self.app = subprocess.Popen([ROOT / "target/drive/gcloud-ui"], env=env, text=True,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.send("frame 3")
 

@@ -72,7 +72,7 @@ mod tests {
     #[test]
     fn initials_and_several_words_match() {
         assert!(score("oli", "OrderLineItems").is_some());
-        assert!(score("prod har", "Harbor Production").is_some());
+        assert!(score("prod nor", "Northwind Production").is_some());
         assert!(score("zzz", "OrderLineItems").is_none());
         assert_eq!(rank(&["longer", "b"], "", 2, |s| s.to_string()), [&"longer", &"b"]);
         assert_eq!(rank(&["a", "b"], "", 1, |s| s.to_string()).len(), 1);
