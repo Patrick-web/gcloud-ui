@@ -1,5 +1,5 @@
 use crate::faults::FaultKind;
-use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, projects, spanner};
+use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, projects, spanner, storage};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -18,7 +18,6 @@ pub(crate) struct Call {
     /// Path parts after the host, still percent-encoded.
     pub parts: Vec<String>,
     pub query: HashMap<String, String>,
-    #[allow(dead_code)]
     pub headers: HeaderMap,
     pub body: Bytes,
     /// Faults that the service itself has to act out.
@@ -173,6 +172,8 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
     match call.host.as_str() {
         "cloudresourcemanager.googleapis.com" => projects::handle(call),
         "spanner.googleapis.com" => spanner::handle(state, call).await,
+        "storage.googleapis.com" => storage::handle(state, call).await,
+        "iam.googleapis.com" | "iamcredentials.googleapis.com" => storage::accounts(call),
         _ => not_found("Unknown service"),
     }
 }

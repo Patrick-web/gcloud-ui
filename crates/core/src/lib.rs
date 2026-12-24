@@ -8,6 +8,7 @@ pub mod projects;
 pub mod remote;
 pub mod settings;
 pub mod spanner;
+pub mod storage;
 
 pub use error::{CloudError, ErrorKind};
 pub use remote::{Remote, Ticket, Tickets};

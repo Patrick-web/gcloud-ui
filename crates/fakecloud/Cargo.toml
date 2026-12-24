@@ -12,7 +12,9 @@ axum = "0.8"
 base64.workspace = true
 bytes = "1"
 cloud-core.workspace = true
+flate2 = "1"
 futures.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 prost-reflect.workspace = true
 rusqlite = { version = "0.37", features = ["bundled", "functions", "column_decltype"] }
 serde.workspace = true

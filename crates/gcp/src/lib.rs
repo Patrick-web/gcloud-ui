@@ -4,12 +4,14 @@ mod auth;
 mod projects;
 mod runtime;
 pub mod spanner;
+pub mod storage;
 mod transport;
 
 pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
 pub use projects::{ProjectsApi, RestProjects};
 pub use runtime::{Call, Runtime};
 pub use spanner::{RestSpanner, SpannerApi};
+pub use storage::{RestStorage, StorageApi};
 /// The channel that streamed answers arrive in.
 pub use tokio::sync::mpsc;
 pub use transport::{Endpoint, EndpointError, Method, Request, Transport};
@@ -23,6 +25,7 @@ pub struct Cloud {
     pub auth: Arc<dyn TokenSource>,
     pub projects: Arc<dyn ProjectsApi>,
     pub spanner: Arc<dyn SpannerApi>,
+    pub storage: Arc<dyn StorageApi>,
 }
 
 impl Cloud {
@@ -33,7 +36,8 @@ impl Cloud {
             runtime,
             auth,
             projects: Arc::new(RestProjects::new(transport.clone())),
-            spanner: Arc::new(RestSpanner::new(transport)),
+            spanner: Arc::new(RestSpanner::new(transport.clone())),
+            storage: Arc::new(RestStorage::new(transport)),
         }
     }
 }

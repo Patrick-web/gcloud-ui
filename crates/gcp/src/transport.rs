@@ -105,6 +105,7 @@ pub struct Request {
     pub(crate) project: Option<String>,
     pub(crate) repeatable: bool,
     pub(crate) timeout: Option<Duration>,
+    pub(crate) as_stored: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -127,6 +128,7 @@ impl Request {
             body: Body::None,
             project: None,
             timeout: Some(Duration::from_secs(60)),
+            as_stored: false,
         }
     }
 
@@ -170,6 +172,17 @@ impl Request {
         self
     }
 
+    /// The bytes as they are kept, not unpacked on the way.
+    pub fn as_stored(mut self) -> Self {
+        self.as_stored = true;
+        self.header("accept-encoding", "gzip")
+    }
+
+    pub fn timeout(mut self, longest: Duration) -> Self {
+        self.timeout = Some(longest);
+        self
+    }
+
     /// For work that may take as long as it takes. Dropping the call still stops it.
     pub fn no_timeout(mut self) -> Self {
         self.timeout = None;
@@ -179,6 +192,8 @@ impl Request {
 
 pub struct Transport {
     client: reqwest::Client,
+    /// Leaves packed answers packed.
+    plain: reqwest::Client,
     pub(crate) endpoint: Endpoint,
     auth: Arc<dyn TokenSource>,
     first_wait: Duration,
@@ -186,21 +201,30 @@ pub struct Transport {
 
 impl Transport {
     pub fn new(endpoint: Endpoint, auth: Arc<dyn TokenSource>) -> Self {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .tcp_keepalive(Duration::from_secs(30))
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent("gcloud-ui")
-            .build()
-            .expect("build the HTTP client");
+        let build = |unpack| {
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .tcp_keepalive(Duration::from_secs(30))
+                .redirect(reqwest::redirect::Policy::none())
+                .user_agent("gcloud-ui")
+                .gzip(unpack)
+                .build()
+                .expect("build the HTTP client")
+        };
         // Tests should not wait for real backoff.
         let first_wait = Duration::from_millis(if endpoint.is_google() { 500 } else { 20 });
         Self {
-            client,
+            client: build(true),
+            plain: build(false),
             endpoint,
             auth,
             first_wait,
         }
+    }
+
+    /// How long to wait before the next attempt, longer each time.
+    pub fn pause(&self, attempt: u32) -> Duration {
+        self.first_wait * 2u32.pow(attempt.saturating_sub(1).min(6)) + jitter(self.first_wait)
     }
 
     /// Sends a request and returns the response once its status is a success.
@@ -254,7 +278,7 @@ impl Transport {
             if !safe || !worth_it || attempt >= ATTEMPTS {
                 return Err(error);
             }
-            let wait = wait_hint.unwrap_or_else(|| self.first_wait * 2u32.pow(attempt - 1) + jitter(self.first_wait));
+            let wait = wait_hint.unwrap_or_else(|| self.pause(attempt));
             if wait > Duration::from_secs(20) {
                 return Err(error);
             }
@@ -265,7 +289,8 @@ impl Transport {
 
     async fn once(&self, request: &Request, token: &str) -> Result<reqwest::Response, reqwest::Error> {
         let url = self.endpoint.url(&request.host, &request.path);
-        let mut builder = self.client.request(request.method.clone(), url).bearer_auth(token);
+        let client = if request.as_stored { &self.plain } else { &self.client };
+        let mut builder = client.request(request.method.clone(), url).bearer_auth(token);
         if !request.query.is_empty() {
             builder = builder.query(&request.query);
         }

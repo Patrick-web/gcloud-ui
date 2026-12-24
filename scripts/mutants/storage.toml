@@ -1,0 +1,57 @@
+# Breaks for Cloud Storage. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''
+                only_new: !replace,'''
+replace = '''
+                only_new: false,'''
+tests = ['a_move_keeps_a_file_that_changed_meanwhile']
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''
+if !o.crc32c.is_empty() && sum.text() != o.crc32c {'''
+replace = '''
+if false && sum.text() != o.crc32c {'''
+tests = ['a_damaged_download_is_not_kept']
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''
+let start = || api.start_upload(at, name, kind, size, !replace);'''
+replace = '''
+let start = || api.start_upload(at, name, kind, size, false);'''
+tests = ['an_upload_never_replaces_unless_it_is_told_to']
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''
+if attempt > 1 && same_as('''
+replace = '''
+if false && same_as('''
+tests = ['a_copy_whose_answer_was_lost_is_not_a_conflict_with_itself']
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''
+                        stopped.store(true, Relaxed);'''
+replace = '''
+'''
+tests = ['a_lost_login_stops_the_rest_at_once']
+
+[[mutant]]
+file = "crates/gcp/src/storage/mod.rs"
+find = '''
+true => r.query("ifGenerationMatch", generation),'''
+replace = '''
+true => r,'''
+tests = ['a_move_keeps_a_file_that_changed_meanwhile']
+
+[[mutant]]
+file = "crates/gcp/src/storage/mod.rs"
+find = '''
+            .query("ifMetagenerationMatch", o.metageneration.to_string());'''
+replace = '''
+;'''
+tests = ['metadata_that_changed_meanwhile_is_not_overwritten']

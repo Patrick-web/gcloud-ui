@@ -5,6 +5,7 @@ mod faults;
 mod http;
 mod projects;
 mod spanner;
+mod storage;
 pub use spanner::descriptors;
 
 pub use faults::{Fault, FaultKind};
@@ -27,6 +28,7 @@ pub(crate) struct State {
     /// Requests that ended because the client went away.
     pub abandoned: Mutex<Vec<String>>,
     pub spanner: spanner::Store,
+    pub storage: storage::Shelf,
 }
 
 /// A running server. It stops when dropped.
@@ -54,6 +56,7 @@ impl FakeCloud {
             log: Mutex::default(),
             abandoned: Mutex::default(),
             spanner: spanner::Store::default(),
+            storage: storage::Shelf::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))
@@ -101,5 +104,33 @@ impl FakeCloud {
 
     pub fn abandoned(&self) -> Vec<String> {
         self.state.abandoned.lock().unwrap().clone()
+    }
+
+    /// The live files of a bucket.
+    pub fn names(&self, bucket: &str, prefix: &str) -> Vec<String> {
+        self.state.storage.names(bucket, prefix)
+    }
+
+    pub fn content(&self, bucket: &str, name: &str) -> Option<Vec<u8>> {
+        self.state.storage.content(bucket, name)
+    }
+
+    /// The fields of a live file.
+    pub fn about(&self, bucket: &str, name: &str) -> Option<serde_json::Value> {
+        self.state.storage.about(bucket, name)
+    }
+
+    pub fn bucket(&self, bucket: &str) -> serde_json::Value {
+        self.state.storage.bucket(bucket)
+    }
+
+    /// Writes a file behind the back of the app, as a colleague would.
+    pub fn put(&self, bucket: &str, name: &str, kind: &str, bytes: impl Into<Vec<u8>>) {
+        self.state.storage.put(bucket, name, kind, bytes.into());
+    }
+
+    /// Uploads that nobody finished or gave up.
+    pub fn open_uploads(&self) -> usize {
+        self.state.storage.sessions()
     }
 }
