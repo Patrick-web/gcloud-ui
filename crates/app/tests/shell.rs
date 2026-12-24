@@ -721,3 +721,15 @@ fn one_problem_is_told_once(cx: &mut TestAppContext) {
     });
     assert!(ui.find("trouble").is_none(), "the page says it already");
 }
+
+#[gpui_kit::test]
+fn the_interface_uses_its_own_font_in_light_and_dark(cx: &mut TestAppContext) {
+    use cloud_core::settings::Appearance;
+    use gpui_kit::component::Theme;
+    let mut ui = Ui::open(PROD, cx);
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        ui.with(|_, cx| gcloud_ui::theme::apply(appearance, 16., cx));
+        let font = ui.with(|_, cx| Theme::global(cx).font_family.clone());
+        assert_eq!(font, "Google Sans Flex");
+    }
+}

@@ -26,6 +26,8 @@ import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Another folder keeps a review undisturbed while the app is built again.
+BUILT = ROOT / os.environ.get("DRIVE_BUILD", "target/drive")
 SIZES = [(1440, 900), (1000, 700)]
 KINDS = {"slow", "forbidden", "quota", "expired", "unavailable", "bad_gateway", "drop_after", "empty"}
 
@@ -40,7 +42,7 @@ class Run:
         self.settings = {}
         self.gcloud = None
         self.app = None
-        self.fake = subprocess.Popen([ROOT / "target/drive/fakecloud", "0"], stdout=subprocess.PIPE, text=True)
+        self.fake = subprocess.Popen([BUILT / "fakecloud", "0"], stdout=subprocess.PIPE, text=True)
         self.url = self.fake.stdout.readline().split()[-1]
 
     def start(self):
@@ -56,7 +58,7 @@ class Run:
             env["GCLOUD_UI_GCLOUD"] = str(self.gcloud)
             env["FAKE_GCLOUD_LOGIN_SECONDS"] = str(self.login_seconds)
             env["FAKE_GCLOUD_STATE"] = str(self.dir / "login")
-        self.app = subprocess.Popen([ROOT / "target/drive/gcloud-ui"], env=env, text=True,
+        self.app = subprocess.Popen([BUILT / "gcloud-ui"], env=env, text=True,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.send("frame 3")
 

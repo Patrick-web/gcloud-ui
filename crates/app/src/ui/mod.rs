@@ -34,3 +34,8 @@ pub fn copy(text: impl Into<String>, cx: &mut App) {
 pub fn id(name: impl Into<String>) -> SharedString {
     SharedString::from(name.into())
 }
+
+/// Digits of equal width, so that numbers under each other line up.
+pub fn tabular() -> gpui_kit::FontFeatures {
+    gpui_kit::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}

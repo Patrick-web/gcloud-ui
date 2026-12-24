@@ -4,7 +4,26 @@ use cloud_core::settings::Appearance;
 use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, SharedString, px};
 
+/// The interface font. One file per weight: see docs/decisions/0005-font.md.
+pub const FONT: &str = "Google Sans Flex";
+
 pub fn init(cx: &mut App) {
+    cx.text_system()
+        .add_fonts(vec![
+            include_bytes!("../assets/fonts/GoogleSansFlex-Regular.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/GoogleSansFlex-Medium.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/GoogleSansFlex-SemiBold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/GoogleSansFlex-Bold.ttf")
+                .as_slice()
+                .into(),
+        ])
+        .expect("the bundled fonts are valid");
     let registry = ThemeRegistry::global_mut(cx);
     registry
         .load_themes_from_str(include_str!("theme.json"))

@@ -3,7 +3,7 @@
   "themes": [
     {
       "is_default": false, "name": "gcloud-ui Light", "mode": "light", "radius": 6, "radius.lg": 8,
-      "mono_font.family": "Menlo", "mono_font.size": 13,
+      "font.family": "Google Sans Flex", "mono_font.family": "Menlo", "mono_font.size": 13,
       "colors": {
         "background": "#ffffff", "foreground": "#181b21", "border": "#e2e5ea",
         "muted.background": "#f1f3f6", "muted.foreground": "#5d6675",
@@ -36,7 +36,7 @@
     },
     {
       "is_default": false, "name": "gcloud-ui Dark", "mode": "dark", "radius": 6, "radius.lg": 8,
-      "mono_font.family": "Menlo", "mono_font.size": 13,
+      "font.family": "Google Sans Flex", "mono_font.family": "Menlo", "mono_font.size": 13,
       "colors": {
         "background": "#14171c", "foreground": "#e6e9ef", "border": "#2a2f39",
         "muted.background": "#1f242c", "muted.foreground": "#9aa4b5",

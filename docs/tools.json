@@ -396,6 +396,15 @@
       "screen:docs/screens/foundation/long-name-dark-1000.png",
       "screen:docs/screens/foundation/long-name-large-light-1000.png"
      ]
+    },
+    {
+     "id": "F046",
+     "text": "The interface is set in Google Sans Flex, bundled with the app, with real medium, semibold and bold weights",
+     "passes": true,
+     "evidence": [
+      "test:the_interface_uses_its_own_font_in_light_and_dark",
+      "screen:docs/screens/foundation/font.png"
+     ]
     }
    ]
   },
