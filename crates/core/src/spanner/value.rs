@@ -195,7 +195,7 @@ pub fn show(t: &Type, v: &Value, zone: Zone) -> Shown {
     Shown::Text(text)
 }
 
-fn one_line(s: &str) -> String {
+pub fn one_line(s: &str) -> String {
     let mut out: String = s
         .chars()
         .take(CELL_CHARS)

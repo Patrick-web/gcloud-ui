@@ -12,6 +12,8 @@ pub enum Format {
     Json,
     JsonLines,
     Insert,
+    /// Tabs between the cells, for pasting into a spreadsheet. Only for the clipboard.
+    Text,
 }
 
 impl Format {
@@ -23,6 +25,7 @@ impl Format {
             Format::Json => "JSON",
             Format::JsonLines => "JSON Lines",
             Format::Insert => "INSERT statements",
+            Format::Text => "text",
         }
     }
 
@@ -32,6 +35,7 @@ impl Format {
             Format::Json => "json",
             Format::JsonLines => "jsonl",
             Format::Insert => "sql",
+            Format::Text => "txt",
         }
     }
 }
@@ -57,6 +61,7 @@ impl Writer {
     pub fn start(&self) -> String {
         match self.format {
             Format::Csv => csv_line(self.columns.iter().map(|(n, _)| n.clone())),
+            Format::Text => tab_line(self.columns.iter().map(|(n, _)| n.clone())),
             Format::Json => "[".into(),
             _ => String::new(),
         }
@@ -77,6 +82,11 @@ impl Writer {
                 format!("{comma}{}", object(&self.columns, row))
             }
             Format::JsonLines => format!("{}\n", object(&self.columns, row)),
+            Format::Text => tab_line(self.columns.iter().zip(row).map(|((_, t), v)| match v {
+                Value::Null => String::new(),
+                Value::Array(_) => readable(t, v).to_string(),
+                v => plain(t, v),
+            })),
             Format::Insert => format!("{};\n", insert(&self.table, &self.columns, row)),
         }
     }
@@ -135,12 +145,30 @@ fn split_quoted(line: &str) -> Vec<String> {
     out
 }
 
+/// A spreadsheet would run it as a formula.
+fn risky(f: &str) -> bool {
+    f.starts_with(['=', '+', '-', '@', '\t', '\r']) && f.parse::<f64>().is_err()
+}
+
+fn tab_line(fields: impl Iterator<Item = String>) -> String {
+    let cells: Vec<String> = fields
+        .map(|f| {
+            format!(
+                "{}{}",
+                if risky(&f) { "'" } else { "" },
+                f.replace(['\t', '\n', '\r'], " ")
+            )
+        })
+        .collect();
+    cells.join("\t") + "\n"
+}
+
 /// Every field is quoted. One that a spreadsheet would run as a formula gets an apostrophe,
 /// except for plain numbers.
 fn csv_line(fields: impl Iterator<Item = String>) -> String {
     let quoted: Vec<String> = fields
         .map(|f| {
-            let risky = f.starts_with(['=', '+', '-', '@', '\t', '\r']) && f.parse::<f64>().is_err();
+            let risky = risky(&f);
             format!("\"{}{}\"", if risky { "'" } else { "" }, f.replace('"', "\"\""))
         })
         .collect();
@@ -181,6 +209,15 @@ mod tests {
             ("Note".into(), Type::String),
             ("Meta".into(), Type::Json),
         ]
+    }
+
+    #[test]
+    fn text_has_one_line_for_each_row_and_no_formulas() {
+        let row = [json!("-5"), json!("=A1\nb\tc"), Value::Null];
+        assert_eq!(
+            Writer::new(Format::Text, &columns(), "").all(&[&row]),
+            "Id\tNote\tMeta\n-5\t'=A1 b c\t\n"
+        );
     }
 
     #[test]

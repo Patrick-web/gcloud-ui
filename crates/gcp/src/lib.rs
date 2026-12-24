@@ -10,6 +10,8 @@ pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
 pub use projects::{ProjectsApi, RestProjects};
 pub use runtime::{Call, Runtime};
 pub use spanner::{RestSpanner, SpannerApi};
+/// The channel that streamed answers arrive in.
+pub use tokio::sync::mpsc;
 pub use transport::{Endpoint, EndpointError, Method, Request, Transport};
 
 use std::sync::Arc;

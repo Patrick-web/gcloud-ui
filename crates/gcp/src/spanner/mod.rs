@@ -259,6 +259,27 @@ pub trait SpannerApi: Send + Sync {
     async fn restore(&self, backup: &str, instance: &str, database: &str) -> Result<Operation, CloudError>;
 }
 
+/// Reads a whole answer, but keeps no more than `keep` rows.
+pub async fn read_all(api: &dyn SpannerApi, database: &str, query: Query, keep: usize) -> Result<Answer, CloudError> {
+    let (out, mut parts) = mpsc::channel(16);
+    let mut answer = Answer::default();
+    let collect = async {
+        while let Some(part) = parts.recv().await {
+            match part {
+                Part::Fields(f) => answer.fields = f,
+                Part::Rows(rows) => {
+                    answer.total += rows.len();
+                    let room = keep.saturating_sub(answer.rows.len());
+                    answer.rows.extend(rows.into_iter().take(room));
+                }
+            }
+        }
+    };
+    let (stats, ()) = tokio::join!(api.query(database, query, out), collect);
+    answer.stats = stats?;
+    Ok(answer)
+}
+
 pub struct RestSpanner {
     transport: Arc<Transport>,
     /// One session for each database, for reading. Spanner forgets it after an hour without use.

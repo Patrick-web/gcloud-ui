@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Spanner, step 4 "Build test-first".
 
-**Just finished:** the foundation passed review round 3 (all scores 4); its five findings are fixed, each with a test that failed first. The stand-in Spanner (SQL, sessions, transactions, backups, operations) and the real client against it are done and tested.
+**Just finished:** group 1 of the Spanner screen: database picker, explorer and tabs, with keyboard and restart (15 interaction tests). The shared logic for showing, unfolding and copying a value (`core/src/spanner/cell.rs`).
 
-**Next action:** the Spanner screen: state and view for the explorer, table browser and query tabs, interaction tests first.
+**Next action:** group 2, the table browser (S011, S017 to S048): `grid.rs`, `table_doc.rs`, `filters.rs`, `row_panel.rs`, `export.rs`, interaction tests first. Then schema views (S049 to S053), query tabs with the kit's own Editor (S054 to S072, note 5), changes (S073 to S086), backups and operations (S087 to S093), the rest (S094 to S102).
 
 The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 
