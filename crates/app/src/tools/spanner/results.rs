@@ -129,19 +129,29 @@ impl QueryDoc {
             let stop = handler(cx, |this: &mut Self, _, cx| this.cancel(cx));
             return states::loading("Running", 6, stop, window, cx).into_any_element();
         }
+        // Changes before the statement that failed are in place, and must not run twice.
+        let goes_on = session.stopped_at().is_some();
+        let (again_label, kept) = match goes_on {
+            true => (
+                "Go on from here",
+                " What ran before it is in place and does not run again.",
+            ),
+            false => ("Run again", ""),
+        };
         let run_again = |id: &'static str| {
             Button::new(id)
                 .small()
                 .icon(IconName::RotateCw)
-                .label("Run again")
+                .label(again_label)
                 .on_click(on_click(&again))
         };
         if let Phase::Failed(e) = &o.phase
             && e.is_login()
             && o.signed_in_since
         {
-            let text = "It did not run, because the login had ended. A change never runs again by itself.";
-            return states::empty("You are signed in again", text, cx)
+            let text =
+                format!("It did not run, because the login had ended. A change never runs again by itself.{kept}");
+            return states::empty("You are signed in again", &text, cx)
                 .child(run_again("run-after-login"))
                 .into_any_element();
         }
@@ -167,6 +177,9 @@ impl QueryDoc {
             )
             .child(div().flex_1().min_h_0().child(grid))
             .into_any_element(),
+            (Phase::Failed(e), _) if goes_on => {
+                states::error_with("query-error", e, again, (again_label, Some(kept.trim())), cx).into_any_element()
+            }
             (Phase::Failed(e), _) => states::error("query-error", e, again, cx).into_any_element(),
             (Phase::Stopped, _) if o.is_schema() => states::empty(
                 "No longer followed",
@@ -270,6 +283,19 @@ impl QueryDoc {
                     .text_sm()
                     .child(text),
             )
+            .when(self.session.read(cx).holds_changes(), |d| {
+                let text = "The changes before it are in the open transaction. Run only the rest, or roll back first.";
+                d.child(
+                    div()
+                        .id("changes-in-place")
+                        .test_support()
+                        .role(Role::Label)
+                        .aria_label(text)
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(text),
+                )
+            })
             .children(place.map(|(line, column)| {
                 Button::new("go-to-mistake")
                     .small()

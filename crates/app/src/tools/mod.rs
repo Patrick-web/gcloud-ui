@@ -6,6 +6,7 @@ use crate::shell::actions::Shortcut;
 use crate::state::PaletteEntry;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyView, App, Subscription, Window};
+use std::time::Duration;
 
 pub struct ToolInfo {
     pub id: &'static str,
@@ -33,6 +34,8 @@ pub trait Tool {
     fn cancel(&self, window: &mut Window, cx: &mut App);
     /// What would be lost by quitting now, one line each.
     fn unsaved(&self, cx: &App) -> Vec<String>;
+    /// How long the oldest change waits to be saved.
+    fn unsaved_for(&self, cx: &App) -> Option<Duration>;
     /// Gives up what is not saved, before the app quits.
     fn abandon(&self, cx: &mut App);
     /// Resources and actions for the palette.

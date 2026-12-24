@@ -36,6 +36,8 @@ struct Row {
     kind: Type,
     input: Entity<InputState>,
     problem: Option<String>,
+    /// It was pointed out that there is no text, so running again means empty text.
+    asked: bool,
     _events: Subscription,
 }
 
@@ -112,6 +114,7 @@ impl ParamForm {
             {
                 row.param.text = input.read(cx).value().to_string();
                 row.problem = None;
+                row.asked = false;
                 cx.emit(ParamsChanged);
                 cx.notify();
             }
@@ -121,6 +124,7 @@ impl ParamForm {
             kind: Type::String,
             input,
             problem: None,
+            asked: false,
             _events: events,
         }
     }
@@ -156,7 +160,15 @@ impl ParamForm {
     ) -> Option<Vec<(String, Type, Value)>> {
         let mut out = vec![];
         let mut wrong = None;
+        let mut empty = None;
         for row in self.rows.iter_mut().filter(|r| names.contains(&r.param.name)) {
+            let nothing = row.kind == Type::String && row.param.text.is_empty() && !row.param.null;
+            if nothing && !std::mem::replace(&mut row.asked, true) {
+                row.problem = Some("Type a value, choose NULL, or run again for empty text".into());
+                empty.get_or_insert(row.input.clone());
+                continue;
+            }
+            row.problem = None;
             match row.param.value(&row.kind) {
                 Ok(v) => out.push((row.param.name.clone(), row.kind.clone(), v)),
                 Err(e) => {
@@ -166,7 +178,8 @@ impl ParamForm {
             }
         }
         cx.notify();
-        match wrong {
+        // A mistake first, then what only needs a second look.
+        match wrong.or(empty) {
             Some(input) => {
                 input.update(cx, |i, cx| i.focus(window, cx));
                 None

@@ -124,7 +124,7 @@ pub fn operation_row(o: &Operation, now: OffsetDateTime, zone: UtcOffset) -> Row
 pub fn database_row(d: &Database, now: OffsetDateTime, zone: UtcOffset) -> Row {
     let state = match d.state.as_str() {
         "CREATING" => Item::text("Being made").icon(IconName::Hourglass).tone(Tone::Busy),
-        "READY_OPTIMIZING" => Item::text("Ready, being tidied")
+        "READY_OPTIMIZING" => Item::text("Ready, optimizing after a restore")
             .icon(IconName::Hourglass)
             .tone(Tone::Busy),
         _ => Item::text("Ready").icon(IconName::CircleCheck).tone(Tone::Good),

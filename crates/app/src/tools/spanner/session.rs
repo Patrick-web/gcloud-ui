@@ -115,6 +115,12 @@ impl Outcome {
         }
     }
 
+    /// A change that worked and was not undone since.
+    fn in_place(&self) -> bool {
+        let ran = self.job.kind.is_change() && self.job.mode != Mode::Plan && matches!(self.phase, Phase::Done);
+        ran && !self.undone && self.changed != Some(0)
+    }
+
     pub fn elapsed_ms(&self) -> u64 {
         let took = match self.phase {
             Phase::Running => self.started.elapsed(),
@@ -195,6 +201,8 @@ pub struct Session {
     pub ended: Option<Ended>,
     /// Reads the changed rows again, one statement for each change.
     checks: Vec<String>,
+    /// Somebody signed in again since the last run.
+    pub signed_in: bool,
     /// Transactions that the server may still hold, because the login had ended.
     owed: Arc<Mutex<Vec<Transaction>>>,
     keeper: Option<Task<()>>,
@@ -222,6 +230,7 @@ impl Session {
             open: None,
             ended: None,
             checks: vec![],
+            signed_in: false,
             owed: Arc::default(),
             keeper: None,
             ping: None,
@@ -268,11 +277,39 @@ impl Session {
             .into_iter()
             .map(|j| Outcome::new(j, database.to_string()))
             .collect();
-        self.shown = 0;
+        self.launch(0, window, cx);
+    }
+
+    /// The statement at which the list stopped, when changes before it are in place. Those must not
+    /// run a second time.
+    pub fn stopped_at(&self) -> Option<usize> {
+        let done = |o: &Outcome| matches!(o.phase, Phase::Done | Phase::Held) && !o.undone;
+        let at = self.outcomes.iter().position(|o| !done(o))?;
+        self.outcomes[..at].iter().any(Outcome::in_place).then_some(at)
+    }
+
+    /// A change of this list waits in the open transaction.
+    pub fn holds_changes(&self) -> bool {
+        self.open.is_some() && self.outcomes.iter().any(|o| o.in_place() && !o.is_schema())
+    }
+
+    /// Runs the rest of the list, from the statement that did not work.
+    pub fn go_on(&mut self, from: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.task = None;
+        self.more = None;
+        for o in self.outcomes.iter_mut().skip(from) {
+            *o = Outcome::new(o.job.clone(), o.database.clone());
+        }
+        self.launch(from, window, cx);
+    }
+
+    fn launch(&mut self, first: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = first;
         self.ended = None;
+        self.signed_in = false;
         self.ping = None;
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
-            let mut index = 0;
+            let mut index = first;
             while let Ok(Some(way)) = this.update(cx, |s, _| s.way(index)) {
                 let went_well = match way {
                     Way::Read => match this.update(cx, |s, cx| s.begin(index, cx)) {
@@ -484,6 +521,11 @@ impl Session {
     fn tend(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let (now, busy) = (cx.background_executor().now(), self.is_busy());
         let Some(open) = &mut self.open else { return false };
+        let age = open.age(now).as_secs();
+        if age > 0 && age.is_multiple_of(60) {
+            // The title bar of another project counts the minutes.
+            cx.refresh_windows();
+        }
         match open.need(now, busy) {
             Need::Nothing => {}
             Need::Ping => {
@@ -537,11 +579,13 @@ impl Session {
     }
 
     /// Somebody signed in again: what could not be released then can be now.
-    pub fn release_owed(&mut self, cx: &mut App) {
+    pub fn release_owed(&mut self, cx: &mut Context<Self>) {
         let owed = std::mem::take(&mut *self.owed.lock().unwrap());
         for handle in owed {
             self.release(handle, cx);
         }
+        self.signed_in = true;
+        cx.notify();
         for o in &mut self.outcomes {
             o.signed_in_since = true;
         }
@@ -549,7 +593,8 @@ impl Session {
 
     fn mark_undone(&mut self) {
         for o in self.outcomes.iter_mut().filter(|o| o.job.how == How::Normal) {
-            o.undone = o.changed.is_some_and(|n| n > 0);
+            // A schema change is never part of a transaction.
+            o.undone |= o.in_place() && !o.is_schema();
         }
     }
 

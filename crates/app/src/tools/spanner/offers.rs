@@ -106,6 +106,12 @@ impl SpannerView {
                         Some("alt-cmd-enter"),
                         Explain,
                     );
+                    out.send(
+                        "Go from the SQL to its rows, and back",
+                        IconName::ArrowUpDown,
+                        Some("cmd-j"),
+                        SwapPane,
+                    );
                     out.send("Save the query…", IconName::Save, Some("cmd-s"), Save);
                     out.send("Format the SQL", IconName::WandSparkles, Some("cmd-shift-f"), FormatSql);
                     if doc.read(cx).unsaved(cx).is_some() {
@@ -123,7 +129,7 @@ impl SpannerView {
                         );
                     }
                 }
-                Some(Page::Table(_)) => {
+                Some(Page::Table(doc)) => {
                     out.send("Rows of this table", IconName::Table2, Some("alt-cmd-1"), LookAtData);
                     out.send(
                         "Schema of this table",
@@ -133,6 +139,17 @@ impl SpannerView {
                     );
                     out.send("DDL of this table", IconName::FileCode, Some("alt-cmd-3"), LookAtDdl);
                     out.send("Add a filter", IconName::ListFilter, Some("alt-cmd-f"), AddFilter);
+                    let sheet = doc.downgrade();
+                    out.add("Export…", "", IconName::Download, None, move |_, window, cx| {
+                        sheet.update(cx, |d, cx| d.export(window, cx)).ok();
+                    });
+                    for column in doc.read(cx).sortable(cx) {
+                        let sheet = doc.downgrade();
+                        let label = format!("Sort by {column}");
+                        out.add(label, "", IconName::ArrowUpDown, None, move |_, window, cx| {
+                            sheet.update(cx, |d, cx| d.sort_by(&column, window, cx)).ok();
+                        });
+                    }
                 }
                 Some(Page::Place(_)) | None => {}
             }

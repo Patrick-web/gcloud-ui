@@ -1,6 +1,6 @@
 //! The line in which a filter is filled in, and the picker of columns.
 
-use super::actions::Stop;
+use super::actions::{CursorDown, CursorUp, Stop};
 use super::grid::Grid;
 use crate::ui;
 use cloud_core::spanner::filter::{Bound, Filter, Op, condition, json_path, ops_for, parse_path};
@@ -14,13 +14,18 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IndexPath, Selectable as _, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Role, SharedString, Subscription,
     TestSupportExt as _, Window, div, rems,
 };
 use std::sync::Arc;
+
+/// So many fields are offered at once.
+const MOST: usize = 12;
 
 /// `Status is LATE`
 pub fn label(f: &Filter) -> String {
@@ -46,6 +51,9 @@ pub struct FilterEditor {
     column: Entity<Choices>,
     /// The closed box itself, not the search in its list.
     column_box: FocusHandle,
+    op_box: FocusHandle,
+    /// The offered field that the arrow keys chose.
+    at: Option<usize>,
     path: Entity<InputState>,
     op: Entity<Choices>,
     ops: Vec<Op>,
@@ -117,8 +125,15 @@ impl FilterEditor {
                 cx.notify();
             }),
             cx.subscribe_in(&path, window, move |this, state, e: &InputEvent, window, cx| {
+                if matches!(e, InputEvent::PressEnter { .. })
+                    && let Some(field) = this.marked(cx)
+                {
+                    this.take_field(&field, window, cx);
+                    return;
+                }
                 enter(this, state, e, window, cx);
                 if matches!(e, InputEvent::Change) {
+                    this.at = None;
                     // A whole JSON value can only be NULL or not; a field in it can be compared.
                     let op = this.op(cx);
                     this.set_ops(op, window, cx);
@@ -130,6 +145,8 @@ impl FilterEditor {
             table,
             types,
             column_box: column.focus_handle(cx),
+            op_box: op.focus_handle(cx),
+            at: None,
             column,
             path,
             op,
@@ -229,6 +246,58 @@ impl FilterEditor {
         all
     }
 
+    /// The offered field that Enter takes: the one chosen with the arrows, or the first that fits
+    /// what is typed.
+    fn marked(&self, cx: &App) -> Option<Inside> {
+        let mut all = self.fields(cx);
+        all.truncate(MOST);
+        let text = self.path.read(cx).value();
+        let typed = text.rsplit('.').next().is_some_and(|w| !w.is_empty());
+        let at = self.at.or(typed.then_some(0))?;
+        (!all.is_empty()).then(|| all.swap_remove(at.min(all.len() - 1)))
+    }
+
+    fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let last = self.fields(cx).len().min(MOST) as isize - 1;
+        if last < 0 || !self.path.focus_handle(cx).is_focused(window) {
+            cx.propagate();
+            return;
+        }
+        let typed = self.marked(cx).is_some();
+        let now = self.at.map_or(if typed { 0 } else { -1 }, |a| a as isize);
+        self.at = Some((now + by).clamp(0, last) as usize);
+        cx.notify();
+    }
+
+    /// A letter on the closed operator box goes to the next operator that starts with it.
+    fn type_operator(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let mods = e.keystroke.modifiers;
+        let Some(letter) = e
+            .keystroke
+            .key_char
+            .as_ref()
+            .filter(|_| !mods.platform && !mods.control)
+        else {
+            return;
+        };
+        if !self.op_box.is_focused(window) {
+            return;
+        }
+        let now = self.ops.iter().position(|o| Some(*o) == self.op(cx)).unwrap_or(0);
+        let fits = |i: &usize| self.ops[*i].label().to_lowercase().starts_with(&letter.to_lowercase());
+        let next = (now + 1..self.ops.len())
+            .chain(0..=now)
+            .find(|i| *i < self.ops.len() && fits(i));
+        if let Some(next) = next {
+            cx.stop_propagation();
+            self.op.update(cx, |s, cx| {
+                s.set_selected_index(Some(IndexPath::default().row(next)), window, cx);
+            });
+            self.wrong = None;
+            cx.notify();
+        }
+    }
+
     fn take_field(&mut self, field: &Inside, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.path.read(cx).value();
         let before = text.rfind('.').map_or("", |i| &text[..=i]);
@@ -241,12 +310,13 @@ impl FilterEditor {
         if !field.opens {
             self.next_field(window, cx);
         }
+        self.at = None;
         self.wrong = None;
         cx.notify();
     }
 
     fn render_fields(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        const MOST: usize = 12;
+        let marked = self.marked(cx);
         let all = self.fields(cx);
         let more = all.len().saturating_sub(MOST);
         (!all.is_empty()).then(|| {
@@ -267,9 +337,11 @@ impl FilterEditor {
                     } else {
                         f.name.clone()
                     };
+                    let is_marked = marked.as_ref() == Some(&f);
                     Button::new(ui::id(format!("field-{}", f.name)))
                         .xsmall()
                         .outline()
+                        .selected(is_marked)
                         .label(label)
                         .tooltip(f.kind.clone())
                         .on_click(cx.listener(move |this, _, window, cx| this.take_field(&f, window, cx)))
@@ -349,6 +421,8 @@ impl Render for FilterEditor {
             .key_context("FilterLine")
             .track_focus(&self.focus)
             .on_action(cx.listener(|_, _: &Stop, _, cx| cx.emit(FilterEvent::Cancel)))
+            .on_action(cx.listener(|this, _: &CursorUp, window, cx| this.step(-1, window, cx)))
+            .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.step(1, window, cx)))
             .w_full()
             .items_start()
             .flex_wrap()
@@ -374,7 +448,7 @@ impl Render for FilterEditor {
                 )
             })
             .child(
-                div().w(rems(9.)).child(
+                div().on_key_down(cx.listener(Self::type_operator)).w(rems(9.)).child(
                     Select::new(&self.op)
                         .id("filter-op")
                         .small()
@@ -383,22 +457,13 @@ impl Render for FilterEditor {
             )
             .when(needs_value, |row| {
                 row.child(
-                    v_flex()
-                        .min_w(rems(12.))
-                        .flex_1()
-                        .max_w(rems(26.))
-                        .gap_1()
-                        .child(
-                            Input::new(&self.value)
-                                .id("filter-value")
-                                .small()
-                                .aria_label(format!("Value, {kind}")),
-                        )
-                        .children(self.wrong.clone().map(|w| wrong(w, cx))),
+                    v_flex().min_w(rems(12.)).flex_1().max_w(rems(26.)).gap_1().child(
+                        Input::new(&self.value)
+                            .id("filter-value")
+                            .small()
+                            .aria_label(format!("Value, {kind}")),
+                    ),
                 )
-            })
-            .when(!needs_value, |row| {
-                row.children(self.wrong.clone().map(|w| wrong(w, cx)))
             })
             .child(
                 Button::new("filter-apply")
@@ -414,6 +479,7 @@ impl Render for FilterEditor {
                     .label("Cancel")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(FilterEvent::Cancel))),
             )
+            .children(self.wrong.clone().map(|w| div().w_full().child(wrong(w, cx))))
             .children(self.render_fields(cx))
     }
 }

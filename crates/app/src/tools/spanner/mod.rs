@@ -31,6 +31,7 @@ use crate::state::PaletteEntry;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyView, App, AppContext as _, Entity, Subscription, Window};
 use std::rc::Rc;
+use std::time::Duration;
 use view::SpannerView;
 
 pub const INFO: ToolInfo = ToolInfo {
@@ -82,6 +83,10 @@ impl Tool for Spanner {
 
     fn unsaved(&self, cx: &App) -> Vec<String> {
         self.0.read(cx).unsaved(cx)
+    }
+
+    fn unsaved_for(&self, cx: &App) -> Option<Duration> {
+        self.0.read(cx).unsaved_for(cx)
     }
 
     fn abandon(&self, cx: &mut App) {

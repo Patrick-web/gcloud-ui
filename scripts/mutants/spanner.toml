@@ -370,9 +370,9 @@ tests = ['the_palette_says_when_something_of_the_tool_is_missing']
 [[mutant]]
 file = "crates/app/src/tools/spanner/transaction_bar.rs"
 find = '''
-                    .min_w(rems(11.))'''
+window.rem_size() < 76.;'''
 replace = '''
-                    .min_w_0()'''
+window.rem_size() < 0.;'''
 tests = ['a_small_window_with_large_text_cuts_nothing_off']
 
 [[mutant]]
@@ -513,3 +513,89 @@ window.dispatch_keystroke(key, cx);'''
 replace = '''
 let _ = (&key, &window, &cx);'''
 tests = ['a_column_is_found_by_typing_its_name']
+
+# The second review
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+if let Some(from) = session.stopped_at() {'''
+replace = '''
+if let Some(from) = session.stopped_at().filter(|_| false) {'''
+tests = ['a_list_that_stopped_goes_on_without_repeating_changes']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''
+            o.undone |= o.in_place() && !o.is_schema();'''
+replace = '''
+            let _ = o;'''
+tests = ['a_list_that_was_undone_runs_from_the_first_change']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+Some(grid) => grid.update(cx, |g, cx| g.enter(window, cx)),'''
+replace = '''
+Some(_) => self.write_on(window, cx),'''
+tests = ['one_key_goes_between_the_sql_and_its_rows']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+true => (3., 5.),'''
+replace = '''
+true => (5., 8.),'''
+tests = ['a_small_window_with_large_text_cuts_nothing_off']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+t.scroll_to_col(col, cx)).ok();'''
+replace = '''
+{ let _ = (t, col, cx); }).ok();'''
+tests = ['a_selected_cell_stays_in_view_beside_the_row_panel']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+        let row = self.current(cx).unwrap_or(0);
+        self.table'''
+replace = '''
+        let row = 0;
+        self.table'''
+tests = ['arrow_keys_choose_a_cell_at_once']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+let one = pointed.filter(|f| settable(f))'''
+replace = '''
+let one = pointed.filter(|_| false)'''
+tests = ['a_row_becomes_a_statement_in_a_new_tab']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/params.rs"
+find = '''
+&& !std::mem::replace(&mut row.asked, true)'''
+replace = '''
+&& std::mem::replace(&mut row.asked, false)'''
+tests = ['a_text_parameter_without_a_value_asks_once']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/filters.rs"
+find = '''
+self.op.update(cx, |s, cx| {
+                s.set_selected_index(Some(IndexPath::default().row(next)), window, cx);'''
+replace = '''
+self.op.update(cx, |s, cx| {
+                s.set_selected_index(Some(IndexPath::default().row(now)), window, cx);'''
+tests = ['a_filter_is_filled_in_with_the_keyboard_alone']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''
+        self.signed_in = true;'''
+replace = '''
+        self.signed_in = false;'''
+tests = ['a_transaction_lost_with_the_login_says_that_you_are_back']

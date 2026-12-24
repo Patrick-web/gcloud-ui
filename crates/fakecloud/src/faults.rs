@@ -9,6 +9,9 @@ pub struct Fault {
     /// How many requests to affect. `None` means all of them.
     #[serde(default)]
     pub times: Option<u32>,
+    /// How many requests to leave alone first.
+    #[serde(default)]
+    pub skip: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -42,6 +45,7 @@ impl Fault {
             matches: matches.into(),
             kind,
             times: None,
+            skip: 0,
         }
     }
 
@@ -68,6 +72,10 @@ impl Faults {
         let mut faults = self.0.lock().unwrap();
         let mut hit = vec![];
         for f in faults.iter_mut().filter(|f| request.contains(&f.matches)) {
+            if f.skip > 0 {
+                f.skip -= 1;
+                continue;
+            }
             if let Some(n) = &mut f.times {
                 if *n == 0 {
                     continue;

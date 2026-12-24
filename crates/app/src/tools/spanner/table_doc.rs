@@ -408,7 +408,23 @@ impl TableDoc {
         }
     }
 
-    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The columns that this table can be ordered by.
+    pub fn sortable(&self, cx: &App) -> Vec<String> {
+        self.grid.read(cx).cells(cx).sortable()
+    }
+
+    /// The other way round when it is in this order already.
+    pub fn sort_by(&mut self, column: &str, _: &mut Window, cx: &mut Context<Self>) {
+        let turn = self.sort.as_ref().is_some_and(|s| s.column == column && !s.descending);
+        let sort = Sort {
+            column: column.to_string(),
+            descending: turn,
+        };
+        self.sort = Some(sort);
+        self.read_anew(cx);
+    }
+
+    pub(super) fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(table) = self.table.clone() else { return };
         let every = page::every(&table, &self.view(cx)).ok().map(|b| Query {
             sql: b.sql,

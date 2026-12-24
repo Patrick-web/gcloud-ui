@@ -929,6 +929,15 @@ fn a_row_becomes_a_statement_in_a_new_tab(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     open_table(&mut ui, "Group");
     cell_menu(&mut ui, "Group 1");
+    pick(&mut ui, "Write an UPDATE of Name in this row");
+    assert_eq!(
+        sql(&mut ui),
+        "UPDATE `Group`\nSET Name = 'Group 1'\nWHERE GroupId = 1",
+        "only what was pointed at, so nobody's newer value is written over"
+    );
+    ui.press("ctrl-shift-tab");
+    ui.settle();
+    cell_menu(&mut ui, "1");
     pick(&mut ui, "Write an UPDATE of this row");
     assert_eq!(
         sql(&mut ui),
@@ -1885,7 +1894,8 @@ fn changes_and_reads_join_one_transaction(cx: &mut TestAppContext) {
         "",
     );
     ui.press("cmd-shift-enter");
-    ui.until_text("in Customers");
+    // The run of all of them, not the run of one just before.
+    ui.until_text("rows in LateRefunds");
     let said = bar(&mut ui, "transaction");
     assert!(said.contains("1 row in Orders"), "{said}");
     assert!(said.contains("0 rows in LateRefunds"), "{said}");
@@ -2740,10 +2750,13 @@ fn another_project_and_back_keeps_everything(cx: &mut TestAppContext) {
     let mut ui = editing(false, cx);
     // A table, sorted and scrolled, with a row selected.
     open_table(&mut ui, "Events");
+    let unsorted = cell_labels(&mut ui)[0].clone();
     header(&mut ui, "Kind");
-    ui.settle();
-    ui.until("the rows", |w, _| {
-        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    ui.until("the sorted rows", |w, _| {
+        let all = w.find_all_by_role(Role::GridCell);
+        // The row numbers have no label.
+        let first = all.iter().filter(|c| c.visible()).find_map(|c| c.label());
+        first.is_some_and(|l| l != unsorted)
     });
     let first = cell_labels(&mut ui)[0].clone();
     ui.click_role(Role::GridCell, &first);
@@ -3021,6 +3034,37 @@ fn a_small_window_with_large_text_cuts_nothing_off(cx: &mut TestAppContext) {
         );
         assert!(
             f32::from(bar.size.height) < 700. / 3.,
+            "the bar takes the window at {zoom}: {bar:?}"
+        );
+        // Longer text, with a warning below it.
+        ui.press("cmd-a");
+        ui.input("DELETE FROM Payments");
+        ui.press("cmd-enter");
+        ui.until_text("reaches every row");
+        // After a minute there is one more line.
+        for _ in 0..62 {
+            ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+            ui.settle();
+        }
+        let (bar, status) = (
+            ui.find("transaction").unwrap().bounds(),
+            ui.find("result-status").unwrap().bounds(),
+        );
+        assert!(
+            bar.top() >= status.bottom(),
+            "it covers the status at {zoom}: {bar:?} {status:?}"
+        );
+        let mut end = bar.top();
+        for i in 0..3 {
+            let line = ui.find(&format!("transaction-line-{i}")).unwrap().bounds();
+            assert!(
+                line.top() >= end && line.bottom() <= bar.bottom(),
+                "line {i} at {zoom}: {line:?} in {bar:?}"
+            );
+            end = line.bottom();
+        }
+        assert!(
+            f32::from(bar.size.height) < 700. * 0.4,
             "the bar takes the window at {zoom}: {bar:?}"
         );
         ui.click("roll-back");
@@ -3396,4 +3440,219 @@ fn history_never_cuts_the_time_and_the_duration(cx: &mut TestAppContext) {
     // Its own width is what the text needs: about half a letter height for each letter.
     let wide = f32::from(when.bounds().size.width);
     assert!(wide >= label.chars().count() as f32 * 4.5, "{label} in {wide}");
+}
+
+// Findings of the second review
+
+const REFUND: &str = "UPDATE Orders SET Total = Total + 1 WHERE OrderId = 'ORD-1000001'";
+const TOTAL: &str = "SELECT Total FROM Orders WHERE OrderId = 'ORD-1000001'";
+
+/// The first value in the result.
+fn first_value(ui: &mut Ui) -> String {
+    ui.until("a value", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    cell_labels(ui)[0].clone()
+}
+
+#[gpui_kit::test]
+fn a_list_that_stopped_goes_on_without_repeating_changes(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    // Begins with the UPDATE, and the SELECT after it fails as often as it is tried.
+    let mut fault = Fault::new(SQL, FaultKind::Unavailable);
+    fault.skip = 1;
+    ui.fake.fault(fault);
+    write(&mut ui, &format!("{REFUND}; {TOTAL}"));
+    ui.press("cmd-shift-enter");
+    ui.until("why", |w, _| w.try_find("query-error-action").is_some());
+    ui.fake.clear_faults();
+    assert!(ui.shows("1 row in Orders"));
+    ui.until_label("Go on from here");
+    ui.click("query-error-action");
+    ui.until("the rest", |w, _| w.try_find("query-error").is_none());
+    assert_eq!(first_value(&mut ui), "68.22", "67.22 and once 1");
+    assert!(ui.shows("1 row in Orders"), "not 2");
+}
+
+#[gpui_kit::test]
+fn a_list_that_was_undone_runs_from_the_first_change(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    let mut fault = Fault::new(SQL, FaultKind::Unavailable);
+    fault.skip = 1;
+    ui.fake.fault(fault);
+    write(&mut ui, &format!("{REFUND}; {TOTAL}"));
+    ui.press("cmd-shift-enter");
+    ui.until_label("Go on from here");
+    ui.fake.clear_faults();
+    ui.click("roll-back");
+    ui.until("the end of it", |w, _| w.try_find("commit").is_none());
+    // Nothing is in place any more, so all of it runs.
+    ui.until_label("Try again");
+    ui.click("query-error-action");
+    ui.until("the change", |w, _| w.try_find("commit").is_some());
+    ui.until("the rest", |w, _| w.try_find("query-error").is_none());
+    assert!(ui.shows("1 row in Orders"));
+}
+
+#[gpui_kit::test]
+fn a_mistake_after_a_change_says_what_is_in_place(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(&mut ui, &format!("{REFUND}; SELECT Nope FROM Orders"));
+    ui.press("cmd-shift-enter");
+    ui.until("why", |w, _| w.try_find("query-mistake").is_some());
+    assert!(ui.shows("The changes before it are in the open transaction"));
+}
+
+#[gpui_kit::test]
+fn one_key_goes_between_the_sql_and_its_rows(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-j");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "7 rows");
+    ui.press("cmd-j");
+    ui.press("down");
+    ui.press("space");
+    ui.until("the row", |w, _| w.try_find("row-panel").is_some());
+    ui.press("escape");
+    ui.press("cmd-j");
+    ui.press("cmd-a");
+    ui.input("SELECT 1");
+    assert_eq!(sql(&mut ui), "SELECT 1");
+}
+
+#[gpui_kit::test]
+fn arrow_keys_choose_a_cell_at_once(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-f");
+    ui.input("Orders");
+    ui.press("enter");
+    ui.until("rows", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    ui.press("down");
+    ui.press("right");
+    ui.press("right");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "PAID");
+    // From a whole row as well.
+    ui.press("down");
+    ui.press("shift-space");
+    ui.press("right");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "ORD-1000001");
+}
+
+#[gpui_kit::test]
+fn a_filter_is_filled_in_with_the_keyboard_alone(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-f");
+    ui.until("the filter", |w, _| w.try_find("filter-line").is_some());
+    ui.press("d");
+    ui.with(|w, cx| w.simulate_next_frame(cx));
+    ui.press("e");
+    ui.press("t");
+    ui.settle();
+    // Tab takes the choice, as Enter does.
+    ui.press("tab");
+    ui.settle();
+    typed(&mut ui, "sh");
+    ui.press("enter");
+    typed(&mut ui, "c");
+    ui.press("down");
+    ui.press("enter");
+    let path = ui.with(|w, _| w.find("filter-path").value().map(str::to_string));
+    assert_eq!(path.as_deref(), Some("ship_to.country"));
+    // The operator follows a letter.
+    ui.press("shift-tab");
+    ui.press("c");
+    ui.until("contains", |w, _| w.find("filter-op").value() == Some("contains"));
+}
+
+#[gpui_kit::test]
+fn a_text_parameter_without_a_value_asks_once(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Status FROM Orders WHERE OrderId = @id");
+    let before = ui.fake.count(SQL);
+    ui.press("cmd-enter");
+    ui.until_text("Type a value, choose NULL, or run again for empty text");
+    assert_eq!(ui.fake.count(SQL), before, "it did not run");
+    ui.press("cmd-enter");
+    ui.until_text("No rows");
+}
+
+#[gpui_kit::test]
+fn cmd_k_finds_what_can_be_done_with_a_table(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    find_anything(&mut ui, "sort by status");
+    ui.press("enter");
+    ui.until_text("ORDER BY Status, OrderId");
+    find_anything(&mut ui, "export");
+    ui.press("enter");
+    ui.until_text("Export Orders");
+}
+
+#[gpui_kit::test]
+fn a_selected_cell_stays_in_view_beside_the_row_panel(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-f");
+    ui.input("Orders");
+    ui.press("enter");
+    ui.until("rows", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    for _ in 0..11 {
+        ui.press("right");
+    }
+    ui.press("space");
+    ui.until("the row", |w, _| w.try_find("row-panel").is_some());
+    ui.with(|w, cx| w.simulate_next_frame(cx));
+    ui.settle();
+    let panel = ui.find("row-panel").unwrap().bounds();
+    ui.with(|w, _| {
+        let heads = w.find_all_by_role(Role::ColumnHeader);
+        let head = heads.iter().find(|h| h.label() == Some("PlacedAt") && h.visible());
+        let sides = head.expect("the last column is drawn").bounds();
+        assert!(sides.right() <= panel.left() + gpui_kit::px(1.), "{sides:?} {panel:?}");
+        assert!(sides.left() > gpui_kit::px(300.), "{sides:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn the_mark_of_another_project_counts_the_minutes(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    project(&mut ui, STAGING);
+    ui.until_label("Not saved in Northwind Production");
+    for _ in 0..125 {
+        ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        ui.settle();
+    }
+    ui.until_label("Not saved in Northwind Production for 2 min");
+}
+
+#[gpui_kit::test]
+fn a_transaction_lost_with_the_login_says_that_you_are_back(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = support::gcloud(tools.path(), "in");
+    let settings = with_database(PROD, "commerce-main", "orders");
+    let mut ui = Ui::start(settings, Some(path), FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    std::fs::write(tools.path().join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    ui.click("commit");
+    ui.until("the end of it", |w, _| w.try_find("run-lost").is_some());
+    ui.fake.clear_faults();
+    ui.click("trouble-action");
+    ui.until_text("The login ended before it was saved. You are signed in again");
+    assert!(!ui.shows("session has expired"));
 }

@@ -1360,6 +1360,102 @@
      "evidence": [
       "test:the_key_stays_in_view_and_the_folder_is_remembered"
      ]
+    },
+    {
+     "id": "S110",
+     "text": "A list of statements that stopped goes on from the statement that failed, and never repeats a change that is in place",
+     "passes": true,
+     "evidence": [
+      "test:a_list_that_stopped_goes_on_without_repeating_changes"
+     ]
+    },
+    {
+     "id": "S111",
+     "text": "After a rollback, running again starts at the first change that was undone",
+     "passes": true,
+     "evidence": [
+      "test:a_list_that_was_undone_runs_from_the_first_change"
+     ]
+    },
+    {
+     "id": "S112",
+     "text": "One shortcut goes from the SQL to its rows and back, and is in the shortcut list and in Cmd+K",
+     "passes": true,
+     "evidence": [
+      "test:one_key_goes_between_the_sql_and_its_rows"
+     ]
+    },
+    {
+     "id": "S113",
+     "text": "The first arrow key in a table chooses a cell, also from a whole selected row",
+     "passes": true,
+     "evidence": [
+      "test:arrow_keys_choose_a_cell_at_once"
+     ]
+    },
+    {
+     "id": "S114",
+     "text": "A filter can be filled in completely with the keyboard: offered fields with the arrows and Enter, operators by letter",
+     "passes": true,
+     "evidence": [
+      "test:a_filter_is_filled_in_with_the_keyboard_alone"
+     ]
+    },
+    {
+     "id": "S115",
+     "text": "Cmd+K offers sorting by each column and exporting for the table in front, and committing and rolling back for an open transaction",
+     "passes": true,
+     "evidence": [
+      "test:cmd_k_finds_what_can_be_done_with_a_table"
+     ]
+    },
+    {
+     "id": "S116",
+     "text": "Opening the row panel keeps the selected cell in view",
+     "passes": true,
+     "evidence": [
+      "test:a_selected_cell_stays_in_view_beside_the_row_panel"
+     ]
+    },
+    {
+     "id": "S117",
+     "text": "The save bar has its own room in a small window with 150% text, also with warnings",
+     "passes": true,
+     "evidence": [
+      "test:a_small_window_with_large_text_cuts_nothing_off"
+     ]
+    },
+    {
+     "id": "S118",
+     "text": "An empty text parameter asks once before it runs as empty text",
+     "passes": true,
+     "evidence": [
+      "test:a_text_parameter_without_a_value_asks_once"
+     ]
+    },
+    {
+     "id": "S119",
+     "text": "The mark of an unsaved transaction in another project names the project and counts the minutes",
+     "passes": true,
+     "evidence": [
+      "test:the_mark_of_another_project_counts_the_minutes"
+     ]
+    },
+    {
+     "id": "S120",
+     "text": "After a commit that failed on an expired login, the bar tells that you are signed in again",
+     "passes": true,
+     "evidence": [
+      "test:a_transaction_lost_with_the_login_says_that_you_are_back"
+     ]
+    },
+    {
+     "id": "S121",
+     "text": "Writing an UPDATE from a cell sets only that column",
+     "passes": true,
+     "evidence": [
+      "test:a_row_becomes_a_statement_in_a_new_tab"
+     ]
     }
    ]
   }

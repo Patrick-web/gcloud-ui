@@ -28,6 +28,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, rems,
 };
 use std::collections::HashMap;
+use std::time::Duration;
 
 const ID: &str = "spanner";
 
@@ -621,6 +622,16 @@ impl SpannerView {
             Some(format!("“{name}” in {} holds {changes}.", self.common.project))
         });
         open.collect()
+    }
+
+    pub fn unsaved_for(&self, cx: &App) -> Option<Duration> {
+        let now = cx.background_executor().now();
+        let open = self.queries().filter_map(|(_, doc)| {
+            let doc = doc.read(cx);
+            doc.unsaved(cx)?;
+            Some(doc.session.read(cx).open.as_ref()?.age(now))
+        });
+        open.max()
     }
 
     pub fn abandon(&mut self, cx: &mut Context<Self>) {

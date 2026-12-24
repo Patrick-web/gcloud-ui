@@ -1,6 +1,7 @@
 //! Commands of the Spanner tool and their keys.
 
 use crate::shell::actions::Shortcut;
+use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
 use gpui_kit::{App, KeyBinding, actions};
 
@@ -43,6 +44,8 @@ actions!(
         LookAtData,
         LookAtSchema,
         LookAtDdl,
+        PickCell,
+        SwapPane,
         CopyCell,
         CopyRowJson,
     ]
@@ -73,6 +76,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("ctrl-cmd-enter", "Commit the open transaction"),
     s("ctrl-cmd-backspace", "Roll the open transaction back"),
     s("escape", "Stop what is running, or close the row panel"),
+    s("cmd-j", "Go from the SQL to its rows, and back"),
     s("cmd-s", "Save the query"),
     s("cmd-shift-f", "Format the SQL"),
     s("alt-cmd-r", "Find and replace in the SQL"),
@@ -88,6 +92,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("alt-cmd-1", "In a table tab: its rows"),
     s("alt-cmd-2", "In a table tab: its schema"),
     s("alt-cmd-3", "In a table tab: its DDL"),
+    s("shift-f10", "The menu of the selected cell"),
     s("cmd-c", "Copy the cell, or the selected rows"),
     s("alt-cmd-c", "Copy the row as JSON"),
 ];
@@ -133,6 +138,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-cmd-enter", Commit, editor),
         KeyBinding::new("ctrl-cmd-backspace", RollBack, query),
         KeyBinding::new("ctrl-cmd-backspace", RollBack, editor),
+        KeyBinding::new("cmd-j", SwapPane, query),
+        KeyBinding::new("cmd-j", SwapPane, editor),
         KeyBinding::new("escape", Stop, tool),
         KeyBinding::new("cmd-s", Save, query),
         KeyBinding::new("cmd-shift-f", FormatSql, query),
@@ -150,6 +157,15 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-space", SelectRow, grid),
         KeyBinding::new("cmd-up", FirstRow, grid),
         KeyBinding::new("cmd-down", LastRow, grid),
+        // Before the table's own arrows, which would choose whole rows.
+        KeyBinding::new("up", PickCell, Some("Grid > DataTable")),
+        KeyBinding::new("down", PickCell, Some("Grid > DataTable")),
+        KeyBinding::new("left", PickCell, Some("Grid > DataTable")),
+        KeyBinding::new("right", PickCell, Some("Grid > DataTable")),
+        // The choice under the cursor is taken, as with Enter.
+        KeyBinding::new("tab", Confirm { secondary: false }, Some("FilterLine > List")),
+        KeyBinding::new("up", CursorUp, Some("FilterLine > Input")),
+        KeyBinding::new("down", CursorDown, Some("FilterLine > Input")),
         // Before the table's own Escape, which only lets go of the selection.
         KeyBinding::new("escape", Stop, Some("Grid > DataTable")),
         KeyBinding::new("up", CursorUp, Some("RowPanel && !Input")),

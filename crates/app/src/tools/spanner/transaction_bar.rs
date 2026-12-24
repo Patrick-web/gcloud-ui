@@ -11,9 +11,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div, rems,
-};
+use gpui_kit::{AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div};
 use std::time::Duration;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -36,49 +34,71 @@ struct Bar {
 }
 
 impl Bar {
-    fn draw(self, id: &'static str, cx: &App) -> AnyElement {
+    fn draw(self, id: &'static str, window: &Window, cx: &App) -> AnyElement {
+        // Without room beside the text, the buttons go below it.
+        let tight = window.viewport_size().width / window.rem_size() < 76.;
         let all = std::iter::once(&self.title).chain(&self.lines);
         let label = all.map(|l| l.to_string()).collect::<Vec<_>>().join(". ");
-        h_flex()
+        let colour = self.colour;
+        let line = |i: usize, text: SharedString| {
+            div()
+                .id(ui::id(format!("transaction-line-{i}")))
+                .test_support()
+                .role(Role::Label)
+                .aria_label(text.clone())
+                .child(text)
+        };
+        let text = v_flex()
+            .flex_1()
+            .min_w_0()
+            .child(line(0, self.title).font_weight(FontWeight::SEMIBOLD))
+            .children(self.lines.into_iter().enumerate().map(|(i, l)| line(i + 1, l)));
+        let words = h_flex()
+            .min_w_0()
+            .gap_3()
+            .child(Icon::new(self.icon).small().text_color(colour));
+        let buttons = h_flex().flex_none().gap_3().children(self.buttons);
+        let mark = self.mark;
+        div()
             .id(id)
             .test_support()
             .role(Role::Status)
             .aria_label(label)
             .w_full()
             .flex_none()
-            // Without room beside the text, the buttons go below it.
-            .flex_wrap()
+            .flex()
             .px_3()
             .py_2()
             .gap_3()
             .text_sm()
             .border_t_1()
             .border_color(cx.theme().border)
-            .bg(self.colour.opacity(0.1))
-            .child(Icon::new(self.icon).small().text_color(self.colour))
-            .children(self.mark)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w(rems(11.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(self.title))
-                    .children(self.lines.into_iter().map(|l| div().child(l))),
-            )
-            .child(h_flex().flex_none().ml_auto().gap_3().children(self.buttons))
+            .bg(colour.opacity(0.1))
+            .map(|bar| match tight {
+                true => bar
+                    .flex_col()
+                    .gap_1()
+                    .child(words.w_full().child(text))
+                    .child(h_flex().w_full().justify_end().gap_3().children(mark).child(buttons)),
+                false => bar
+                    .items_center()
+                    .child(words.flex_1().children(mark).child(text))
+                    .child(buttons),
+            })
             .into_any_element()
     }
 }
 
 impl QueryDoc {
-    pub(super) fn render_transaction(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_transaction(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session.read(cx);
         if let Some(open) = &session.open {
-            return (session.is_busy() || !open.changes.is_empty()).then(|| self.render_open(open, cx));
+            return (session.is_busy() || !open.changes.is_empty()).then(|| self.render_open(open, window, cx));
         }
-        session.ended.as_ref().map(|e| self.render_ended(e, cx))
+        session.ended.as_ref().map(|e| self.render_ended(e, window, cx))
     }
 
-    fn render_open(&self, open: &Open, cx: &Context<Self>) -> AnyElement {
+    fn render_open(&self, open: &Open, window: &Window, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let busy = self.is_busy(cx);
         let since = open.age(cx.background_executor().now());
@@ -88,7 +108,11 @@ impl QueryDoc {
             false => format!("{}, open for {}", open.summary(), age(since)).into(),
         }];
         lines.extend(open.reaches_everything().into_iter().map(SharedString::from));
-        if since >= TOO_LONG {
+        let low = window.viewport_size().height / window.rem_size() < 40.;
+        if since >= TOO_LONG && low {
+            // Little room: the same in fewer words.
+            lines[0] = format!("{}, and is undone after 5 min", lines[0]).into();
+        } else if since >= TOO_LONG {
             lines.push("It keeps others from changing these rows, and is rolled back after 5 minutes".into());
         }
         let warn = since >= TOO_LONG || lines.len() > 1;
@@ -135,10 +159,10 @@ impl QueryDoc {
                     .on_click(cx.listener(|this, _, window, cx| this.commit(window, cx))),
             ],
         }
-        .draw("transaction", cx)
+        .draw("transaction", window, cx)
     }
 
-    fn render_ended(&self, ended: &Ended, cx: &Context<Self>) -> AnyElement {
+    fn render_ended(&self, ended: &Ended, window: &Window, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let close = Button::new("close-ended")
             .small()
@@ -189,7 +213,10 @@ impl QueryDoc {
                 IconName::CircleX,
                 theme.danger,
                 "Nothing was saved".into(),
-                vec![format!("{}. {}", error.title(), error.explanation())],
+                vec![match error.is_login() && self.session.read(cx).signed_in {
+                    true => "The login ended before it was saved. You are signed in again".into(),
+                    false => format!("{}. {}", error.title(), error.explanation()),
+                }],
                 vec![
                     Button::new("run-lost")
                         .small()
@@ -224,7 +251,7 @@ impl QueryDoc {
                 ],
             ),
         }
-        .draw("transaction-ended", cx)
+        .draw("transaction-ended", window, cx)
     }
 
     fn run_lost(&mut self, window: &mut Window, cx: &mut Context<Self>) {

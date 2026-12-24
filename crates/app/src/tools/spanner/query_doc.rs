@@ -1,6 +1,6 @@
 //! A query tab: its own database, the editor, and what came back.
 
-use super::actions::{Commit, Explain, FormatSql, RollBack, Run, RunAll, Save, Stop};
+use super::actions::{Commit, Explain, FormatSql, RollBack, Run, RunAll, Save, Stop, SwapPane};
 use super::assist::Assist;
 use super::export::Exporter;
 use super::grid::{Grid, GridEvent};
@@ -513,11 +513,41 @@ impl QueryDoc {
     /// The same statements with the same values, on the database that is shown beside Run.
     pub(super) fn run_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let session = self.session.read(cx);
+        if let Some(from) = session.stopped_at() {
+            self.go_on(from, window, cx);
+            return;
+        }
         let jobs = session.outcomes.iter().map(|o| Job {
             kind: classify(&o.job.sql),
             ..o.job.clone()
         });
         self.submit(jobs.collect(), window, cx);
+    }
+
+    /// The rest of a list of which some changes are in place already.
+    fn go_on(&mut self, from: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        if session.is_busy() || self.is_saving(cx) {
+            notice::warn("Wait until the statement before it is done, or stop it", window, cx);
+            return;
+        }
+        let changes = session.outcomes.iter().skip(from).any(|o| o.job.kind.is_change());
+        let project = self.common.project.to_string();
+        if changes && !AppState::can_edit(cx, &project) {
+            questions::switch_editing_on(project.clone(), project, window, cx);
+            return;
+        }
+        self.clear_mistake(cx);
+        self.session.update(cx, |s, cx| s.go_on(from, window, cx));
+    }
+
+    /// From the SQL to the rows, and back.
+    fn swap_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let writing = self.editor.focus_handle(cx).contains_focused(window, cx);
+        match self.session.read(cx).grid().cloned().filter(|_| writing) {
+            Some(grid) => grid.update(cx, |g, cx| g.enter(window, cx)),
+            None => self.write_on(window, cx),
+        }
     }
 
     /// Runs again what failed because nobody was signed in. A change waits for the person who wrote it.
@@ -781,6 +811,11 @@ impl Render for QueryDoc {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rem = window.rem_size();
         let narrow = window.viewport_size().width / rem < 76.;
+        // The least height of the SQL and of the rows, so that a low window has room for the bar.
+        let least = match window.viewport_size().height / rem < 40. {
+            true => (3., 5.),
+            false => (5., 8.),
+        };
         let results = self.render_results(window, cx);
         let form = (!self.params.read(cx).is_empty()).then(|| self.params.clone());
         let editor = v_flex()
@@ -807,8 +842,9 @@ impl Render for QueryDoc {
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
             .on_action(cx.listener(|this, _: &FormatSql, window, cx| this.format(window, cx)))
             .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
+            .on_action(cx.listener(|this, _: &SwapPane, window, cx| this.swap_pane(window, cx)))
             .child(self.render_toolbar(narrow, cx))
-            .child(div().flex_1().min_h_0().map(|area| {
+            .child(div().flex_1().min_h_0().overflow_hidden().map(|area| {
                 match results {
                     None => area.child(editor),
                     Some(results) => area.child(
@@ -817,10 +853,10 @@ impl Render for QueryDoc {
                             .child(
                                 resizable_panel()
                                     .size(rem * 14.)
-                                    .size_range(rem * 5.0..rem * 80.)
+                                    .size_range(rem * least.0..rem * 80.)
                                     .child(editor),
                             )
-                            .child(resizable_panel().size_range(rem * 8.0..rem * 200.).child(results)),
+                            .child(resizable_panel().size_range(rem * least.1..rem * 200.).child(results)),
                     ),
                 }
             }))

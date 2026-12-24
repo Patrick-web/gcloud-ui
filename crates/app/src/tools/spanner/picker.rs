@@ -360,7 +360,7 @@ fn item(line: Line, title: String, current: bool, searching: bool) -> CommandIte
                 .child(icon(IconName::Database))
                 .child(div().flex_1().min_w_0().truncate().child(short_name(name).to_string()))
                 .when(state == "READY_OPTIMIZING", |r| {
-                    r.child(quiet("Optimizing after a restore".into()))
+                    r.child(quiet("Ready, optimizing after a restore".into()))
                 })
                 .when(state == "CREATING", |r| r.child(quiet("Being created".into())))
                 .when(current, |r| r.child(quiet("Open now".into())))

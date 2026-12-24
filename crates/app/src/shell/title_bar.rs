@@ -38,18 +38,22 @@ impl Shell {
                 true => TOOLS[key.1].name.to_string(),
                 false => settings.name_of(&key.0).unwrap_or(&key.0).to_string(),
             };
-            (place, key)
+            let waits = self.tools.get(&key).and_then(|t| t.unsaved_for(cx));
+            let minutes = waits.map_or(0, |w| w.as_secs() / 60);
+            (place, minutes, key)
         });
 
         // Room in letters rather than pixels, so that a larger text size counts as less room.
         let room = window.viewport_size().width / window.rem_size();
         let search_text = room > 66.;
         let says_unsaved = room > 56.;
+        let names_place = room > 80.;
         // The name gets what is left over after everything that must stay visible.
         let window_buttons = gpui_kit::px(80.) / window.rem_size();
         let waiting = match &elsewhere {
             None => 0.,
-            _ if says_unsaved => 8.,
+            _ if names_place => 23.,
+            _ if says_unsaved => 11.,
             _ => 3.,
         };
         let taken =
@@ -130,13 +134,24 @@ impl Shell {
                     .flex_none()
                     .gap_2()
                     .pr_2()
-                    .children(elsewhere.map(|(place, key)| {
+                    .children(elsewhere.map(|(place, minutes, key)| {
+                        let full = match minutes {
+                            0 => format!("Not saved in {place}"),
+                            m => format!("Not saved in {place} for {m} min"),
+                        };
+                        let short = shorten_middle(&place, 16);
+                        let words = match (names_place, minutes) {
+                            (true, 0) => format!("Not saved in {short}"),
+                            (true, m) => format!("Not saved in {short}, {m} min"),
+                            (false, 0) => "Not saved".into(),
+                            (false, m) => format!("Not saved, {m} min"),
+                        };
                         Button::new("unsaved-elsewhere")
                             .small()
-                            .warning()
                             .icon(IconName::LockOpen)
-                            .when(says_unsaved, |b| b.label("Not saved"))
-                            .accessibility_label(format!("Not saved in {place}"))
+                            .map(|b| if minutes > 0 { b.danger() } else { b.warning() })
+                            .when(says_unsaved, |b| b.label(words))
+                            .accessibility_label(full)
                             .tooltip(format!(
                                 "An open transaction in {place} is not saved. Click to go there"
                             ))

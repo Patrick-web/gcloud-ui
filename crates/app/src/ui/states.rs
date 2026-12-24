@@ -153,13 +153,14 @@ fn icon(kind: &ErrorKind) -> IconName {
 
 /// The button that helps with this error, if there is one.
 pub fn remedy_button(id: impl Into<SharedString>, error: &CloudError, retry: &Handler) -> Option<Button> {
+    remedy(id, error, retry, "Try again")
+}
+
+fn remedy(id: impl Into<SharedString>, error: &CloudError, retry: &Handler, label: &'static str) -> Option<Button> {
     let id: SharedString = id.into();
     let button = Button::new(id).small();
     Some(match error.remedy() {
-        Remedy::Retry => button
-            .label("Try again")
-            .icon(IconName::RotateCw)
-            .on_click(on_click(retry)),
+        Remedy::Retry => button.label(label).icon(IconName::RotateCw).on_click(on_click(retry)),
         Remedy::SignIn => button
             .label("Sign in")
             .on_click(|_, window, cx| window.dispatch_action(Box::new(SignIn), cx)),
@@ -176,6 +177,17 @@ pub fn remedy_button(id: impl Into<SharedString>, error: &CloudError, retry: &Ha
 
 /// A failure that leaves the region with nothing else to show.
 pub fn error(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> impl IntoElement + use<> {
+    error_with(id, error, retry, ("Try again", None), cx)
+}
+
+/// The same, with other words on the button and a line about what the button does.
+pub fn error_with(
+    id: &'static str,
+    error: &CloudError,
+    retry: Handler,
+    (label, note): (&'static str, Option<&str>),
+    cx: &App,
+) -> impl IntoElement + use<> {
     let enable = matches!(error.remedy(), Remedy::EnableApi(_));
     block(id, &error.title())
         .child(
@@ -203,17 +215,24 @@ pub fn error(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> 
             h_flex()
                 .pt_2()
                 .gap_2()
-                .children(remedy_button(format!("{id}-action"), error, &retry))
+                .children(remedy(format!("{id}-action"), error, &retry, label))
                 .when(enable, |row| {
                     row.child(
                         Button::new(SharedString::from(format!("{id}-retry")))
                             .small()
                             .ghost()
-                            .label("Try again")
+                            .label(label)
                             .on_click(on_click(&retry)),
                     )
                 }),
         )
+        .children(note.map(|n| {
+            div()
+                .max_w_96()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(n.to_string())
+        }))
 }
 
 /// A failed refresh above data that is still readable.
@@ -249,7 +268,7 @@ pub fn stale_bar(
             .text_sm()
             .bg(cx.theme().warning.opacity(0.12))
             .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning))
-            .child(div().flex_1().min_w_0().truncate().child(text))
+            .child(div().flex_1().min_w_0().child(text))
             .children(remedy_button(format!("{id}-action"), error, &retry)),
     )
 }

@@ -1,7 +1,7 @@
 //! Rows of a table or of a query: the cells, their menus, and what can be copied from them.
 
 use super::Common;
-use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, SelectRow, ToggleRow};
+use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectRow, ToggleRow};
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
 use crate::ui::{self, notice};
@@ -357,10 +357,10 @@ impl Cells {
                 })
             });
         }
-        self.row_items(row, selected, menu)
+        self.row_items(row, col, selected, menu)
     }
 
-    fn row_items(&self, row: usize, selected: &[usize], menu: PopupMenu) -> PopupMenu {
+    fn row_items(&self, row: usize, col: Option<usize>, selected: &[usize], menu: PopupMenu) -> PopupMenu {
         let rows = self.rows_for(row, selected);
         let mut menu = menu;
         let what = match rows.len() {
@@ -382,13 +382,18 @@ impl Cells {
                 Ask::Copy(CopyAs::Rows(rows.clone(), format)),
             ));
         }
-        if let Some(statements) = self.row_statements(row) {
+        if let Some(statements) = self.row_statements(row, col) {
             menu = menu.separator();
             for (label, icon, sql) in statements {
                 menu = menu.item(self.item(label, icon, Ask::Out(GridEvent::Query(sql))));
             }
         }
         menu
+    }
+
+    pub fn sortable(&self) -> Vec<String> {
+        let shown = self.shown.iter().map(|p| &self.fields[*p]);
+        shown.filter(|f| self.can_sort(f)).map(|f| f.name.clone()).collect()
     }
 
     /// The commands of a column, with None for a line between them. The menu of a cell has them
@@ -464,16 +469,23 @@ impl Cells {
     }
 
     /// The row as statements that change it. They only fill a query tab.
-    fn row_statements(&self, row: usize) -> Option<Vec<(&'static str, IconName, String)>> {
+    /// An UPDATE sets only the column that was pointed at, so that it writes over nothing else.
+    fn row_statements(&self, row: usize, col: Option<usize>) -> Option<Vec<(SharedString, IconName, String)>> {
         let table = &self.source.as_ref()?.table;
         let (key, values) = (self.key_of(row)?, self.rows.get(row)?);
         let name = quote_name(&table.name);
         let writable = |f: &Field| table.column(&f.name).is_some_and(|c| c.generated.is_none());
+        let settable = |f: &Field| writable(f) && !table.key.iter().any(|k| k.column == f.name);
+        let pointed = col.and_then(|c| self.field(c)).map(|(_, f)| f);
+        let one = pointed.filter(|f| settable(f)).map(|f| f.name.clone());
         let sets: Vec<String> = self
             .fields
             .iter()
             .zip(values)
-            .filter(|(f, _)| writable(f) && !table.key.iter().any(|k| k.column == f.name))
+            .filter(|(f, _)| match &one {
+                Some(name) => f.name == *name,
+                None => settable(f),
+            })
             .map(|(f, v)| format!("{} = {}", quote_part(&f.name), literal(&f.kind, v)))
             .collect();
         let (columns, row): (Vec<_>, Vec<_>) = self
@@ -486,12 +498,16 @@ impl Cells {
         let mut out = vec![];
         if !sets.is_empty() {
             let sql = format!("UPDATE {name}\nSET {}\nWHERE {key}", sets.join(",\n    "));
-            out.push(("Write an UPDATE of this row", IconName::Pencil, sql));
+            let label = match &one {
+                Some(name) => format!("Write an UPDATE of {name} in this row"),
+                None => "Write an UPDATE of this row".into(),
+            };
+            out.push((label.into(), IconName::Pencil, sql));
         }
         let insert = cloud_core::spanner::export::insert(&table.name, &columns, &row);
-        out.push(("Write an INSERT like this row", IconName::CopyPlus, insert));
+        out.push(("Write an INSERT like this row".into(), IconName::CopyPlus, insert));
         let delete = format!("DELETE FROM {name}\nWHERE {key}");
-        out.push(("Write a DELETE of this row", IconName::Trash, delete));
+        out.push(("Write a DELETE of this row".into(), IconName::Trash, delete));
         Some(out)
     }
 
@@ -753,7 +769,7 @@ impl TableDelegate for Cells {
     ) -> PopupMenu {
         // Opened with the keyboard while whole rows are selected. Cells have a menu of their own.
         let _ = (window, cx);
-        self.row_items(row, &self.selected_rows, menu)
+        self.row_items(row, None, &self.selected_rows, menu)
     }
 
     fn has_more(&self, _: &App) -> bool {
@@ -1144,9 +1160,16 @@ impl Grid {
         }
     }
 
-    fn open_panel(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn open_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel_open = true;
         self.update_panel(cx);
+        if let Some((_, col)) = self.table.read(cx).selected_cell() {
+            // Once the grid has its new, smaller width.
+            let table = self.table.downgrade();
+            window.on_next_frame(move |_, cx| {
+                table.update(cx, |t, cx| t.scroll_to_col(col, cx)).ok();
+            });
+        }
         cx.notify();
     }
 
@@ -1256,6 +1279,24 @@ impl Grid {
         });
     }
 
+    /// The first arrow key chooses a cell, in the selected row if there is one.
+    fn pick_cell(&mut self, cx: &mut Context<Self>) {
+        if self.table.read(cx).selected_cell().is_some() || self.len(cx) == 0 {
+            cx.propagate();
+            return;
+        }
+        let row = self.current(cx).unwrap_or(0);
+        self.table.update(cx, |t, cx| t.set_selected_cell(row, 1, cx));
+    }
+
+    /// The keyboard comes here from somewhere else, with a cell to start from.
+    pub fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_handle(cx).focus(window, cx);
+        if self.current(cx).is_none() && self.len(cx) > 0 {
+            self.table.update(cx, |t, cx| t.set_selected_cell(0, 1, cx));
+        }
+    }
+
     fn select_row(&mut self, cx: &mut Context<Self>) {
         if let Some(row) = self.current(cx) {
             self.table.update(cx, |t, cx| t.set_selected_rows([row], cx));
@@ -1302,6 +1343,7 @@ impl Render for Grid {
             .on_action(cx.listener(|this, _: &CopyCell, window, cx| this.copy(window, cx)))
             .on_action(cx.listener(|this, _: &CopyRowJson, window, cx| this.copy_json(window, cx)))
             .on_action(cx.listener(|this, _: &SelectRow, _, cx| this.select_row(cx)))
+            .on_action(cx.listener(|this, _: &PickCell, _, cx| this.pick_cell(cx)))
             .on_action(cx.listener(|this, _: &FirstRow, _, cx| this.go_to(0, cx)))
             .on_action(cx.listener(|this, _: &LastRow, _, cx| this.go_to(usize::MAX, cx)))
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| this.keyboard_menu(window, cx)))
