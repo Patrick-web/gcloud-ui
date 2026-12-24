@@ -31,6 +31,8 @@ Done: all four set to `false`, then back to `true` only with a test that reprodu
 
 The SQL editor is GPUI Kit's own `Editor` with `EditorState` (https://gpui-kit.com/component/editor.md), not a custom text editor or a plain `Textarea`. Use its completion, hover, decorations and search for S054, S055 and S063. Its SQL grammar is a general one, so check how it colours GoogleSQL (`@{...}` hints, `STRUCT<...>`, `ARRAY<...>`, backtick names, `THEN RETURN`, `@param`). `ShowCompletions` and `ShowHover` have no default shortcut, so bind them. If the Editor can't do something, record it in `docs/decisions` before working around it.
 
+Done: the query tab is the kit's `Editor`. Completion, hover, marks for what ran and for a mistake, and search all come from it; Ctrl+Space and Cmd+I are bound. Its grammar did colour GoogleSQL wrongly, so our tokenizer supplies the colours through the editor's own semantic tokens (no workaround needed). Looked at with `@{...}`, `STRUCT<...>`, `ARRAY<...>`, backticks and `@param` in light and dark (`docs/screens/spanner/query-params-*.png`); that also showed a white editor in dark mode, now fixed with a test.
+
 ## 6. 2026-12-24 09:28: review round 3 before closing the foundation
 
 Round 2 scored States and Safety 3, so the brief asks for round 3 by another fresh subagent, after the photos are retaken. Ask it to try findings 1 to 4 and 8 again in the running app at 1000x700 and at 150%: the test for 8 checks only the cutting function, not the title bar. You can continue Spanner's core meanwhile, but no Spanner screen before the foundation passes.
@@ -48,3 +50,9 @@ Done: looked at the table browser in light and dark at both sizes, with filters,
 ## 8. 2026-12-24 14:28: retake the photos after a fix
 
 Good look and good breaks. `docs/screens/spanner/rows-error-*.png` still shows "0 rows, all loaded" under the failure. The code is fixed and tested, but the photo is older than the fix. Retake the table photos in the next look, at the latest before review round 1, so the reviewer doesn't judge old pictures. No need to stop the query tabs for this.
+
+Done: the table photos are taken again after the fixes, together with those of the query tab.
+
+## 9. 2026-12-24 14:58: the completion menu marks letters nobody typed
+
+`docs/screens/spanner/completion-light-1440.png`: after `o.` with nothing typed, the first two letters of every column are blue ("Or", "Cu", "St"), as if `o.` were part of the match. Mark only what was typed after the dot, with a test. In the same menu, long types are cut without a sign (`PROTO<shop.v1.OrderDetail> ·`): shorten the type, so the table name stays readable. If the kit draws this and offers no way, record it in `docs/decisions`. Small: do it with the next look at the screen.

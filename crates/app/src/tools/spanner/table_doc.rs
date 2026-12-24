@@ -114,6 +114,10 @@ impl TableDoc {
         this
     }
 
+    pub fn database(&self) -> &str {
+        &self.database
+    }
+
     pub fn filters(&self) -> &[Filter] {
         &self.filters
     }

@@ -31,9 +31,22 @@ fn status(o: &Outcome, clock: String) -> String {
     match &o.phase {
         Phase::Waiting => "Waiting".into(),
         Phase::Running if o.held > 0 => format!("Running · {rows} so far · {time}"),
-        Phase::Running => format!("Running · {time}"),
+        Phase::Running => match o.work.as_ref().and_then(|w| w.progress) {
+            Some(p) => format!("Changing the schema · {p}% · {time}"),
+            None if o.is_schema() => format!("Changing the schema · {time}"),
+            None => format!("Running · {time}"),
+        },
         Phase::Held => format!("First {rows} · {time} · from {from} · read {clock}"),
         Phase::Done if o.job.mode == Mode::Plan => format!("Plan, nothing ran · {time} · from {from}"),
+        Phase::Done if o.is_schema() || o.changed.is_some() => {
+            let mut words = o.words();
+            words[..1].make_ascii_uppercase();
+            format!("{words} · {time} · in {from} · {clock}")
+        }
+        Phase::Done if o.total > o.held => {
+            let all = cloud_core::format::count(o.total as i128);
+            format!("First {rows} of {all} · {time} · from {from} · read {clock}")
+        }
         Phase::Done => format!("{rows} · {time} · from {from} · read {clock}"),
         Phase::Failed(_) | Phase::Stopped if o.held > 0 => {
             format!("{rows}, incomplete · {time} · from {from} · read {clock}")
@@ -138,6 +151,21 @@ impl QueryDoc {
             .into_any_element(),
             (Phase::Failed(e), _) if e.kind == ErrorKind::Invalid => self.render_mistake(o, cx),
             (Phase::Failed(e), _) => states::error("query-error", e, again, cx).into_any_element(),
+            (Phase::Stopped, _) if o.is_schema() => states::empty(
+                "No longer followed",
+                "The schema change goes on at the server. It is listed under Operations, where it can be cancelled.",
+                cx,
+            )
+            .into_any_element(),
+            (Phase::Stopped, _) if o.job.how == session::How::Pieces => states::empty(
+                "Stopped",
+                "Pieces that were already saved stay. Some rows may be changed and others not.",
+                cx,
+            )
+            .into_any_element(),
+            (Phase::Stopped, _) if o.job.kind.is_change() => {
+                states::empty("Stopped", "The transaction was rolled back.", cx).into_any_element()
+            }
             (Phase::Stopped, Some(grid)) => {
                 let what = match o.grid.is_some() {
                     true => "These are the rows that came before you stopped it.",
@@ -153,6 +181,24 @@ impl QueryDoc {
             (Phase::NotRun, _) => {
                 states::empty("Not run", "A statement before it failed or was stopped.", cx).into_any_element()
             }
+            (Phase::Done, _) if o.is_schema() => {
+                states::empty("The schema was changed", "The table list shows it as well.", cx).into_any_element()
+            }
+            (Phase::Done, _) if o.job.how == session::How::Pieces => {
+                let rows = plural(o.changed.unwrap_or(0) as i128, "row was", "rows were");
+                states::empty(
+                    &format!("At least {rows} changed"),
+                    "The change is saved. Spanner does not tell the exact number.",
+                    cx,
+                )
+                .into_any_element()
+            }
+            (Phase::Done, _) if o.changed == Some(0) => states::empty(
+                "No rows changed",
+                "No row fits the statement, so there is nothing to save.",
+                cx,
+            )
+            .into_any_element(),
             (Phase::Done, Some(grid)) if o.held == 0 => {
                 let names: Vec<String> = grid.read(cx).cells(cx).fields.iter().map(|f| f.name.clone()).collect();
                 states::empty(

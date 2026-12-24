@@ -3,9 +3,9 @@
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, SharedString, Window};
+use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, rems};
 use std::rc::Rc;
 
 /// Opens with the old name selected, so that typing replaces it. An empty name is not taken.
@@ -47,6 +47,8 @@ pub fn name(
         let give = give.clone();
         dialog
             .title(title.clone())
+            // The kit would close on Enter, also with nothing typed.
+            .on_ok(|_, _, _| false)
             .w(gpui_kit::rems(26.).to_pixels(window.rem_size()))
             .child(
                 v_flex()
@@ -77,4 +79,166 @@ pub fn name(
         let end = s.value().len();
         s.set_selected_range(0..end, cx);
     });
+}
+
+/// A question before something that cannot be taken back lightly. It starts on Cancel, or on the
+/// field where the name has to be typed.
+pub struct Confirm {
+    title: SharedString,
+    text: Vec<SharedString>,
+    code: Option<SharedString>,
+    typed: Option<SharedString>,
+    action: SharedString,
+    cancel: SharedString,
+    danger: bool,
+}
+
+impl Confirm {
+    pub fn new(title: impl Into<SharedString>, action: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            text: vec![],
+            code: None,
+            typed: None,
+            action: action.into(),
+            cancel: "Cancel".into(),
+            danger: false,
+        }
+    }
+
+    pub fn text(mut self, text: impl Into<SharedString>) -> Self {
+        self.text.push(text.into());
+        self
+    }
+
+    /// Exactly what will run.
+    pub fn code(mut self, code: impl Into<SharedString>) -> Self {
+        self.code = Some(code.into());
+        self
+    }
+
+    /// Only goes on after this was typed.
+    pub fn typed(mut self, name: impl Into<SharedString>) -> Self {
+        self.typed = Some(name.into());
+        self
+    }
+
+    pub fn cancel(mut self, label: impl Into<SharedString>) -> Self {
+        self.cancel = label.into();
+        self
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    pub fn ask(self, done: impl Fn(&mut Window, &mut App) + 'static, window: &mut Window, cx: &mut App) {
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let input = cx.new(|cx| InputState::new(window, cx));
+        let cancel_focus = cx.focus_handle();
+        let done = Rc::new(done);
+        let expected = self.typed.clone();
+        let go = {
+            let input = input.clone();
+            move |window: &mut Window, cx: &mut App| {
+                if expected
+                    .as_ref()
+                    .is_some_and(|e| input.read(cx).value().trim() != e.as_ref())
+                {
+                    return;
+                }
+                window.close_dialog(cx);
+                let done = done.clone();
+                window.defer(cx, move |window, cx| done(window, cx));
+            }
+        };
+        let on_enter = go.clone();
+        let _input = Rc::new(
+            window.subscribe(&input, cx, move |_, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => on_enter(window, cx),
+                // The button follows what is typed.
+                InputEvent::Change => window.refresh(),
+                _ => {}
+            }),
+        );
+        let (field, handle, typed) = (input.clone(), cancel_focus.clone(), self.typed.is_some());
+        window.open_dialog(cx, move |dialog, window, cx| {
+            let _keep = _input.clone();
+            let go = go.clone();
+            let rem = window.rem_size();
+            let ready = self
+                .typed
+                .as_ref()
+                .is_none_or(|t| field.read(cx).value().trim() == t.as_ref());
+            let theme = cx.theme();
+            let lines = self.text.iter().enumerate().map(|(i, t)| {
+                div()
+                    .id(("confirm-text", i))
+                    .test_support()
+                    .role(Role::Paragraph)
+                    .aria_label(t.clone())
+                    .child(t.clone())
+            });
+            let code = self.code.as_ref().map(|c| {
+                div()
+                    .id("confirm-code")
+                    .test_support()
+                    .role(Role::Code)
+                    .aria_label(c.clone())
+                    .max_h(rems(14.))
+                    .overflow_y_scroll()
+                    .p_3()
+                    .rounded(theme.radius)
+                    .bg(theme.muted)
+                    .font_family(theme.mono_font_family.clone())
+                    .text_xs()
+                    .child(c.clone())
+            });
+            let ask_name = self.typed.as_ref().map(|name| {
+                let label = format!("Type {name} to go on");
+                v_flex()
+                    .gap_1()
+                    .child(label.clone())
+                    .child(Input::new(&field).aria_label(label))
+            });
+            // The kit would close on Enter, also when the name is not complete.
+            let dialog = dialog.on_ok(|_, _, _| false);
+            dialog.title(self.title.clone()).w(rems(34.).to_pixels(rem)).child(
+                v_flex()
+                    .gap_3()
+                    .pt_2()
+                    .pb_4()
+                    .text_sm()
+                    .children(lines)
+                    .children(code)
+                    .children(ask_name)
+                    .child(
+                        h_flex()
+                            .pt_1()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                Button::new("confirm-cancel")
+                                    .label(self.cancel.clone())
+                                    .track_focus(&handle)
+                                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                            )
+                            .child(
+                                Button::new("confirm-ok")
+                                    .map(|b| if self.danger { b.danger() } else { b.primary() })
+                                    .label(self.action.clone())
+                                    .disabled(!ready)
+                                    .on_click(move |_, window, cx| go(window, cx)),
+                            ),
+                    ),
+            )
+        });
+        match typed {
+            true => input.update(cx, |s, cx| s.focus(window, cx)),
+            false => cancel_focus.focus(window, cx),
+        }
+    }
 }

@@ -173,3 +173,93 @@ Anchor::BottomRight'''
 replace = '''
 Anchor::TopRight'''
 tests = ['a_notice_covers_no_command']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''e.dismiss_lsp_overlays(cx)'''
+replace = '''cx.notify()'''
+tests = ['running_closes_the_list_of_offers']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''if !AppState::can_edit(cx, &project) {'''
+replace = '''if false {'''
+tests = ['a_change_is_refused_while_editing_is_off']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''        self.start(jobs, window, cx);
+    }
+
+    fn stop('''
+replace = '''        self.database = self.session.read(cx).current().map(|o| o.database.clone()).unwrap_or_default();
+        self.start(jobs, window, cx);
+    }
+
+    fn stop('''
+tests = ['run_again_goes_to_the_database_beside_run']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''if !read(&this, index, reader, cx).await {'''
+replace = '''if !read(&this, index, reader, cx).await && false {'''
+tests = ['several_statements_give_a_result_each_and_stop_at_a_failure']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''        self.old = self.grid().cloned();'''
+replace = '''        self.old = None;'''
+tests = ['a_running_query_keeps_the_old_rows_and_can_be_stopped']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''self.held > 0 && matches!'''
+replace = '''false && matches!'''
+tests = ['a_lost_connection_keeps_the_rows_and_says_that_some_are_missing']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''        if tables.is_empty() || !self.is_production(cx) {'''
+replace = '''        if true || tables.is_empty() || !self.is_production(cx) {'''
+tests = ['a_delete_in_production_asks_for_the_table']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''ask = ask.typed(drops.join(", "));'''
+replace = ''''''
+tests = ['a_drop_in_production_asks_for_the_name']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''            Err(error) if transaction::is_unclear(&error) => Ended::Unknown {'''
+replace = '''            Err(error) if false && transaction::is_unclear(&error) => Ended::Unknown {'''
+tests = ['a_commit_without_an_answer_is_not_repeated']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''                self.roll_back(Why::Stopped, cx);'''
+replace = ''''''
+tests = ['stopping_a_change_undoes_all_of_it']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''            Need::End => {'''
+replace = '''            Need::End if false => {}
+            Need::End => {
+                return true;
+                #[allow(unreachable_code)]'''
+tests = ['an_open_transaction_is_kept_alive_and_ends_when_forgotten']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''        if open.is_empty() {
+            self.close_now'''
+replace = '''        if true {
+            self.close_now'''
+tests = ['closing_or_switching_asks_while_something_is_not_saved']
+
+[[mutant]]
+file = "crates/app/src/ui/prompt.rs"
+find = '''            let dialog = dialog.on_ok(|_, _, _| false);'''
+replace = ''''''
+tests = ['a_drop_in_production_asks_for_the_name']

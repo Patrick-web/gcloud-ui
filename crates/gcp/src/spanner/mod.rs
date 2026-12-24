@@ -214,7 +214,7 @@ impl Answer {
 }
 
 /// An open read-write transaction.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Transaction {
     session: String,
     id: String,

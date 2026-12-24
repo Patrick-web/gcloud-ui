@@ -1,20 +1,22 @@
 //! A query tab: its own database, the editor, and what came back.
 
-use super::actions::{Explain, FormatSql, Run, RunAll, Save, Stop};
+use super::actions::{Commit, Explain, FormatSql, RollBack, Run, RunAll, Save, Stop};
 use super::assist::Assist;
 use super::export::Exporter;
 use super::grid::{Grid, GridEvent};
 use super::params::{ParamForm, ParamsChanged};
 use super::picker::{Picked, Picker};
-use super::session::{Job, Phase, Session, SessionEvent};
+use super::session::{How, Job, Phase, Session, SessionEvent};
+use super::transaction::Why;
 use super::{Common, DocEvent, read_as};
 use crate::shell::questions;
 use crate::state::AppState;
-use crate::ui::{self, notice, prompt};
+use crate::ui::prompt::{self, Confirm};
+use crate::ui::{self, notice};
 use cloud_core::format::short_name;
 use cloud_core::settings::SavedQuery;
 use cloud_core::spanner::request::{Param, explain, word_at};
-use cloud_core::spanner::sql::{classify, format, params, statement_at, statements};
+use cloud_core::spanner::sql::{Kind, Verb, classify, format, params, statement_at, statements};
 use cloud_gcp::spanner::Mode;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
@@ -26,10 +28,14 @@ use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizable};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, div, relative};
+use gpui_kit::{
+    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, div, relative,
+};
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
+
+const BUSY_SAVING: &str = "The transaction is being saved. This takes a moment.";
 
 pub struct QueryDoc {
     pub(super) common: Common,
@@ -82,7 +88,7 @@ impl QueryDoc {
             state
         });
         let params = cx.new(|_| ParamForm::new(common.clone(), known));
-        let session = cx.new(|_| Session::new(common.clone()));
+        let session = cx.new(|cx| Session::new(common.clone(), cx));
         let exporter = cx.new(|_| Exporter::default());
         common.catalog.update(cx, |c, cx| c.need_schema(&database, cx));
         let subscriptions = vec![
@@ -99,9 +105,13 @@ impl QueryDoc {
                 this.listen(window, cx);
                 cx.notify();
             }),
-            cx.subscribe(&session, |this, _, event: &SessionEvent, cx| {
-                let SessionEvent::Failed(index) = event;
-                this.mark_mistake(*index, cx);
+            cx.subscribe(&session, |this, _, event: &SessionEvent, cx| match event {
+                SessionEvent::Failed(index) => this.mark_mistake(*index, cx),
+                SessionEvent::Transaction => cx.emit(DocEvent::Changed),
+                SessionEvent::Saved(database) => cx.emit(DocEvent::Written(database.clone())),
+                SessionEvent::SchemaChanged(database) => {
+                    this.common.catalog.update(cx, |c, cx| c.load_schema(database, cx));
+                }
             }),
             cx.observe(&exporter, |_, _, cx| cx.notify()),
             cx.observe(&common.prefs, |_, _, cx| cx.notify()),
@@ -156,6 +166,45 @@ impl QueryDoc {
         self.params.update(cx, |p, cx| p.follow(&sql, &database, window, cx));
     }
 
+    /// What would be lost by closing this tab.
+    pub fn unsaved(&self, cx: &App) -> Option<String> {
+        let open = self.session.read(cx).open.as_ref()?;
+        Some(open.summary())
+    }
+
+    pub fn is_saving(&self, cx: &App) -> bool {
+        self.session.read(cx).open.as_ref().is_some_and(|o| o.committing)
+    }
+
+    fn choose_database(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(changes) = self.unsaved(cx).filter(|_| name != self.database) else {
+            self.set_database(name, window, cx);
+            return;
+        };
+        if self.is_saving(cx) {
+            notice::warn(BUSY_SAVING, window, cx);
+            return;
+        }
+        let view = cx.entity();
+        let to = short_name(&name).to_string();
+        Confirm::new(format!("Roll back and switch to {to}?"), "Roll back and switch")
+            .text(format!(
+                "The open transaction holds {changes} that are not saved. Switching the database undoes them."
+            ))
+            .cancel("Keep it open")
+            .danger()
+            .ask(
+                move |window, cx| {
+                    view.update(cx, |this, cx| {
+                        this.session.update(cx, |s, cx| s.roll_back(Why::Asked, cx));
+                        this.set_database(name.clone(), window, cx);
+                    })
+                },
+                window,
+                cx,
+            );
+    }
+
     fn set_database(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         self.common.catalog.update(cx, |c, cx| c.need_schema(&name, cx));
         *self.assist.database.borrow_mut() = name.clone();
@@ -171,7 +220,11 @@ impl QueryDoc {
         let view = cx.weak_entity();
         let done = move |picked, window: &mut Window, cx: &mut App| {
             if let Picked::Database(name) = picked {
-                view.update(cx, |this, cx| this.set_database(name, window, cx)).ok();
+                // The picker is still closing, and a question may follow.
+                let view = view.clone();
+                window.defer(cx, move |window, cx| {
+                    view.update(cx, |this, cx| this.choose_database(name, window, cx)).ok();
+                });
             }
         };
         let picker = cx.new(|cx| Picker::new(project, catalog, current, true, done, window, cx));
@@ -194,7 +247,7 @@ impl QueryDoc {
         }
     }
 
-    fn run(&mut self, all: bool, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+    fn run(&mut self, all: bool, mode: Mode, how: How, window: &mut Window, cx: &mut Context<Self>) {
         let sql = self.sql(cx);
         let ranges = match all {
             true => statements(&sql),
@@ -204,36 +257,192 @@ impl QueryDoc {
             notice::warn("There is no statement to run", window, cx);
             return;
         }
-        let mut jobs = vec![];
         let names: Vec<String> = ranges.iter().flat_map(|r| params(&sql[r.clone()])).collect();
         let Some(values) = self.params.update(cx, |p, cx| p.values(&names, window, cx)) else {
             return;
         };
-        for range in ranges {
+        let jobs = ranges.into_iter().map(|range| {
             let text = sql[range.clone()].to_string();
             let used = params(&text);
-            jobs.push(Job {
+            Job {
                 kind: classify(&text),
                 params: values.iter().filter(|v| used.contains(&v.0)).cloned().collect(),
                 sql: text,
                 range,
                 mode,
-            });
+                how,
+            }
+        });
+        self.submit(jobs.collect(), window, cx);
+    }
+
+    /// Everything that runs comes through here: nothing changes without its question or transaction.
+    pub(super) fn submit(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let open = session.open.is_some();
+        if open && (session.is_busy() || self.is_saving(cx)) {
+            notice::warn("Wait until the statement before it is done, or stop it", window, cx);
+            return;
         }
-        if mode != Mode::Plan && jobs.iter().any(|j| j.kind.is_change()) {
+        let schema = jobs.iter().filter(|j| matches!(j.kind, Kind::Ddl { .. })).count();
+        let planning = jobs.iter().any(|j| j.mode == Mode::Plan);
+        if schema > 0 && planning {
+            notice::warn("A schema change has no plan", window, cx);
+            return;
+        }
+        if schema > 0 && schema < jobs.len() {
+            let text = "A schema change cannot run together with other statements. Select one kind and run that.";
+            notice::warn(text, window, cx);
+            return;
+        }
+        if !planning && jobs.iter().any(|j| j.kind.is_change()) {
             let project = self.common.project.to_string();
             if !AppState::can_edit(cx, &project) {
                 questions::switch_editing_on(project.clone(), project, window, cx);
                 return;
             }
         }
-        self.start(jobs, window, cx);
+        let alone = schema > 0 || jobs.iter().any(|j| j.how == How::Pieces);
+        if alone && open {
+            notice::warn("Commit or roll back the open transaction first", window, cx);
+        } else if schema > 0 {
+            self.ask_schema(jobs, window, cx);
+        } else if alone {
+            self.ask_pieces(jobs, window, cx);
+        } else {
+            self.start(jobs, window, cx);
+        }
+    }
+
+    fn is_production(&self, cx: &App) -> bool {
+        AppState::settings(cx).is_production(&self.common.project)
+    }
+
+    /// Shows the statements first. They run as one piece of work on the server.
+    fn ask_schema(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
+        let sql = jobs.iter().map(|j| j.sql.trim()).collect::<Vec<_>>().join(";\n\n");
+        let drops: Vec<String> = jobs
+            .iter()
+            .filter_map(|j| match &j.kind {
+                Kind::Ddl { drops } => drops.clone(),
+                _ => None,
+            })
+            .collect();
+        let range = jobs.first().map_or(0, |j| j.range.start)..jobs.last().map_or(0, |j| j.range.end);
+        let job = Job {
+            sql: sql.clone(),
+            range,
+            kind: Kind::Ddl {
+                drops: drops.first().cloned(),
+            },
+            params: vec![],
+            mode: Mode::Run,
+            how: How::Normal,
+        };
+        let place = short_name(&self.database).to_string();
+        let mut ask = Confirm::new(format!("Change the schema of {place}?"), "Change the schema")
+            .text("These statements run one after the other. A schema change cannot be rolled back.")
+            .code(sql);
+        if !drops.is_empty() {
+            ask = ask
+                .text(format!("{} will be gone, with everything in it.", drops.join(", ")))
+                .danger();
+            if self.is_production(cx) {
+                ask = ask.typed(drops.join(", "));
+            }
+        }
+        let view = cx.entity();
+        ask.ask(
+            move |window, cx| view.update(cx, |this, cx| this.start(vec![job.clone()], window, cx)),
+            window,
+            cx,
+        );
+    }
+
+    /// Explains what is given up by leaving the transaction out.
+    fn ask_pieces(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
+        let one = match jobs.as_slice() {
+            [job] => match &job.kind {
+                Kind::Dml { verb, table, .. } if *verb != Verb::Insert => Some((*verb, table.clone(), job.sql.clone())),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((verb, table, sql)) = one else {
+            notice::warn("Only one UPDATE or DELETE at a time can run in pieces", window, cx);
+            return;
+        };
+        let mut ask = Confirm::new(
+            format!("Run this {} in pieces, without a transaction?", verb.word()),
+            "Run in pieces",
+        )
+        .text("Spanner splits the work and saves each piece at once. That suits very many rows, more than one transaction can hold.")
+        .text("There is no preview and it cannot be rolled back. If it stops half way, some rows are changed and others are not. A row can be reached more than once, so the statement must give the same result when it is repeated.")
+        .text("Spanner only tells the least number of rows that it changed.")
+        .code(sql)
+        .danger();
+        if verb == Verb::Delete && self.is_production(cx) {
+            ask = ask.typed(table);
+        }
+        let view = cx.entity();
+        ask.ask(
+            move |window, cx| view.update(cx, |this, cx| this.start(jobs.clone(), window, cx)),
+            window,
+            cx,
+        );
+    }
+
+    // The transaction
+
+    pub(super) fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let Some(open) = session.open.as_ref().filter(|o| !o.committing) else {
+            return;
+        };
+        if session.is_busy() {
+            notice::warn("Wait until the statement is done, or stop it", window, cx);
+            return;
+        }
+        let project = self.common.project.to_string();
+        if !AppState::can_edit(cx, &project) {
+            questions::switch_editing_on(project.clone(), project, window, cx);
+            return;
+        }
+        let tables = open.deletes_from();
+        if tables.is_empty() || !self.is_production(cx) {
+            self.session.update(cx, |s, cx| s.commit(cx));
+            return;
+        }
+        let deleted = tables.join(", ");
+        let session = self.session.clone();
+        Confirm::new(format!("Delete from {deleted} in production?"), "Commit")
+            .text(format!(
+                "The transaction changes {}. After the commit they cannot be brought back.",
+                open.summary()
+            ))
+            .typed(deleted)
+            .danger()
+            .ask(move |_, cx| session.update(cx, |s, cx| s.commit(cx)), window, cx);
+    }
+
+    pub(super) fn roll_back(&mut self, cx: &mut Context<Self>) {
+        if self.is_busy(cx) {
+            self.cancel(cx);
+        }
+        self.session.update(cx, |s, cx| s.roll_back(Why::Asked, cx));
     }
 
     fn start(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_mistake(cx);
+        // The list of offers would lie over the rows.
+        self.editor.update(cx, |e, cx| e.dismiss_lsp_overlays(cx));
         let colour = cx.theme().primary.opacity(0.08);
-        let marks = jobs.iter().map(|j| {
+        let text = self.sql(cx);
+        // Only where they still stand, after the text was changed.
+        let there = jobs
+            .iter()
+            .filter(|j| j.how == How::Normal && text.get(j.range.clone()) == Some(&*j.sql));
+        let marks = there.map(|j| {
             RangeDecoration::new(j.range.clone())
                 .with_style(RangeDecorationStyle::Fill)
                 .with_color(colour)
@@ -244,13 +453,14 @@ impl QueryDoc {
         self.session.update(cx, |s, cx| s.run(jobs, &database, window, cx));
     }
 
-    /// The same statements with the same values, on the database they ran on.
+    /// The same statements with the same values, on the database that is shown beside Run.
     pub(super) fn run_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let session = self.session.read(cx);
-        let jobs = session.outcomes.iter().map(|o| o.job.clone()).collect();
-        let database = session.current().map(|o| o.database.clone()).unwrap_or_default();
-        self.clear_mistake(cx);
-        self.session.update(cx, |s, cx| s.run(jobs, &database, window, cx));
+        let jobs = session.outcomes.iter().map(|o| Job {
+            kind: classify(&o.job.sql),
+            ..o.job.clone()
+        });
+        self.submit(jobs.collect(), window, cx);
     }
 
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -422,25 +632,42 @@ impl QueryDoc {
                 .into_any_element(),
             false => DropdownButton::new("run-group")
                 .small()
-                .primary()
+                // While something waits to be saved, Commit is the main thing.
+                .map(|b| match self.session.read(cx).open.is_some() {
+                    true => b.outline(),
+                    false => b.primary(),
+                })
                 .button(
                     Button::new("run")
                         .icon(IconName::Play)
                         .label("Run")
                         .tooltip_with_action("Run the statement at the cursor", &Run, Some("Query"))
-                        .on_click(cx.listener(|this, _, window, cx| this.run(false, Mode::Run, window, cx))),
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.run(false, Mode::Run, How::Normal, window, cx)),
+                        ),
                 )
                 .menu_accessibility_label("More ways to run")
-                .dropdown_menu(move |menu, _, _| {
-                    let item = |label: &'static str, all: bool, mode: Mode| {
+                .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
+                    let item = |label: &'static str, all: bool, mode: Mode, how: How| {
                         let view = view.clone();
-                        PopupMenuItem::new(label)
-                            .on_click(move |_, window, cx| view.update(cx, |this, cx| this.run(all, mode, window, cx)))
+                        PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                            view.update(cx, |this, cx| this.run(all, mode, how, window, cx))
+                        })
                     };
-                    menu.item(item("Run every statement", true, Mode::Run).action(Box::new(RunAll)))
+                    menu.item(item("Run every statement", true, Mode::Run, How::Normal).action(Box::new(RunAll)))
                         .separator()
-                        .item(item("Show the plan, without running", false, Mode::Plan).action(Box::new(Explain)))
-                        .item(item("Run and measure each step", false, Mode::Profile))
+                        .item(
+                            item("Show the plan, without running", false, Mode::Plan, How::Normal)
+                                .action(Box::new(Explain)),
+                        )
+                        .item(item("Run and measure each step", false, Mode::Profile, How::Normal))
+                        .separator()
+                        .item(item(
+                            "Run in pieces, without a transaction…",
+                            false,
+                            Mode::Run,
+                            How::Pieces,
+                        ))
                 })
                 .into_any_element(),
         };
@@ -504,9 +731,13 @@ impl Render for QueryDoc {
         v_flex()
             .key_context("Query")
             .size_full()
-            .on_action(cx.listener(|this, _: &Run, window, cx| this.run(false, Mode::Run, window, cx)))
-            .on_action(cx.listener(|this, _: &RunAll, window, cx| this.run(true, Mode::Run, window, cx)))
-            .on_action(cx.listener(|this, _: &Explain, window, cx| this.run(false, Mode::Plan, window, cx)))
+            .on_action(cx.listener(|this, _: &Run, window, cx| this.run(false, Mode::Run, How::Normal, window, cx)))
+            .on_action(cx.listener(|this, _: &RunAll, window, cx| this.run(true, Mode::Run, How::Normal, window, cx)))
+            .on_action(cx.listener(|this, _: &Commit, window, cx| this.commit(window, cx)))
+            .on_action(cx.listener(|this, _: &RollBack, _, cx| this.roll_back(cx)))
+            .on_action(
+                cx.listener(|this, _: &Explain, window, cx| this.run(false, Mode::Plan, How::Normal, window, cx)),
+            )
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
             .on_action(cx.listener(|this, _: &FormatSql, window, cx| this.format(window, cx)))
             .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
@@ -527,5 +758,6 @@ impl Render for QueryDoc {
                     ),
                 }
             }))
+            .children(self.render_transaction(window, cx))
     }
 }

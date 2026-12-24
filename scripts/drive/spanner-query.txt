@@ -1,0 +1,80 @@
+# The query tabs of Spanner.
+!project northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+key cmd-t
+wait 200
+!photo spanner/query-empty
+type "SELECT o.OrderId, o.Status, o.Total, c.Name, c.Country FROM Orders AS o JOIN Customers AS c USING (CustomerId) WHERE o.Total > 20 ORDER BY o.Total DESC LIMIT 200"
+key cmd-shift-f
+key cmd-enter
+!until 10 id:result-status
+wait 800
+!photo spanner/query-result
+key cmd-y
+wait 300
+!snap spanner/history
+key cmd-t
+type "SELECT @{USE_ADDITIONAL_PARALLELISM=TRUE} STRUCT<n INT64, s STRING>(1, 'one') AS pair, ARRAY<INT64>[1, 2] AS list, `Group`.Name FROM `Group` WHERE Name = @name -- a note"
+wait 500
+!photo spanner/query-params
+key cmd-t
+type "SELECT 1 AS one; SELECT * FROM Ordrs; SELECT 3"
+key cmd-shift-enter
+!until 10 id:query-mistake
+wait 300
+!photo spanner/query-mistake
+key cmd-t
+type "SELECT Status, COUNT(*) AS n FROM Orders WHERE Total > 10 GROUP BY Status ORDER BY n"
+key alt-cmd-enter
+!until 10 id:plan
+wait 300
+!snap spanner/plan
+click label:"More ways to run"
+wait 200
+!snap spanner/run-menu
+click role:MenuItem label:"Run and measure each step"
+wait 1000
+!photo spanner/profile
+key cmd-t
+type "SELECT * FROM Events"
+key cmd-enter
+!until 10 id:load-more
+wait 300
+!photo spanner/query-long
+key cmd-t
+type "SELECT o.OrderId, c.Name FROM Orders AS o JOIN Customers AS c USING (CustomerId) WHERE o."
+key ctrl-space
+wait 500
+!photo spanner/completion
+key escape
+key cmd-a
+type "SELECT * FROM Orders"
+key escape
+key cmd-i
+wait 500
+!snap spanner/hover
+key escape
+!fault executeStreamingSql slow=20000
+key cmd-enter
+wait 1500
+!photo spanner/query-running
+key escape
+wait 300
+!snap spanner/query-stopped
+!faults clear
+key cmd-s
+wait 300
+!snap spanner/save-query
+type "Orders of today"
+key enter
+wait 500
+key alt-cmd-s
+wait 300
+!photo spanner/saved

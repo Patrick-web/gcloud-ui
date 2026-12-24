@@ -5,6 +5,7 @@ use super::switcher::Switcher;
 use super::{questions, settings_view, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
+use crate::ui::prompt::Confirm;
 use crate::ui::{self, notice, states};
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::assets::IconName;
@@ -53,6 +54,15 @@ impl Shell {
                 });
             }),
         ];
+        let shell = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let unsaved = |s: &Self, cx: &App| s.tools.values().any(|t| !t.unsaved(cx).is_empty());
+            if !shell.read_with(cx, |s, cx| unsaved(s, cx)).unwrap_or(false) {
+                return true;
+            }
+            shell.update(cx, |s, cx| s.quit(window, cx)).ok();
+            false
+        });
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut this = Self {
@@ -103,9 +113,41 @@ impl Shell {
         on::<SwitchProject>(window, cx, Self::open_switcher);
         on::<OpenSettings>(window, cx, |_, window, cx| settings_view::open(window, cx));
         on::<ShowShortcuts>(window, cx, |_, window, cx| shortcuts::open(window, cx));
+        on::<Quit>(window, cx, Self::quit);
         on::<ZoomIn>(window, cx, |s, _, cx| s.zoom(Some(1), cx));
         on::<ZoomOut>(window, cx, |s, _, cx| s.zoom(Some(-1), cx));
         on::<ZoomReset>(window, cx, |s, _, cx| s.zoom(None, cx));
+    }
+
+    /// Asks first when something is not saved, in whichever project it is.
+    pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let unsaved: Vec<String> = self.tools.values().flat_map(|t| t.unsaved(cx)).collect();
+        if unsaved.is_empty() {
+            cx.quit();
+            return;
+        }
+        let mut ask = Confirm::new("Roll back and quit?", "Roll back and quit")
+            .cancel("Keep it open")
+            .danger();
+        for line in unsaved {
+            ask = ask.text(line);
+        }
+        let shell = cx.entity();
+        ask.text("These changes are not saved. Quitting undoes them.").ask(
+            move |_, cx| {
+                shell.update(cx, |s, cx| s.tools.values().for_each(|t| t.abandon(cx)));
+                // Lets the servers hear of it. They end it by themselves otherwise.
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(400))
+                        .await;
+                    cx.update(|cx| cx.quit());
+                })
+                .detach();
+            },
+            window,
+            cx,
+        );
     }
 
     pub fn state(&self) -> &ShellState {

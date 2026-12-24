@@ -16,7 +16,12 @@ fn main() {
         .run(move |cx| {
             gcloud_ui::init(cloud, data_dir, cx);
             gcloud_ui::shell::actions::set_menus(cx);
-            cx.on_action(|_: &gcloud_ui::shell::actions::Quit, cx| cx.quit());
+            // The shell hears Quit as well, and asks when something is not saved.
+            cx.on_action(|_: &gcloud_ui::shell::actions::Quit, cx| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            });
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

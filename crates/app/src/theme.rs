@@ -51,3 +51,25 @@ pub fn apply(appearance: Appearance, font_size: f32, cx: &mut App) {
         theme.mono_font_size = px(font_size * 13.0 / 16.0);
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::TestAppContext;
+    use gpui_kit::component::ActiveTheme as _;
+
+    /// A theme without its own editor colours gets those of the light one, also in the dark.
+    #[gpui_kit::test]
+    fn the_editor_follows_light_and_dark(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            init(cx);
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                apply(appearance, 16., cx);
+                let theme = cx.theme();
+                let editor = theme.highlight_theme.style.editor_background;
+                assert_eq!(editor, Some(theme.background), "{appearance:?}");
+            }
+        });
+    }
+}

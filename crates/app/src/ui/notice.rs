@@ -1,13 +1,18 @@
 //! Short messages in the corner. They read well to screen readers, which plain ones do not.
 
 use gpui_kit::component::button::Button;
-use gpui_kit::component::notification::Notification;
+use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div};
 use std::rc::Rc;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Without the kit's own message, whose empty line would push the text below its icon.
+fn plain(kind: NotificationType) -> Notification {
+    Notification::new().with_type(kind)
+}
 
 fn push(
     note: Notification,
@@ -43,7 +48,7 @@ fn push(
 }
 
 pub fn done(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    push(Notification::success(""), text.into(), None, window, cx);
+    push(plain(NotificationType::Success), text.into(), None, window, cx);
 }
 
 /// Done, with one thing that makes sense next, such as showing the file.
@@ -56,7 +61,7 @@ pub fn done_with(
 ) {
     let action = Some((label.into(), Rc::new(run) as Run));
     push(
-        Notification::success("").autohide(false),
+        plain(NotificationType::Success).autohide(false),
         text.into(),
         action,
         window,
@@ -66,10 +71,22 @@ pub fn done_with(
 
 /// Stays until it is closed.
 pub fn warn(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    push(Notification::warning("").autohide(false), text.into(), None, window, cx);
+    push(
+        plain(NotificationType::Warning).autohide(false),
+        text.into(),
+        None,
+        window,
+        cx,
+    );
 }
 
 /// Stays until it is closed.
 pub fn failed(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    push(Notification::error("").autohide(false), text.into(), None, window, cx);
+    push(
+        plain(NotificationType::Error).autohide(false),
+        text.into(),
+        None,
+        window,
+        cx,
+    );
 }

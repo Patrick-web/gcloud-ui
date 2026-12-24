@@ -1202,11 +1202,15 @@ fn a_hundred_thousand_rows_scroll_without_waiting(cx: &mut TestAppContext) {
     ui.press("cmd-down");
     ui.until_text("Row 100000");
     // Each step draws the whole window, in a build without optimisation.
-    let started = std::time::Instant::now();
-    for _ in 0..30 {
+    // The middle one counts, so that other work on this computer does not decide.
+    let mut steps = vec![];
+    for _ in 0..31 {
+        let started = std::time::Instant::now();
         ui.press("pageup");
+        steps.push(started.elapsed());
     }
-    let each = started.elapsed() / 30;
+    steps.sort();
+    let each = steps[15];
     eprintln!("each step took {each:?}");
     assert!(each.as_millis() < 100, "{each:?}");
 }
@@ -1740,4 +1744,361 @@ fn a_query_is_saved_found_renamed_and_deleted(cx: &mut TestAppContext) {
     ui.until_text("No saved queries");
     ui.click_label("Undo");
     ui.until_text("Weekly check, SELECT 1 AS one");
+}
+
+#[gpui_kit::test]
+fn running_closes_the_list_of_offers(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-t");
+    typed(&mut ui, "SELECT Status AS n FROM Orders ORDER BY n");
+    assert!(!offered(&mut ui).is_empty());
+    ui.press("cmd-enter");
+    until_result(&mut ui, "5,000 rows");
+    assert!(ui.labels_of(Role::MenuItem).is_empty(), "it would lie over the rows");
+}
+
+// Changes and transactions
+
+const ONE_ORDER: &str = "UPDATE Orders SET Note = 'checked' WHERE OrderId = 'ORD-1000001'";
+const COUNT_CHECKED: &str = "SELECT COUNT(*) AS n FROM Orders WHERE Note = 'checked'";
+
+/// The orders database with editing switched on.
+fn editing(production: bool, cx: &mut TestAppContext) -> Ui<'_> {
+    let ui = orders(cx);
+    ui.cx.update(|cx| {
+        gcloud_ui::state::AppState::edit_settings(cx, |s| s.set_production(PROD, production));
+        gcloud_ui::state::AppState::set_editing(cx, PROD, true);
+    });
+    ui
+}
+
+fn replace_sql(ui: &mut Ui, text: &str) {
+    ui.press("cmd-a");
+    ui.input(text);
+    ui.press("escape");
+}
+
+/// Runs what is at the cursor and waits for its line in the footer.
+fn run_and_wait(ui: &mut Ui, text: &str, footer: &str) {
+    replace_sql(ui, text);
+    ui.press("cmd-enter");
+    until_status(ui, footer);
+}
+
+fn until_status(ui: &mut Ui, start: &str) {
+    let start = start.to_string();
+    ui.until(&start.clone(), move |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().is_some_and(|l| l.starts_with(&start)))
+    });
+}
+
+fn bar(ui: &mut Ui, id: &str) -> String {
+    ui.find(id)
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// How many orders carry the note, as another tab sees it.
+fn checked(ui: &mut Ui) -> String {
+    ui.press("cmd-t");
+    ui.input(COUNT_CHECKED);
+    ui.press("cmd-enter");
+    ui.until_text("from orders");
+    let n = ui.with(|w, _| {
+        let cells = w.find_all_by_role(Role::GridCell);
+        cells
+            .iter()
+            .filter(|c| c.visible())
+            .filter_map(|c| c.label().map(str::to_string))
+            .next_back()
+    });
+    n.unwrap_or_default()
+}
+
+fn end_waits(ui: &mut Ui) {
+    let started = std::time::Instant::now();
+    while ui.fake.open_transactions() > 0 {
+        ui.settle();
+        assert!(started.elapsed().as_secs() < 5, "the transaction is still open");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[gpui_kit::test]
+fn a_change_waits_with_its_rows_until_it_is_committed(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    assert!(ui.shows("ORD-1000001"), "the changed row is shown");
+    assert!(ui.shows("checked"));
+    let said = bar(&mut ui, "transaction");
+    assert!(said.starts_with("Not saved yet. 1 row in Orders in orders"), "{said}");
+    assert!(active_tab(&mut ui).ends_with("not saved yet"));
+    assert_eq!(ui.fake.open_transactions(), 1);
+    assert_eq!(checked(&mut ui), "0", "nobody else sees it");
+    ui.press("ctrl-shift-tab");
+    ui.click("commit");
+    ui.until_text("Saved at");
+    assert!(bar(&mut ui, "transaction-ended").ends_with("1 row in Orders"));
+    assert_eq!(ui.fake.open_transactions(), 0);
+    assert_eq!(checked(&mut ui), "1");
+}
+
+#[gpui_kit::test]
+fn rolling_back_changes_nothing(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    ui.press("ctrl-cmd-backspace");
+    ui.until_text("Rolled back. Nothing was changed");
+    end_waits(&mut ui);
+    assert_eq!(ui.fake.count(":commit"), 0);
+    assert_eq!(checked(&mut ui), "0");
+}
+
+#[gpui_kit::test]
+fn changes_and_reads_join_one_transaction(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    run_and_wait(&mut ui, COUNT_CHECKED, "1 row ·");
+    let seen = ui.labels_of(Role::GridCell);
+    assert_eq!(seen.last().map(String::as_str), Some("1"), "a read sees the change");
+    run_and_wait(
+        &mut ui,
+        "DELETE FROM LateRefunds WHERE true;\nUPDATE Customers SET Name = 'Renamed' WHERE CustomerId IS NOT NULL AND Country = 'IS'",
+        "",
+    );
+    ui.press("cmd-shift-enter");
+    ui.until_text("in Customers");
+    let said = bar(&mut ui, "transaction");
+    assert!(said.contains("1 row in Orders"), "{said}");
+    assert!(said.contains("0 rows in LateRefunds"), "{said}");
+    assert_eq!(ui.fake.count(":beginTransaction"), 1, "all in the same one");
+    // A mistake leaves the changes before it alone.
+    run_and_wait(&mut ui, "UPDATE Ordrs SET Note = 'x' WHERE true", "Failed");
+    assert!(bar(&mut ui, "transaction").contains("1 row in Orders"));
+    ui.press("ctrl-cmd-enter");
+    ui.until_text("Saved at");
+}
+
+#[gpui_kit::test]
+fn a_change_of_no_rows_leaves_nothing_open(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(
+        &mut ui,
+        "UPDATE Orders SET Note = 'x' WHERE OrderId = 'none'",
+        "0 rows changed",
+    );
+    ui.until_text("No rows changed");
+    assert!(ui.find("transaction").is_none());
+    end_waits(&mut ui);
+}
+
+#[gpui_kit::test]
+fn a_delete_in_production_asks_for_the_table(cx: &mut TestAppContext) {
+    let mut ui = editing(true, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, "DELETE FROM Payments WHERE true", "");
+    ui.until_text("in Payments");
+    assert!(ui.find("transaction-production").is_some());
+    let said = bar(&mut ui, "transaction");
+    assert!(said.contains("The DELETE reaches every row of Payments"), "{said}");
+    ui.click("commit");
+    ui.until_text("Delete from Payments in production?");
+    ui.input("Payment");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(ui.fake.count(":commit"), 0, "the name is not complete");
+    assert!(ui.find("confirm-ok").unwrap().disabled() == Some(true));
+    ui.input("s");
+    ui.press("enter");
+    ui.until_text("Saved at");
+    assert_eq!(ui.fake.count(":commit"), 1);
+}
+
+#[gpui_kit::test]
+fn an_open_transaction_is_kept_alive_and_ends_when_forgotten(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    let before = ui.fake.count(SQL);
+    let pass = |ui: &mut Ui, seconds: u64| {
+        for _ in 0..seconds {
+            ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+            ui.settle();
+        }
+    };
+    pass(&mut ui, 11);
+    ui.until("two signs of life", |_, _| true);
+    let started = std::time::Instant::now();
+    while ui.fake.count(SQL) < before + 1 {
+        ui.settle();
+        assert!(started.elapsed().as_secs() < 5, "no sign of life");
+    }
+    assert!(!bar(&mut ui, "transaction").contains("keeps others"));
+    pass(&mut ui, 50);
+    let said = bar(&mut ui, "transaction");
+    assert!(
+        said.contains("open for 1 min") && said.contains("keeps others"),
+        "{said}"
+    );
+    pass(&mut ui, 245);
+    ui.until_text("It was open for 5 minutes. Nothing was changed");
+    end_waits(&mut ui);
+    assert_eq!(checked(&mut ui), "0");
+}
+
+#[gpui_kit::test]
+fn closing_or_switching_asks_while_something_is_not_saved(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    ui.press("cmd-w");
+    ui.until_text("holds 1 row in Orders");
+    // Enter means no.
+    ui.press("enter");
+    ui.until_gone("Roll back and close?");
+    assert_eq!(ui.fake.open_transactions(), 1);
+
+    ui.click("query-database");
+    ui.until_text("warehouse in Commerce main");
+    ui.input("warehouse");
+    ui.press("enter");
+    ui.until_text("Roll back and switch to warehouse?");
+    ui.press("escape");
+    ui.until_gone("Roll back and switch to warehouse?");
+    assert!(ui.shows("Runs in orders"));
+    assert_eq!(ui.fake.open_transactions(), 1);
+
+    ui.press("cmd-q");
+    ui.until_text("Roll back and quit?");
+    ui.press("escape");
+    ui.until_gone("Roll back and quit?");
+    assert_eq!(ui.fake.open_transactions(), 1);
+
+    ui.press("cmd-w");
+    ui.until_text("Roll back and close?");
+    ui.click("confirm-ok");
+    ui.until_gone("Roll back and close?");
+    end_waits(&mut ui);
+    assert_eq!(ui.fake.count(":commit"), 0);
+}
+
+#[gpui_kit::test]
+fn a_lost_transaction_says_so_and_can_run_again(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    ui.fake.fault(Fault::new(":commit", FaultKind::Aborted).times(1));
+    ui.click("commit");
+    ui.until_text("Nothing was saved");
+    assert!(ui.find("transaction").is_none());
+    ui.click("run-lost");
+    ui.until_text("Not saved yet");
+    until_status(&mut ui, "1 row changed");
+    ui.click("commit");
+    ui.until_text("Saved at");
+    assert_eq!(checked(&mut ui), "1");
+}
+
+#[gpui_kit::test]
+fn a_commit_without_an_answer_is_not_repeated(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    ui.fake.fault(Fault::new(":commit", FaultKind::DropAfter));
+    ui.click("commit");
+    ui.until_text("It is not known whether this was saved");
+    assert_eq!(ui.fake.count(":commit"), 1);
+    assert!(ui.find("run-lost").is_none(), "running it again could change it twice");
+    ui.click("check-rows");
+    ui.settle();
+    assert_eq!(sql(&mut ui), "SELECT *\nFROM Orders\nWHERE OrderId = 'ORD-1000001'");
+}
+
+#[gpui_kit::test]
+fn stopping_a_change_undoes_all_of_it(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Slow(3000)));
+    replace_sql(&mut ui, "UPDATE Orders SET Note = 'checked' WHERE true");
+    ui.press("cmd-enter");
+    ui.until_text("Running");
+    ui.fake.clear_faults();
+    ui.press("escape");
+    ui.until_text("stopped half way");
+    assert_eq!(checked(&mut ui), "0");
+}
+
+#[gpui_kit::test]
+fn a_change_in_pieces_is_explained_first_and_tells_the_least_number(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    replace_sql(&mut ui, "UPDATE Customers SET Vip = true WHERE Country = 'IS'");
+    ui.click_label("More ways to run");
+    ui.click_role(Role::MenuItem, "Run in pieces, without a transaction…");
+    ui.until_text("cannot be rolled back");
+    assert_eq!(ui.fake.count(":beginTransaction"), 0);
+    ui.click("confirm-ok");
+    ui.until_text("At least ");
+    assert!(result(&mut ui).starts_with("At least "), "{}", result(&mut ui));
+    assert!(!result(&mut ui).starts_with("At least 0"), "{}", result(&mut ui));
+    assert!(ui.find("transaction").is_none());
+}
+
+#[gpui_kit::test]
+fn a_schema_change_shows_its_statements_and_refreshes_the_tables(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    replace_sql(
+        &mut ui,
+        "CREATE TABLE Couriers (Id STRING(36)) PRIMARY KEY(Id); SELECT 1",
+    );
+    ui.press("cmd-shift-enter");
+    ui.until_text("cannot run together");
+    replace_sql(&mut ui, "CREATE TABLE Couriers (Id STRING(36)) PRIMARY KEY(Id)");
+    ui.press("cmd-enter");
+    ui.until_text("Change the schema of orders?");
+    assert!(ui.labels_of(Role::Code)[0].starts_with("CREATE TABLE Couriers"));
+    assert_eq!(ui.fake.count("PATCH"), 0);
+    ui.click("confirm-ok");
+    ui.until("the new table", |w, _| w.try_find("table-Couriers").is_some());
+    ui.until_text("The schema was changed");
+}
+
+#[gpui_kit::test]
+fn a_drop_in_production_asks_for_the_name(cx: &mut TestAppContext) {
+    let mut ui = editing(true, cx);
+    ui.press("cmd-t");
+    replace_sql(&mut ui, "DROP TABLE LateRefunds");
+    ui.press("cmd-enter");
+    ui.until_text("LateRefunds will be gone");
+    ui.input("Late");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(ui.fake.count("PATCH"), 0);
+    ui.input("Refunds");
+    ui.press("enter");
+    ui.until("the table to go", |w, _| w.try_find("table-LateRefunds").is_none());
+}
+
+#[gpui_kit::test]
+fn run_again_goes_to_the_database_beside_run(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM Events");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Cut).times(1));
+    ui.press("cmd-enter");
+    ui.until_text("Not all rows came");
+    ui.click("query-database");
+    ui.until_text("warehouse in Commerce main");
+    ui.input("scratch");
+    ui.press("enter");
+    ui.until_text("Runs in scratch");
+    ui.click("run-again");
+    ui.until_text("in scratch");
+    ui.until_text("Table not found: Events");
 }

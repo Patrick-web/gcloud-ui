@@ -10,7 +10,8 @@ use super::state::{Doc, Memory, Tab as DocTab};
 use super::table_doc::TableDoc;
 use super::{Common, DocEvent};
 use crate::state::{AppState, PaletteEntry};
-use crate::ui::{prompt, states};
+use crate::ui::prompt::{self, Confirm};
+use crate::ui::{notice, states};
 use cloud_core::console;
 use cloud_core::format::short_name;
 use gpui_kit::assets::IconName;
@@ -348,6 +349,16 @@ impl SpannerView {
                 self.settle(window, cx);
                 self.focus_page(window, cx);
             }
+            DocEvent::Written(database) => {
+                // The rows on the other tabs are old now.
+                for (page, _) in self.pages.values() {
+                    if let Page::Table(doc) = page
+                        && doc.read(cx).database() == database
+                    {
+                        doc.clone().update(cx, |d, cx| d.reload(cx));
+                    }
+                }
+            }
             DocEvent::Saved(name) => {
                 if let Some(t) = self.memory.tabs.get_mut(id) {
                     t.saved_as = Some(name.clone());
@@ -385,6 +396,39 @@ impl SpannerView {
     }
 
     fn close(&mut self, ids: Vec<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        let docs = ids.iter().filter_map(|id| match self.pages.get(id) {
+            Some((Page::Query(doc), _)) => Some((id, doc.read(cx))),
+            _ => None,
+        });
+        let open: Vec<(String, bool)> = docs
+            .filter_map(|(id, doc)| {
+                let name = &self.memory.tabs.get(*id)?.name;
+                Some((format!("“{name}” holds {}.", doc.unsaved(cx)?), doc.is_saving(cx)))
+            })
+            .collect();
+        if open.is_empty() {
+            self.close_now(ids, window, cx);
+            return;
+        }
+        if open.iter().any(|(_, saving)| *saving) {
+            notice::warn("A transaction is being saved. This takes a moment.", window, cx);
+            return;
+        }
+        let view = cx.entity();
+        let mut ask = Confirm::new("Roll back and close?", "Roll back and close")
+            .cancel("Keep it open")
+            .danger();
+        for (line, _) in open {
+            ask = ask.text(line);
+        }
+        ask.text("These changes are not saved. Closing undoes them.").ask(
+            move |window, cx| view.update(cx, |this, cx| this.close_now(ids.clone(), window, cx)),
+            window,
+            cx,
+        );
+    }
+
+    fn close_now(&mut self, ids: Vec<u64>, window: &mut Window, cx: &mut Context<Self>) {
         for id in ids {
             self.memory.tabs.close(id);
         }
@@ -480,8 +524,8 @@ impl SpannerView {
     pub fn busy(&self, cx: &App) -> bool {
         let page = match self.page() {
             Some(Page::Table(doc)) => doc.read(cx).is_busy(),
-            Some(Page::Query(doc)) => doc.read(cx).is_busy(cx),
-            None => false,
+            // A query shows its own time and Stop.
+            Some(Page::Query(_)) | None => false,
         };
         page || self.common.catalog.read(cx).is_busy()
     }
@@ -499,6 +543,28 @@ impl SpannerView {
             None => {}
         }
         self.common.catalog.update(cx, |c, cx| c.cancel(cx));
+    }
+
+    fn queries(&self) -> impl Iterator<Item = (u64, &Entity<QueryDoc>)> {
+        self.pages.iter().filter_map(|(id, (page, _))| match page {
+            Page::Query(doc) => Some((*id, doc)),
+            _ => None,
+        })
+    }
+
+    pub fn unsaved(&self, cx: &App) -> Vec<String> {
+        let open = self.queries().filter_map(|(id, doc)| {
+            let name = &self.memory.tabs.get(id)?.name;
+            let changes = doc.read(cx).unsaved(cx)?;
+            Some(format!("“{name}” in {} holds {changes}.", self.common.project))
+        });
+        open.collect()
+    }
+
+    pub fn abandon(&mut self, cx: &mut Context<Self>) {
+        for (_, doc) in self.queries() {
+            doc.clone().update(cx, |d, cx| d.roll_back(cx));
+        }
     }
 
     pub fn palette(&self, _: &App) -> Vec<PaletteEntry> {
@@ -536,9 +602,17 @@ impl SpannerView {
                 Doc::Instance { .. } => IconName::Server,
             };
             let id = t.id;
+            let unsaved = match self.pages.get(&id) {
+                Some((Page::Query(doc), _)) => doc.read(cx).unsaved(cx).is_some(),
+                _ => false,
+            };
+            let icon = if unsaved { IconName::LockOpen } else { icon };
             Tab::new()
                 .label(t.name.clone())
-                .aria_label(format!("{} in {place}", t.name))
+                .aria_label(match unsaved {
+                    true => format!("{} in {place}, not saved yet", t.name),
+                    false => format!("{} in {place}", t.name),
+                })
                 .when(!t.keep, |t| t.italic())
                 .prefix(div().pl_2().child(gpui_kit::component::Icon::new(icon).xsmall()))
                 .suffix(

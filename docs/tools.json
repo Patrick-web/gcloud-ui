@@ -493,8 +493,10 @@
     {
      "id": "S009",
      "text": "A failed or unfinished schema load does not stop queries from running",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:queries_run_while_the_schema_is_not_there"
+     ]
     },
     {
      "id": "S010",
@@ -542,8 +544,10 @@
     {
      "id": "S015",
      "text": "Each query tab owns its database, shows it beside Run, and is not affected by another tab changing database",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:each_query_tab_runs_on_its_own_database"
+     ]
     },
     {
      "id": "S016",
@@ -816,14 +820,20 @@
     {
      "id": "S047",
      "text": "Results can be exported as CSV, JSON, JSON Lines and INSERT statements, with progress, Cancel and a link to the file",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:results_are_sorted_here_as_numbers_and_exported",
+      "test:loaded_rows_and_whole_tables_are_exported",
+      "test:an_export_can_be_stopped_and_leaves_nothing_behind"
+     ]
     },
     {
      "id": "S048",
      "text": "An export can hold all rows of a query, not only the loaded ones, without filling memory",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_row_of_a_long_query_is_exported"
+     ]
     },
     {
      "id": "S049",
@@ -858,194 +868,275 @@
     {
      "id": "S054",
      "text": "The editor highlights SQL and completes tables, columns of the tables in the query, functions and keywords",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:google_sql_has_its_own_colours",
+      "test:names_are_completed_from_the_tables_in_the_query",
+      "test:functions_and_keywords_are_offered_but_nothing_inside_text",
+      "screen:docs/screens/spanner/completion-light-1440.png"
+     ]
     },
     {
      "id": "S055",
      "text": "Completion offers columns after an alias and a dot, and quotes names that are reserved words",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_alias_and_a_dot_offer_only_its_columns",
+      "test:tables_come_after_from_and_reserved_names_are_quoted",
+      "test:names_are_completed_from_the_tables_in_the_query"
+     ]
     },
     {
      "id": "S056",
      "text": "Cmd+Enter runs the selection or the statement under the cursor, and marks what ran",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_statement_at_the_cursor_or_the_selection_runs",
+      "screen:docs/screens/spanner/query-mistake-light-1000.png"
+     ]
     },
     {
      "id": "S057",
      "text": "Several statements run in order, show one result each, and stop at the first failure",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:several_statements_give_a_result_each_and_stop_at_a_failure"
+     ]
     },
     {
      "id": "S058",
      "text": "Statements are classified with a tokenizer: comments, hints, WITH, strings and quoted names do not mislead it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:statements_are_classified_by_what_they_do_and_not_by_their_first_word",
+      "test:statements_are_split_outside_strings_and_comments"
+     ]
     },
     {
      "id": "S059",
      "text": "A running query shows its time, keeps the old rows, and Esc or Cancel stops it here and at the server",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_running_query_keeps_the_old_rows_and_can_be_stopped"
+     ]
     },
     {
      "id": "S060",
      "text": "Rows appear as they arrive, and values split over several answers are joined correctly",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:rows_appear_while_others_still_come"
+     ]
     },
     {
      "id": "S061",
      "text": "A result is cut at 10,000 held rows, says so, and loads more on request",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_long_result_stops_at_ten_thousand_rows_and_goes_on_when_asked"
+     ]
     },
     {
      "id": "S062",
      "text": "A lost connection keeps the rows that came and marks the result as incomplete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_lost_connection_keeps_the_rows_and_says_that_some_are_missing"
+     ]
     },
     {
      "id": "S063",
      "text": "An SQL error shows Google's message once, in plain sight, and marks its line and column in the editor",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_mistake_in_the_sql_is_told_once_and_its_place_can_be_reached",
+      "screen:docs/screens/spanner/query-mistake-dark-1000.png"
+     ]
     },
     {
      "id": "S064",
      "text": "Parameters in the query open a typed form, with NULL as a choice, and values are remembered per tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:parameters_are_asked_with_their_type_and_kept_for_the_tab",
+      "test:nothing_typed_is_neither_null_nor_zero"
+     ]
     },
     {
      "id": "S065",
      "text": "The result shows the number of rows, the time and the database it came from",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_query_shows_its_rows_the_time_and_where_they_came_from"
+     ]
     },
     {
      "id": "S066",
      "text": "SQL can be formatted without changing its meaning",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:sql_is_formatted_and_that_can_be_undone",
+      "test:formatting_keeps_every_token"
+     ]
     },
     {
      "id": "S067",
      "text": "Every query that ran is in the history of its project with time, outcome and duration, and can be searched, opened and deleted",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_query_that_ran_is_found_again_in_the_history",
+      "test:one_history_line_or_all_of_it_can_be_deleted"
+     ]
     },
     {
      "id": "S068",
      "text": "History can be switched off, and then nothing is written",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:nothing_is_written_while_history_is_off"
+     ]
     },
     {
      "id": "S069",
      "text": "Queries can be saved with a name, searched, opened in a new tab, renamed and deleted",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_query_is_saved_found_renamed_and_deleted"
+     ]
     },
     {
      "id": "S070",
      "text": "An execution plan is shown as a tree with the expensive steps marked, without running the query",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_plan_is_shown_without_running_and_leaves_out_what_was_not_measured",
+      "test:a_plan_reads_as_a_tree_with_its_expensive_steps_marked"
+     ]
     },
     {
      "id": "S071",
      "text": "A profiled run shows rows, time and executions per plan step, and the totals",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_measured_run_shows_rows_and_the_time_of_each_step"
+     ]
     },
     {
      "id": "S072",
      "text": "Missing statistics in a plan are left out, not shown as zero",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:missing_statistics_stay_missing",
+      "test:the_plan_is_shown_without_running_and_leaves_out_what_was_not_measured"
+     ]
     },
     {
      "id": "S073",
      "text": "A change is refused while editing is off, says so, and offers to switch it on",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_is_refused_while_editing_is_off"
+     ]
     },
     {
      "id": "S074",
      "text": "A change runs in a transaction, shows the number of rows and the changed rows, and waits for Commit or Roll back",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_waits_with_its_rows_until_it_is_committed"
+     ]
     },
     {
      "id": "S075",
      "text": "Several changes and reads can join one transaction, and reads in it see the changes",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:changes_and_reads_join_one_transaction"
+     ]
     },
     {
      "id": "S076",
      "text": "Commit shows the time it was committed; Roll back says that nothing was changed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_waits_with_its_rows_until_it_is_committed",
+      "test:rolling_back_changes_nothing"
+     ]
     },
     {
      "id": "S077",
      "text": "In a production project the transaction bar carries the production mark, and committing a DELETE asks for the table's name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_delete_in_production_asks_for_the_table"
+     ]
     },
     {
      "id": "S078",
      "text": "An UPDATE or DELETE without WHERE, or with a WHERE that is always true, is pointed out before commit",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_delete_in_production_asks_for_the_table",
+      "test:a_change_of_every_row_is_noticed"
+     ]
     },
     {
      "id": "S079",
      "text": "An open transaction shows its age, is kept alive, warns after a minute and rolls back after five",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_open_transaction_is_kept_alive_and_ends_when_forgotten",
+      "test:it_is_kept_alive_and_ended_when_forgotten"
+     ]
     },
     {
      "id": "S080",
      "text": "Closing the tab, switching the database or quitting with an open transaction asks, and rolls back",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:closing_or_switching_asks_while_something_is_not_saved"
+     ]
     },
     {
      "id": "S081",
      "text": "An aborted or expired transaction says that nothing was saved and offers to run it again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_lost_transaction_says_so_and_can_run_again"
+     ]
     },
     {
      "id": "S082",
      "text": "A commit whose answer was lost says that the outcome is unknown and is never repeated by itself",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_commit_without_an_answer_is_not_repeated",
+      "test:only_a_clear_refusal_means_that_nothing_was_saved"
+     ]
     },
     {
      "id": "S083",
      "text": "Partitioned DML is an explicit choice whose question explains the trade-off, and reports at least N rows",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_in_pieces_is_explained_first_and_tells_the_least_number"
+     ]
     },
     {
      "id": "S084",
      "text": "A schema change shows its statements first, runs as an operation, and refreshes the schema when it is done",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_schema_change_shows_its_statements_and_refreshes_the_tables"
+     ]
     },
     {
      "id": "S085",
      "text": "A DROP in a production project asks for the name of what is dropped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_drop_in_production_asks_for_the_name"
+     ]
     },
     {
      "id": "S086",

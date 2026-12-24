@@ -1,0 +1,69 @@
+# Changes, transactions and schema changes.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+key cmd-t
+type "UPDATE Orders SET Note = 'checked by hand' WHERE Status = 'LATE' AND Total > 890"
+key escape
+key cmd-enter
+!until 5 label:"Switch editing on for northwind-prod-4481?"
+wait 400
+click label:"Switch editing on"
+wait 500
+key cmd-enter
+!until 10 id:commit
+wait 400
+!photo spanner/transaction
+key cmd-a
+type "DELETE FROM Payments WHERE true"
+key escape
+key cmd-enter
+wait 1500
+!snap spanner/transaction-everything
+click id:commit
+!until 5 id:confirm-ok
+wait 400
+!photo spanner/commit-question
+key escape
+wait 300
+key ctrl-cmd-backspace
+wait 300
+!snap spanner/rolled-back
+key cmd-a
+type "UPDATE Orders SET Note = 'x' WHERE OrderId = 'ORD-1000001'"
+key escape
+key cmd-enter
+wait 1000
+!fault :commit drop_after 1
+click id:commit
+wait 1000
+!snap spanner/commit-unknown
+key cmd-a
+type "DELETE FROM Events WHERE Kind = 'error'"
+key escape
+click label:"More ways to run"
+wait 200
+click role:MenuItem label:"Run in pieces, without a transaction…"
+wait 500
+!photo spanner/pieces-question
+key escape
+wait 300
+key cmd-a
+type "DROP TABLE LateRefunds"
+key escape
+key cmd-enter
+wait 500
+!snap spanner/drop-question
+type LateRefunds
+key enter
+wait 600
+!snap spanner/schema-running
+!until 20 label:"The schema was changed"
+!snap spanner/schema-done

@@ -3,18 +3,22 @@
 use super::Common;
 use super::catalog::api;
 use super::grid::Grid;
+use super::transaction::{self, Change, Ended, Need, Open, Why};
 use crate::state::AppState;
+use crate::ui::notice;
 use cloud_core::format::plural;
 use cloud_core::settings::HistoryEntry;
+use cloud_core::spanner::page::key_condition;
 use cloud_core::spanner::plan::{self, Plan};
-use cloud_core::spanner::sql::Kind;
+use cloud_core::spanner::request::explain;
+use cloud_core::spanner::sql::{Kind, quote_name, statements, with_returned_rows};
 use cloud_core::spanner::value::Type;
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::Call;
 use cloud_gcp::mpsc::{self, Receiver};
-use cloud_gcp::spanner::{Mode, Part, Query};
+use cloud_gcp::spanner::{Answer, Committed, Mode, Operation, Part, Query, Transaction};
 use gpui_kit::prelude::*;
-use gpui_kit::{AsyncWindowContext, Context, Entity, EventEmitter, Task, WeakEntity, Window};
+use gpui_kit::{App, AsyncWindowContext, Context, Entity, EventEmitter, Task, WeakEntity, Window};
 use serde_json::Value;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -23,6 +27,16 @@ use time::format_description::well_known::Rfc3339;
 
 /// So many rows are held at first, and more only when asked.
 pub const ROWS_AT_ONCE: usize = 10_000;
+
+/// The way a statement runs, besides what it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum How {
+    /// A read by itself, a change in a transaction.
+    #[default]
+    Normal,
+    /// A change in pieces that are saved one by one.
+    Pieces,
+}
 
 /// One statement that is to run.
 #[derive(Debug, Clone)]
@@ -33,6 +47,7 @@ pub struct Job {
     pub kind: Kind,
     pub params: Vec<(String, Type, Value)>,
     pub mode: Mode,
+    pub how: How,
 }
 
 pub enum Phase {
@@ -62,6 +77,12 @@ pub struct Outcome {
     spare: Vec<Vec<Value>>,
     reader: Option<Reader>,
     pub plan: Option<Plan>,
+    /// Rows that it changed. For a change in pieces it is the least number.
+    pub changed: Option<i64>,
+    /// Rows that came, also those that are not held.
+    pub total: usize,
+    /// A schema change on the server.
+    pub work: Option<Operation>,
 }
 
 type Reader = (Receiver<Part>, Call<Value>);
@@ -81,6 +102,9 @@ impl Outcome {
             spare: vec![],
             reader: None,
             plan: None,
+            changed: None,
+            total: 0,
+            work: None,
         }
     }
 
@@ -101,6 +125,10 @@ impl Outcome {
         self.held > 0 && matches!(self.phase, Phase::Failed(_) | Phase::Stopped)
     }
 
+    pub fn is_schema(&self) -> bool {
+        matches!(self.job.kind, Kind::Ddl { .. })
+    }
+
     /// In a few words, for the tabs and the history.
     pub fn words(&self) -> String {
         let rows = plural(self.held as i128, "row", "rows");
@@ -109,7 +137,13 @@ impl Outcome {
             Phase::Running => "running".into(),
             Phase::Held => format!("first {rows}"),
             Phase::Done if self.job.mode == Mode::Plan => "plan".into(),
-            Phase::Done => rows,
+            Phase::Done if self.is_schema() => "schema changed".into(),
+            Phase::Done => match self.changed {
+                Some(n) if self.job.how == How::Pieces => format!("at least {} changed", some_rows(n)),
+                Some(n) => format!("{} changed", some_rows(n)),
+                None if self.total > self.held => format!("first {rows}"),
+                None => rows,
+            },
             Phase::Failed(_) => "failed".into(),
             Phase::Stopped => "stopped".into(),
             Phase::NotRun => "not run".into(),
@@ -120,6 +154,24 @@ impl Outcome {
 pub enum SessionEvent {
     /// The statement at this place did not work.
     Failed(usize),
+    /// A transaction was opened or ended.
+    Transaction,
+    /// Rows of this database were changed for good.
+    Saved(String),
+    SchemaChanged(String),
+}
+
+fn some_rows(n: i64) -> String {
+    plural(n as i128, "row", "rows")
+}
+
+/// The road a statement takes to the server.
+enum Way {
+    Read,
+    Inside,
+    PlanOfChange,
+    Pieces,
+    Schema,
 }
 
 pub struct Session {
@@ -131,12 +183,24 @@ pub struct Session {
     task: Option<Task<()>>,
     more: Option<Task<()>>,
     clock: Option<Task<()>>,
+    pub open: Option<Open>,
+    pub ended: Option<Ended>,
+    /// Reads the changed rows again, one statement for each change.
+    checks: Vec<String>,
+    keeper: Option<Task<()>>,
+    ping: Option<Task<()>>,
+    commit: Option<Task<()>>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
 
 impl Session {
-    pub fn new(common: Common) -> Self {
+    pub fn new(common: Common, cx: &mut Context<Self>) -> Self {
+        // Whatever way the tab goes, its locks go too.
+        cx.on_release(|s, cx| {
+            s.let_go(cx);
+        })
+        .detach();
         Self {
             common,
             outcomes: vec![],
@@ -145,6 +209,12 @@ impl Session {
             task: None,
             more: None,
             clock: None,
+            open: None,
+            ended: None,
+            checks: vec![],
+            keeper: None,
+            ping: None,
+            commit: None,
         }
     }
 
@@ -184,22 +254,46 @@ impl Session {
             .map(|j| Outcome::new(j, database.to_string()))
             .collect();
         self.shown = 0;
+        self.ended = None;
+        self.ping = None;
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
             let mut index = 0;
-            while let Ok(Some(reader)) = this.update(cx, |s, cx| s.begin(index, cx)) {
-                if !read(&this, index, reader, cx).await {
+            while let Ok(Some(way)) = this.update(cx, |s, _| s.way(index)) {
+                let went_well = match way {
+                    Way::Read => match this.update(cx, |s, cx| s.begin(index, cx)) {
+                        Ok(Some(reader)) => read(&this, index, reader, cx).await,
+                        _ => false,
+                    },
+                    Way::Inside => run_inside(&this, index, cx).await,
+                    Way::PlanOfChange => plan_of_change(&this, index, cx).await,
+                    Way::Pieces => in_pieces(&this, index, cx).await,
+                    Way::Schema => change_schema(&this, index, cx).await,
+                };
+                if !went_well {
                     break;
                 }
                 index += 1;
             }
-            this.update(cx, |s, cx| s.skip_rest(cx)).ok();
+            this.update(cx, |s, cx| s.end_run(cx)).ok();
         }));
         self.watch_clock(cx);
         cx.notify();
     }
 
-    fn begin(&mut self, index: usize, cx: &mut Context<Self>) -> Option<Reader> {
-        let (api, runtime) = (api(cx), AppState::cloud(cx).runtime);
+    fn way(&self, index: usize) -> Option<Way> {
+        let job = &self.outcomes.get(index)?.job;
+        Some(match (&job.kind, job.how, job.mode) {
+            (Kind::Ddl { .. }, _, _) => Way::Schema,
+            (Kind::Query, _, Mode::Plan) => Way::Read,
+            (_, _, Mode::Plan) => Way::PlanOfChange,
+            (Kind::Dml { .. }, How::Pieces, _) => Way::Pieces,
+            (Kind::Query, _, _) if self.open.is_none() => Way::Read,
+            _ => Way::Inside,
+        })
+    }
+
+    /// Marks a statement as running and says what to send, and where to.
+    fn start(&mut self, index: usize, cx: &mut Context<Self>) -> Option<(String, Query)> {
         // The user looks at the statement that runs, unless they chose another one.
         if index > 0 && self.shown + 1 == index && index < self.outcomes.len() {
             self.shown = index;
@@ -207,16 +301,307 @@ impl Session {
         let o = self.outcomes.get_mut(index)?;
         o.phase = Phase::Running;
         o.started = Instant::now();
+        cx.notify();
         let query = Query {
             sql: o.job.sql.clone(),
             params: o.job.params.clone(),
             mode: o.job.mode,
         };
-        let database = o.database.clone();
+        Some((o.database.clone(), query))
+    }
+
+    fn begin(&mut self, index: usize, cx: &mut Context<Self>) -> Option<Reader> {
+        let (api, runtime) = (api(cx), AppState::cloud(cx).runtime);
+        let (database, query) = self.start(index, cx)?;
         let (out, parts) = mpsc::channel(4);
         let call = runtime.run(async move { api.query(&database, query, out).await });
-        cx.notify();
         Some((parts, call))
+    }
+
+    // The transaction
+
+    /// Asks for a transaction, unless one is open.
+    fn need_transaction(&mut self, index: usize, cx: &mut Context<Self>) -> Option<Call<Transaction>> {
+        let (database, _) = self.start(index, cx)?;
+        if self.open.is_some() {
+            return None;
+        }
+        let (api, runtime) = (api(cx), AppState::cloud(cx).runtime);
+        Some(runtime.run(async move { api.begin(&database).await }))
+    }
+
+    fn opened(
+        &mut self,
+        index: usize,
+        result: Result<Transaction, CloudError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match result {
+            Ok(handle) => {
+                let database = self.outcomes.get(index).map(|o| o.database.clone()).unwrap_or_default();
+                self.open = Some(Open::new(handle, database, cx.background_executor().now()));
+                self.checks.clear();
+                self.keep_alive(window, cx);
+                cx.emit(SessionEvent::Transaction);
+                true
+            }
+            Err(e) => {
+                self.finish(index, Err(e), cx);
+                false
+            }
+        }
+    }
+
+    fn send_inside(&mut self, index: usize, cx: &mut Context<Self>) -> Option<Call<Answer>> {
+        let (api, runtime) = (api(cx), AppState::cloud(cx).runtime);
+        let now = cx.background_executor().now();
+        let job = self.outcomes.get(index)?.job.clone();
+        let open = self.open.as_mut()?;
+        let (handle, number) = (open.handle.clone(), open.next(now));
+        let query = Query {
+            // The changed rows come back, to look at before saving.
+            sql: with_returned_rows(&job.sql),
+            params: job.params.clone(),
+            mode: job.mode,
+        };
+        open.jobs.push(job);
+        Some(runtime.run(async move { api.run_in(&handle, query, number, ROWS_AT_ONCE).await }))
+    }
+
+    fn answered(
+        &mut self,
+        index: usize,
+        result: Result<Answer, CloudError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(kind) = self.outcomes.get(index).map(|o| o.job.kind.clone()) else {
+            return false;
+        };
+        match result {
+            Ok(answer) => {
+                let changed = answer.changed();
+                self.remember_check(&kind, &answer, cx);
+                if let Some(o) = self.outcomes.get_mut(index) {
+                    o.changed = changed;
+                    o.total = answer.total;
+                }
+                self.take(
+                    index,
+                    vec![Part::Fields(answer.fields), Part::Rows(answer.rows)],
+                    window,
+                    cx,
+                );
+                if let Some(open) = self.open.as_mut().filter(|_| kind.is_change()) {
+                    open.changes.push(Change::new(&kind, changed.unwrap_or(0)));
+                }
+                self.finish(index, Ok(answer.stats), cx);
+                true
+            }
+            Err(e) => {
+                if !transaction::survives(&e, kind.is_change()) {
+                    self.lose(e.clone(), cx);
+                }
+                self.finish(index, Err(e), cx);
+                false
+            }
+        }
+    }
+
+    /// A statement that reads the changed rows again, for when nobody knows whether they were saved.
+    fn remember_check(&mut self, kind: &Kind, answer: &Answer, cx: &Context<Self>) {
+        let Kind::Dml { table, .. } = kind else { return };
+        let database = self.open.as_ref().map(|o| o.database.clone()).unwrap_or_default();
+        let schema = self.common.catalog.read(cx).ready_schema(&database);
+        let columns: Vec<String> = answer.fields.iter().map(|f| f.0.clone()).collect();
+        let rows: Vec<String> = schema
+            .as_ref()
+            .and_then(|s| s.table(table))
+            .map(|t| {
+                let rows = answer.rows.iter().take(50);
+                rows.filter_map(|r| key_condition(t, &columns, r)).collect()
+            })
+            .unwrap_or_default();
+        self.checks.push(match rows.is_empty() {
+            true => format!("SELECT *\nFROM {}\nLIMIT 100", quote_name(table)),
+            false => format!("SELECT *\nFROM {}\nWHERE {}", quote_name(table), rows.join("\n   OR ")),
+        });
+    }
+
+    /// Looks after the open transaction once a second.
+    fn keep_alive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.keeper = Some(cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                if !this.update_in(cx, |s, window, cx| s.tend(window, cx)).unwrap_or(false) {
+                    return;
+                }
+            }
+        }));
+    }
+
+    fn tend(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let (now, busy) = (cx.background_executor().now(), self.is_busy());
+        let Some(open) = &mut self.open else { return false };
+        match open.need(now, busy) {
+            Need::Nothing => {}
+            Need::Ping => {
+                let (handle, number) = (open.handle.clone(), open.next(now));
+                let api = api(cx);
+                let call = AppState::cloud(cx)
+                    .runtime
+                    .run(async move { api.run_in(&handle, Query::new("SELECT 1"), number, 1).await });
+                self.ping = Some(cx.spawn(async move |this, cx| {
+                    if let Err(e) = call.await
+                        && e.kind == ErrorKind::Aborted
+                    {
+                        this.update(cx, |s, cx| s.lose(e, cx)).ok();
+                    }
+                }));
+            }
+            Need::End => {
+                self.roll_back(Why::TooLong, cx);
+                let text = "The open transaction was rolled back after 5 minutes. Nothing was changed.";
+                notice::warn(text, window, cx);
+            }
+        }
+        cx.notify();
+        self.open.is_some()
+    }
+
+    /// Gives the locks back without a word.
+    fn let_go(&mut self, cx: &mut App) -> Option<Open> {
+        self.ping = None;
+        self.keeper = None;
+        let open = self.open.take()?;
+        if !open.committing {
+            let (api, handle) = (api(cx), open.handle.clone());
+            AppState::cloud(cx).runtime.run_detached(async move {
+                // Google ends it by itself when this does not arrive.
+                api.rollback(&handle).await.ok();
+            });
+        }
+        Some(open)
+    }
+
+    pub fn roll_back(&mut self, why: Why, cx: &mut Context<Self>) {
+        if self.open.as_ref().is_some_and(|o| !o.committing) {
+            self.let_go(cx);
+            self.ended = Some(Ended::RolledBack(why));
+            cx.emit(SessionEvent::Transaction);
+            cx.notify();
+        }
+    }
+
+    /// It ended by itself, or nobody knows any more what is part of it.
+    fn lose(&mut self, error: CloudError, cx: &mut Context<Self>) {
+        if let Some(open) = self.let_go(cx) {
+            let mut jobs = open.jobs;
+            let waiting = self.outcomes.iter().filter(|o| matches!(o.phase, Phase::Waiting));
+            jobs.extend(waiting.map(|o| o.job.clone()));
+            self.ended = Some(Ended::Lost { error, jobs });
+            cx.emit(SessionEvent::Transaction);
+            cx.notify();
+        }
+    }
+
+    pub fn commit(&mut self, cx: &mut Context<Self>) {
+        if self.is_busy() {
+            return;
+        }
+        let Some(open) = self.open.as_mut().filter(|o| !o.committing) else {
+            return;
+        };
+        open.committing = true;
+        self.ping = None;
+        let (api, handle) = (api(cx), open.handle.clone());
+        let call = AppState::cloud(cx)
+            .runtime
+            .run(async move { api.commit(&handle).await });
+        self.commit = Some(cx.spawn(async move |this, cx| {
+            let result = call.await;
+            this.update(cx, |s, cx| s.committed(result, cx)).ok();
+        }));
+        cx.notify();
+    }
+
+    fn committed(&mut self, result: Result<Committed, CloudError>, cx: &mut Context<Self>) {
+        AppState::report(cx, &result);
+        self.keeper = None;
+        let Some(open) = self.open.take() else { return };
+        self.ended = Some(match result {
+            Ok(c) => {
+                cx.emit(SessionEvent::Saved(open.database.clone()));
+                Ended::Saved {
+                    at: c.at,
+                    summary: open.summary(),
+                }
+            }
+            Err(error) if transaction::is_unclear(&error) => Ended::Unknown {
+                error,
+                database: open.database,
+                check: self.checks.join(";\n\n"),
+            },
+            Err(error) => {
+                // Refused, so it still holds its locks.
+                let (api, handle) = (api(cx), open.handle);
+                AppState::cloud(cx).runtime.run_detached(async move {
+                    api.rollback(&handle).await.ok();
+                });
+                Ended::Lost { error, jobs: open.jobs }
+            }
+        });
+        cx.emit(SessionEvent::Transaction);
+        cx.notify();
+    }
+
+    /// After the last statement of a run.
+    fn end_run(&mut self, cx: &mut Context<Self>) {
+        self.skip_rest(cx);
+        let changed_nothing = |c: &Change| c.what.is_some() && c.rows == 0;
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|o| o.changes.iter().all(changed_nothing))
+        {
+            // There is nothing to save, so it need not hold anybody up.
+            self.let_go(cx);
+            cx.emit(SessionEvent::Transaction);
+        }
+    }
+
+    // Changes without a transaction
+
+    fn finish_pieces(&mut self, index: usize, result: Result<i64, CloudError>, cx: &mut Context<Self>) -> bool {
+        let ok = result.is_ok();
+        if let (Some(o), Ok(n)) = (self.outcomes.get_mut(index), &result) {
+            o.changed = Some(*n);
+            cx.emit(SessionEvent::Saved(o.database.clone()));
+        }
+        self.finish(index, result.map(|_| Value::Null), cx);
+        ok
+    }
+
+    fn follow_schema(&mut self, index: usize, work: &Operation, cx: &mut Context<Self>) {
+        if let Some(o) = self.outcomes.get_mut(index) {
+            o.work = Some(work.clone());
+            cx.notify();
+        }
+    }
+
+    fn finish_schema(&mut self, index: usize, result: Result<Operation, CloudError>, cx: &mut Context<Self>) -> bool {
+        let result = result.and_then(|work| match work.error {
+            Some(text) => Err(CloudError::new(ErrorKind::Invalid, text)),
+            None => Ok(Value::Null),
+        });
+        let ok = result.is_ok();
+        // Also after a failure: the statements before the bad one were carried out.
+        if let Some(o) = self.outcomes.get(index) {
+            cx.emit(SessionEvent::SchemaChanged(o.database.clone()));
+        }
+        self.finish(index, result, cx);
+        ok
     }
 
     /// Puts parts of the answer on the screen. False when no more rows may be held.
@@ -316,7 +701,12 @@ impl Session {
             let o = &mut self.outcomes[index];
             o.took = o.started.elapsed();
             o.phase = Phase::Stopped;
+            let changes = o.job.kind.is_change();
             self.remember(index, cx);
+            if changes {
+                // Nobody knows whether the statement is part of it now.
+                self.roll_back(Why::Stopped, cx);
+            }
         }
         self.skip_rest(cx);
     }
@@ -355,7 +745,7 @@ impl Session {
     fn remember(&self, index: usize, cx: &mut Context<Self>) {
         let Some(o) = self.outcomes.get(index) else { return };
         let outcome = match &o.phase {
-            Phase::Failed(e) if e.kind == ErrorKind::Invalid => e.detail.lines().next().unwrap_or_default().to_string(),
+            Phase::Failed(e) if e.kind == ErrorKind::Invalid => explain(&e.detail, &o.job.sql).0,
             Phase::Failed(e) => e.title(),
             _ => o.words(),
         };
@@ -399,4 +789,91 @@ async fn read(this: &WeakEntity<Session>, index: usize, reader: Reader, cx: &mut
             }
         }
     }
+}
+
+/// Runs a statement in the open transaction, or opens one. True when the next statement may run.
+async fn run_inside(this: &WeakEntity<Session>, index: usize, cx: &mut AsyncWindowContext) -> bool {
+    let Ok(begin) = this.update(cx, |s, cx| s.need_transaction(index, cx)) else {
+        return false;
+    };
+    if let Some(call) = begin {
+        let result = call.await;
+        if !this
+            .update_in(cx, |s, window, cx| s.opened(index, result, window, cx))
+            .unwrap_or(false)
+        {
+            return false;
+        }
+    }
+    let Ok(Some(call)) = this.update(cx, |s, cx| s.send_inside(index, cx)) else {
+        return false;
+    };
+    let result = call.await;
+    this.update_in(cx, |s, window, cx| s.answered(index, result, window, cx))
+        .unwrap_or(false)
+}
+
+/// Spanner plans a change only inside a transaction, which is then given back.
+async fn plan_of_change(this: &WeakEntity<Session>, index: usize, cx: &mut AsyncWindowContext) -> bool {
+    let call = this.update(cx, |s, cx| {
+        let (api, runtime) = (api(cx), AppState::cloud(cx).runtime);
+        let (database, query) = s.start(index, cx)?;
+        Some(runtime.run(async move {
+            let t = api.begin(&database).await?;
+            let answer = api.run_in(&t, query, 1, 0).await;
+            api.rollback(&t).await.ok();
+            answer
+        }))
+    });
+    let Ok(Some(call)) = call else { return false };
+    let result = call.await.map(|a| a.stats);
+    let ok = result.is_ok();
+    this.update(cx, |s, cx| s.finish(index, result, cx)).is_ok() && ok
+}
+
+async fn in_pieces(this: &WeakEntity<Session>, index: usize, cx: &mut AsyncWindowContext) -> bool {
+    let call = this.update(cx, |s, cx| {
+        let (api, runtime) = (api(cx), AppState::cloud(cx).runtime);
+        let (database, query) = s.start(index, cx)?;
+        Some(runtime.run(async move { api.partitioned(&database, query).await }))
+    });
+    let Ok(Some(call)) = call else { return false };
+    let result = call.await;
+    this.update(cx, |s, cx| s.finish_pieces(index, result, cx))
+        .unwrap_or(false)
+}
+
+async fn change_schema(this: &WeakEntity<Session>, index: usize, cx: &mut AsyncWindowContext) -> bool {
+    let Ok((api, runtime)) = this.update(cx, |_, cx| (api(cx), AppState::cloud(cx).runtime)) else {
+        return false;
+    };
+    let Ok(Some((database, query))) = this.update(cx, |s, cx| s.start(index, cx)) else {
+        return false;
+    };
+    let sql = query.sql;
+    let list = statements(&sql).into_iter().map(|r| sql[r].to_string()).collect();
+    let sender = api.clone();
+    let mut result = runtime
+        .run(async move { sender.change_schema(&database, list).await })
+        .await;
+    let mut misses = 0;
+    while let Ok(work) = &result
+        && !work.done
+    {
+        let (name, api) = (work.name.clone(), api.clone());
+        if this.update(cx, |s, cx| s.follow_schema(index, work, cx)).is_err() {
+            return false;
+        }
+        cx.background_executor().timer(Duration::from_secs(1)).await;
+        match runtime.run(async move { api.operation(&name).await }).await {
+            // It goes on at the server when one question about it fails.
+            Err(_) if misses < 5 => misses += 1,
+            other => {
+                misses = 0;
+                result = other;
+            }
+        }
+    }
+    this.update(cx, |s, cx| s.finish_schema(index, result, cx))
+        .unwrap_or(false)
 }

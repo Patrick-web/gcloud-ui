@@ -147,7 +147,7 @@ fn totals(stats: &Value) -> Vec<(String, String)> {
         .filter_map(|(k, label)| {
             let text = match &stats[*k] {
                 Value::Null => return None,
-                Value::String(s) => s.clone(),
+                Value::String(s) => s.replace(" msecs", " ms").replace(" secs", " s"),
                 other => other.to_string(),
             };
             Some((label.to_string(), text))
@@ -188,10 +188,7 @@ mod tests {
         assert_eq!(p.steps[2].details, ["Table Orders"]);
         assert_eq!(
             p.totals,
-            [
-                ("CPU time".into(), "3 msecs".into()),
-                ("Rows scanned".into(), "90".into())
-            ]
+            [("CPU time".into(), "3 ms".into()), ("Rows scanned".into(), "90".into())]
         );
     }
 

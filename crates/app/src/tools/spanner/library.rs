@@ -76,10 +76,10 @@ impl Line {
             Line::Ran(e) => {
                 let when = parse_time(&e.at).map(|t| ago(t, OffsetDateTime::now_utc()));
                 format!(
-                    "{} · {} · {} · {database}",
+                    "{} · {database} · {} · {}",
                     e.outcome,
-                    duration_ms(e.elapsed_ms),
-                    when.unwrap_or_default()
+                    when.unwrap_or_default(),
+                    duration_ms(e.elapsed_ms)
                 )
             }
             Line::Kept(_) => format!("{} · {database}", self.one_line()),

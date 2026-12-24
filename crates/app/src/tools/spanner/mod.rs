@@ -16,6 +16,8 @@ mod row_panel;
 mod session;
 mod state;
 mod table_doc;
+mod transaction;
+mod transaction_bar;
 mod view;
 
 use super::{Tool, ToolInfo};
@@ -72,6 +74,14 @@ impl Tool for Spanner {
         self.0.update(cx, |v, cx| v.cancel(window, cx));
     }
 
+    fn unsaved(&self, cx: &App) -> Vec<String> {
+        self.0.read(cx).unsaved(cx)
+    }
+
+    fn abandon(&self, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.abandon(cx));
+    }
+
     fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
         self.0.read(cx).palette(cx)
     }
@@ -97,6 +107,8 @@ pub enum DocEvent {
         database: String,
         sql: String,
     },
+    /// Rows of this database were changed for good.
+    Written(String),
     /// A query was kept under this name.
     Saved(String),
 }

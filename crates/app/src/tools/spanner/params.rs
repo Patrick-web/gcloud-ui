@@ -206,7 +206,7 @@ impl Render for ParamForm {
                 .flex_wrap()
                 .child(
                     div()
-                        .w(rems(9.))
+                        .w(rems(7.))
                         .truncate()
                         .text_xs()
                         .font_family(cx.theme().mono_font_family.clone())

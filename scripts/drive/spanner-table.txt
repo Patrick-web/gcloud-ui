@@ -1,7 +1,7 @@
 # The table browser of Spanner.
 !project northwind-prod-4481
 !login in
-!until 10 label:"orders"
+!until 10 label:"orders in Commerce main"
 !photo spanner/no-database
 key cmd-o
 !until 10 label:"Search databases"
