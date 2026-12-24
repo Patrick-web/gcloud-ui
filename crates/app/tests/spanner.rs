@@ -3036,6 +3036,16 @@ fn a_small_window_with_large_text_cuts_nothing_off(cx: &mut TestAppContext) {
             f32::from(bar.size.height) < 700. / 3.,
             "the bar takes the window at {zoom}: {bar:?}"
         );
+        // The changed row is there to look at.
+        let cell = ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::GridCell);
+            let one = all.iter().find(|c| c.visible() && c.label() == Some("ORD-1000001"));
+            one.map(|c| c.bounds())
+        });
+        assert!(
+            cell.is_some_and(|c| c.bottom() <= line.top()),
+            "no changed row at {zoom}: {cell:?} {line:?}"
+        );
         // Longer text, with a warning below it.
         ui.press("cmd-a");
         ui.input("DELETE FROM Payments");

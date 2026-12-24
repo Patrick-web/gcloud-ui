@@ -543,9 +543,9 @@ tests = ['one_key_goes_between_the_sql_and_its_rows']
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
 find = '''
-true => (3., 5.),'''
+true => (3., 5., 4.5),'''
 replace = '''
-true => (5., 8.),'''
+true => (5., 8., 14.),'''
 tests = ['a_small_window_with_large_text_cuts_nothing_off']
 
 [[mutant]]

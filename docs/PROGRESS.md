@@ -1,10 +1,10 @@
 # Progress
 
-**Now:** stage 1, Spanner, step 6 "Independent review", fixing round 2 before round 3.
+**Now:** stage 1, Spanner, step 6 "Independent review", round 3.
 
 **Just finished:** round 2 (`docs/reviews/spanner-2.md`) scored Keyboard and Safety 3, the rest 4. Its nine findings are fixed test-first. Most important: a list that stopped goes on from the statement that failed and never repeats a change.
 
-**Next action:** take the Spanner photos again, refresh `target/review-build`, and start review round 3 with a fresh subagent. When every score is 4 or higher: close Spanner (step 7), then start Cloud Storage with step 1.
+**Next action:** read `docs/reviews/spanner-3.md` when it is there and act on it. When every score is 4 or higher: close Spanner (step 7), then start Cloud Storage with step 1.
 
 The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 
@@ -13,7 +13,7 @@ The foundation closes together with Spanner and Cloud Storage: F024, F026 and F0
 | Tool | Step |
 |---|---|
 | foundation | 6 of 7, review passed in round 3 |
-| spanner | 6 of 7, round 3 next |
+| spanner | 6 of 7, round 3 under way |
 | storage | not started |
 
 ## Decisions for the user to check

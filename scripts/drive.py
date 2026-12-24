@@ -12,7 +12,7 @@ Lines are driver commands (https://gpui-kit.com/docs/driver.md), or one of these
   !until <seconds> <selector>   wait until an element is there; fails when it does not come
   !gone <seconds> <selector>    wait until an element is gone
   !expect <selector>         fail unless an element is there
-  !fault <matches> <kind> [times]   misbehave, e.g. !fault spanner forbidden   !fault projects slow=3000
+  !fault <matches> <kind> [times [skip]]   misbehave, e.g. !fault spanner forbidden   !fault projects slow=3000
   !faults clear              behave again
   !login in|out|expired|missing     state of the made-up gcloud; before the app starts, or while it runs
   !slowlogin <seconds>       how long the made-up browser login takes, from the next start
@@ -160,6 +160,8 @@ class Run:
             fault = {"matches": matches, "kind": {"slow": int(value or 2000)} if kind == "slow" else kind}
             if times:
                 fault["times"] = int(times[0])
+            if len(times) > 1:
+                fault["skip"] = int(times[1])
             self.control("POST", fault)
         elif word == "faults":
             self.control("DELETE")

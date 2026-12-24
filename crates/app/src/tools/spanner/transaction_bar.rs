@@ -75,11 +75,14 @@ impl Bar {
             .border_color(cx.theme().border)
             .bg(colour.opacity(0.1))
             .map(|bar| match tight {
-                true => bar
-                    .flex_col()
-                    .gap_1()
-                    .child(words.w_full().child(text))
-                    .child(h_flex().w_full().justify_end().gap_3().children(mark).child(buttons)),
+                true => bar.flex_col().gap_1().child(words.w_full().child(text)).child(
+                    h_flex()
+                        .w_full()
+                        .gap_3()
+                        .children(mark)
+                        .child(div().flex_1())
+                        .child(buttons),
+                ),
                 false => bar
                     .items_center()
                     .child(words.flex_1().children(mark).child(text))

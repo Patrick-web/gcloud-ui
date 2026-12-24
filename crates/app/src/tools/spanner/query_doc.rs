@@ -811,10 +811,10 @@ impl Render for QueryDoc {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rem = window.rem_size();
         let narrow = window.viewport_size().width / rem < 76.;
-        // The least height of the SQL and of the rows, so that a low window has room for the bar.
+        // The least height of the SQL and of the rows, and the first of the SQL, so that a low window has room for the bar.
         let least = match window.viewport_size().height / rem < 40. {
-            true => (3., 5.),
-            false => (5., 8.),
+            true => (3., 5., 4.5),
+            false => (5., 8., 14.),
         };
         let results = self.render_results(window, cx);
         let form = (!self.params.read(cx).is_empty()).then(|| self.params.clone());
@@ -852,7 +852,7 @@ impl Render for QueryDoc {
                             .with_state(&self.panes)
                             .child(
                                 resizable_panel()
-                                    .size(rem * 14.)
+                                    .size(rem * least.2)
                                     .size_range(rem * least.0..rem * 80.)
                                     .child(editor),
                             )

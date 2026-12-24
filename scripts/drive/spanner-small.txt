@@ -34,6 +34,12 @@ key cmd-enter
 !until 10 id:commit
 wait 300
 !snap spanner/small-150-change
+key cmd-a
+type DELETE FROM Payments
+key cmd-enter
+!until 10 label:"The DELETE reaches every row of Payments"
+wait 500
+!snap spanner/small-150-everything
 click id:roll-back
 wait 600
 !snap spanner/small-150-undone

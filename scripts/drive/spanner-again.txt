@@ -74,3 +74,22 @@ click role:MenuItem label:"Run in pieces, without a transaction…"
 !until 5 id:confirm-ok
 wait 800
 !photo spanner/pieces-everything
+key escape
+wait 400
+key cmd-a
+type "UPDATE Orders SET Note = 'x' WHERE OrderId = 'ORD-1000001'; SELECT Nope FROM Orders"
+key escape
+key cmd-shift-enter
+!until 10 id:changes-in-place
+wait 300
+!photo spanner/list-stopped
+key ctrl-cmd-backspace
+wait 300
+key cmd-a
+type "SELECT * FROM Orders WHERE OrderId = @id"
+key escape
+wait 300
+key cmd-enter
+!until 5 id:param-problem-id
+wait 300
+!snap spanner/param-empty
