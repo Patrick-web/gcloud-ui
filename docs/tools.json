@@ -510,12 +510,12 @@
     {
      "id": "S011",
      "text": "A single click opens a table in a preview tab that the next click replaces; a double click, a filter or a sort keeps it",
-     "passes": false,
+     "passes": true,
      "evidence": [
       "test:looking_at_tables_keeps_one_tab_until_it_is_kept",
-      "test:a_click_on_a_header_sorts_and_keeps_the_tab"
-     ],
-     "reason": "review round 1"
+      "test:a_click_on_a_header_sorts_and_keeps_the_tab",
+      "screen:docs/screens/spanner/preview-tab-light-1440.png"
+     ]
     },
     {
      "id": "S012",
@@ -996,12 +996,12 @@
     {
      "id": "S067",
      "text": "Every query that ran is in the history of its project with time, outcome and duration, and can be searched, opened and deleted",
-     "passes": false,
+     "passes": true,
      "evidence": [
       "test:a_query_that_ran_is_found_again_in_the_history",
-      "test:one_history_line_or_all_of_it_can_be_deleted"
-     ],
-     "reason": "review round 1"
+      "test:one_history_line_or_all_of_it_can_be_deleted",
+      "test:history_never_cuts_the_time_and_the_duration"
+     ]
     },
     {
      "id": "S068",
@@ -1089,12 +1089,12 @@
     {
      "id": "S078",
      "text": "An UPDATE or DELETE without WHERE, or with a WHERE that is always true, is pointed out before commit",
-     "passes": false,
+     "passes": true,
      "evidence": [
       "test:a_delete_in_production_asks_for_the_table",
-      "test:a_change_of_every_row_is_noticed"
-     ],
-     "reason": "review round 1"
+      "test:a_change_of_every_row_is_noticed",
+      "test:a_change_in_pieces_says_how_far_it_reaches"
+     ]
     },
     {
      "id": "S079",
@@ -1108,11 +1108,11 @@
     {
      "id": "S080",
      "text": "Closing the tab, switching the database or quitting with an open transaction asks, and rolls back",
-     "passes": false,
+     "passes": true,
      "evidence": [
-      "test:closing_or_switching_asks_while_something_is_not_saved"
-     ],
-     "reason": "review round 1"
+      "test:closing_or_switching_asks_while_something_is_not_saved",
+      "test:an_open_transaction_stays_in_sight_in_every_project"
+     ]
     },
     {
      "id": "S081",
@@ -1134,11 +1134,11 @@
     {
      "id": "S083",
      "text": "Partitioned DML is an explicit choice whose question explains the trade-off, and reports at least N rows",
-     "passes": false,
+     "passes": true,
      "evidence": [
-      "test:a_change_in_pieces_is_explained_first_and_tells_the_least_number"
-     ],
-     "reason": "review round 1"
+      "test:a_change_in_pieces_is_explained_first_and_tells_the_least_number",
+      "test:a_change_in_pieces_says_how_far_it_reaches"
+     ]
     },
     {
      "id": "S084",
@@ -1242,11 +1242,11 @@
     {
      "id": "S096",
      "text": "Switching tools or projects and back keeps tabs, results, selection, scroll position and an open transaction",
-     "passes": false,
+     "passes": true,
      "evidence": [
-      "test:another_project_and_back_keeps_everything"
-     ],
-     "reason": "review round 1"
+      "test:another_project_and_back_keeps_everything",
+      "test:an_open_transaction_stays_in_sight_in_every_project"
+     ]
     },
     {
      "id": "S097",
@@ -1259,12 +1259,13 @@
     {
      "id": "S098",
      "text": "An expired login during a query keeps the text and results and continues after signing in",
-     "passes": false,
+     "passes": true,
      "evidence": [
       "test:a_query_goes_on_after_signing_in_again",
+      "test:several_queries_go_on_after_signing_in_again",
+      "test:after_signing_in_a_change_is_offered_again",
       "test:a_change_does_not_run_by_itself_after_signing_in"
-     ],
-     "reason": "review round 1"
+     ]
     },
     {
      "id": "S099",
@@ -1278,11 +1279,14 @@
     {
      "id": "S100",
      "text": "The whole tool works without a mouse and focus is visible",
-     "passes": false,
+     "passes": true,
      "evidence": [
-      "test:a_day_of_work_without_a_mouse"
-     ],
-     "reason": "review round 1"
+      "test:a_day_of_work_without_a_mouse",
+      "test:the_keyboard_goes_on_when_what_it_was_on_disappears",
+      "test:typing_goes_on_after_a_transaction_was_ended",
+      "test:shortcuts_work_on_when_the_rows_with_the_keyboard_are_gone",
+      "test:a_column_is_found_by_typing_its_name"
+     ]
     },
     {
      "id": "S101",
@@ -1304,44 +1308,58 @@
     {
      "id": "S103",
      "text": "Two tabs of the same table in different databases show which database each belongs to",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tabs_of_the_same_table_name_their_database"
+     ]
     },
     {
      "id": "S104",
      "text": "Row numbers are never cut off, however many rows are loaded",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_number_of_a_row_is_never_cut"
+     ]
     },
     {
      "id": "S105",
      "text": "The filter and the editor offer the names of fields inside a protobuf column, and a name the type does not have is pointed out",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:fields_of_a_message_are_offered_and_mistakes_are_named"
+     ]
     },
     {
      "id": "S106",
      "text": "An open transaction stays in sight in every other project and tool, and leads back to it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_open_transaction_stays_in_sight_in_every_project"
+     ]
     },
     {
      "id": "S107",
      "text": "A message goes away by itself, or shows how to close it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refusal_goes_away_and_news_can_be_closed"
+     ]
     },
     {
      "id": "S108",
      "text": "The key columns stay in view while the grid scrolls sideways",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_key_stays_in_view_and_the_folder_is_remembered"
+     ]
     },
     {
      "id": "S109",
      "text": "The folder of the last export is offered again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_key_stays_in_view_and_the_folder_is_remembered"
+     ]
     }
    ]
   }

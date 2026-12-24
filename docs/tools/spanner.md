@@ -28,7 +28,7 @@ One screen with two parts that stay:
   - *Instance*: databases, backups, operations.
 - **Row panel** (right side of a grid, Space or Enter): every column of one row, one line per column, nested values as a tree. Up and Down move to the next row while it is open.
 
-A single click on a table opens it in a preview tab that the next click replaces (its name is paler). Editing a filter, sorting, or a double click keeps the tab. This is how one looks through ten tables without ending up with ten tabs.
+A single click on a table opens it in a preview tab that the next click replaces (it carries the word "preview"). Editing a filter, sorting, or a double click keeps the tab. This is how one looks through ten tables without ending up with ten tabs.
 
 ### Two layouts considered
 

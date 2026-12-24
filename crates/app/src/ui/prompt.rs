@@ -1,9 +1,10 @@
 //! A small question that is answered with a name.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Entity, Role, SharedString, Task, TestSupportExt as _, Window, div, rems};
 use std::rc::Rc;
@@ -92,6 +93,7 @@ pub struct Later {
 pub struct Confirm {
     title: SharedString,
     text: Vec<SharedString>,
+    warning: Option<SharedString>,
     later: Option<Later>,
     code: Option<SharedString>,
     typed: Option<SharedString>,
@@ -105,6 +107,7 @@ impl Confirm {
         Self {
             title: title.into(),
             text: vec![],
+            warning: None,
             later: None,
             code: None,
             typed: None,
@@ -119,6 +122,13 @@ impl Confirm {
         self
     }
 
+    /// What makes this more dangerous than it looks. Stands first.
+    pub fn warning(mut self, text: impl Into<SharedString>) -> Self {
+        self.warning = Some(text.into());
+        self
+    }
+
+    /// How much it reaches, right below the warning.
     pub fn later(mut self, later: Later) -> Self {
         self.later = Some(later);
         self
@@ -191,7 +201,34 @@ impl Confirm {
                 let _work = &l.work;
                 l.line.read(cx).clone()
             });
-            let lines = self.text.iter().cloned().chain(later).enumerate().map(|(i, t)| {
+            let line = |name: &'static str, text: SharedString| {
+                div()
+                    .id(name)
+                    .test_support()
+                    .role(Role::Paragraph)
+                    .aria_label(text.clone())
+                    .child(text)
+            };
+            let warned = self.warning.is_some();
+            let reach = (warned || later.is_some()).then(|| {
+                h_flex()
+                    .gap_2()
+                    .items_start()
+                    .when(warned, |row| {
+                        let icon = Icon::new(IconName::TriangleAlert).small().text_color(theme.danger);
+                        row.child(div().pt_0p5().child(icon))
+                    })
+                    .child(
+                        v_flex()
+                            .children(
+                                self.warning
+                                    .clone()
+                                    .map(|w| line("confirm-warning", w).font_weight(gpui_kit::FontWeight::SEMIBOLD)),
+                            )
+                            .children(later.map(|l| line("confirm-reach", l))),
+                    )
+            });
+            let lines = self.text.iter().enumerate().map(|(i, t)| {
                 div()
                     .id(("confirm-text", i))
                     .test_support()
@@ -229,6 +266,7 @@ impl Confirm {
                     .pt_2()
                     .pb_4()
                     .text_sm()
+                    .children(reach)
                     .children(lines)
                     .children(code)
                     .children(ask_name)

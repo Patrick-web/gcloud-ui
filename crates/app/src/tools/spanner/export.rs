@@ -263,6 +263,15 @@ impl Render for Exporter {
             d.child(
                 h_flex()
                     .gap_2()
+                    // First, because the count beside it grows.
+                    .child(
+                        Button::new("export-stop")
+                            .xsmall()
+                            .outline()
+                            .label("Stop")
+                            .accessibility_label("Stop the export")
+                            .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
+                    )
                     .child(
                         div()
                             .id("export-progress")
@@ -271,14 +280,6 @@ impl Render for Exporter {
                             .aria_label(text.clone())
                             .font_features(ui::tabular())
                             .child(text),
-                    )
-                    .child(
-                        Button::new("export-stop")
-                            .xsmall()
-                            .outline()
-                            .label("Stop")
-                            .accessibility_label("Stop the export")
-                            .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                     ),
             )
         })

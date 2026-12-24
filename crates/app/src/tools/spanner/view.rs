@@ -20,6 +20,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -624,7 +625,7 @@ impl SpannerView {
 
     pub fn abandon(&mut self, cx: &mut Context<Self>) {
         for (_, doc) in self.queries() {
-            doc.clone().update(cx, |d, cx| d.roll_back(cx));
+            doc.clone().update(cx, |d, cx| d.abandon(cx));
         }
     }
 
@@ -678,13 +679,27 @@ impl SpannerView {
                     true => format!("{} in {place}, not saved yet", t.name),
                     false => format!("{} in {place}", t.name),
                 })
-                // The font has no italics, so a tab that the next click replaces is paler too.
-                .when(!t.keep, |t| t.italic().opacity(0.7))
                 .prefix(div().pl_2().child(gpui_kit::component::Icon::new(icon).xsmall()))
                 .suffix(
                     h_flex()
                         .pr_1()
                         .gap_1()
+                        .when(!t.keep, |s| {
+                            // The font has no italics, so a word says it.
+                            s.child(
+                                div()
+                                    .id(ui::id(format!("tab-preview-{id}")))
+                                    .test_support()
+                                    .role(Role::Label)
+                                    .aria_label("preview")
+                                    .text_xs()
+                                    .tooltip(|window, cx| {
+                                        Tooltip::new("The next table takes its place. Double-click a table to keep it.")
+                                            .build(window, cx)
+                                    })
+                                    .child("preview"),
+                            )
+                        })
                         .when(twin(t), |s| {
                             let text = format!("· {place}");
                             s.child(

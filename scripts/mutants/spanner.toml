@@ -396,16 +396,27 @@ tests = ['a_change_in_pieces_says_how_far_it_reaches']
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
 find = '''
-                        this.focus_tool(window, cx);
-                    }
-                });
-            }),'''
+                        None => this.focus_tool(window, cx),'''
 replace = '''
-                        let _ = (&this, &window);
-                    }
-                });
-            }),'''
-tests = ['typing_goes_on_after_a_click_on_roll_back']
+                        None => {}'''
+tests = ['shortcuts_work_on_when_the_rows_with_the_keyboard_are_gone']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''
+                        Some(false) => window.focus_next(cx),'''
+replace = '''
+                        Some(false) => this.focus_tool(window, cx),'''
+tests = ['a_day_of_work_without_a_mouse']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+        self.abandon(cx);
+        self.write_on(window, cx);'''
+replace = '''
+        self.abandon(cx);'''
+tests = ['typing_goes_on_after_a_transaction_was_ended']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/table_doc.rs"

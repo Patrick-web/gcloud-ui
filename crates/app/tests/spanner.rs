@@ -226,7 +226,11 @@ fn looking_at_tables_keeps_one_tab_until_it_is_kept(cx: &mut TestAppContext) {
     ui.click("table-Orders");
     ui.click("table-Customers");
     assert_eq!(tabs(&mut ui), ["Customers in orders"]);
+    let marks = |ui: &mut Ui| ui.labels_of(Role::Label).iter().filter(|l| *l == "preview").count();
+    assert_eq!(marks(&mut ui), 1);
     ui.with(|w, cx| w.double_click("table-Customers", cx));
+    ui.settle();
+    assert_eq!(marks(&mut ui), 0, "it is kept now");
     ui.click("table-Payments");
     assert_eq!(tabs(&mut ui), ["Customers in orders", "Payments in orders"]);
     ui.click("table-Customers");
@@ -1089,13 +1093,15 @@ fn an_export_can_be_stopped_and_leaves_nothing_behind(cx: &mut TestAppContext) {
     ui.fake.fault(Fault::new(SQL, FaultKind::Drip(200)));
     ui.click("export-start");
     ui.until_text("Exporting");
+    ui.until("the question to be gone", |w, _| w.try_find("export-start").is_none());
     ui.click("export-stop");
     ui.until_gone("Exporting");
-    let left = std::fs::read_dir(ui.dir.path())
-        .unwrap()
-        .filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().starts_with("Orders"))
-        .count();
-    assert_eq!(left, 0);
+    // The half file is removed by the thread that wrote it.
+    let folder = ui.dir.path().to_path_buf();
+    ui.until("the half file to go", |_, _| {
+        let mut files = std::fs::read_dir(&folder).unwrap();
+        !files.any(|f| f.unwrap().file_name().to_string_lossy().starts_with("Orders"))
+    });
 }
 
 #[gpui_kit::test]
@@ -2668,7 +2674,8 @@ fn many_tables_do_not_hide_the_rest_of_the_palette(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_palette_waits_for_instances_that_are_still_loading(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
-    fake.fault(Fault::new("instances", FaultKind::Slow(1_500)).times(1));
+    // Every request, because which one comes first is chance.
+    fake.fault(Fault::new("instances", FaultKind::Slow(700)));
     let mut ui = Ui::start(with_database(PROD, "commerce-main", "orders"), None, fake, cx);
     ui.press("cmd-k");
     assert!(ui.find("palette-gap-0").is_some(), "the instances are not there yet");
@@ -3089,17 +3096,37 @@ fn the_keyboard_goes_on_when_what_it_was_on_disappears(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn typing_goes_on_after_a_click_on_roll_back(cx: &mut TestAppContext) {
+fn typing_goes_on_after_a_transaction_was_ended(cx: &mut TestAppContext) {
     let mut ui = editing(false, cx);
-    write(&mut ui, ONE_ORDER);
+    for button in ["roll-back", "commit"] {
+        write(&mut ui, ONE_ORDER);
+        ui.press("cmd-enter");
+        ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+        ui.click_role(Role::GridCell, "ORD-1000001");
+        ui.click(button);
+        ui.until("the end of it", |w, _| w.try_find("commit").is_none());
+        ui.settle();
+        ui.press("cmd-a");
+        ui.input("SELECT 1");
+        assert_eq!(sql(&mut ui), "SELECT 1", "after {button}");
+    }
+}
+
+#[gpui_kit::test]
+fn shortcuts_work_on_when_the_rows_with_the_keyboard_are_gone(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(
+        &mut ui,
+        "UPDATE Orders SET Note = 'z' WHERE OrderId = 'ORD-1000001' AND IFNULL(Note, '') != 'z'",
+    );
     ui.press("cmd-enter");
     ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
-    ui.click("roll-back");
-    ui.until("the end of it", |w, _| w.try_find("commit").is_none());
+    ui.click_role(Role::GridCell, "ORD-1000001");
+    ui.press("cmd-enter");
+    ui.until_text("No rows changed");
+    ui.press("cmd-t");
     ui.settle();
-    ui.press("cmd-a");
-    ui.input("SELECT 1");
-    assert_eq!(sql(&mut ui), "SELECT 1");
+    assert_eq!(tabs(&mut ui).len(), 2);
 }
 
 #[gpui_kit::test]
@@ -3145,7 +3172,7 @@ fn a_number_of_a_row_is_never_cut(cx: &mut TestAppContext) {
     });
     ui.settle();
     let more = wide(&mut ui);
-    assert!(more >= few + 8., "from {few} to {more}");
+    assert!(more >= few + 16., "from {few} to {more}");
 }
 
 #[gpui_kit::test]
@@ -3313,20 +3340,20 @@ fn a_column_is_found_by_typing_its_name(cx: &mut TestAppContext) {
     open_table(&mut ui, "Orders");
     ui.press("alt-cmd-f");
     ui.until("the filter", |w, _| w.try_find("filter-line").is_some());
-    ui.press("c");
-    ui.settle();
-    ui.press("u");
-    ui.press("r");
-    ui.until("the column", |w, _| {
+    ui.press("m");
+    // Tests have no screen that asks for the next frame.
+    ui.with(|w, cx| w.simulate_next_frame(cx));
+    ui.until("the columns that fit", |w, _| {
         let all = w.find_all_by_role(Role::ListItem);
         let seen: Vec<_> = all.iter().filter(|o| o.visible()).filter_map(|o| o.label()).collect();
-        seen.first() == Some(&"Currency") && !seen.contains(&"Status")
+        seen == ["CustomerId", "Meta"]
     });
     ui.press("enter");
     ui.settle();
-    ui.input("EUR");
+    ui.click("filter-value");
+    ui.input("7");
     ui.press("enter");
-    ui.until_text("Currency is EUR");
+    ui.until_text("CustomerId is 7");
 }
 
 #[gpui_kit::test]

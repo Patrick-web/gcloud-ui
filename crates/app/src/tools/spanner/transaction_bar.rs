@@ -124,7 +124,7 @@ impl QueryDoc {
                     .label("Roll back")
                     .disabled(open.committing)
                     .tooltip_with_action("Undo every change of this transaction", &RollBack, Some("Query"))
-                    .on_click(cx.listener(|this, _, _, cx| this.roll_back(cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.roll_back(window, cx))),
                 Button::new("commit")
                     .small()
                     .primary()

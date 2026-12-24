@@ -44,12 +44,13 @@ impl Shell {
         // Room in letters rather than pixels, so that a larger text size counts as less room.
         let room = window.viewport_size().width / window.rem_size();
         let search_text = room > 66.;
+        let says_unsaved = room > 56.;
         // The name gets what is left over after everything that must stay visible.
         let window_buttons = gpui_kit::px(80.) / window.rem_size();
-        let waiting = match (&elsewhere, search_text) {
-            (None, _) => 0.,
-            (_, true) => 8.,
-            (_, false) => 3.,
+        let waiting = match &elsewhere {
+            None => 0.,
+            _ if says_unsaved => 8.,
+            _ => 3.,
         };
         let taken =
             waiting + window_buttons + 9.5 + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
@@ -134,7 +135,7 @@ impl Shell {
                             .small()
                             .warning()
                             .icon(IconName::LockOpen)
-                            .when(search_text, |b| b.label("Not saved"))
+                            .when(says_unsaved, |b| b.label("Not saved"))
                             .accessibility_label(format!("Not saved in {place}"))
                             .tooltip(format!(
                                 "An open transaction in {place} is not saved. Click to go there"

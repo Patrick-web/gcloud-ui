@@ -1,0 +1,76 @@
+# What review round 1 changed: fields of a message, twin tabs, a transaction in another project, a new login.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+click id:table-Orders
+!until 10 label:"ORD-1000001"
+wait 300
+!photo spanner/preview-tab
+key alt-cmd-f
+!until 5 id:filter-line
+type Detail
+wait 400
+key enter
+wait 300
+!photo spanner/filter-fields
+type "ship_to.sreet"
+wait 200
+key tab
+key tab
+type x
+key enter
+wait 300
+!snap spanner/filter-wrong-field
+key escape
+wait 200
+click label:"ORD-1000001"
+key right
+key right
+key right
+key right
+key right
+key right
+key right
+key right
+key right
+wait 300
+!photo spanner/key-stays
+key cmd-t
+type "UPDATE Orders SET Note = 'checked by hand' WHERE Status = 'LATE' AND Total > 890"
+key escape
+key cmd-enter
+!until 5 label:"Switch editing on for northwind-prod-4481?"
+wait 400
+click label:"Switch editing on"
+wait 500
+key cmd-enter
+!until 10 id:commit
+wait 300
+key cmd-p
+wait 500
+type staging
+wait 300
+key enter
+!until 10 id:unsaved-elsewhere
+wait 800
+!photo spanner/unsaved-elsewhere
+click id:unsaved-elsewhere
+!until 10 id:commit
+key ctrl-cmd-backspace
+wait 300
+key cmd-a
+type "DELETE FROM Payments"
+key escape
+click label:"More ways to run"
+wait 200
+click role:MenuItem label:"Run in pieces, without a transaction…"
+!until 5 id:confirm-ok
+wait 800
+!photo spanner/pieces-everything

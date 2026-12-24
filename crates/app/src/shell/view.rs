@@ -24,6 +24,8 @@ use std::rc::Rc;
 pub struct Shell {
     pub(super) state: ShellState,
     pub(super) focus: FocusHandle,
+    /// The last key moved the keyboard on (false) or back (true).
+    tabbed: Option<bool>,
     /// Every tool that was opened, by project and tool. Kept, so nothing is lost by switching.
     pub(super) tools: HashMap<(String, usize), Rc<dyn Tool>>,
     login: Option<Task<()>>,
@@ -39,12 +41,22 @@ impl Shell {
         let subscriptions = vec![
             cx.observe_global_in::<AppState>(window, |_, _, cx| cx.notify()),
             // What the keyboard was on is gone, such as a button that did its work.
+            cx.observe_keystrokes(|this, e, _, _| {
+                let key = &e.keystroke;
+                this.tabbed = (key.key == "tab" && !key.modifiers.control).then_some(key.modifiers.shift);
+            }),
             cx.on_focus_lost(window, |_, window, cx| {
-                cx.defer_in(window, |this, window, cx| {
-                    if window.focused(cx).is_none_or(|f| !f.contains_focused(window, cx))
-                        && !window.has_active_dialog(cx)
-                    {
-                        this.focus_tool(window, cx);
+                let lost = window.focused(cx);
+                cx.defer_in(window, move |this, window, cx| {
+                    // Unless somebody gave the keyboard a new place meanwhile.
+                    if window.focused(cx) != lost || window.has_active_dialog(cx) {
+                        return;
+                    }
+                    match this.tabbed.take() {
+                        // The kit has a stop that shows nothing: go on to the next.
+                        Some(true) => window.focus_prev(cx),
+                        Some(false) => window.focus_next(cx),
+                        None => this.focus_tool(window, cx),
                     }
                 });
             }),
@@ -79,6 +91,7 @@ impl Shell {
         let mut this = Self {
             state,
             focus,
+            tabbed: None,
             tools: HashMap::new(),
             login: None,
             listing: None,

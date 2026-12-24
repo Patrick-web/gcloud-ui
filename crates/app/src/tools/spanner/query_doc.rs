@@ -384,7 +384,7 @@ impl QueryDoc {
             "Run in pieces",
         );
         if everything {
-            ask = ask.text(transaction::reaches_all(verb, &table));
+            ask = ask.warning(transaction::reaches_all(verb, &table));
         }
         if let Some(later) = self.count_first(&job, window, cx) {
             ask = ask.later(later);
@@ -456,6 +456,7 @@ impl QueryDoc {
         let tables = open.deletes_from();
         if tables.is_empty() || !self.is_production(cx) {
             self.session.update(cx, |s, cx| s.commit(cx));
+            self.write_on(window, cx);
             return;
         }
         let deleted = tables.join(", ");
@@ -470,11 +471,22 @@ impl QueryDoc {
             .ask(move |_, cx| session.update(cx, |s, cx| s.commit(cx)), window, cx);
     }
 
-    pub(super) fn roll_back(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn roll_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.abandon(cx);
+        self.write_on(window, cx);
+    }
+
+    /// Ends whatever goes on, for a tool that closes.
+    pub(super) fn abandon(&mut self, cx: &mut Context<Self>) {
         if self.is_busy(cx) {
             self.cancel(cx);
         }
         self.session.update(cx, |s, cx| s.roll_back(Why::Asked, cx));
+    }
+
+    /// The button that ended the transaction is gone, and the next thing is most often another statement.
+    fn write_on(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |e, cx| e.focus(window, cx));
     }
 
     fn start(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
@@ -788,7 +800,7 @@ impl Render for QueryDoc {
             .on_action(cx.listener(|this, _: &Run, window, cx| this.run(false, Mode::Run, How::Normal, window, cx)))
             .on_action(cx.listener(|this, _: &RunAll, window, cx| this.run(true, Mode::Run, How::Normal, window, cx)))
             .on_action(cx.listener(|this, _: &Commit, window, cx| this.commit(window, cx)))
-            .on_action(cx.listener(|this, _: &RollBack, _, cx| this.roll_back(cx)))
+            .on_action(cx.listener(|this, _: &RollBack, window, cx| this.roll_back(window, cx)))
             .on_action(
                 cx.listener(|this, _: &Explain, window, cx| this.run(false, Mode::Plan, How::Normal, window, cx)),
             )
