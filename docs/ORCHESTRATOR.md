@@ -37,3 +37,8 @@ Round 2 scored States and Safety 3, so the brief asks for round 3 by another fre
 The Spanner core arrived as one commit of 3,763 lines. Commit per group (filters, paging, plans), as in note 1.
 
 Done: round 3 by a fresh subagent, with the photos retaken: every score 4 (`docs/reviews/foundation-3.md`). It tried findings 1 to 4 and 8 of round 2 again at 1000x700 and 150%. Its own five findings are fixed test-first; F023, F037 and F045 were `false` until their tests reproduced them. From here one commit per group.
+
+## 7. 2026-12-24 13:58: look at the Spanner screen now, before query tabs
+
+The picker, explorer, tabs, grid, filters and row panel are built, about 6,400 lines, but there is no Spanner screenshot yet. Tests can't see crowding, cut text or poor contrast. When the row panel is committed, drive the app and look at the table browser with real-looking rows, filters and the row panel open, light and dark, at 1440x900 and 1000x700. Fix what looks wrong before building the query tabs on the same grid. This is a quick look, not the full step 5.
+In the same pass, bring `docs/PROGRESS.md` up to date (it still says group 2 is next), and set `passes` with evidence for the finished behaviours, so nothing is lost if the session stops again.

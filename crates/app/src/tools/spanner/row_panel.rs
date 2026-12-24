@@ -45,6 +45,8 @@ pub struct RowPanel {
     lines: Vec<Line>,
     search: Entity<InputState>,
     folded: HashSet<String>,
+    /// A search starts with everything open, and forgets this at the next letter.
+    folded_in_search: HashSet<String>,
     cursor: Option<usize>,
     scroll: ListState,
     focus: FocusHandle,
@@ -58,6 +60,7 @@ impl RowPanel {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a column or a value"));
         let subscriptions = vec![cx.subscribe(&search, |this: &mut Self, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
+                this.folded_in_search.clear();
                 this.arrange(cx);
                 this.scroll.scroll_to_reveal_item(0);
             }
@@ -67,6 +70,7 @@ impl RowPanel {
             lines: vec![],
             search,
             folded: HashSet::new(),
+            folded_in_search: HashSet::new(),
             cursor: None,
             scroll: ListState::new(0, ListAlignment::Top, px(300.)),
             focus: cx.focus_handle(),
@@ -81,9 +85,13 @@ impl RowPanel {
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let search = self.search.read(cx).value().to_string();
+        let folded = match search.trim().is_empty() {
+            true => &self.folded,
+            false => &self.folded_in_search,
+        };
         let top = self.scroll.logical_scroll_top();
         self.lines = match &self.content {
-            Some(c) => lines(&c.fields, &c.values, &c.types, c.zone, &search, &self.folded),
+            Some(c) => lines(&c.fields, &c.values, &c.types, c.zone, &search, folded),
             None => vec![],
         };
         self.cursor = self.cursor.filter(|i| *i < self.lines.len());
@@ -98,10 +106,14 @@ impl RowPanel {
             return;
         };
         let (key, open) = (line.key(), line.open);
+        let folded = match self.search.read(cx).value().trim().is_empty() {
+            true => &mut self.folded,
+            false => &mut self.folded_in_search,
+        };
         if shut.unwrap_or(open) {
-            self.folded.insert(key);
+            folded.insert(key);
         } else {
-            self.folded.remove(&key);
+            folded.remove(&key);
         }
         self.arrange(cx);
     }

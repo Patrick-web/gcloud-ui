@@ -189,7 +189,7 @@ pub fn lines(
         if !search.is_empty() {
             mine = keep_found(mine, &search);
         }
-        fold(&mut mine, folded, !search.is_empty());
+        fold(&mut mine, folded);
         out.extend(mine);
         if out.len() > MAX_LINES {
             out.truncate(MAX_LINES);
@@ -260,8 +260,8 @@ fn keep_found(lines: Vec<Line>, search: &str) -> Vec<Line> {
         .collect()
 }
 
-/// Drops what is inside of shut lines, and says which are open. A search opens everything.
-fn fold(lines: &mut Vec<Line>, folded: &HashSet<String>, all_open: bool) {
+/// Drops what is inside of shut lines, and says which are open.
+fn fold(lines: &mut Vec<Line>, folded: &HashSet<String>) {
     let mut shut: Option<Vec<String>> = None;
     lines.retain_mut(|l| {
         if let Some(s) = &shut {
@@ -271,7 +271,7 @@ fn fold(lines: &mut Vec<Line>, folded: &HashSet<String>, all_open: bool) {
             shut = None;
         }
         if l.parts.is_some() {
-            l.open = all_open || !folded.contains(&l.key());
+            l.open = !folded.contains(&l.key());
             if !l.open {
                 shut = Some(l.path.clone());
             }
@@ -342,7 +342,8 @@ mod tests {
     #[test]
     fn a_search_finds_names_and_values_and_shows_where_they_are() {
         let (f, r) = sample();
-        assert_eq!(all(&f, &r, "lagos", &["1"]), ["-Meta=", "   city=Lagos"]);
+        assert_eq!(all(&f, &r, "lagos", &[]), ["-Meta=", "   city=Lagos"]);
+        assert_eq!(all(&f, &r, "lagos", &["1"]), ["+Meta="]);
         assert_eq!(
             all(&f, &r, "b", &[]),
             ["-Meta=", "  -a=", "    -b=", "       0=1", "       1=NULL"]
