@@ -398,6 +398,623 @@
      ]
     }
    ]
+  },
+  "spanner": {
+   "title": "Spanner",
+   "behaviours": [
+    {
+     "id": "S001",
+     "text": "Instances of the project are listed with their configuration and size, and one is chosen from the database picker",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S002",
+     "text": "Databases of an instance are listed; a PostgreSQL-dialect database is marked and links to the console instead of opening",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S003",
+     "text": "A project without instances, an instance without databases and a database without tables each say what is missing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S004",
+     "text": "A failed list of instances, databases or tables shows the error in that place with Try again, never an empty list",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S005",
+     "text": "The database picker finds a database by part of its name and shows the instance and database that are open",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S006",
+     "text": "The last database, open tabs, their order and unsaved query text come back after a restart, without running anything",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S007",
+     "text": "Tables are grouped as Tables, Views and System tables, with interleaved tables indented under their parent",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S008",
+     "text": "The table filter finds one table among 300 by any part or by its initials, and keeps the parents visible",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S009",
+     "text": "A failed or unfinished schema load does not stop queries from running",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S010",
+     "text": "The explorer can be resized and hidden, and works from the keyboard alone",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S011",
+     "text": "A single click opens a table in a preview tab that the next click replaces; a double click, a filter or a sort keeps it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S012",
+     "text": "Opening a table that is already open goes to its tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S013",
+     "text": "Tabs can be renamed, reordered and closed, one by one, all others, or to the right",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S014",
+     "text": "Closing a query tab with unsaved text can be undone with Cmd+Shift+T",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S015",
+     "text": "Each query tab owns its database, shows it beside Run, and is not affected by another tab changing database",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S016",
+     "text": "A new query tab starts on the current database and never replaces an existing tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S017",
+     "text": "Table rows are ordered by primary key and paged by key, so no row repeats or goes missing, also with NULL keys and descending keys",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S018",
+     "text": "Rows load as the user scrolls, and 100,000 rows scroll smoothly",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S019",
+     "text": "A click on a column header sorts by it, with the primary key as the tie breaker",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S020",
+     "text": "The page size can be chosen and is remembered",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S021",
+     "text": "Columns can be hidden, shown, found by name, resized and moved, and the choice is remembered per table",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S022",
+     "text": "The SQL of a table view is always visible, can be copied, and opens as a new query tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S023",
+     "text": "Filters are built from column, operator and value, with operators that fit the column's type",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S024",
+     "text": "Filter values are sent as typed parameters: text that looks like a number stays text for a STRING column",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S025",
+     "text": "A filter can be IS NULL or IS NOT NULL, and a list of values with IN",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S026",
+     "text": "A filter can reach a field inside a JSON column by its path",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S027",
+     "text": "A filter can reach a field inside a protobuf column by its path",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S028",
+     "text": "An invalid filter value is explained beside the field and is not sent",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S029",
+     "text": "Filters can be switched off and on again without losing them, and cleared together",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S030",
+     "text": "A filter that leaves nothing reads differently from an empty table and offers to clear the filters",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S031",
+     "text": "An approximate or exact row count is counted on request, and can be cancelled",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S032",
+     "text": "A right click on a cell offers filter by this value, exclude it, copy, and query from here in a new tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S033",
+     "text": "A right click on a header offers sort, hide, copy the name and count the distinct values in a new tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S034",
+     "text": "A foreign key cell offers to open the row it points at",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S035",
+     "text": "NULL, an empty string and the text \"NULL\" look different, in cells, the row panel and copies",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S036",
+     "text": "Numbers are right aligned and INT64 and NUMERIC keep every digit",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S037",
+     "text": "Dates and times show in local time or UTC, by one switch, with the exact value in the row panel",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S038",
+     "text": "Long text, JSON, arrays, structs, bytes and protobuf values show a one-line form in the cell and never stretch the row",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S039",
+     "text": "The row panel shows every column of a row, with a filter over names and values, and follows the arrow keys",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S040",
+     "text": "JSON, arrays, structs and protobuf values are a tree in the row panel, whose parts can be folded and copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S041",
+     "text": "From a nested field in the row panel, a filter on its path can be added and its path copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S042",
+     "text": "Protobuf and enum columns are decoded with the descriptors stored in the database",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S043",
+     "text": "A BYTES column can be decoded as a type the user picks, from the database or a descriptor file, and the choice is remembered",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S044",
+     "text": "Undecodable bytes are shown as bytes with a note, not as an error",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S045",
+     "text": "A cell, a row and several rows can be copied as text, JSON, CSV and INSERT statement",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S046",
+     "text": "CSV cells that a spreadsheet would run as a formula are made harmless",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S047",
+     "text": "Results can be exported as CSV, JSON, JSON Lines and INSERT statements, with progress, Cancel and a link to the file",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S048",
+     "text": "An export can hold all rows of a query, not only the loaded ones, without filling memory",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S049",
+     "text": "The schema view lists columns with type, nullability, default, generated expression, key position and options",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S050",
+     "text": "The schema view lists indexes with their columns, order, stored columns, uniqueness and state",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S051",
+     "text": "The schema view lists foreign keys in both directions, checks, and interleaving with its delete rule, and links to the other tables",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S052",
+     "text": "The DDL view shows the table's statement with its indexes, highlighted, and copies it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S053",
+     "text": "The database page shows the whole DDL and finds text in it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S054",
+     "text": "The editor highlights SQL and completes tables, columns of the tables in the query, functions and keywords",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S055",
+     "text": "Completion offers columns after an alias and a dot, and quotes names that are reserved words",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S056",
+     "text": "Cmd+Enter runs the selection or the statement under the cursor, and marks what ran",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S057",
+     "text": "Several statements run in order, show one result each, and stop at the first failure",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S058",
+     "text": "Statements are classified with a tokenizer: comments, hints, WITH, strings and quoted names do not mislead it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S059",
+     "text": "A running query shows its time, keeps the old rows, and Esc or Cancel stops it here and at the server",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S060",
+     "text": "Rows appear as they arrive, and values split over several answers are joined correctly",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S061",
+     "text": "A result is cut at 10,000 held rows, says so, and loads more on request",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S062",
+     "text": "A lost connection keeps the rows that came and marks the result as incomplete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S063",
+     "text": "An SQL error shows Google's message once, in plain sight, and marks its line and column in the editor",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S064",
+     "text": "Parameters in the query open a typed form, with NULL as a choice, and values are remembered per tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S065",
+     "text": "The result shows the number of rows, the time and the database it came from",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S066",
+     "text": "SQL can be formatted without changing its meaning",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S067",
+     "text": "Every query that ran is in the history of its project with time, outcome and duration, and can be searched, opened and deleted",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S068",
+     "text": "History can be switched off, and then nothing is written",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S069",
+     "text": "Queries can be saved with a name, searched, opened in a new tab, renamed and deleted",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S070",
+     "text": "An execution plan is shown as a tree with the expensive steps marked, without running the query",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S071",
+     "text": "A profiled run shows rows, time and executions per plan step, and the totals",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S072",
+     "text": "Missing statistics in a plan are left out, not shown as zero",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S073",
+     "text": "A change is refused while editing is off, says so, and offers to switch it on",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S074",
+     "text": "A change runs in a transaction, shows the number of rows and the changed rows, and waits for Commit or Roll back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S075",
+     "text": "Several changes and reads can join one transaction, and reads in it see the changes",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S076",
+     "text": "Commit shows the time it was committed; Roll back says that nothing was changed",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S077",
+     "text": "In a production project the transaction bar carries the production mark, and committing a DELETE asks for the table's name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S078",
+     "text": "An UPDATE or DELETE without WHERE, or with a WHERE that is always true, is pointed out before commit",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S079",
+     "text": "An open transaction shows its age, is kept alive, warns after a minute and rolls back after five",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S080",
+     "text": "Closing the tab, switching the database or quitting with an open transaction asks, and rolls back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S081",
+     "text": "An aborted or expired transaction says that nothing was saved and offers to run it again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S082",
+     "text": "A commit whose answer was lost says that the outcome is unknown and is never repeated by itself",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S083",
+     "text": "Partitioned DML is an explicit choice whose question explains the trade-off, and reports at least N rows",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S084",
+     "text": "A schema change shows its statements first, runs as an operation, and refreshes the schema when it is done",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S085",
+     "text": "A DROP in a production project asks for the name of what is dropped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S086",
+     "text": "A row can be turned into an UPDATE, DELETE or INSERT in a new query tab, with its key as the WHERE",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S087",
+     "text": "Backups are listed with database, size, state, age and expiry, sorted and filtered",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S088",
+     "text": "A backup can be created with a name and an expiry date that is checked against the allowed range",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S089",
+     "text": "A backup can be restored to a new database, with the target shown first",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S090",
+     "text": "A backup can be deleted after its name is shown, and typed in a production project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S091",
+     "text": "A failed list of backups or operations never looks like an empty one",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S092",
+     "text": "Running and recent operations are listed with kind, target, progress and age, and refresh by themselves while one runs",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S093",
+     "text": "A running operation can be cancelled after a question",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S094",
+     "text": "Cmd+K finds tables, databases, open tabs and saved queries of the open project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S095",
+     "text": "Every resource has a link that opens the same place in the web console",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S096",
+     "text": "Switching tools or projects and back keeps tabs, results, selection, scroll position and an open transaction",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S097",
+     "text": "Answers that arrive after the user moved on are dropped, and their requests are stopped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S098",
+     "text": "An expired login during a query keeps the text and results and continues after signing in",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S099",
+     "text": "A session that Spanner has dropped is replaced without the user noticing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S100",
+     "text": "The whole tool works without a mouse and focus is visible",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S101",
+     "text": "The tool works at 1000 by 700 and at 150% text size with nothing cut off",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S102",
+     "text": "No query text, parameter or result is written to a log",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }
