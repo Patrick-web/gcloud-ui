@@ -876,6 +876,9 @@ fn the_row_panel_works_from_the_keyboard(cx: &mut TestAppContext) {
     ui.press("down");
     ui.press("left");
     assert_eq!(panel(&mut ui), ["Address, 4 parts"]);
+    ui.click("row-search");
+    ui.press("backspace");
+    assert!(panel(&mut ui).len() > 4, "another search starts with everything open");
     ui.press("cmd-a");
     ui.press("escape");
     assert!(ui.find("row-panel").is_none(), "Escape closes it");
@@ -1102,4 +1105,141 @@ fn rows_that_could_not_be_read_are_not_counted_as_none(cx: &mut TestAppContext) 
     ui.with(|w, cx| w.click("table-Orders", cx));
     ui.until("the error", |w, _| w.try_find("rows-error-action").is_some());
     assert_eq!(status(&mut ui), "Not loaded");
+}
+
+// What a daily user runs into
+
+#[gpui_kit::test]
+fn a_filter_takes_a_list_of_values(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    add_filter(&mut ui, "Status", "is one of", "NEW, LATE");
+    ui.press("enter");
+    ui.until_text("WHERE Status IN UNNEST(['NEW', 'LATE'])");
+    ui.until_text("rows loaded");
+    let seen = column(&mut ui, "Status");
+    assert!(seen.iter().all(|s| s == "NEW" || s == "LATE"), "{seen:?}");
+}
+
+#[gpui_kit::test]
+fn the_row_panel_gives_a_time_to_its_last_digit(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click_role(Role::GridCell, "ORD-1000001");
+    ui.press("space");
+    ui.click("row-search");
+    ui.input("PlacedAt");
+    // As Spanner gave it, whatever the switch says.
+    let exact = ui.find("note-PlacedAt").unwrap().label().unwrap().to_string();
+    assert!(
+        exact.contains('T') && exact.ends_with('Z') && exact.starts_with("20"),
+        "{exact}"
+    );
+}
+
+#[gpui_kit::test]
+fn long_values_stay_on_their_row(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.with(|w, _| {
+        let all = w.find_all_by_role(Role::GridCell);
+        let heights: Vec<_> = all
+            .iter()
+            .filter(|c| c.visible())
+            .map(|c| c.bounds().size.height)
+            .collect();
+        assert!(heights.windows(2).all(|h| h[0] == h[1]), "{heights:?}");
+        let long = all
+            .iter()
+            .find(|c| c.label().is_some_and(|l| l.contains("ship_to")))
+            .unwrap();
+        assert!(!long.label().unwrap().contains('\n'));
+        assert!(long.bounds().size.width <= gpui_kit::px(24. * 16. + 1.));
+    });
+}
+
+#[gpui_kit::test]
+fn a_row_becomes_an_insert_or_a_delete(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    cell_menu(&mut ui, "Group 1");
+    pick(&mut ui, "Write a DELETE of this row");
+    assert_eq!(sql(&mut ui), "DELETE FROM `Group`\nWHERE GroupId = 1");
+    ui.click("table-Group");
+    cell_menu(&mut ui, "Group 2");
+    pick(&mut ui, "Write an INSERT like this row");
+    assert_eq!(
+        sql(&mut ui),
+        "INSERT INTO `Group` (GroupId, `Order`, Name)\nVALUES (2, 10, 'Group 2')"
+    );
+    assert!(ui.fake.open_transactions() == 0, "nothing ran");
+}
+
+#[gpui_kit::test]
+fn the_statement_of_a_table_is_copied(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    ui.click("copy-sql");
+    assert_eq!(
+        clipboard(&mut ui),
+        "SELECT GroupId, `Order`, Name\nFROM `Group`\nORDER BY GroupId\nLIMIT 100"
+    );
+}
+
+#[gpui_kit::test]
+fn a_hundred_thousand_rows_scroll_without_waiting(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Events");
+    ui.click("page-size");
+    ui.click_label("1000 at a time");
+    ui.until_text("1,000 rows loaded, more below");
+    ui.click_role(Role::GridCell, "1");
+    let started = std::time::Instant::now();
+    while !status(&mut ui).starts_with("100,000 rows, all loaded") {
+        ui.press("cmd-down");
+        assert!(started.elapsed().as_secs() < 90, "{}", status(&mut ui));
+    }
+    ui.press("cmd-down");
+    ui.until_text("Row 100000");
+    // Each step draws the whole window, in a build without optimisation.
+    let started = std::time::Instant::now();
+    for _ in 0..30 {
+        ui.press("pageup");
+    }
+    let each = started.elapsed() / 30;
+    eprintln!("each step took {each:?}");
+    assert!(each.as_millis() < 100, "{each:?}");
+}
+
+#[gpui_kit::test]
+fn a_right_click_selects_its_cell_and_can_hide_its_value(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    cell_menu(&mut ui, "ORD-1000003");
+    ui.press("escape");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "ORD-1000003");
+    cell_menu(&mut ui, "SHIPPED");
+    pick(&mut ui, "Hide rows with this value");
+    ui.until_text("Status is not SHIPPED");
+    ui.until_text("rows loaded");
+    let seen = column(&mut ui, "Status");
+    assert!(!seen.is_empty() && !seen.contains(&"SHIPPED".to_string()), "{seen:?}");
+}
+
+#[gpui_kit::test]
+fn a_nested_table_is_found_with_its_parents(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-f");
+    ui.input("serials");
+    let seen = listed(&mut ui);
+    assert_eq!(
+        seen,
+        [
+            "Tables, 3",
+            "Orders",
+            "OrderLines, inside Orders",
+            "OrderLineSerials, inside OrderLines"
+        ]
+    );
 }

@@ -422,50 +422,73 @@
     {
      "id": "S001",
      "text": "Instances of the project are listed with their configuration and size, and one is chosen from the database picker",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:instances_and_databases_are_listed_and_one_is_opened",
+      "screen:docs/screens/spanner/picker-light-1440.png"
+     ]
     },
     {
      "id": "S002",
      "text": "Databases of an instance are listed; a PostgreSQL-dialect database is marked and links to the console instead of opening",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:instances_and_databases_are_listed_and_one_is_opened"
+     ]
     },
     {
      "id": "S003",
      "text": "A project without instances, an instance without databases and a database without tables each say what is missing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_project_without_instances_says_so",
+      "test:the_picker_changes_the_database",
+      "test:instances_and_databases_are_listed_and_one_is_opened",
+      "screen:docs/screens/spanner/no-database-light-1440.png"
+     ]
     },
     {
      "id": "S004",
      "text": "A failed list of instances, databases or tables shows the error in that place with Try again, never an empty list",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failed_database_list_is_told_in_its_place_and_can_be_repeated",
+      "test:a_failed_schema_is_not_an_empty_one_and_queries_still_run"
+     ]
     },
     {
      "id": "S005",
      "text": "The database picker finds a database by part of its name and shows the instance and database that are open",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:instances_and_databases_are_listed_and_one_is_opened",
+      "test:the_picker_changes_the_database"
+     ]
     },
     {
      "id": "S006",
      "text": "The last database, open tabs, their order and unsaved query text come back after a restart, without running anything",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tabs_and_unsaved_text_come_back_after_a_restart_without_running"
+     ]
     },
     {
      "id": "S007",
      "text": "Tables are grouped as Tables, Views and System tables, with interleaved tables indented under their parent",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tables_are_grouped_and_interleaved_ones_follow_their_parent"
+     ]
     },
     {
      "id": "S008",
      "text": "The table filter finds one table among 300 by any part or by its initials, and keeps the parents visible",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:one_table_among_300_is_found_by_part_or_initials",
+      "test:a_nested_table_is_found_with_its_parents"
+     ]
     },
     {
      "id": "S009",
@@ -476,32 +499,45 @@
     {
      "id": "S010",
      "text": "The explorer can be resized and hidden, and works from the keyboard alone",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_explorer_works_from_the_keyboard_and_can_be_hidden",
+      "test:the_explorer_keeps_the_width_it_was_given"
+     ]
     },
     {
      "id": "S011",
      "text": "A single click opens a table in a preview tab that the next click replaces; a double click, a filter or a sort keeps it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:looking_at_tables_keeps_one_tab_until_it_is_kept",
+      "test:a_click_on_a_header_sorts_and_keeps_the_tab"
+     ]
     },
     {
      "id": "S012",
      "text": "Opening a table that is already open goes to its tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:looking_at_tables_keeps_one_tab_until_it_is_kept"
+     ]
     },
     {
      "id": "S013",
      "text": "Tabs can be renamed, reordered and closed, one by one, all others, or to the right",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tabs_are_renamed_closed_and_opened_again",
+      "test:tabs_are_put_in_another_order_and_closed_to_the_right"
+     ]
     },
     {
      "id": "S014",
      "text": "Closing a query tab with unsaved text can be undone with Cmd+Shift+T",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tabs_are_renamed_closed_and_opened_again"
+     ]
     },
     {
      "id": "S015",
@@ -512,188 +548,270 @@
     {
      "id": "S016",
      "text": "A new query tab starts on the current database and never replaces an existing tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_new_query_never_replaces_a_tab_and_keeps_its_database"
+     ]
     },
     {
      "id": "S017",
      "text": "Table rows are ordered by primary key and paged by key, so no row repeats or goes missing, also with NULL keys and descending keys",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_page_follows_the_last_row",
+      "test:pages_follow_the_primary_key",
+      "test:a_null_in_an_ascending_order_comes_first"
+     ]
     },
     {
      "id": "S018",
      "text": "Rows load as the user scrolls, and 100,000 rows scroll smoothly",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_hundred_thousand_rows_scroll_without_waiting"
+     ]
     },
     {
      "id": "S019",
      "text": "A click on a column header sorts by it, with the primary key as the tie breaker",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_click_on_a_header_sorts_and_keeps_the_tab",
+      "test:a_sort_column_goes_first_and_the_key_breaks_ties"
+     ]
     },
     {
      "id": "S020",
      "text": "The page size can be chosen and is remembered",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_page_size_is_chosen_and_remembered"
+     ]
     },
     {
      "id": "S021",
      "text": "Columns can be hidden, shown, found by name, resized and moved, and the choice is remembered per table",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:columns_are_hidden_found_and_remembered",
+      "test:a_column_is_made_wider_and_stays_so",
+      "test:a_header_offers_sorting_hiding_and_counting"
+     ]
     },
     {
      "id": "S022",
      "text": "The SQL of a table view is always visible, can be copied, and opens as a new query tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_statement_of_a_table_is_copied",
+      "test:the_statement_of_a_table_opens_as_a_new_query"
+     ]
     },
     {
      "id": "S023",
      "text": "Filters are built from column, operator and value, with operators that fit the column's type",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_is_built_checked_switched_off_and_cleared",
+      "test:operators_fit_the_type"
+     ]
     },
     {
      "id": "S024",
      "text": "Filter values are sent as typed parameters: text that looks like a number stays text for a STRING column",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:text_that_looks_like_a_number_stays_text",
+      "test:a_value_never_becomes_part_of_the_sql"
+     ]
     },
     {
      "id": "S025",
      "text": "A filter can be IS NULL or IS NOT NULL, and a list of values with IN",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_takes_a_list_of_values",
+      "test:nothing_left_by_a_filter_is_not_an_empty_table"
+     ]
     },
     {
      "id": "S026",
      "text": "A filter can reach a field inside a JSON column by its path",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_reaches_into_json_and_messages"
+     ]
     },
     {
      "id": "S027",
      "text": "A filter can reach a field inside a protobuf column by its path",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_reaches_into_json_and_messages"
+     ]
     },
     {
      "id": "S028",
      "text": "An invalid filter value is explained beside the field and is not sent",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_value_that_does_not_fit_is_explained_and_not_sent"
+     ]
     },
     {
      "id": "S029",
      "text": "Filters can be switched off and on again without losing them, and cleared together",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_is_built_checked_switched_off_and_cleared"
+     ]
     },
     {
      "id": "S030",
      "text": "A filter that leaves nothing reads differently from an empty table and offers to clear the filters",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:nothing_left_by_a_filter_is_not_an_empty_table"
+     ]
     },
     {
      "id": "S031",
      "text": "An approximate or exact row count is counted on request, and can be cancelled",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:rows_are_counted_on_request"
+     ]
     },
     {
      "id": "S032",
      "text": "A right click on a cell offers filter by this value, exclude it, copy, and query from here in a new tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_cell_offers_filters_and_a_query_from_its_value",
+      "test:a_right_click_selects_its_cell_and_can_hide_its_value",
+      "test:cells_and_rows_are_copied_in_every_form"
+     ]
     },
     {
      "id": "S033",
      "text": "A right click on a header offers sort, hide, copy the name and count the distinct values in a new tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_header_offers_sorting_hiding_and_counting"
+     ]
     },
     {
      "id": "S034",
      "text": "A foreign key cell offers to open the row it points at",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_foreign_key_opens_the_row_it_points_at"
+     ]
     },
     {
      "id": "S035",
      "text": "NULL, an empty string and the text \"NULL\" look different, in cells, the row panel and copies",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:null_empty_and_the_word_null_are_told_apart",
+      "test:null_empty_and_the_text_null_look_different"
+     ]
     },
     {
      "id": "S036",
      "text": "Numbers are right aligned and INT64 and NUMERIC keep every digit",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:numbers_keep_every_digit",
+      "screen:docs/screens/spanner/table-light-1440.png"
+     ]
     },
     {
      "id": "S037",
      "text": "Dates and times show in local time or UTC, by one switch, with the exact value in the row panel",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:messages_and_enums_are_decoded_and_times_follow_the_switch",
+      "test:the_row_panel_gives_a_time_to_its_last_digit"
+     ]
     },
     {
      "id": "S038",
      "text": "Long text, JSON, arrays, structs, bytes and protobuf values show a one-line form in the cell and never stretch the row",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:long_values_stay_on_their_row",
+      "test:long_and_nested_values_become_one_line"
+     ]
     },
     {
      "id": "S039",
      "text": "The row panel shows every column of a row, with a filter over names and values, and follows the arrow keys",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_row_panel_shows_everything_and_follows_the_keyboard",
+      "test:nested_values_fold_are_found_and_make_filters"
+     ]
     },
     {
      "id": "S040",
      "text": "JSON, arrays, structs and protobuf values are a tree in the row panel, whose parts can be folded and copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:nested_values_fold_are_found_and_make_filters",
+      "test:the_row_panel_works_from_the_keyboard"
+     ]
     },
     {
      "id": "S041",
      "text": "From a nested field in the row panel, a filter on its path can be added and its path copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:nested_values_fold_are_found_and_make_filters"
+     ]
     },
     {
      "id": "S042",
      "text": "Protobuf and enum columns are decoded with the descriptors stored in the database",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:messages_and_enums_are_decoded_and_times_follow_the_switch"
+     ]
     },
     {
      "id": "S043",
      "text": "A BYTES column can be decoded as a type the user picks, from the database or a descriptor file, and the choice is remembered",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:bytes_are_read_as_a_type_that_is_picked_and_remembered",
+      "test:types_can_come_from_a_descriptor_file"
+     ]
     },
     {
      "id": "S044",
      "text": "Undecodable bytes are shown as bytes with a note, not as an error",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:bytes_are_read_as_a_type_that_is_picked_and_remembered",
+      "test:bytes_that_do_not_decode_stay_bytes_and_say_why"
+     ]
     },
     {
      "id": "S045",
      "text": "A cell, a row and several rows can be copied as text, JSON, CSV and INSERT statement",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cells_and_rows_are_copied_in_every_form"
+     ]
     },
     {
      "id": "S046",
      "text": "CSV cells that a spreadsheet would run as a formula are made harmless",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:csv_keeps_null_and_empty_apart_and_disarms_formulas",
+      "test:loaded_rows_and_whole_tables_are_exported"
+     ]
     },
     {
      "id": "S047",
@@ -932,8 +1050,11 @@
     {
      "id": "S086",
      "text": "A row can be turned into an UPDATE, DELETE or INSERT in a new query tab, with its key as the WHERE",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_row_becomes_a_statement_in_a_new_tab",
+      "test:a_row_becomes_an_insert_or_a_delete"
+     ]
     },
     {
      "id": "S087",

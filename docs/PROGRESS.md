@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Spanner, step 4 "Build test-first".
 
-**Just finished:** group 1 of the Spanner screen: database picker, explorer and tabs, with keyboard and restart (15 interaction tests). The shared logic for showing, unfolding and copying a value (`core/src/spanner/cell.rs`).
+**Just finished:** group 2, the table browser: rows by key, sorting, filters, columns, menus, row panel, copies, protobuf types, export to a file (53 interaction tests, 43 behaviours passing, `scripts/mutants/spanner.toml` proves that the tests notice breaks). First look at the real screen in both modes and sizes (`scripts/drive/spanner-table.txt`, `docs/screens/spanner/`): column widths, the statement line and a false "0 rows" after a failure are fixed.
 
-**Next action:** group 2, the table browser (S011, S017 to S048): `grid.rs`, `table_doc.rs`, `filters.rs`, `row_panel.rs`, `export.rs`, interaction tests first. Then schema views (S049 to S053), query tabs with the kit's own Editor (S054 to S072, note 5), changes (S073 to S086), backups and operations (S087 to S093), the rest (S094 to S102).
+**Next action:** group 3: query tabs with the kit's own Editor (S054 to S072, note 5). Then schema views and the database page (S049 to S053), changes and transactions (S073 to S085), backups and operations (S087 to S093), the rest (S009, S015, S047, S048, S094 to S102).
 
 The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 

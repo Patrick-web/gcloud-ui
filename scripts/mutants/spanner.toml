@@ -1,0 +1,175 @@
+# Breaks that the tests of Spanner must notice. Run with scripts/mutate.py.
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+last.as_deref().filter(|_| continues)'''
+replace = '''
+None'''
+tests = ['every_page_follows_the_last_row']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+let more = answer.rows.len() >= view.page_size;'''
+replace = '''
+let more = false;'''
+tests = ['every_page_follows_the_last_row', 'rows_come_in_the_order_of_the_key_and_nothing_looks_like_null_but_null']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+            (Remote::Failed(_, None) | Remote::Idle, _) => "Not loaded".to_string(),'''
+replace = '''
+'''
+tests = ['rows_that_could_not_be_read_are_not_counted_as_none']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+every.filter(|_| cells.more)'''
+replace = '''
+None'''
+tests = ['loaded_rows_and_whole_tables_are_exported']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+        self.filters.clear();
+'''
+replace = '''
+'''
+tests = ['a_filter_is_built_checked_switched_off_and_cleared']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+        cx.emit(DocEvent::Keep);
+        cx.emit(DocEvent::Changed);
+        self.reload(cx);'''
+replace = '''
+        cx.emit(DocEvent::Changed);
+        self.reload(cx);'''
+tests = ['a_click_on_a_header_sorts_and_keeps_the_tab']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+ColumnSort::Ascending => sort(true),'''
+replace = '''
+ColumnSort::Ascending => None,'''
+tests = ['a_click_on_a_header_sorts_and_keeps_the_tab']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+filter(Op::IsNot, plain(&f.kind, v)),'''
+replace = '''
+filter(Op::Is, plain(&f.kind, v)),'''
+tests = ['a_right_click_selects_its_cell_and_can_hide_its_value']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+            Shown::Text(t) if t == "NULL" => "the text NULL".into(),
+'''
+replace = '''
+'''
+tests = ['null_empty_and_the_word_null_are_told_apart']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+self.edit_columns(|c| c.widths.extend(changed), cx);'''
+replace = '''
+let _ = changed;'''
+tests = ['a_column_is_made_wider_and_stays_so']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+&& !table.key.iter().any(|k| k.column == f.name)'''
+replace = '''
+'''
+tests = ['a_row_becomes_a_statement_in_a_new_tab']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+ops_for(&f.kind, false).contains(&Op::Is)'''
+replace = '''
+false'''
+tests = ['a_cell_offers_filters_and_a_query_from_its_value']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+                    self.table.update(cx, |t, cx| t.set_selected_cell(row, col, cx));'''
+replace = '''
+'''
+tests = ['a_right_click_selects_its_cell_and_can_hide_its_value']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/export.rs"
+find = '''
+if !self.done {'''
+replace = '''
+if false {'''
+tests = ['an_export_can_be_stopped_and_leaves_nothing_behind', 'half_a_file_is_removed']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/export.rs"
+find = '''
+self.work.cancel();'''
+replace = '''
+'''
+tests = ['an_export_can_be_stopped_and_leaves_nothing_behind']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/read_as.rs"
+find = '''
+c.read_as.insert(column, n);'''
+replace = '''
+let _ = n;'''
+tests = ['bytes_are_read_as_a_type_that_is_picked_and_remembered']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/catalog.rs"
+find = '''
+Ok(types) => described.types = types,'''
+replace = '''
+Ok(_) => {}'''
+tests = ['types_can_come_from_a_descriptor_file']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/catalog.rs"
+find = '''
+Err(_) => described.file_problem = Some(format!("{short} is not a descriptor set")),'''
+replace = '''
+Err(_) => {}'''
+tests = ['types_can_come_from_a_descriptor_file']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/row_panel.rs"
+find = '''
+this.folded_in_search.clear();'''
+replace = '''
+'''
+tests = ['the_row_panel_works_from_the_keyboard']
+
+[[mutant]]
+file = "crates/core/src/spanner/page.rs"
+find = '''
+b.sql.truncate(at);'''
+replace = '''
+'''
+package = "gcloud-ui"
+tests = ['loaded_rows_and_whole_tables_are_exported']
+
+[[mutant]]
+file = "crates/app/src/theme.rs"
+find = '''
+Anchor::BottomRight'''
+replace = '''
+Anchor::TopRight'''
+tests = ['a_notice_covers_no_command']

@@ -10,11 +10,11 @@ use super::state::Doc;
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::ui::{self, handler, states};
-use cloud_core::Remote;
 use cloud_core::format::{count, duration_ms, plural};
 use cloud_core::spanner::filter::{Bound, Filter, condition, ops_for};
 use cloud_core::spanner::page::{self, Sort, View};
 use cloud_core::spanner::schema::Table;
+use cloud_core::{CloudError, ErrorKind, Remote};
 use cloud_gcp::spanner::{Answer, Query, read_all};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -195,11 +195,7 @@ impl TableDoc {
         );
     }
 
-    fn read(
-        &self,
-        bound: Bound,
-        cx: &App,
-    ) -> impl Future<Output = Result<(Answer, u64), cloud_core::CloudError>> + Send + 'static {
+    fn read(&self, bound: Bound, cx: &App) -> impl Future<Output = Result<(Answer, u64), CloudError>> + Send + 'static {
         let (api, database) = (api(cx), self.database.clone());
         let query = Query {
             sql: bound.sql,
@@ -256,7 +252,7 @@ impl TableDoc {
         let work = async move {
             let (answer, _) = work.await?;
             let n = answer.rows.first().and_then(|r| r.first()?.as_str()?.parse().ok());
-            Ok(n.unwrap_or_default())
+            n.ok_or_else(|| CloudError::new(ErrorKind::Unexpected, "the count was not a number"))
         };
         load::start(self, cx, |v| &mut v.total, work);
     }
