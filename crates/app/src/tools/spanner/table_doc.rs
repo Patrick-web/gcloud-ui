@@ -21,6 +21,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -392,9 +393,22 @@ impl TableDoc {
 
     // Drawing
 
+    /// The statement on one line. Many columns are cut short, so that the filters stay in view.
+    fn short(line: &str) -> String {
+        let Some((columns, rest)) = line.strip_prefix("SELECT ").and_then(|l| l.split_once(" FROM ")) else {
+            return line.to_string();
+        };
+        let all: Vec<&str> = columns.split(", ").collect();
+        match all.len() {
+            0..=4 => line.to_string(),
+            n => format!("SELECT {}, {} more… FROM {rest}", all[..3].join(", "), n - 3),
+        }
+    }
+
     fn render_sql(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.statement(cx)?.written_out();
         let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (short, whole) = (Self::short(&line), text.clone());
         let theme = cx.theme();
         Some(
             h_flex()
@@ -414,7 +428,8 @@ impl TableDoc {
                         .font_family(theme.mono_font_family.clone())
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child(line),
+                        .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx))
+                        .child(short),
                 )
                 .child(
                     Button::new("copy-sql")
@@ -587,12 +602,13 @@ impl TableDoc {
             )
     }
 
-    fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_footer(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let held = self.grid.read(cx).len(cx);
         let more = self.grid.read(cx).cells(cx).more;
         let rows = plural(held as i128, "row", "rows");
         let mut status = match (&self.first.value, more) {
             (Remote::Loading, _) => "Loading".to_string(),
+            (Remote::Failed(_, None) | Remote::Idle, _) => "Not loaded".to_string(),
             (_, true) => format!("{rows} loaded, more below"),
             _ => format!("{rows}, all loaded"),
         };
@@ -600,6 +616,11 @@ impl TableDoc {
             let at = ui::clock(self.first.at, zone(&self.common, cx).0);
             status = format!("{status} · {} · read {at}", duration_ms(*ms));
         }
+        // The whole of it is still read out, and is there when the window is wider.
+        let seen = match narrow {
+            true => status.split(" · ").next().unwrap_or_default().to_string(),
+            false => status.clone(),
+        };
         let theme = cx.theme();
         let total = match &self.total.value {
             Remote::Ready(n) | Remote::Refreshing(n) => Some(format!("{} in total", count(*n))),
@@ -626,7 +647,7 @@ impl TableDoc {
                     .min_w_0()
                     .truncate()
                     .font_features(ui::tabular())
-                    .child(status),
+                    .child(seen),
             )
             .children(self.next.value.error().map(|e| {
                 let retry = handler(cx, |this: &mut Self, _, cx| {
@@ -797,6 +818,7 @@ impl Focusable for TableDoc {
 
 impl Render for TableDoc {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = window.viewport_size().width / window.rem_size() < 76.;
         // The keyboard follows from the empty page to its rows, and back when they go.
         let wanted = self.focus_handle(cx);
         if self.focus.is_focused(window) && wanted != self.focus {
@@ -815,6 +837,21 @@ impl Render for TableDoc {
             )
             .children(self.render_sql(cx))
             .child(div().flex_1().min_h_0().child(self.render_rows(window, cx)))
-            .child(self.render_footer(cx))
+            .child(self.render_footer(narrow, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_columns_do_not_push_the_filters_out_of_view() {
+        let short = "SELECT Id, Name FROM Orders WHERE Id = 'a, b' LIMIT 100";
+        assert_eq!(TableDoc::short(short), short);
+        assert_eq!(
+            TableDoc::short("SELECT A, B, C, D, E, F FROM Orders WHERE A = 1"),
+            "SELECT A, B, C, 3 more… FROM Orders WHERE A = 1"
+        );
     }
 }

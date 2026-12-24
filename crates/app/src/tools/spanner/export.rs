@@ -314,8 +314,7 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
     let folder = AppState::settings(cx)
         .download_folder
         .clone()
-        .or_else(|| std::env::home_dir().map(|h| h.join("Downloads").to_string_lossy().to_string()))
-        .unwrap_or_default();
+        .unwrap_or_else(|| "~/Downloads".to_string());
     let question = cx.new(|cx| Question {
         all: false,
         format: exporter.read(cx).format,

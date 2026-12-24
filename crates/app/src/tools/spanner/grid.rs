@@ -22,7 +22,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, ClickEvent, Context, DismissEvent, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point,
-    SharedString, Subscription, TestSupportExt as _, Window, anchored, canvas, deferred, div, px, rems,
+    SharedString, Subscription, TestSupportExt as _, Window, anchored, canvas, deferred, div, font, px, rems,
 };
 use serde_json::Value;
 use std::cell::Cell;
@@ -101,10 +101,21 @@ pub struct Cells {
     ask: OnAsk,
 }
 
+/// Sizes of the text in a cell, in rems: `text_sm` and `text_xs`.
+const TEXT: f32 = 0.875;
+const CODE: f32 = 0.75;
 const MIN_WIDTH: f32 = 4.;
 const MAX_WIDTH: f32 = 24.;
 /// The row numbers come first.
 const NUMBER: usize = 0;
+
+/// Values with a structure are drawn like code.
+fn is_code(f: &Field) -> bool {
+    matches!(
+        f.reads(),
+        Type::Json | Type::Bytes | Type::Proto(_) | Type::Array(_) | Type::Struct(_)
+    )
+}
 
 impl Cells {
     fn field(&self, col: usize) -> Option<(usize, &Field)> {
@@ -117,26 +128,52 @@ impl Cells {
         Some((f, self.rows.get(row)?.get(place)?))
     }
 
-    /// Wide enough for the name and most of the first rows.
-    fn fit(&mut self) {
-        let width = |s: &str| -> f32 {
-            s.chars()
-                .take(80)
-                .map(|c| if (c as u32) >= 0x2E80 { 0.95 } else { 0.5 })
-                .sum()
+    /// Wide enough for the name and the first rows, measured in the font they are drawn in.
+    fn fit(&mut self, cx: &App) {
+        let theme = cx.theme();
+        let text = cx.text_system();
+        let measure = |family: &SharedString, size: f32| {
+            let font = text.resolve_font(&font(family.clone()));
+            let mut known: HashMap<char, f32> = HashMap::new();
+            move |s: &str| -> f32 {
+                s.chars()
+                    .take(80)
+                    .map(|c| {
+                        *known.entry(c).or_insert_with(|| {
+                            // A letter of another font, such as Chinese, is about as wide as it is high.
+                            let wide = text.advance(font, px(100.), c).map(|a| a.width / px(100.));
+                            wide.unwrap_or(1.) * size
+                        })
+                    })
+                    .sum()
+            }
         };
+        let mut plain = measure(&theme.font_family, TEXT);
+        let mut code = measure(&theme.mono_font_family, CODE);
         self.fitting = self
             .fields
             .iter()
             .enumerate()
             .map(|(i, f)| {
-                let name = width(&f.name) + 2.6;
+                // Beside the name: the space around it, the mark for sorting and the one for a key.
+                let key = self
+                    .source
+                    .as_ref()
+                    .is_some_and(|s| s.table.key.iter().any(|k| k.column == f.name));
+                let name = plain(&f.name) + 2.75 + if key { 1.1 } else { 0. };
                 let widest = self
                     .rows
                     .iter()
                     .take(40)
                     .filter_map(|r| r.get(i))
-                    .map(|v| width(f.show(v, &self.types, self.zone).text()) + 1.2)
+                    .map(|v| {
+                        let shown = f.show(v, &self.types, self.zone);
+                        1.25 + if is_code(f) {
+                            code(shown.text())
+                        } else {
+                            plain(shown.text())
+                        }
+                    })
                     .fold(name, f32::max);
                 widest.clamp(MIN_WIDTH, MAX_WIDTH.max(name))
             })
@@ -608,10 +645,7 @@ impl TableDelegate for Cells {
             return base.into_any_element();
         };
         let number = f.kind.is_number();
-        let code = matches!(
-            f.reads(),
-            Type::Json | Type::Bytes | Type::Proto(_) | Type::Array(_) | Type::Struct(_)
-        );
+        let code = is_code(f);
         let selected = self.selected_cell == Some((row, col));
         let at = self.selected_at.clone();
         let shown = f.show(v, &self.types, self.zone);
@@ -818,9 +852,9 @@ impl Grid {
     }
 
     pub fn set_types(&mut self, types: Types, cx: &mut Context<Self>) {
-        self.table.update(cx, |t, _| {
+        self.table.update(cx, |t, cx| {
             t.delegate_mut().types = types;
-            t.delegate_mut().fit();
+            t.delegate_mut().fit(cx);
         });
         self.arrange(cx);
     }
@@ -834,14 +868,14 @@ impl Grid {
 
     /// Takes the place of what was there. The selection stays when the row is still there.
     pub fn show(&mut self, fields: Vec<(String, Type)>, rows: Vec<Vec<Value>>, more: bool, cx: &mut Context<Self>) {
-        self.table.update(cx, |t, _| {
+        self.table.update(cx, |t, cx| {
             let d = t.delegate_mut();
             let same = d.fields.len() == fields.len() && d.fields.iter().zip(&fields).all(|(a, b)| a.name == b.0);
             d.fields = fields.into_iter().map(|(n, k)| Field::new(n, k)).collect();
             d.rows = rows;
             d.more = more;
             if !same || d.fitting.is_empty() {
-                d.fit();
+                d.fit(cx);
             }
         });
         self.arrange(cx);
@@ -854,7 +888,7 @@ impl Grid {
             d.rows.extend(rows);
             d.more = more;
             if first {
-                d.fit();
+                d.fit(cx);
                 t.refresh(cx);
             }
             cx.notify();
@@ -1188,6 +1222,7 @@ impl Render for Grid {
             .id("grid")
             .key_context("Grid")
             .size_full()
+            .text_sm()
             .on_action(cx.listener(|this, _: &ToggleRow, window, cx| this.toggle_row(window, cx)))
             .on_action(cx.listener(|this, _: &CopyCell, window, cx| this.copy(window, cx)))
             .on_action(cx.listener(|this, _: &CopyRowJson, window, cx| this.copy_json(window, cx)))

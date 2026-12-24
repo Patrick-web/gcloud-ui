@@ -1,0 +1,85 @@
+# The table browser of Spanner.
+!project northwind-prod-4481
+!login in
+!until 10 label:"orders"
+!photo spanner/no-database
+key cmd-o
+!until 10 label:"Search databases"
+wait 500
+!photo spanner/picker
+type orders
+wait 200
+!snap spanner/picker-search
+key enter
+!until 10 id:table-Orders
+!photo spanner/explorer
+click id:table-Orders
+!until 10 role:GridCell label:"ORD-1000001"
+!photo spanner/table
+key alt-cmd-f
+wait 300
+!snap spanner/filter-column
+key escape
+click role:GridCell label:"SHIPPED" nth=0 right
+wait 200
+!photo spanner/cell-menu
+click role:MenuItem label:"Only rows with this value"
+!until 10 id:clear-filters
+wait 500
+click role:GridCell label:"SHIPPED" nth=1
+key space
+!until 5 id:row-panel
+!photo spanner/filtered-row
+key escape
+click id:columns
+wait 200
+!snap spanner/columns
+key escape
+click id:header-Status right
+wait 200
+!snap spanner/header-menu
+key escape
+click id:export
+!until 5 id:export-start
+!photo spanner/export
+key escape
+wait 400
+key cmd-f
+type customer
+wait 200
+!snap spanner/tables-search
+click id:table-Customers
+!until 10 label:"Customers in orders"
+wait 600
+!photo spanner/customers
+key cmd-f
+key cmd-a
+type refunds
+wait 200
+click id:table-LateRefunds
+wait 600
+!photo spanner/empty-table
+# Loading, failing and stale
+!fault executeStreamingSql slow=3000 1
+click id:table-LateRefunds
+key cmd-f
+key cmd-a
+type events
+wait 200
+click id:table-Events
+wait 400
+!photo spanner/loading-rows
+!until 10 role:GridCell nth=0
+!fault executeStreamingSql forbidden 4
+key cmd-r
+!until 10 id:rows-stale
+!photo spanner/stale-rows
+key cmd-a
+!fault executeStreamingSql forbidden 4
+key cmd-f
+key cmd-a
+type payments
+wait 200
+click id:table-Payments
+!until 10 id:rows-error-action
+!photo spanner/rows-error

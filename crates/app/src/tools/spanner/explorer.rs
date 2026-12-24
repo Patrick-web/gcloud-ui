@@ -224,6 +224,7 @@ impl Explorer {
                 .aria_selected(at_cursor)
                 .h_7()
                 .w_full()
+                .text_sm()
                 .pl_2()
                 .pr_3()
                 .gap_1p5()

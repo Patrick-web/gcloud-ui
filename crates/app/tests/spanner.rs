@@ -1094,3 +1094,12 @@ fn an_export_can_be_stopped_and_leaves_nothing_behind(cx: &mut TestAppContext) {
         .count();
     assert_eq!(left, 0);
 }
+
+#[gpui_kit::test]
+fn rows_that_could_not_be_read_are_not_counted_as_none(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.fake.fault(Fault::new(SQL, FaultKind::Forbidden).times(9));
+    ui.with(|w, cx| w.click("table-Orders", cx));
+    ui.until("the error", |w, _| w.try_find("rows-error-action").is_some());
+    assert_eq!(status(&mut ui), "Not loaded");
+}
