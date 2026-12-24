@@ -598,6 +598,11 @@ impl Render for SpannerView {
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step(1, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step(-1, window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
+            .on_action(cx.listener(|this, _: &AddFilter, window, cx| {
+                if let Some(Page::Table(doc)) = this.page() {
+                    doc.clone().update(cx, |d, cx| d.add_filter(window, cx));
+                }
+            }))
             .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)));
         if let Some(picker) = &self.picker {
             return root

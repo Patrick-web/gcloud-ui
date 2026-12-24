@@ -1,7 +1,8 @@
 //! One table: its rows, how they are filtered and sorted, and the statement that reads them.
 
-use super::actions::Stop;
+use super::actions::{AddFilter, Stop};
 use super::catalog::api;
+use super::filters::{ColumnPicker, FilterEditor, FilterEvent, label};
 use super::grid::{Grid, GridEvent, Source, zone};
 use super::state::Doc;
 use super::{Common, DocEvent};
@@ -9,13 +10,15 @@ use crate::load::{self, Load};
 use crate::ui::{self, handler, states};
 use cloud_core::Remote;
 use cloud_core::format::{count, duration_ms, plural};
-use cloud_core::spanner::filter::{Bound, Filter};
+use cloud_core::spanner::filter::{Bound, Filter, condition, ops_for};
 use cloud_core::spanner::page::{self, Sort, View};
 use cloud_core::spanner::schema::Table;
 use cloud_gcp::spanner::{Answer, Query, read_all};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -36,6 +39,10 @@ pub struct TableDoc {
     filters: Vec<Filter>,
     sort: Option<Sort>,
     grid: Entity<Grid>,
+    /// The filter that is being filled in, and which one it replaces.
+    editor: Option<(Option<usize>, Entity<FilterEditor>, Subscription)>,
+    picker: Entity<ColumnPicker>,
+    picking: bool,
     /// The first page, with how long it took. Its rows are in the grid.
     first: Load<u64>,
     next: Load<()>,
@@ -73,7 +80,11 @@ impl TableDoc {
                 }
             }),
         ];
+        let picker = cx.new(|cx| ColumnPicker::new(grid.clone(), window, cx));
         let mut this = Self {
+            editor: None,
+            picker,
+            picking: false,
             common,
             database,
             name,
@@ -254,7 +265,41 @@ impl TableDoc {
         self.reload(cx);
     }
 
-    fn on_grid(&mut self, _: &Entity<Grid>, event: &GridEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit_filter(None, None, window, cx);
+    }
+
+    fn edit_filter(&mut self, at: Option<usize>, start: Option<Filter>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(table) = self.table.clone() else { return };
+        let types = self.grid.read(cx).cells(cx).types.clone();
+        let known = start.is_some();
+        let editor = cx.new(|cx| FilterEditor::new(table, types, start, window, cx));
+        let events = cx.subscribe_in(&editor, window, move |this, _, e: &FilterEvent, window, cx| {
+            this.editor = None;
+            this.focus_handle(cx).focus(window, cx);
+            if let FilterEvent::Apply(f) = e {
+                match at {
+                    Some(i) if i < this.filters.len() => this.filters[i] = f.clone(),
+                    _ => this.filters.push(f.clone()),
+                }
+                this.look(cx);
+            }
+            cx.notify();
+        });
+        editor.update(cx, |e, cx| match known {
+            true => e.focus_value(window, cx),
+            false => e.start(window, cx),
+        });
+        self.editor = Some((at, editor, events));
+        cx.notify();
+    }
+
+    fn clear_filters(&mut self, cx: &mut Context<Self>) {
+        self.filters.clear();
+        self.look(cx);
+    }
+
+    fn on_grid(&mut self, _: &Entity<Grid>, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Sort(sort) => {
                 self.sort = sort.clone();
@@ -267,7 +312,19 @@ impl TableDoc {
                     self.look(cx);
                 }
             }
-            GridEvent::EditFilter { .. } | GridEvent::ReadAs(_) => {}
+            GridEvent::EditFilter { column } => {
+                let kind = self.table.as_ref().and_then(|t| Some(t.column(column)?.kind.clone()));
+                let Some(kind) = kind else { return };
+                let start = Filter {
+                    column: column.clone(),
+                    path: vec![],
+                    op: ops_for(&kind, kind.is_nested())[0],
+                    value: String::new(),
+                    on: true,
+                };
+                self.edit_filter(None, Some(start), window, cx);
+            }
+            GridEvent::ReadAs(_) => {}
             GridEvent::Query(sql) => cx.emit(DocEvent::Query {
                 database: self.database.clone(),
                 sql: sql.clone(),
@@ -353,12 +410,99 @@ impl TableDoc {
         )
     }
 
+    fn render_filter(&self, i: usize, f: &Filter, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = label(f);
+        // One that no longer fits, for example because its column is gone.
+        let wrong = self
+            .table
+            .as_ref()
+            .filter(|_| f.on)
+            .and_then(|t| condition(t, f, &mut Bound::default()).err());
+        let (theme, filter) = (cx.theme(), f.clone());
+        h_flex()
+            .id(ui::id(format!("filter-chip-{i}")))
+            .test_support()
+            .role(Role::Group)
+            .aria_label(match &wrong {
+                Some(w) => format!("{text}. {w}"),
+                None => text.clone(),
+            })
+            .h_6()
+            .max_w_full()
+            .min_w_0()
+            .pl_1p5()
+            .gap_1()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(if wrong.is_some() { theme.danger } else { theme.border })
+            .child(
+                Checkbox::new(ui::id(format!("filter-on-{i}")))
+                    .checked(f.on)
+                    .accessibility_label(format!("Use {text}"))
+                    .on_click(cx.listener(move |this, on, _, cx| {
+                        this.filters[i].on = *on;
+                        this.look(cx);
+                    })),
+            )
+            .child(
+                Button::new(ui::id(format!("filter-{i}")))
+                    .ghost()
+                    .xsmall()
+                    .label(cloud_core::format::shorten_middle(&text, 60))
+                    .accessibility_label(format!("Change {text}"))
+                    .when(!f.on, |b| b.text_color(theme.muted_foreground))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.edit_filter(Some(i), Some(filter.clone()), window, cx)
+                    })),
+            )
+            .child(
+                Button::new(ui::id(format!("filter-remove-{i}")))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::X)
+                    .accessibility_label(format!("Remove {text}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.filters.remove(i);
+                        this.look(cx);
+                    })),
+            )
+    }
+
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let hidden = self.grid.read(cx).choices(cx).iter().filter(|c| !c.1).count();
+        let (picker, view) = (self.picker.clone(), cx.entity());
+        let chips: Vec<_> = self
+            .filters
+            .iter()
+            .enumerate()
+            .map(|(i, f)| self.render_filter(i, f, cx))
+            .collect();
+        let many = chips.len() > 1;
         h_flex()
             .px_3()
             .py_2()
             .gap_2()
             .flex_wrap()
+            .child(
+                Button::new("add-filter")
+                    .small()
+                    .outline()
+                    .icon(IconName::ListFilter)
+                    .label("Filter")
+                    .tooltip_with_action("Add a filter", &AddFilter, Some("Spanner"))
+                    .on_click(cx.listener(|this, _, window, cx| this.edit_filter(None, None, window, cx))),
+            )
+            .children(chips)
+            .when(!self.filters.is_empty(), |row| {
+                row.child(
+                    Button::new("clear-filters")
+                        .small()
+                        .ghost()
+                        .label(if many { "Clear all" } else { "Clear" })
+                        .accessibility_label("Clear the filters")
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
+                )
+            })
             .children(self.sort.as_ref().map(|s| {
                 let way = if s.descending { "descending" } else { "ascending" };
                 Button::new("sort-chip")
@@ -377,6 +521,34 @@ impl TableDoc {
                         this.look(cx);
                     }))
             }))
+            .child(div().flex_1())
+            .child(
+                Popover::new("columns-popover")
+                    .anchor(gpui_kit::Anchor::TopRight)
+                    .open(self.picking)
+                    .on_open_change(move |open, window, cx| {
+                        let open = *open;
+                        view.update(cx, |this, cx| {
+                            this.picking = open;
+                            if open {
+                                let picker = this.picker.clone();
+                                window.defer(cx, move |window, cx| picker.update(cx, |p, cx| p.opened(window, cx)));
+                            }
+                            cx.notify();
+                        })
+                    })
+                    .trigger(
+                        Button::new("columns")
+                            .small()
+                            .outline()
+                            .icon(IconName::Columns3)
+                            .label(match hidden {
+                                0 => "Columns".to_string(),
+                                n => format!("Columns, {n} hidden"),
+                            }),
+                    )
+                    .content(move |_, _, _| picker.clone()),
+            )
     }
 
     fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -448,7 +620,7 @@ impl TableDoc {
                 true => Button::new("stop-count")
                     .ghost()
                     .xsmall()
-                    .loading(true)
+                    .icon(IconName::CircleX)
                     .label("Stop counting")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.total.cancel();
@@ -519,6 +691,16 @@ impl TableDoc {
                 states::loading("Loading rows", 10, stop, window, cx).into_any_element()
             }
             Remote::Failed(e, None) => states::error("rows-error", e, retry, cx).into_any_element(),
+            _ if held == 0 && self.filters.iter().any(|f| f.on) => {
+                states::empty("No rows fit the filters", "The table may have others.", cx)
+                    .child(
+                        Button::new("show-all")
+                            .small()
+                            .label("Clear the filters")
+                            .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
+                    )
+                    .into_any_element()
+            }
             _ if held == 0 => states::empty(
                 &format!("No rows in {}", self.name),
                 "Rows that are added later appear after a refresh.",
@@ -589,6 +771,11 @@ impl Render for TableDoc {
             .size_full()
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
             .child(self.render_toolbar(cx))
+            .children(
+                self.editor
+                    .as_ref()
+                    .map(|(_, e, _)| div().px_3().pb_2().child(e.clone())),
+            )
             .children(self.render_sql(cx))
             .child(div().flex_1().min_h_0().child(self.render_rows(window, cx)))
             .child(self.render_footer(cx))

@@ -1,6 +1,7 @@
 mod actions;
 mod catalog;
 mod explorer;
+mod filters;
 mod grid;
 mod picker;
 mod query_doc;

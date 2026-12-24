@@ -496,3 +496,149 @@ fn a_table_that_does_not_load_says_why_and_can_be_repeated(cx: &mut TestAppConte
     ui.click("rows-error-action");
     ui.until_text("100 rows loaded");
 }
+
+// Filters
+
+/// Fills in the filter line: a column, an operator, and a value.
+fn add_filter(ui: &mut Ui, column: &str, op: &str, value: &str) {
+    ui.press("alt-cmd-f");
+    choose(ui, "filter-column", column);
+    choose(ui, "filter-op", op);
+    if !value.is_empty() {
+        ui.click("filter-value");
+        ui.input(value);
+    }
+}
+
+fn choose(ui: &mut Ui, id: &str, option: &str) {
+    ui.click(id);
+    ui.until(option, |w, _| {
+        w.find_all_by_role(Role::ListItem)
+            .iter()
+            .any(|o| o.label() == Some(option) && o.visible())
+    });
+    ui.click_role(Role::ListItem, option);
+}
+
+#[gpui_kit::test]
+fn a_filter_is_built_checked_switched_off_and_cleared(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    add_filter(&mut ui, "Status", "is", "LATE");
+    ui.press("enter");
+    ui.until_text("Status is LATE");
+    ui.until("only late ones", |w, _| {
+        !support::shows(w, "PAID") && support::shows(w, "LATE") && support::shows(w, "rows loaded")
+    });
+    assert!(
+        shown_sql(&mut ui).contains("WHERE Status = 'LATE' ORDER BY"),
+        "{}",
+        shown_sql(&mut ui)
+    );
+    assert!(ui.shows("Orders in orders"));
+    ui.click("filter-on-0");
+    ui.until_gone("WHERE");
+    assert!(ui.shows("Status is LATE"), "it is still there");
+    ui.click("filter-on-0");
+    ui.until_text("WHERE Status");
+    ui.click("clear-filters");
+    ui.until_gone("Status is LATE");
+    assert!(!shown_sql(&mut ui).contains("WHERE"));
+}
+
+#[gpui_kit::test]
+fn a_value_that_does_not_fit_is_explained_and_not_sent(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    let before = ui.fake.count(SQL);
+    add_filter(&mut ui, "DeliverOn", "at least", "tomorrow");
+    ui.press("enter");
+    ui.until_text("Type a date, such as 2026-12-24");
+    assert_eq!(ui.fake.count(SQL), before);
+    ui.press("cmd-a");
+    ui.input("2026-12-30");
+    ui.press("enter");
+    ui.until_text("DeliverOn at least 2026-12-30");
+    ui.until_text("WHERE DeliverOn >= DATE '2026-12-30'");
+}
+
+#[gpui_kit::test]
+fn a_filter_reaches_into_json_and_messages(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-f");
+    choose(&mut ui, "filter-column", "Meta");
+    ui.click("filter-path");
+    ui.input("device.os");
+    ui.click("filter-value");
+    ui.input("Android");
+    ui.press("enter");
+    ui.until_text("Meta.device.os is Android");
+    ui.until_text("WHERE JSON_VALUE(Meta, '$.device.os') = 'Android'");
+    ui.until_text("rows loaded");
+    ui.press("alt-cmd-f");
+    choose(&mut ui, "filter-column", "Detail");
+    ui.click("filter-path");
+    ui.input("ship_to.city");
+    ui.click("filter-value");
+    ui.input("Lagos");
+    ui.press("enter");
+    ui.until_text("CAST(Detail.ship_to.city AS STRING) = 'Lagos'");
+}
+
+#[gpui_kit::test]
+fn nothing_left_by_a_filter_is_not_an_empty_table(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    add_filter(&mut ui, "Note", "contains", "no such note");
+    ui.press("enter");
+    ui.until_text("No rows fit the filters");
+    ui.click("show-all");
+    ui.until_text("100 rows loaded");
+    add_filter(&mut ui, "Note", "is NULL", "");
+    assert!(ui.find("filter-value").is_none(), "NULL needs no value");
+    ui.click("filter-apply");
+    ui.until_text("WHERE Note IS NULL");
+}
+
+#[gpui_kit::test]
+fn rows_are_counted_on_request(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click("count");
+    ui.until_text("5,000 in total");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Slow(3_000)));
+    ui.click("count");
+    ui.click("stop-count");
+    assert!(ui.find("count").is_some(), "it stopped");
+}
+
+// Columns
+
+#[gpui_kit::test]
+fn columns_are_hidden_found_and_remembered(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click("columns");
+    ui.until_text("Show CustomerId");
+    ui.input("curr");
+    ui.until_gone("Show CustomerId");
+    ui.click_label("Show Currency");
+    let heads = ui.labels_of(Role::ColumnHeader);
+    assert!(
+        !heads.contains(&"Currency".to_string()) && heads.contains(&"Total".to_string()),
+        "{heads:?}"
+    );
+    ui.press("escape");
+    let state = ui.settings();
+    let state = state.tool_state(PROD, "spanner").unwrap();
+    let key = format!("{}#Orders", database(PROD, "commerce-main", "orders"));
+    assert_eq!(state["prefs"]["columns"][key]["hidden"][0], "Currency");
+    ui.click("columns");
+    ui.click("all-columns");
+    ui.until("the column", |w, _| {
+        w.find_all_by_role(Role::ColumnHeader)
+            .iter()
+            .any(|h| h.label() == Some("Currency"))
+    });
+}

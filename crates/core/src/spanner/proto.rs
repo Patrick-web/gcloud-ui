@@ -81,6 +81,12 @@ impl Types {
         Some(found)
     }
 
+    /// The number of a named value.
+    pub fn enum_number(&self, name: &str, value: &str) -> Option<i32> {
+        let found = self.pool.as_ref()?.get_enum_by_name(name)?;
+        Some(found.get_value_by_name(value)?.number())
+    }
+
     /// The value with everything that can be decoded decoded, as text or JSON, and its new type.
     pub fn open(&self, t: &Type, v: &Value) -> Option<Value> {
         match t {
@@ -171,6 +177,8 @@ mod tests {
         );
         assert_eq!(types.enum_name("shop.v1.State", &json!("1")).as_deref(), Some("PAID"));
         assert_eq!(types.enum_name("shop.v1.State", &json!("9")), None);
+        assert_eq!(types.enum_number("shop.v1.State", "PAID"), Some(1));
+        assert_eq!(types.enum_number("shop.v1.State", "paid?"), None);
         let list = Type::Array(Box::new(Type::Enum("shop.v1.State".into())));
         assert_eq!(types.open(&list, &json!(["1", null])), Some(json!(["PAID", null])));
     }

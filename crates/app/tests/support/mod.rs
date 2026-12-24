@@ -153,6 +153,17 @@ impl<'a> Ui<'a> {
         });
     }
 
+    /// Clicks the first visible element of a role with exactly this label.
+    pub fn click_role(&mut self, role: Role, label: &str) {
+        self.with(|w, cx| {
+            let all = w.find_all_by_role(role);
+            let found = all.iter().find(|e| e.visible() && e.label() == Some(label));
+            let at = found.unwrap_or_else(|| panic!("no {role:?} {label}")).bounds().center();
+            w.pointer_down(at, gpui_kit::MouseButton::Left, cx);
+            w.pointer_up(at, gpui_kit::MouseButton::Left, cx);
+        });
+    }
+
     pub fn press(&mut self, key: &str) {
         self.with(|w, cx| w.press(key, cx));
     }

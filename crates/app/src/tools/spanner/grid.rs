@@ -41,7 +41,6 @@ pub enum GridEvent {
     /// Fill in a filter on this place.
     EditFilter {
         column: String,
-        path: Vec<String>,
     },
     Query(String),
     /// The row a foreign key points at.
@@ -58,6 +57,8 @@ pub enum GridEvent {
 enum Ask {
     Out(GridEvent),
     Hide(String),
+    /// From and to, among the shown columns.
+    Move(usize, usize),
     Copy(CopyAs),
     Panel(usize),
 }
@@ -177,73 +178,12 @@ impl Cells {
     }
 
     fn header_items(&self, place: usize, menu: PopupMenu) -> PopupMenu {
-        let Some(f) = self.fields.get(place) else { return menu };
-        let name = f.name.clone();
-        let out = |e| Ask::Out(e);
-        let sort = |descending| {
-            out(GridEvent::Sort(Some(Sort {
-                column: name.clone(),
-                descending,
-            })))
-        };
-        let sorted = self.sorted(&name);
-        let mut menu = menu;
-        if self.can_sort(f) {
-            menu = menu
-                .item(
-                    self.item("Sort ascending", IconName::ArrowUp, sort(false))
-                        .disabled(sorted == ColumnSort::Ascending),
-                )
-                .item(
-                    self.item("Sort descending", IconName::ArrowDown, sort(true))
-                        .disabled(sorted == ColumnSort::Descending),
-                );
-            if sorted != ColumnSort::Default {
-                menu = menu.item(self.item("Stop sorting", IconName::X, out(GridEvent::Sort(None))));
-            }
-            menu = menu.separator();
-        }
-        if let Some(s) = &self.source {
-            menu = menu.item(self.item(
-                "Filter on this column…",
-                IconName::ListFilter,
-                out(GridEvent::EditFilter {
-                    column: name.clone(),
-                    path: vec![],
-                }),
-            ));
-            let quoted = quote_part(&name);
-            // Values that cannot be compared are counted as their text.
-            let by = match &f.kind {
-                Type::Json | Type::Array(_) | Type::Struct(_) => format!("TO_JSON_STRING({quoted})"),
-                _ => quoted,
-            };
-            if !matches!(f.kind, Type::Proto(_)) {
-                let sql = format!(
-                    "SELECT {by} AS {}, COUNT(*) AS n\nFROM {}\nGROUP BY 1\nORDER BY n DESC\nLIMIT 100",
-                    quote_part(&name),
-                    quote_name(&s.table.name)
-                );
-                menu = menu.item(self.item(
-                    "Count the distinct values in a new tab",
-                    IconName::ChartColumn,
-                    out(GridEvent::Query(sql)),
-                ));
-            }
-        }
-        if matches!(f.kind, Type::Bytes | Type::Proto(_)) {
-            menu = menu.item(self.item(
-                "Read as a protobuf type…",
-                IconName::Braces,
-                out(GridEvent::ReadAs(name.clone())),
-            ));
-        }
-        menu.separator()
-            .item(self.item("Copy the name", IconName::Copy, Ask::Copy(CopyAs::Text(name.clone()))))
-            .item(
-                self.item("Hide this column", IconName::EyeOff, Ask::Hide(name.clone()))
-                    .disabled(self.shown.len() < 2),
-            )
+        self.header_parts(place)
+            .into_iter()
+            .fold(menu, |menu, part| match part {
+                None => menu.separator(),
+                Some((label, icon, ask)) => menu.item(self.item(label, icon, ask)),
+            })
     }
 
     /// The rows a copy is about: the selected ones when this is one of them.
@@ -336,7 +276,7 @@ impl Cells {
                     IconName::Copy,
                     Ask::Copy(CopyAs::Text(literal(&f.kind, v))),
                 ));
-            let (view, on) = (self.header_menu_parts(place), self.ask.clone());
+            let (view, on) = (self.header_parts(place), self.ask.clone());
             menu = menu.submenu(format!("Column {}", f.name), window, cx, move |m, _, _| {
                 view.iter().fold(m, |m, line| match line {
                     None => m.separator(),
@@ -385,52 +325,71 @@ impl Cells {
         menu
     }
 
-    /// The column's own commands, for the submenu that the keyboard can reach.
-    fn header_menu_parts(&self, place: usize) -> Vec<Option<(SharedString, IconName, Ask)>> {
+    /// The commands of a column, with None for a line between them. The menu of a cell has them
+    /// too, because the keyboard cannot reach a header.
+    fn header_parts(&self, place: usize) -> Vec<Option<(SharedString, IconName, Ask)>> {
         let Some(f) = self.fields.get(place) else { return vec![] };
         let name = f.name.clone();
-        let mut out = vec![];
+        let out = |label: &'static str, icon, event| Some((label.into(), icon, Ask::Out(event)));
+        let mut parts = vec![];
         if self.can_sort(f) {
-            for (label, icon, descending) in [
-                ("Sort ascending", IconName::ArrowUp, false),
-                ("Sort descending", IconName::ArrowDown, true),
-            ] {
-                let sort = Sort {
+            let sorted = self.sorted(&name);
+            let sort = |descending| {
+                GridEvent::Sort(Some(Sort {
                     column: name.clone(),
                     descending,
-                };
-                out.push(Some((label.into(), icon, Ask::Out(GridEvent::Sort(Some(sort))))));
-            }
-            if self.sorted(&name) != ColumnSort::Default {
-                out.push(Some((
-                    "Stop sorting".into(),
-                    IconName::X,
-                    Ask::Out(GridEvent::Sort(None)),
-                )));
-            }
-            out.push(None);
-        }
-        if self.source.is_some() {
-            let edit = GridEvent::EditFilter {
-                column: name.clone(),
-                path: vec![],
+                }))
             };
-            out.push(Some((
-                "Filter on this column…".into(),
-                IconName::ListFilter,
-                Ask::Out(edit),
-            )));
+            if sorted != ColumnSort::Ascending {
+                parts.push(out("Sort ascending", IconName::ArrowUp, sort(false)));
+            }
+            if sorted != ColumnSort::Descending {
+                parts.push(out("Sort descending", IconName::ArrowDown, sort(true)));
+            }
+            if sorted != ColumnSort::Default {
+                parts.push(out("Stop sorting", IconName::X, GridEvent::Sort(None)));
+            }
+            parts.push(None);
+        }
+        if let Some(s) = &self.source {
+            let edit = GridEvent::EditFilter { column: name.clone() };
+            parts.push(out("Filter on this column…", IconName::ListFilter, edit));
+            let quoted = quote_part(&name);
+            // Values that cannot be compared are counted as their text.
+            let by = match &f.kind {
+                Type::Json | Type::Array(_) | Type::Struct(_) => format!("TO_JSON_STRING({quoted})"),
+                _ => quoted.clone(),
+            };
+            if !matches!(f.kind, Type::Proto(_)) {
+                let sql = format!(
+                    "SELECT {by} AS {quoted}, COUNT(*) AS n\nFROM {}\nGROUP BY 1\nORDER BY n DESC\nLIMIT 100",
+                    quote_name(&s.table.name)
+                );
+                parts.push(out(
+                    "Count the distinct values in a new tab",
+                    IconName::ChartColumn,
+                    GridEvent::Query(sql),
+                ));
+            }
         }
         if matches!(f.kind, Type::Bytes | Type::Proto(_)) {
-            let read = Ask::Out(GridEvent::ReadAs(name.clone()));
-            out.push(Some(("Read as a protobuf type…".into(), IconName::Braces, read)));
+            let read = GridEvent::ReadAs(name.clone());
+            parts.push(out("Read as a protobuf type…", IconName::Braces, read));
+        }
+        parts.push(None);
+        let at = self.shown.iter().position(|p| *p == place).unwrap_or(0);
+        if at > 0 {
+            parts.push(Some(("Move left".into(), IconName::ArrowLeft, Ask::Move(at, at - 1))));
+        }
+        if at + 1 < self.shown.len() {
+            parts.push(Some(("Move right".into(), IconName::ArrowRight, Ask::Move(at, at + 1))));
         }
         let copy = Ask::Copy(CopyAs::Text(name.clone()));
-        out.push(Some(("Copy the name".into(), IconName::Copy, copy)));
+        parts.push(Some(("Copy the name".into(), IconName::Copy, copy)));
         if self.shown.len() > 1 {
-            out.push(Some(("Hide this column".into(), IconName::EyeOff, Ask::Hide(name))));
+            parts.push(Some(("Hide this column".into(), IconName::EyeOff, Ask::Hide(name))));
         }
-        out
+        parts
     }
 
     fn key_of(&self, row: usize) -> Option<String> {
@@ -1022,20 +981,15 @@ impl Grid {
                     .collect();
                 self.edit_columns(|c| c.widths.extend(changed), cx);
             }
-            TableEvent::MoveColumn(..) => {
-                let cells = self.cells(cx);
-                let mut order: Vec<String> = cells.shown.iter().map(|p| cells.fields[*p].name.clone()).collect();
-                let rest: Vec<String> = cells
-                    .fields
-                    .iter()
-                    .map(|f| f.name.clone())
-                    .filter(|n| !order.contains(n))
-                    .collect();
-                order.extend(rest);
-                self.edit_columns(|c| c.order = order, cx);
-            }
+            TableEvent::MoveColumn(..) => self.keep_order(cx),
             _ => {}
         }
+    }
+
+    /// Remembers the order that the columns have now, the hidden ones last.
+    fn keep_order(&mut self, cx: &mut Context<Self>) {
+        let order = self.choices(cx).into_iter().map(|c| c.0).collect();
+        self.edit_columns(|c| c.order = order, cx);
     }
 
     fn on_panel(&mut self, _: &Entity<RowPanel>, event: &PanelEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1063,6 +1017,14 @@ impl Grid {
         match what {
             Ask::Out(e) => cx.emit(e),
             Ask::Hide(name) => self.edit_columns(|c| c.hidden.push(name), cx),
+            Ask::Move(from, to) => {
+                self.table.update(cx, |t, _| {
+                    let shown = &mut t.delegate_mut().shown;
+                    let place = shown.remove(from);
+                    shown.insert(to, place);
+                });
+                self.keep_order(cx);
+            }
             Ask::Copy(CopyAs::Text(t)) => ui::copy(t, cx),
             Ask::Copy(CopyAs::Rows(rows, format)) => {
                 let n = rows.len();

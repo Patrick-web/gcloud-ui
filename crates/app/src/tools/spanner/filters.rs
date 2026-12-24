@@ -1,0 +1,469 @@
+//! The line in which a filter is filled in, and the picker of columns.
+
+use super::actions::Stop;
+use super::grid::Grid;
+use crate::ui;
+use cloud_core::spanner::filter::{Bound, Filter, Op, condition, json_path, ops_for, parse_path};
+use cloud_core::spanner::proto::Types;
+use cloud_core::spanner::schema::Table;
+use cloud_core::spanner::value::Type;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::searchable_list::SearchableVec;
+use gpui_kit::component::select::{Select, SelectEvent, SelectState};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, SharedString, Subscription, TestSupportExt as _,
+    Window, div, rems,
+};
+use std::sync::Arc;
+
+/// `Status is LATE`
+pub fn label(f: &Filter) -> String {
+    let path = &json_path(&f.path)[1..];
+    let value = match (f.op.needs_value(), f.value.is_empty()) {
+        (false, _) => String::new(),
+        (true, true) => " \"\"".into(),
+        (true, false) => format!(" {}", f.value),
+    };
+    format!("{}{path} {}{value}", f.column, f.op.label())
+}
+
+pub enum FilterEvent {
+    Apply(Filter),
+    Cancel,
+}
+
+type Choices = SelectState<SearchableVec<SharedString>>;
+
+pub struct FilterEditor {
+    table: Arc<Table>,
+    types: Types,
+    column: Entity<Choices>,
+    path: Entity<InputState>,
+    op: Entity<Choices>,
+    ops: Vec<Op>,
+    value: Entity<InputState>,
+    /// A filter that was switched off stays off while it is changed.
+    on: bool,
+    wrong: Option<String>,
+    focus: FocusHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<FilterEvent> for FilterEditor {}
+
+fn names(items: impl IntoIterator<Item = String>) -> SearchableVec<SharedString> {
+    SearchableVec::new(items.into_iter().map(SharedString::from).collect::<Vec<_>>())
+}
+
+impl FilterEditor {
+    pub fn new(
+        table: Arc<Table>,
+        types: Types,
+        start: Option<Filter>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let columns: Vec<String> = table.columns.iter().map(|c| c.name.clone()).collect();
+        let at = start.as_ref().and_then(|f| columns.iter().position(|c| *c == f.column));
+        let column = cx.new(|cx| {
+            SelectState::new(
+                names(columns),
+                Some(IndexPath::default().row(at.unwrap_or(0))),
+                window,
+                cx,
+            )
+            .searchable(true)
+        });
+        let op = cx.new(|cx| SelectState::new(names([]), None, window, cx));
+        let text = |s: String, hint: &str, window: &mut Window, cx: &mut Context<Self>| {
+            let hint = hint.to_string();
+            cx.new(|cx| InputState::new(window, cx).default_value(s).placeholder(hint))
+        };
+        let path = start
+            .as_ref()
+            .map(|f| json_path(&f.path)[1..].trim_start_matches('.').to_string());
+        let path = text(path.unwrap_or_default(), "Field, such as a.b", window, cx);
+        let value = text(
+            start.as_ref().map(|f| f.value.clone()).unwrap_or_default(),
+            "Value",
+            window,
+            cx,
+        );
+        let enter =
+            |this: &mut Self, _: &Entity<InputState>, e: &InputEvent, _: &mut Window, cx: &mut Context<Self>| match e {
+                InputEvent::PressEnter { .. } => this.apply(cx),
+                InputEvent::Change => {
+                    this.wrong = None;
+                    cx.notify();
+                }
+                _ => {}
+            };
+        let subscriptions = vec![
+            cx.subscribe_in(&column, window, |this, _, _: &SelectEvent<_>, window, cx| {
+                this.set_ops(None, window, cx);
+                this.next_field(window, cx);
+            }),
+            cx.subscribe_in(&op, window, |this, _, _: &SelectEvent<_>, window, cx| {
+                this.wrong = None;
+                this.next_field(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(&path, window, move |this, state, e: &InputEvent, window, cx| {
+                enter(this, state, e, window, cx);
+                if matches!(e, InputEvent::Change) {
+                    // A whole JSON value can only be NULL or not; a field in it can be compared.
+                    let op = this.op(cx);
+                    this.set_ops(op, window, cx);
+                }
+            }),
+            cx.subscribe_in(&value, window, enter),
+        ];
+        let mut this = Self {
+            table,
+            types,
+            column,
+            path,
+            op,
+            ops: vec![],
+            value,
+            on: start.as_ref().is_none_or(|f| f.on),
+            wrong: None,
+            focus: cx.focus_handle(),
+            _subscriptions: subscriptions,
+        };
+        this.set_ops(start.map(|f| f.op), window, cx);
+        this
+    }
+
+    fn chosen(&self, cx: &App) -> Option<(String, Type)> {
+        let name = self.column.read(cx).selected_value()?.to_string();
+        let kind = self.table.column(&name)?.kind.clone();
+        Some((name, kind))
+    }
+
+    fn has_fields(&self, cx: &App) -> bool {
+        matches!(self.chosen(cx), Some((_, Type::Json | Type::Proto(_))))
+    }
+
+    fn op(&self, cx: &App) -> Option<Op> {
+        let label = self.op.read(cx).selected_value()?.clone();
+        self.ops.iter().copied().find(|o| label == o.label())
+    }
+
+    /// The operators that fit the column, keeping the chosen one when it still does.
+    fn set_ops(&mut self, wanted: Option<Op>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, kind)) = self.chosen(cx) else { return };
+        // A message is filtered on one of its fields, so those operators are there from the start.
+        let inside = self.has_fields(cx) && wanted.is_none_or(|w| w.needs_value());
+        let inside = inside || !self.path.read(cx).value().trim().is_empty();
+        self.ops = ops_for(&kind, inside);
+        let at = wanted.and_then(|w| self.ops.iter().position(|o| *o == w)).unwrap_or(0);
+        let labels = names(self.ops.iter().map(|o| o.label().to_string()));
+        self.op.update(cx, |s, cx| {
+            s.set_items(labels, window, cx);
+            s.set_selected_index(Some(IndexPath::default().row(at)), window, cx);
+        });
+        self.wrong = None;
+        cx.notify();
+    }
+
+    /// Where typing goes on after a choice.
+    fn next_field(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.has_fields(cx) && self.path.read(cx).value().is_empty();
+        let value = self.op(cx).is_some_and(Op::needs_value);
+        let target = match (path, value) {
+            (true, _) => self.path.focus_handle(cx),
+            (_, true) => self.value.focus_handle(cx),
+            _ => self.focus.clone(),
+        };
+        // After the list has closed and given the keyboard back.
+        window.defer(cx, move |window, cx| target.focus(window, cx));
+    }
+
+    pub fn start(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.column.update(cx, |s, cx| s.focus(window, cx));
+    }
+
+    pub fn focus_value(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.next_field(window, cx);
+    }
+
+    /// Enum values can be typed by name.
+    fn numbers(&self, kind: &Type, text: &str) -> String {
+        let Type::Enum(name) = kind else {
+            return text.to_string();
+        };
+        let parts = text.split(',').map(|p| {
+            let p = p.trim();
+            self.types.enum_number(name, p).map_or(p.to_string(), |n| n.to_string())
+        });
+        parts.collect::<Vec<_>>().join(", ")
+    }
+
+    fn apply(&mut self, cx: &mut Context<Self>) {
+        let (Some((column, kind)), Some(op)) = (self.chosen(cx), self.op(cx)) else {
+            return;
+        };
+        let path = match self.has_fields(cx) {
+            true => parse_path(&self.path.read(cx).value()),
+            false => vec![],
+        };
+        if path.is_empty() && op.needs_value() && self.has_fields(cx) {
+            self.wrong = Some("Type which field to look at".into());
+            cx.notify();
+            return;
+        }
+        let value = match op.needs_value() {
+            true => self.numbers(&kind, &self.value.read(cx).value()),
+            false => String::new(),
+        };
+        let filter = Filter {
+            column,
+            path,
+            op,
+            value,
+            on: self.on,
+        };
+        match condition(&self.table, &filter, &mut Bound::default()) {
+            Ok(_) => cx.emit(FilterEvent::Apply(filter)),
+            Err(why) => {
+                self.wrong = Some(why);
+                cx.notify();
+            }
+        }
+    }
+}
+
+impl Focusable for FilterEditor {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for FilterEditor {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let needs_value = self.op(cx).is_some_and(Op::needs_value);
+        let kind = self.chosen(cx).map(|(_, k)| k.name()).unwrap_or_default();
+        h_flex()
+            .id("filter-line")
+            .test_support()
+            .role(Role::Group)
+            .aria_label("Filter")
+            .key_context("FilterLine")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|_, _: &Stop, _, cx| cx.emit(FilterEvent::Cancel)))
+            .w_full()
+            .items_start()
+            .flex_wrap()
+            .gap_2()
+            .child(
+                div().w(rems(13.)).child(
+                    Select::new(&self.column)
+                        .id("filter-column")
+                        .small()
+                        .accessibility_label("Column")
+                        .search_placeholder("Find a column")
+                        .menu_width(rems(20.)),
+                ),
+            )
+            .when(self.has_fields(cx), |row| {
+                row.child(
+                    div().w(rems(11.)).child(
+                        Input::new(&self.path)
+                            .id("filter-path")
+                            .small()
+                            .aria_label("Field inside the column"),
+                    ),
+                )
+            })
+            .child(
+                div().w(rems(9.)).child(
+                    Select::new(&self.op)
+                        .id("filter-op")
+                        .small()
+                        .accessibility_label("Operator"),
+                ),
+            )
+            .when(needs_value, |row| {
+                row.child(
+                    v_flex()
+                        .min_w(rems(12.))
+                        .flex_1()
+                        .max_w(rems(26.))
+                        .gap_1()
+                        .child(
+                            Input::new(&self.value)
+                                .id("filter-value")
+                                .small()
+                                .aria_label(format!("Value, {kind}")),
+                        )
+                        .children(self.wrong.clone().map(|w| wrong(w, cx))),
+                )
+            })
+            .when(!needs_value, |row| {
+                row.children(self.wrong.clone().map(|w| wrong(w, cx)))
+            })
+            .child(
+                Button::new("filter-apply")
+                    .small()
+                    .primary()
+                    .label("Filter")
+                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+            )
+            .child(
+                Button::new("filter-cancel")
+                    .small()
+                    .ghost()
+                    .label("Cancel")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FilterEvent::Cancel))),
+            )
+    }
+}
+
+fn wrong(text: String, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id("filter-wrong")
+        .test_support()
+        .role(Role::Alert)
+        .aria_label(text.clone())
+        .text_sm()
+        .text_color(cx.theme().danger)
+        .child(text)
+}
+
+/// Which columns are shown.
+pub struct ColumnPicker {
+    grid: Entity<Grid>,
+    search: Entity<InputState>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl ColumnPicker {
+    pub fn new(grid: Entity<Grid>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a column"));
+        let subscriptions = vec![
+            cx.observe(&grid, |_, _, cx| cx.notify()),
+            cx.subscribe(&search, |_, _, e: &InputEvent, cx| {
+                if matches!(e, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+        ];
+        Self {
+            grid,
+            search,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn opened(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.update(cx, |s, cx| {
+            s.set_value("", window, cx);
+            s.focus(window, cx);
+        });
+    }
+}
+
+impl Focusable for ColumnPicker {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.search.focus_handle(cx)
+    }
+}
+
+impl Render for ColumnPicker {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let search = self.search.read(cx).value().to_lowercase();
+        let all = self.grid.read(cx).choices(cx);
+        let last = all.iter().filter(|c| c.1).count() < 2;
+        let found: Vec<(String, bool)> = all
+            .into_iter()
+            .filter(|(n, _)| n.to_lowercase().contains(search.trim()))
+            .collect();
+        let none = found.is_empty();
+        v_flex()
+            .w(rems(18.))
+            .gap_2()
+            .child(
+                Input::new(&self.search)
+                    .id("column-search")
+                    .small()
+                    .aria_label("Find a column")
+                    .prefix(Icon::new(IconName::Search).small()),
+            )
+            .child(
+                v_flex()
+                    .id("column-choices")
+                    .max_h(ui::list_height(20., false, window))
+                    .overflow_y_scroll()
+                    .gap_0p5()
+                    .when(none, |l| {
+                        l.child(
+                            div()
+                                .p_2()
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("No column has this in its name."),
+                        )
+                    })
+                    .children(found.into_iter().map(|(name, shown)| {
+                        let grid = self.grid.clone();
+                        div().px_1().py_0p5().child(
+                            Checkbox::new(ui::id(format!("column-{name}")))
+                                .label(name.clone())
+                                .accessibility_label(format!("Show {name}"))
+                                .checked(shown)
+                                // One column always stays.
+                                .disabled(shown && last)
+                                .on_click(move |on, _, cx| {
+                                    let (on, name) = (*on, name.clone());
+                                    grid.update(cx, |g, cx| {
+                                        g.edit_columns(
+                                            |c| {
+                                                c.hidden.retain(|h| *h != name);
+                                                if !on {
+                                                    c.hidden.push(name);
+                                                }
+                                            },
+                                            cx,
+                                        )
+                                    })
+                                }),
+                        )
+                    })),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("all-columns")
+                            .small()
+                            .label("Show all")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.grid.update(cx, |g, cx| g.edit_columns(|c| c.hidden.clear(), cx));
+                            })),
+                    )
+                    .child(
+                        Button::new("reset-columns")
+                            .small()
+                            .ghost()
+                            .label("Reset order and widths")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.grid.update(cx, |g, cx| {
+                                    g.edit_columns(
+                                        |c| {
+                                            c.order.clear();
+                                            c.widths.clear();
+                                        },
+                                        cx,
+                                    )
+                                });
+                            })),
+                    ),
+            )
+    }
+}
