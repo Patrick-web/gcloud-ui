@@ -6,7 +6,7 @@ use cloud_gcp::{Cloud, Endpoint, FixedToken, Gcloud, TokenSource};
 use fakecloud::FakeCloud;
 use gcloud_ui::shell::Shell;
 use gcloud_ui::state::AppState;
-use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Entity, Role, TestAppContext, Window};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -140,6 +140,17 @@ impl<'a> Ui<'a> {
     pub fn click(&mut self, id: &str) {
         let id = gpui_kit::SharedString::from(id.to_string());
         self.with(|w, cx| w.click(id, cx));
+    }
+
+    /// Clicks the first visible element with exactly this label.
+    pub fn click_label(&mut self, label: &str) {
+        self.until_label(label);
+        self.with(|w, cx| {
+            let all = w.find_all_by_label(label);
+            let at = all.iter().find(|e| e.visible()).unwrap().bounds().center();
+            w.pointer_down(at, gpui_kit::MouseButton::Left, cx);
+            w.pointer_up(at, gpui_kit::MouseButton::Left, cx);
+        });
     }
 
     pub fn press(&mut self, key: &str) {

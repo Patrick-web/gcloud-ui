@@ -175,7 +175,13 @@ impl Shell {
                     // Whatever failed while the login was gone gets another chance.
                     match this.current() {
                         Some(tool) => tool.refresh(window, cx),
-                        None => this.open_tool(window, cx),
+                        None => {
+                            this.open_tool(window, cx);
+                            // The keyboard is still where it was at the start: in no field.
+                            if this.focus.is_focused(window) {
+                                this.focus_tool(window, cx);
+                            }
+                        }
                     }
                 }
                 cx.notify();
@@ -598,7 +604,10 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Shortcuts travel from the focused element. When it disappeared, start from the shell again.
         if window.focused(cx).is_none() {
-            self.focus.focus(window, cx);
+            match self.screen() {
+                Screen::Tool if !window.has_active_dialog(cx) => self.focus_tool(window, cx),
+                _ => self.focus.focus(window, cx),
+            }
         }
         self.remember_visit(cx);
         let work_area = self.render_work_area(window, cx);

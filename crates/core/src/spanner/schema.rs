@@ -28,7 +28,7 @@ FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS AS c JOIN INFORMATION_SCHEMA.TABLE_CON
 ON t.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME = c.CONSTRAINT_NAME \
 WHERE t.CONSTRAINT_TYPE = 'CHECK' ORDER BY c.CONSTRAINT_NAME";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TableKind {
     Table,
     View,

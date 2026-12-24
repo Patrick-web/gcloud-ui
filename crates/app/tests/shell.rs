@@ -33,7 +33,7 @@ fn gcloud(dir: &Path, state: &str) -> PathBuf {
 #[gpui_kit::test]
 fn the_app_lists_spanner_instances_of_the_last_project(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     assert!(ui.shows("ada@example.com"));
 }
 
@@ -49,7 +49,7 @@ fn a_missing_gcloud_leads_to_a_setup_page(cx: &mut TestAppContext) {
     // After installing, the same page opens the app.
     gcloud(tools.path(), "in");
     ui.click("check-again");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 }
 
 #[gpui_kit::test]
@@ -64,7 +64,7 @@ fn signing_in_opens_the_app_without_a_restart(cx: &mut TestAppContext) {
         "gcloud auth login"
     );
     ui.click("sign-in");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 }
 
 #[gpui_kit::test]
@@ -75,13 +75,13 @@ fn checking_again_notices_a_login_made_in_the_terminal(cx: &mut TestAppContext) 
     ui.until_label("Check again");
     std::fs::write(tools.path().join("login"), "in").unwrap();
     ui.click("check-again");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 }
 
 #[gpui_kit::test]
 fn an_expired_session_keeps_the_data_and_offers_the_way_back(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.until_text("Northwind Production");
     ui.fake.fault(Fault::new("spanner", FaultKind::Expired));
     ui.press("cmd-r");
@@ -96,7 +96,7 @@ fn an_expired_session_keeps_the_data_and_offers_the_way_back(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn cmd_p_finds_a_project_by_part_of_its_name_or_id(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-p");
     ui.input("staging-22");
     ui.press("enter");
@@ -107,7 +107,7 @@ fn cmd_p_finds_a_project_by_part_of_its_name_or_id(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_favourite_is_set_from_the_switcher_and_comes_first(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-p");
     ui.input("staging-22");
     ui.press("cmd-d");
@@ -123,7 +123,7 @@ fn a_failed_project_list_still_takes_a_typed_id(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("projects:search", FaultKind::Forbidden));
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-p");
     ui.until("the retry button", |w, _| w.try_find("projects-retry").is_some());
     ui.input("some-other-project");
@@ -155,13 +155,13 @@ fn without_a_project_the_work_area_offers_the_list(cx: &mut TestAppContext) {
     ui.until_text("atlas-services-prod");
     ui.input("prod-4481");
     ui.press("enter");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 }
 
 #[gpui_kit::test]
 fn a_production_project_is_marked_with_a_word(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     assert!(!ui.shows("Production project"));
     ui.press("cmd-k");
     ui.input("mark as production");
@@ -177,7 +177,7 @@ fn a_production_project_is_marked_with_a_word(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn editing_is_off_until_it_is_confirmed_for_this_project(cx: &mut TestAppContext) {
     let mut ui = Ui::open(STAGING, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     assert!(!ui.can_edit(STAGING));
     ui.press("cmd-shift-e");
     assert!(!ui.can_edit(STAGING), "opening the question changes nothing");
@@ -197,9 +197,16 @@ fn editing_is_off_until_it_is_confirmed_for_this_project(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn going_back_to_a_project_does_not_load_it_again(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     let path = format!("projects/{PROD}/instances");
-    assert_eq!(ui.fake.count(&path), 1);
+    let lists = |ui: &Ui, path: &str| {
+        ui.fake
+            .requests()
+            .iter()
+            .filter(|r| r.contains(path) && !r.contains("/instances/"))
+            .count()
+    };
+    assert_eq!(lists(&ui, &path), 1);
     for (typed, expect) in [("staging-22", STAGING), ("prod-4481", PROD)] {
         ui.press("cmd-p");
         ui.input(typed);
@@ -207,13 +214,13 @@ fn going_back_to_a_project_does_not_load_it_again(cx: &mut TestAppContext) {
         assert_eq!(ui.project().as_deref(), Some(expect));
     }
     assert!(ui.shows("Commerce main"));
-    assert_eq!(ui.fake.count(&path), 1);
+    assert_eq!(lists(&ui, &path), 1);
 }
 
 #[gpui_kit::test]
 fn the_palette_finds_tools_projects_and_actions(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("shortcuts");
     ui.press("enter");
@@ -229,7 +236,7 @@ fn the_palette_finds_tools_projects_and_actions(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn escape_gives_the_keyboard_back(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     let before = ui.with(|w, cx| w.focused(cx));
     for keys in ["cmd-k", "cmd-p", "cmd-,", "cmd-/"] {
         ui.press(keys);
@@ -269,7 +276,7 @@ fn appearance_is_chosen_in_settings(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn changes_reach_the_disk_and_hold_no_token(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("mark as production");
     ui.press("enter");
@@ -296,7 +303,7 @@ fn a_damaged_settings_file_is_told_and_kept(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_console_link_opens_the_same_thing(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-o");
     let url = ui.cx.opened_url().unwrap();
     assert!(
@@ -332,7 +339,7 @@ fn every_shortcut_is_listed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn one_layer_takes_the_place_of_another_but_never_of_a_question(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("half a word");
     ui.press("cmd-,");
@@ -363,7 +370,7 @@ fn the_window_comes_back_where_it_was(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn cmd_1_and_the_rail_select_a_tool(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-1");
     ui.click("tool-spanner");
     assert_eq!(ui.settings().last_tool.as_deref(), Some("spanner"));
@@ -374,7 +381,7 @@ fn cmd_1_and_the_rail_select_a_tool(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_shell_works_without_a_mouse(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     let mut seen = vec![];
     for _ in 0..12 {
         ui.press("tab");
@@ -404,7 +411,7 @@ fn the_shell_works_without_a_mouse(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn searching_a_project_in_the_palette_offers_the_project_first(cx: &mut TestAppContext) {
     let mut ui = Ui::open(STAGING, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("staging-22");
     let offered = ui.labels_of(Role::ListBoxOption);
@@ -440,7 +447,7 @@ fn taking_the_production_mark_away_asks_first_and_ends_editing(cx: &mut TestAppC
     let mut s = settings_for(PROD);
     s.set_production(PROD, true);
     let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-e");
     ui.press("tab");
     ui.press("enter");
@@ -461,7 +468,7 @@ fn a_search_that_fits_projects_selects_a_project_and_not_an_action(cx: &mut Test
     let mut s = settings_for(STAGING);
     s.set_production(STAGING, true);
     let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("production");
     ui.press("enter");
@@ -472,7 +479,7 @@ fn a_search_that_fits_projects_selects_a_project_and_not_an_action(cx: &mut Test
 #[gpui_kit::test]
 fn a_failed_refresh_says_so_beside_the_old_data(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     for fault in [FaultKind::Forbidden, FaultKind::Unavailable, FaultKind::BadGateway] {
         ui.fake.fault(Fault::new("spanner", fault));
         ui.press("cmd-r");
@@ -489,7 +496,7 @@ fn the_palette_tells_a_loading_and_a_failed_project_list_from_no_match(cx: &mut 
     let fake = FakeCloud::start();
     fake.fault(Fault::new("projects:search", FaultKind::Slow(700)));
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("ember");
     assert!(ui.shows("Projects are still loading"));
@@ -502,7 +509,7 @@ fn the_palette_says_that_the_project_list_failed(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("projects:search", FaultKind::Forbidden));
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("atlas");
     ui.until_text("The project list did not load");
@@ -523,7 +530,7 @@ fn the_safety_signs_stay_visible_when_space_is_short(cx: &mut TestAppContext) {
         height: 700.,
     });
     let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     for zoom in 0..9 {
         for id in ["production-mark", "editing", "palette", "more"] {
             let e = ui.find(id).unwrap_or_else(|| panic!("{id} at zoom {zoom}"));
@@ -549,7 +556,7 @@ fn the_safety_signs_stay_visible_when_space_is_short(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_question_keeps_the_keyboard_whatever_is_pressed(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     for keys in ["cmd-p", "cmd-k", "cmd-,", "cmd-/", "cmd-r"] {
         ui.press("cmd-shift-e");
         ui.press(keys);
@@ -564,7 +571,7 @@ fn the_palette_marks_production_projects(cx: &mut TestAppContext) {
     let mut s = settings_for(STAGING);
     s.set_production(PROD, true);
     let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("northwind");
     ui.until_text("Northwind Production northwind-prod-4481, production");
@@ -573,7 +580,7 @@ fn the_palette_marks_production_projects(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_running_refresh_is_visible_and_can_be_cancelled(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.fake.fault(Fault::new("spanner", FaultKind::Slow(60_000)));
     ui.press("cmd-r");
     assert!(ui.shows("Refreshing"));
@@ -595,7 +602,7 @@ fn a_slow_first_load_says_so_and_can_be_cancelled(cx: &mut TestAppContext) {
     ui.until_text("Loading was cancelled");
     ui.fake.clear_faults();
     ui.click("load-again");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 }
 
 #[gpui_kit::test]
@@ -633,13 +640,13 @@ fn signed_out_the_palette_offers_only_what_works(cx: &mut TestAppContext) {
     );
     ui.input("sign in");
     ui.press("enter");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 }
 
 #[gpui_kit::test]
 fn a_project_that_looks_like_production_offers_the_mark_before_editing(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-e");
     assert!(ui.shows("looks like a production project"));
     ui.click("mark-first");
@@ -659,7 +666,7 @@ fn cmd_p_and_enter_go_back_to_the_previous_project(cx: &mut TestAppContext) {
     let mut s = settings_for(STAGING);
     s.visit(PROD);
     let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     for expect in [STAGING, PROD, STAGING] {
         ui.press("cmd-p");
         ui.press("enter");
@@ -670,7 +677,7 @@ fn cmd_p_and_enter_go_back_to_the_previous_project(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_star_sets_a_favourite_with_the_mouse(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-p");
     ui.input("staging-22");
     let star = format!("star-{STAGING}");
@@ -696,7 +703,7 @@ fn names_are_remembered_for_when_the_list_is_missing(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("projects:search", FaultKind::Forbidden));
     let mut ui = Ui::start(settings, None, fake, ui.cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     assert!(ui.shows("Project Northwind Production, northwind-prod-4481"));
 }
 
@@ -734,7 +741,7 @@ fn gcloud_with_slow_login(dir: &Path, state: &str) -> PathBuf {
 #[gpui_kit::test]
 fn enter_twice_never_switches_editing_on(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-e");
     ui.press("enter");
     assert!(ui.settings().is_production(PROD));
@@ -763,7 +770,7 @@ fn editing_cannot_be_switched_on_while_signed_out(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn marking_as_production_switches_editing_off(cx: &mut TestAppContext) {
     let mut ui = Ui::open(STAGING, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.cx.update(|cx| AppState::set_editing(cx, STAGING, true));
     ui.press("cmd-k");
     ui.input("mark as prod");
@@ -777,7 +784,7 @@ fn there_is_one_login_for_every_project(cx: &mut TestAppContext) {
     let tools = tempfile::tempdir().unwrap();
     let path = gcloud_with_slow_login(tools.path(), "in");
     let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     std::fs::write(tools.path().join("login"), "expired").unwrap();
     ui.fake.fault(Fault::new("", FaultKind::Expired));
     ui.press("cmd-r");
@@ -820,7 +827,7 @@ fn the_palette_offers_sign_in_when_the_session_expired(cx: &mut TestAppContext) 
     let tools = tempfile::tempdir().unwrap();
     let path = gcloud(tools.path(), "in");
     let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     std::fs::write(tools.path().join("login"), "expired").unwrap();
     ui.fake.fault(Fault::new("", FaultKind::Expired));
     ui.press("cmd-r");
@@ -847,7 +854,7 @@ fn without_gcloud_the_palette_offers_help_and_no_sign_in(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn the_palette_reaches_every_small_action(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     let mut run = |text: &str| {
         ui.press("cmd-k");
         ui.input(text);
@@ -879,7 +886,7 @@ fn a_favourite_does_not_take_the_way_back(cx: &mut TestAppContext) {
     s.visit(PROD);
     s.toggle_favourite("atlas-services-dev");
     let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.press("cmd-p");
     let listed = ui.labels_of(Role::ListBoxOption);
     assert!(
@@ -901,7 +908,7 @@ fn a_favourite_does_not_take_the_way_back(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_status_bar_tells_the_state_of_the_connection(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     let state = |ui: &mut Ui| ui.find("account").unwrap().label().unwrap().to_string();
     assert_eq!(state(&mut ui), "ada@example.com");
     ui.fake.fault(Fault::new("", FaultKind::DropAfter));
@@ -918,7 +925,7 @@ fn the_status_bar_tells_the_state_of_the_connection(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn old_data_says_how_old_it_is_and_why(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.fake.fault(Fault::new("instances", FaultKind::Forbidden));
     ui.press("cmd-r");
     ui.until_text("Showing what was loaded");
@@ -947,7 +954,7 @@ fn a_mistyped_project_is_not_remembered(cx: &mut TestAppContext) {
     assert!(!ui.settings().recents.contains(&"nortwind-prod-4481".to_string()));
     ui.fake.clear_faults();
     ui.press("cmd-r");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     assert_eq!(ui.settings().recents[0], "nortwind-prod-4481", "it exists after all");
 }
 
@@ -965,7 +972,7 @@ fn every_star_and_switch_has_its_own_name(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn enter_in_the_same_instant_answers_no_question(cx: &mut TestAppContext) {
     let mut ui = Ui::open(STAGING, cx);
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
     ui.with(|w, cx| {
         for key in ["cmd-shift-e", "enter"] {
             w.dispatch_keystroke(gpui_kit::Keystroke::parse(key).unwrap(), cx);
@@ -1059,7 +1066,7 @@ fn page_and_status_bar_agree_about_the_login(cx: &mut TestAppContext) {
     assert_eq!(state(&mut ui), "Session expired");
     std::fs::write(tools.path().join("login"), "in").unwrap();
     ui.click("check-again");
-    ui.until_label("Commerce main");
+    ui.until_text("Commerce main, instance");
 
     std::fs::write(tools.path().join("login"), "out").unwrap();
     ui.fake.fault(Fault::new("", FaultKind::Expired));

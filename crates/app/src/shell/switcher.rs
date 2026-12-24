@@ -288,7 +288,7 @@ impl Render for Switcher {
             .filterable(false)
             .placeholder("Search projects, or type a project id")
             .aria_label("Search projects")
-            .max_h(super::palette::list_height(26.25, note.is_some(), window))
+            .max_h(ui::list_height(26.25, note.is_some(), window))
             .empty(move |_, _, cx| {
                 if let Some(problem) = &problem {
                     return states::empty("No project matches", problem, cx);

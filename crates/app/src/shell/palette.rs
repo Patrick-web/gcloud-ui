@@ -4,25 +4,17 @@ use super::commands::ACTIONS;
 use super::switcher::projects_note;
 use super::view::Shell;
 use crate::state::PaletteEntry;
-use crate::ui::states;
+use crate::ui::{self, states};
 use cloud_core::fuzzy;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Keystroke, Rems, Subscription, Window, div, rems};
+use gpui_kit::{App, Context, Entity, Keystroke, Subscription, Window, div, rems};
 
 /// More rows than this are slower to read than another letter is to type.
 const LIMIT: usize = 60;
-
-/// As high as wanted, or as the window leaves room for beside the search field, a note and a help
-/// line. Otherwise the layer cuts the list, and the selected line with it.
-pub fn list_height(wanted: f32, note: bool, window: &Window) -> Rems {
-    let window_height = window.viewport_size().height / window.rem_size();
-    let beside = 9. + if note { 4. } else { 0. };
-    rems(wanted.min(window_height * 0.9 - beside).max(6.))
-}
 
 pub struct Palette {
     command: Entity<CommandState>,
@@ -122,7 +114,7 @@ impl Render for Palette {
             .filterable(false)
             .placeholder("Find a table, bucket, project or action")
             .aria_label("Find anything")
-            .max_h(list_height(27.5, incomplete, window))
+            .max_h(ui::list_height(27.5, incomplete, window))
             .empty(move |_, _, cx| match incomplete {
                 true => states::empty(
                     "Nothing matches yet",

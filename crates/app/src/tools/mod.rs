@@ -2,6 +2,7 @@
 
 pub mod spanner;
 
+use crate::shell::actions::Shortcut;
 use crate::state::PaletteEntry;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyView, App, Window};
@@ -12,6 +13,9 @@ pub struct ToolInfo {
     pub icon: IconName,
     /// Opens the tool for one project. Called once per project; the result is kept.
     pub open: fn(&str, &mut Window, &mut App) -> Box<dyn Tool>,
+    pub bind_keys: fn(&mut App),
+    /// For the list of shortcuts.
+    pub shortcuts: &'static [Shortcut],
 }
 
 /// An open tool, in one project.

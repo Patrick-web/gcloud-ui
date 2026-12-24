@@ -1,0 +1,153 @@
+//! What exists in a project: instances, databases, their schemas. Shared by all tabs.
+
+use crate::load::{self, Load};
+use crate::state::AppState;
+use cloud_core::spanner::proto::Types;
+use cloud_core::spanner::schema::Schema;
+use cloud_gcp::SpannerApi;
+use cloud_gcp::spanner::{Database, Instance};
+use gpui_kit::{App, Context};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// The statements of a database and the protobuf types it brings.
+#[derive(Debug, Clone, Default)]
+pub struct Described {
+    pub statements: Vec<String>,
+    pub types: Types,
+}
+
+#[derive(Default)]
+pub struct Catalog {
+    project: String,
+    pub instances: Load<Vec<Instance>>,
+    databases: HashMap<String, Load<Vec<Database>>>,
+    schemas: HashMap<String, Load<Arc<Schema>>>,
+    described: HashMap<String, Load<Arc<Described>>>,
+}
+
+pub fn api(cx: &App) -> Arc<dyn SpannerApi> {
+    AppState::cloud(cx).spanner.clone()
+}
+
+impl Catalog {
+    pub fn new(project: &str, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            project: project.to_string(),
+            ..Default::default()
+        };
+        this.load_instances(cx);
+        this
+    }
+
+    pub fn load_instances(&mut self, cx: &mut Context<Self>) {
+        let (api, project) = (api(cx), self.project.clone());
+        load::start(
+            self,
+            cx,
+            |v| &mut v.instances,
+            async move { api.instances(&project).await },
+        );
+    }
+
+    pub fn databases(&self, instance: &str) -> Option<&Load<Vec<Database>>> {
+        self.databases.get(instance)
+    }
+
+    pub fn load_databases(&mut self, instance: &str, cx: &mut Context<Self>) {
+        let (api, instance) = (api(cx), instance.to_string());
+        let key = instance.clone();
+        let place = load::place(move |v: &mut Self| v.databases.entry(key.clone()).or_default());
+        load::start(self, cx, place, async move { api.databases(&instance).await });
+    }
+
+    /// Loads the databases of every instance that was not asked yet.
+    pub fn need_databases(&mut self, cx: &mut Context<Self>) {
+        let missing: Vec<String> = self
+            .instances
+            .get()
+            .into_iter()
+            .flatten()
+            .map(|i| i.name.clone())
+            .filter(|i| !self.databases.contains_key(i))
+            .collect();
+        for i in missing {
+            self.load_databases(&i, cx);
+        }
+    }
+
+    /// Asks again for every list of databases.
+    pub fn reload_databases(&mut self, cx: &mut Context<Self>) {
+        let known: Vec<String> = self.databases.keys().cloned().collect();
+        for i in known {
+            self.load_databases(&i, cx);
+        }
+    }
+
+    pub fn schema(&self, database: &str) -> Option<&Load<Arc<Schema>>> {
+        self.schemas.get(database)
+    }
+
+    pub fn ready_schema(&self, database: &str) -> Option<Arc<Schema>> {
+        self.schemas.get(database)?.get().cloned()
+    }
+
+    pub fn described(&self, database: &str) -> Option<&Load<Arc<Described>>> {
+        self.described.get(database)
+    }
+
+    pub fn load_schema(&mut self, database: &str, cx: &mut Context<Self>) {
+        let (client, key, name) = (api(cx), database.to_string(), database.to_string());
+        let place = load::place(move |v: &mut Self| v.schemas.entry(key.clone()).or_default());
+        load::start(self, cx, place, async move { client.schema(&name).await.map(Arc::new) });
+        let (client, key, name) = (api(cx), database.to_string(), database.to_string());
+        let place = load::place(move |v: &mut Self| v.described.entry(key.clone()).or_default());
+        load::start(self, cx, place, async move {
+            let ddl = client.ddl(&name).await?;
+            // Types that cannot be read leave their columns as bytes.
+            let types = ddl
+                .protos
+                .as_deref()
+                .and_then(|p| Types::read(p).ok())
+                .unwrap_or_default();
+            Ok(Arc::new(Described {
+                statements: ddl.statements,
+                types,
+            }))
+        });
+    }
+
+    pub fn need_schema(&mut self, database: &str, cx: &mut Context<Self>) {
+        if self.schemas.get(database).is_none_or(|s| s.value.is_idle()) {
+            self.load_schema(database, cx);
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.instances.value.is_busy()
+            || self.databases.values().any(|d| d.value.is_busy())
+            || self.schemas.values().any(|d| d.value.is_busy())
+            || self.described.values().any(|d| d.value.is_busy())
+    }
+
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.instances.cancel();
+        self.databases.values_mut().for_each(Load::cancel);
+        self.schemas.values_mut().for_each(Load::cancel);
+        self.described.values_mut().for_each(Load::cancel);
+        cx.notify();
+    }
+
+    /// The name a person gave the instance.
+    pub fn instance_title(&self, name: &str) -> String {
+        let found = self.instances.get().into_iter().flatten().find(|i| i.name == name);
+        found
+            .map(|i| i.display_name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| cloud_core::format::short_name(name).to_string())
+    }
+}
+
+pub fn instance_of(database: &str) -> &str {
+    database.split_once("/databases/").map_or(database, |(i, _)| i)
+}

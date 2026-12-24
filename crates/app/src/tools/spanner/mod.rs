@@ -1,9 +1,17 @@
+mod actions;
+mod catalog;
+mod explorer;
+mod picker;
+mod query_doc;
+mod state;
+mod table_doc;
 mod view;
 
 use super::{Tool, ToolInfo};
 use crate::state::PaletteEntry;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyView, App, AppContext as _, Entity, Focusable as _, Window};
+use gpui_kit::{AnyView, App, AppContext as _, Entity, Window};
+use std::rc::Rc;
 use view::SpannerView;
 
 pub const INFO: ToolInfo = ToolInfo {
@@ -14,7 +22,17 @@ pub const INFO: ToolInfo = ToolInfo {
         let project = project.to_string();
         Box::new(Spanner(cx.new(|cx| SpannerView::new(project, window, cx))))
     },
+    bind_keys: actions::bind_keys,
+    shortcuts: actions::SHORTCUTS,
 };
+
+/// What every part of the tool needs, for one project.
+#[derive(Clone)]
+pub struct Common {
+    pub project: Rc<str>,
+    pub catalog: Entity<catalog::Catalog>,
+    pub prefs: Entity<state::Prefs>,
+}
 
 struct Spanner(Entity<SpannerView>);
 
@@ -24,30 +42,43 @@ impl Tool for Spanner {
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {
-        self.0.focus_handle(cx).focus(window, cx);
+        self.0.update(cx, |v, cx| v.focus_inside(window, cx));
     }
 
-    fn refresh(&self, _: &mut Window, cx: &mut App) {
-        self.0.update(cx, |v, cx| v.load(cx));
+    fn refresh(&self, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.refresh(window, cx));
     }
 
     fn busy(&self, cx: &App) -> bool {
-        self.0.read(cx).busy()
+        self.0.read(cx).busy(cx)
     }
 
     fn has_data(&self, cx: &App) -> bool {
-        self.0.read(cx).has_data()
+        self.0.read(cx).has_data(cx)
     }
 
-    fn cancel(&self, _: &mut Window, cx: &mut App) {
-        self.0.update(cx, |v, cx| v.cancel(cx));
+    fn cancel(&self, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.cancel(window, cx));
     }
 
     fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
-        self.0.read(cx).palette()
+        self.0.read(cx).palette(cx)
     }
 
     fn console_url(&self, cx: &App) -> String {
-        cloud_core::console::spanner(self.0.read(cx).project(), None, None, None)
+        self.0.read(cx).console_url(cx)
     }
+}
+
+/// What a tab asks of the tool around it.
+pub enum DocEvent {
+    /// It was worked with, so the next table does not take its place.
+    Keep,
+    /// What it shows changed, and has to be remembered.
+    Changed,
+    Open(state::Doc),
+    Query {
+        database: String,
+        sql: String,
+    },
 }

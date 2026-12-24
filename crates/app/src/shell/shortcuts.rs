@@ -1,6 +1,7 @@
 //! Every shortcut in one list.
 
-use super::actions::SHORTCUTS;
+use super::actions::{SHORTCUTS, Shortcut};
+use crate::tools::TOOLS;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -8,8 +9,9 @@ use gpui_kit::{App, Keystroke, Role, TestSupportExt as _, Window, div, rems};
 
 pub fn open(window: &mut Window, cx: &mut App) {
     crate::state::open_layer(window, cx, |dialog, window, cx| {
+        let all: Vec<&'static Shortcut> = SHORTCUTS.iter().chain(TOOLS.iter().flat_map(|t| t.shortcuts)).collect();
         let mut sections: Vec<&'static str> = vec![];
-        for s in SHORTCUTS {
+        for s in &all {
             if !sections.contains(&s.section) {
                 sections.push(s.section);
             }
@@ -32,8 +34,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
                             .gap_2()
                             .child(div().text_sm().text_color(muted).child(section))
                             .children(
-                                SHORTCUTS
-                                    .iter()
+                                all.iter()
                                     .filter(|s| s.section == section)
                                     .map(|s| h_flex().justify_between().child(s.what).children(keys(s.keys))),
                             )

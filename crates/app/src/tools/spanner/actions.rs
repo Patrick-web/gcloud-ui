@@ -1,0 +1,108 @@
+//! Commands of the Spanner tool and their keys.
+
+use crate::shell::actions::Shortcut;
+use gpui_kit::component::input::{ShowCompletions, ShowHover};
+use gpui_kit::{App, KeyBinding, actions};
+
+actions!(
+    spanner,
+    [
+        PickDatabase,
+        NewQuery,
+        CloseTab,
+        ReopenTab,
+        NextTab,
+        PreviousTab,
+        RenameTab,
+        Find,
+        ToggleExplorer,
+        CursorUp,
+        CursorDown,
+        OpenCursor,
+        LookAtCursor,
+        FoldCursor,
+        UnfoldCursor,
+        Run,
+        RunAll,
+        Explain,
+        Stop,
+        Save,
+        FormatSql,
+        ToggleRow,
+        AddFilter,
+        CopyCell,
+        CopyRowJson,
+    ]
+);
+
+const fn s(keys: &'static str, what: &'static str) -> Shortcut {
+    Shortcut {
+        section: "Spanner",
+        keys,
+        what,
+    }
+}
+
+pub const SHORTCUTS: &[Shortcut] = &[
+    s("cmd-o", "Choose a database"),
+    s("cmd-t", "New query"),
+    s("cmd-w", "Close the tab"),
+    s("cmd-shift-t", "Open the closed tab again"),
+    s("ctrl-tab", "Next tab"),
+    s("ctrl-shift-tab", "Previous tab"),
+    s("cmd-f", "Find a table, or text in a query"),
+    s("cmd-b", "Show or hide the table list"),
+    s("cmd-enter", "Run the statement at the cursor, or the selection"),
+    s("cmd-shift-enter", "Run every statement"),
+    s("alt-cmd-enter", "Show the plan without running"),
+    s("escape", "Stop what is running, or close the row panel"),
+    s("cmd-s", "Save the query"),
+    s("cmd-shift-f", "Format the SQL"),
+    s("ctrl-space", "Offer names while writing SQL"),
+    s("cmd-i", "Explain the name at the cursor"),
+    s("alt-cmd-f", "Add a filter to a table"),
+    s("space", "Show every value of the selected row"),
+    s("cmd-c", "Copy the cell, or the selected rows"),
+    s("alt-cmd-c", "Copy the row as JSON"),
+];
+
+pub fn bind_keys(cx: &mut App) {
+    let tool = Some("Spanner");
+    let list = Some("Explorer");
+    let query = Some("Query");
+    // The table is deeper than the tool, so its keys are given to it.
+    let grid = Some("Grid");
+    let editor = Some("Input && mode == editor");
+    cx.bind_keys([
+        KeyBinding::new("cmd-o", PickDatabase, tool),
+        KeyBinding::new("cmd-t", NewQuery, tool),
+        KeyBinding::new("cmd-w", CloseTab, tool),
+        KeyBinding::new("cmd-shift-t", ReopenTab, tool),
+        KeyBinding::new("ctrl-tab", NextTab, tool),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, tool),
+        KeyBinding::new("cmd-f", Find, tool),
+        KeyBinding::new("cmd-b", ToggleExplorer, tool),
+        KeyBinding::new("up", CursorUp, list),
+        KeyBinding::new("down", CursorDown, list),
+        KeyBinding::new("enter", OpenCursor, list),
+        KeyBinding::new("space", LookAtCursor, Some("Explorer && !Input")),
+        KeyBinding::new("left", FoldCursor, Some("Explorer && !Input")),
+        KeyBinding::new("right", UnfoldCursor, Some("Explorer && !Input")),
+        KeyBinding::new("cmd-enter", Run, query),
+        KeyBinding::new("cmd-enter", Run, editor),
+        KeyBinding::new("cmd-shift-enter", RunAll, query),
+        KeyBinding::new("cmd-shift-enter", RunAll, editor),
+        KeyBinding::new("alt-cmd-enter", Explain, query),
+        KeyBinding::new("alt-cmd-enter", Explain, editor),
+        KeyBinding::new("escape", Stop, tool),
+        KeyBinding::new("cmd-s", Save, query),
+        KeyBinding::new("cmd-shift-f", FormatSql, query),
+        KeyBinding::new("ctrl-space", ShowCompletions, editor),
+        KeyBinding::new("cmd-i", ShowHover, editor),
+        KeyBinding::new("alt-cmd-f", AddFilter, tool),
+        KeyBinding::new("space", ToggleRow, grid),
+        KeyBinding::new("enter", ToggleRow, grid),
+        KeyBinding::new("cmd-c", CopyCell, grid),
+        KeyBinding::new("alt-cmd-c", CopyRowJson, grid),
+    ]);
+}

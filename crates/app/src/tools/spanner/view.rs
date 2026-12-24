@@ -1,140 +1,636 @@
+//! The whole tool for one project: the table list on the left, the tabs on the right.
+
+use super::actions::*;
+use super::catalog::Catalog;
+use super::explorer::{Explorer, ExplorerEvent};
+use super::picker::{Picked, Picker};
+use super::query_doc::QueryDoc;
+use super::state::{Doc, Memory, Tab as DocTab};
+use super::table_doc::TableDoc;
+use super::{Common, DocEvent};
 use crate::state::{AppState, PaletteEntry};
-use crate::ui::{self, states};
+use crate::ui::{prompt, states};
+use cloud_core::console;
 use cloud_core::format::short_name;
-use cloud_core::{Remote, Tickets};
-use cloud_gcp::spanner::Instance;
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::PopupMenuItem;
+use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, FocusHandle, Focusable, Role, Task, Window, div};
-use time::OffsetDateTime;
+use gpui_kit::{
+    AnyView, App, Context, Entity, FocusHandle, Focusable, ScrollHandle, Subscription, TestSupportExt as _, Window,
+    div, rems,
+};
+use std::collections::HashMap;
+
+const ID: &str = "spanner";
+
+/// An open tab's own screen.
+enum Page {
+    Table(Entity<TableDoc>),
+    Query(Entity<QueryDoc>),
+}
+
+impl Page {
+    fn view(&self) -> AnyView {
+        match self {
+            Page::Table(d) => d.clone().into(),
+            Page::Query(d) => d.clone().into(),
+        }
+    }
+
+    fn focus(&self, window: &mut Window, cx: &mut App) {
+        let handle = match self {
+            Page::Table(d) => d.focus_handle(cx),
+            Page::Query(d) => d.focus_handle(cx),
+        };
+        handle.focus(window, cx);
+    }
+}
 
 pub struct SpannerView {
-    project: String,
+    common: Common,
+    memory: Memory,
     focus: FocusHandle,
-    instances: Remote<Vec<Instance>>,
-    tickets: Tickets,
-    task: Option<Task<()>>,
-    loaded: OffsetDateTime,
+    explorer: Option<Entity<Explorer>>,
+    /// Shown in place of everything while no database is chosen.
+    picker: Option<Entity<Picker>>,
+    /// Made when a tab is first looked at, then kept.
+    pages: HashMap<u64, (Page, Subscription)>,
+    panes: Entity<ResizableState>,
+    strip: ScrollHandle,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl SpannerView {
-    pub fn new(project: String, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut this = Self {
-            project,
-            focus: cx.focus_handle(),
-            instances: Remote::Idle,
-            tickets: Tickets::default(),
-            task: None,
-            loaded: OffsetDateTime::now_utc(),
+    pub fn new(project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let memory: Memory = AppState::settings(cx)
+            .tool_state(&project, ID)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let common = Common {
+            project: project.as_str().into(),
+            catalog: cx.new(|cx| Catalog::new(&project, cx)),
+            prefs: cx.new(|_| memory.prefs.clone()),
         };
-        this.load(cx);
+        let subscriptions = vec![
+            cx.observe(&common.catalog, |_, _, cx| cx.notify()),
+            cx.observe(&common.prefs, |this, prefs, cx| {
+                this.memory.prefs = prefs.read(cx).clone();
+                this.save(cx);
+            }),
+        ];
+        let mut this = Self {
+            common,
+            memory,
+            focus: cx.focus_handle(),
+            explorer: None,
+            picker: None,
+            pages: HashMap::new(),
+            panes: cx.new(|_| ResizableState::default()),
+            strip: ScrollHandle::new(),
+            _subscriptions: subscriptions,
+        };
+        match this.memory.database.clone() {
+            Some(database) => this.show_database(&database, window, cx),
+            None => this.show_picker(window, cx),
+        }
+        this.settle(window, cx);
         this
     }
 
-    pub fn project(&self) -> &str {
-        &self.project
+    fn save(&self, cx: &mut Context<Self>) {
+        let state = serde_json::to_value(&self.memory).unwrap_or_default();
+        let project = self.common.project.clone();
+        AppState::edit_settings(cx, |s| s.set_tool_state(&project, ID, state));
     }
 
-    pub fn palette(&self) -> Vec<PaletteEntry> {
+    // The database
+
+    fn new_picker(&self, in_dialog: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<Picker> {
+        let (project, catalog) = (self.common.project.to_string(), self.common.catalog.clone());
+        let current = self.memory.database.clone();
+        let view = cx.weak_entity();
+        let done = move |picked, window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.on_picked(picked, window, cx)).ok();
+        };
+        cx.new(|cx| Picker::new(project, catalog, current, in_dialog, done, window, cx))
+    }
+
+    fn on_picked(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+        match picked {
+            Picked::Database(name) => {
+                self.show_database(&name, window, cx);
+                self.save(cx);
+                if let Some(e) = &self.explorer {
+                    e.update(cx, |e, cx| e.focus_search(window, cx));
+                }
+            }
+            Picked::Instance(_) => {}
+        }
+    }
+
+    fn show_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = Some(self.new_picker(false, window, cx));
+    }
+
+    fn pick_database(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.memory.database.is_some() {
+            let picker = self.new_picker(true, window, cx);
+            Picker::open(picker, window, cx);
+        }
+    }
+
+    fn show_database(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
+        self.memory.database = Some(name.to_string());
+        self.common.catalog.update(cx, |c, cx| c.need_schema(name, cx));
+        match &self.explorer {
+            Some(e) => e.update(cx, |e, cx| e.set_database(name, window, cx)),
+            None => {
+                let (common, name) = (self.common.clone(), name.to_string());
+                let explorer = cx.new(|cx| Explorer::new(common, name, window, cx));
+                cx.subscribe_in(&explorer, window, Self::on_explorer).detach();
+                self.explorer = Some(explorer);
+            }
+        }
+        cx.notify();
+    }
+
+    fn on_explorer(
+        &mut self,
+        _: &Entity<Explorer>,
+        event: &ExplorerEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(database) = self.memory.database.clone() else {
+            return;
+        };
+        match event {
+            ExplorerEvent::PickDatabase => self.pick_database(window, cx),
+            ExplorerEvent::Open { table, keep, enter } => {
+                let doc = Doc::Table {
+                    database,
+                    table: table.clone(),
+                };
+                self.memory.tabs.open(doc, table.clone(), *keep);
+                self.settle(window, cx);
+                if *enter {
+                    self.focus_page(window, cx);
+                }
+            }
+            ExplorerEvent::Query(table) => {
+                let sql = format!(
+                    "SELECT *\nFROM {}\nLIMIT 100",
+                    cloud_core::spanner::sql::quote_name(table)
+                );
+                self.open_query(database, sql, window, cx);
+            }
+        }
+    }
+
+    // Tabs
+
+    /// Makes the page of the tab in front, drops those of closed tabs, and remembers it all.
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = &self.memory.tabs;
+        self.pages.retain(|id, _| tabs.get(*id).is_some());
+        if let Some(tab) = tabs.active().cloned() {
+            if !self.pages.contains_key(&tab.id) {
+                let page = self.make_page(&tab, window, cx);
+                self.pages.insert(tab.id, page);
+            }
+            if let Some(database) = tab.doc.database()
+                && self.memory.database.as_deref() != Some(database)
+            {
+                self.show_database(database, window, cx);
+            }
+            self.strip.scroll_to_item(self.memory.tabs.active_index());
+        }
+        let shown = match self.memory.tabs.active().map(|t| &t.doc) {
+            Some(Doc::Table { table, .. }) => Some(table.clone()),
+            _ => None,
+        };
+        if let Some(e) = &self.explorer {
+            e.update(cx, |e, cx| e.set_shown(shown, cx));
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    fn make_page(&mut self, tab: &DocTab, window: &mut Window, cx: &mut Context<Self>) -> (Page, Subscription) {
+        let common = self.common.clone();
+        let id = tab.id;
+        match tab.doc.clone() {
+            Doc::Query { database, sql } => {
+                let doc = cx.new(|cx| QueryDoc::new(common, database, sql, window, cx));
+                let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
+                    this.on_page(id, e, window, cx)
+                });
+                (Page::Query(doc), events)
+            }
+            Doc::Table { database, table } => {
+                let doc = cx.new(|cx| TableDoc::new(common, database, table, window, cx));
+                let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
+                    this.on_page(id, e, window, cx)
+                });
+                (Page::Table(doc), events)
+            }
+            Doc::Database { database } | Doc::Instance { instance: database } => {
+                let doc = cx.new(|cx| TableDoc::new(common, database, String::new(), window, cx));
+                let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
+                    this.on_page(id, e, window, cx)
+                });
+                (Page::Table(doc), events)
+            }
+        }
+    }
+
+    fn on_page(&mut self, id: u64, event: &DocEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            DocEvent::Keep => {
+                if let Some(t) = self.memory.tabs.get_mut(id) {
+                    t.keep = true;
+                }
+                self.save(cx);
+                cx.notify();
+            }
+            DocEvent::Changed => {
+                if let (Some((Page::Query(doc), _)), Some(tab)) = (self.pages.get(&id), self.memory.tabs.get_mut(id)) {
+                    let doc = doc.read(cx);
+                    tab.doc = Doc::Query {
+                        database: doc.database().to_string(),
+                        sql: doc.sql(cx),
+                    };
+                }
+                self.save(cx);
+                cx.notify();
+            }
+            DocEvent::Open(doc) => {
+                let name = match doc {
+                    Doc::Table { table, .. } => table.clone(),
+                    Doc::Database { database } => short_name(database).to_string(),
+                    Doc::Instance { instance } => self.common.catalog.read(cx).instance_title(instance),
+                    Doc::Query { .. } => "Query".into(),
+                };
+                self.memory.tabs.open(doc.clone(), name, true);
+                self.settle(window, cx);
+                self.focus_page(window, cx);
+            }
+            DocEvent::Query { database, sql } => self.open_query(database.clone(), sql.clone(), window, cx),
+        }
+    }
+
+    fn open_query(&mut self, database: String, sql: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.tabs.open_query(database, sql, None);
+        self.settle(window, cx);
+        self.focus_page(window, cx);
+    }
+
+    fn new_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(database) = self.memory.database.clone() {
+            self.open_query(database, String::new(), window, cx);
+        }
+    }
+
+    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.tabs.activate(index);
+        self.settle(window, cx);
+        self.focus_page(window, cx);
+    }
+
+    fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.tabs.step(by);
+        self.settle(window, cx);
+        self.focus_page(window, cx);
+    }
+
+    fn close(&mut self, ids: Vec<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        for id in ids {
+            self.memory.tabs.close(id);
+        }
+        self.settle(window, cx);
+        self.focus_inside(window, cx);
+    }
+
+    fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.memory.tabs.reopen().is_some() {
+            self.settle(window, cx);
+            self.focus_page(window, cx);
+        }
+    }
+
+    fn rename(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.memory.tabs.get(id) else { return };
+        let (name, view) = (tab.name.clone(), cx.entity());
+        let done = move |name: String, window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| {
+                this.memory.tabs.rename(id, &name);
+                this.settle(window, cx);
+                this.focus_page(window, cx);
+            })
+        };
+        prompt::name("Rename the tab", "Name", name, "Rename", done, window, cx);
+    }
+
+    // The keyboard
+
+    fn focus_page(&self, window: &mut Window, cx: &mut App) {
+        if let Some((page, _)) = self.memory.tabs.active().and_then(|t| self.pages.get(&t.id)) {
+            page.focus(window, cx);
+        }
+    }
+
+    /// Where the work is: the tab in front, the table list, or the choice of a database.
+    pub fn focus_inside(&self, window: &mut Window, cx: &mut App) {
+        if self.memory.tabs.active().is_some() && self.picker.is_none() {
+            self.focus_page(window, cx);
+        } else if let Some(picker) = &self.picker {
+            picker.update(cx, |p, cx| p.focus(window, cx));
+        } else if let (Some(e), true) = (&self.explorer, self.memory.explorer) {
+            e.update(cx, |e, cx| e.focus_search(window, cx));
+        } else {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.memory.explorer {
+            self.toggle_explorer(window, cx);
+        }
+        if let Some(e) = &self.explorer {
+            e.update(cx, |e, cx| e.focus_search(window, cx));
+        }
+    }
+
+    fn toggle_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.explorer = !self.memory.explorer;
+        let inside = self
+            .explorer
+            .as_ref()
+            .is_some_and(|e| e.focus_handle(cx).contains_focused(window, cx));
+        if !self.memory.explorer && inside {
+            self.focus_inside(window, cx);
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    // For the shell
+
+    pub fn refresh(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let database = self.memory.database.clone();
+        self.common.catalog.update(cx, |c, cx| {
+            c.load_instances(cx);
+            match &database {
+                Some(d) => c.load_schema(d, cx),
+                None => c.reload_databases(cx),
+            }
+        });
+    }
+
+    pub fn busy(&self, cx: &App) -> bool {
+        self.common.catalog.read(cx).is_busy()
+    }
+
+    pub fn has_data(&self, cx: &App) -> bool {
+        let catalog = self.common.catalog.read(cx);
+        let schema = self.memory.database.as_ref().and_then(|d| catalog.ready_schema(d));
+        catalog.instances.get().is_some() || schema.is_some()
+    }
+
+    pub fn cancel(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.common.catalog.update(cx, |c, cx| c.cancel(cx));
+    }
+
+    pub fn palette(&self, _: &App) -> Vec<PaletteEntry> {
         vec![]
     }
 
-    pub fn busy(&self) -> bool {
-        self.instances.is_busy()
+    pub fn console_url(&self, _: &App) -> String {
+        let project = &self.common.project;
+        match self.memory.tabs.active().map(|t| &t.doc) {
+            Some(Doc::Table { database, table }) => self.common.console(database, Some(table)),
+            Some(Doc::Instance { instance }) => console::spanner(project, Some(short_name(instance)), None, None),
+            Some(Doc::Query { database, .. } | Doc::Database { database }) => self.common.console(database, None),
+            None => match &self.memory.database {
+                Some(d) => self.common.console(d, None),
+                None => console::spanner(project, None, None, None),
+            },
+        }
     }
 
-    pub fn has_data(&self) -> bool {
-        self.instances.value().is_some()
+    // Drawing
+
+    fn render_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let view = cx.entity();
+        let tabs = &self.memory.tabs;
+        let many = tabs.list().len() > 1;
+        let children = tabs.list().iter().map(|t| {
+            let place = match &t.doc {
+                Doc::Instance { instance } => short_name(instance).to_string(),
+                other => short_name(other.database().unwrap_or_default()).to_string(),
+            };
+            let icon = match &t.doc {
+                Doc::Table { .. } => IconName::Table2,
+                Doc::Query { .. } => IconName::SquareTerminal,
+                Doc::Database { .. } => IconName::Database,
+                Doc::Instance { .. } => IconName::Server,
+            };
+            let id = t.id;
+            Tab::new()
+                .label(t.name.clone())
+                .aria_label(format!("{} in {place}", t.name))
+                .when(!t.keep, |t| t.italic())
+                .prefix(div().pl_2().child(gpui_kit::component::Icon::new(icon).xsmall()))
+                .suffix(
+                    div().pr_1().child(
+                        Button::new(("close-tab", id))
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::X)
+                            .accessibility_label(format!("Close {}", t.name))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.close(vec![id], window, cx)
+                            })),
+                    ),
+                )
+        });
+        let (menu_view, order_view) = (view.clone(), view.clone());
+        let ids: Vec<u64> = tabs.list().iter().map(|t| t.id).collect();
+        let can_reopen = tabs.can_reopen();
+        div().id("doc-tabs").test_support().w_full().child(
+            TabBar::new("documents")
+                .menu(many)
+                .max_width(gpui_kit::px(260.))
+                .track_scroll(&self.strip)
+                .selected_index(tabs.active_index())
+                .children(children.collect::<Vec<_>>())
+                .on_click(move |i, window, cx| view.update(cx, |this, cx| this.activate(*i, window, cx)))
+                .on_reorder(move |from, to, window, cx| {
+                    order_view.update(cx, |this, cx| {
+                        this.memory.tabs.move_tab(from, to);
+                        this.settle(window, cx);
+                    })
+                })
+                .context_menu(move |i, menu, _, _| {
+                    let Some(id) = ids.get(i).copied() else { return menu };
+                    let run = |act: fn(&mut Self, u64, &mut Window, &mut Context<Self>)| {
+                        let view = menu_view.clone();
+                        move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
+                            view.update(cx, |this, cx| act(this, id, window, cx))
+                        }
+                    };
+                    let last = i + 1 == ids.len();
+                    menu.item(PopupMenuItem::new("Rename…").on_click(run(Self::rename)))
+                        .separator()
+                        .item(PopupMenuItem::new("Close").on_click(run(|t, id, w, cx| t.close(vec![id], w, cx))))
+                        .item(
+                            PopupMenuItem::new("Close the others")
+                                .disabled(ids.len() < 2)
+                                .on_click(run(|t, id, w, cx| {
+                                    let ids = t.memory.tabs.others(id);
+                                    t.close(ids, w, cx);
+                                })),
+                        )
+                        .item(
+                            PopupMenuItem::new("Close those to the right")
+                                .disabled(last)
+                                .on_click(run(|t, id, w, cx| {
+                                    let ids = t.memory.tabs.right_of(id);
+                                    t.close(ids, w, cx);
+                                })),
+                        )
+                        .separator()
+                        .item(
+                            PopupMenuItem::new("Open the closed tab again")
+                                .disabled(!can_reopen)
+                                .on_click(run(|t, _, w, cx| t.reopen(w, cx))),
+                        )
+                })
+                .suffix(
+                    div().px_1().child(
+                        Button::new("new-query")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Plus)
+                            .accessibility_label("New query")
+                            .tooltip_with_action("New query", &NewQuery, Some("Spanner"))
+                            .on_click(cx.listener(|this, _, window, cx| this.new_query(window, cx))),
+                    ),
+                ),
+        )
     }
 
-    pub fn cancel(&mut self, cx: &mut Context<Self>) {
-        self.task = None;
-        self.tickets.revoke();
-        self.instances.cancel();
-        cx.notify();
-    }
-
-    pub fn load(&mut self, cx: &mut Context<Self>) {
-        self.instances.begin();
-        let ticket = self.tickets.issue();
-        let cloud = AppState::cloud(cx);
-        let project = self.project.clone();
-        let api = cloud.spanner.clone();
-        let call = cloud.runtime.run(async move { api.instances(&project).await });
-        self.task = Some(cx.spawn(async move |this, cx| {
-            let result = call.await;
-            this.update(cx, |this, cx| {
-                if this.tickets.is_current(ticket) {
-                    AppState::report(cx, &result);
-                    if result.is_ok() {
-                        this.loaded = OffsetDateTime::now_utc();
-                    }
-                    this.instances.finish(result);
-                    cx.notify();
-                }
-            })
-            .ok();
-        }));
-        cx.notify();
+    fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        states::empty(
+            "Nothing open",
+            "Click a table to look at its rows, or write a query.",
+            cx,
+        )
+        .child(
+            Button::new("start-query")
+                .small()
+                .icon(IconName::SquareTerminal)
+                .label("New query")
+                .tooltip_with_action("New query", &NewQuery, Some("Spanner"))
+                .on_click(cx.listener(|this, _, window, cx| this.new_query(window, cx))),
+        )
     }
 }
 
 impl Focusable for SpannerView {
-    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
 impl Render for SpannerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
-        let body = match &self.instances {
-            Remote::Idle => states::cancelled(retry, cx).into_any_element(),
-            Remote::Loading => {
-                let cancel = ui::handler(cx, |this: &mut Self, _, cx| this.cancel(cx));
-                states::loading("Loading instances", 6, cancel, window, cx).into_any_element()
-            }
-            Remote::Failed(e, None) => states::error("instances-error", e, retry, cx).into_any_element(),
-            other => {
-                let list = other.value().cloned().unwrap_or_default();
-                if list.is_empty() {
-                    states::empty("No Spanner instances", "This project has none yet.", cx).into_any_element()
-                } else {
-                    v_flex()
-                        .children(list.into_iter().map(|i| {
-                            h_flex()
-                                .id(gpui_kit::SharedString::from(i.name.clone()))
-                                .test_support()
-                                .role(Role::ListItem)
-                                .aria_label(i.display_name.clone())
-                                .px_4()
-                                .py_2()
-                                .gap_3()
-                                .border_b_1()
-                                .border_color(cx.theme().border)
-                                .child(i.display_name.clone())
-                                .child(
-                                    div()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(short_name(&i.name).to_string()),
-                                )
-                        }))
-                        .into_any_element()
-                }
-            }
-        };
-        let stale = match &self.instances {
-            Remote::Failed(e, Some(_)) => {
-                let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
-                states::stale_bar("instances-stale", e, self.loaded, retry, cx)
-            }
-            _ => None,
-        };
-        v_flex()
-            .size_full()
+        let root = v_flex()
+            .id("spanner")
+            .key_context("Spanner")
             .track_focus(&self.focus)
-            .children(stale)
-            .child(body)
+            .size_full()
+            .on_action(cx.listener(|this, _: &PickDatabase, window, cx| this.pick_database(window, cx)))
+            .on_action(cx.listener(|this, _: &NewQuery, window, cx| this.new_query(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                if let Some(id) = this.memory.tabs.active().map(|t| t.id) {
+                    this.close(vec![id], window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step(1, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step(-1, window, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)));
+        if let Some(picker) = &self.picker {
+            return root
+                .items_center()
+                .pt_12()
+                .gap_4()
+                .child(
+                    div()
+                        .text_xl()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .child("Choose a database"),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(rems(44.))
+                        .px_4()
+                        .flex_1()
+                        .min_h_0()
+                        .child(picker.clone()),
+                );
+        }
+        let page = self
+            .memory
+            .tabs
+            .active()
+            .and_then(|t| self.pages.get(&t.id))
+            .map(|(p, _)| p.view());
+        let work = v_flex()
+            .size_full()
+            .min_w_0()
+            .when(!self.memory.tabs.list().is_empty(), |col| {
+                col.child(self.render_strip(cx))
+            })
+            .child(div().flex_1().min_h_0().map(|area| match page {
+                Some(page) => area.child(page),
+                None => area.child(self.render_start(cx)),
+            }));
+        let Some(explorer) = self.explorer.clone().filter(|_| self.memory.explorer) else {
+            return root.child(work);
+        };
+        let rem = window.rem_size();
+        let view = cx.entity().downgrade();
+        root.child(
+            h_resizable("panes")
+                .with_state(&self.panes)
+                .child(
+                    resizable_panel()
+                        .fixed()
+                        .size(rems(self.memory.explorer_width).to_pixels(rem))
+                        .size_range(rems(12.).to_pixels(rem)..rems(32.).to_pixels(rem))
+                        .child(explorer),
+                )
+                .child(resizable_panel().child(work))
+                .on_resize(move |state, window, cx| {
+                    let Some(width) = state.read(cx).sizes().first().map(|w| *w / window.rem_size()) else {
+                        return;
+                    };
+                    view.update(cx, |this, cx| {
+                        this.memory.explorer_width = width;
+                        this.save(cx);
+                    })
+                    .ok();
+                }),
+        )
     }
 }

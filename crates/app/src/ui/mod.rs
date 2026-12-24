@@ -1,6 +1,7 @@
 //! Pieces that more than one screen uses.
 
 pub mod notice;
+pub mod prompt;
 pub mod states;
 
 use gpui_kit::{App, ClickEvent, Context, SharedString, Window};
@@ -38,4 +39,12 @@ pub fn id(name: impl Into<String>) -> SharedString {
 /// Digits of equal width, so that numbers under each other line up.
 pub fn tabular() -> gpui_kit::FontFeatures {
     gpui_kit::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}
+
+/// As high as wanted, or as the window leaves room for beside the search field, a note and a help
+/// line. Otherwise the layer cuts the list, and the selected line with it.
+pub fn list_height(wanted: f32, note: bool, window: &Window) -> gpui_kit::Rems {
+    let window_height = window.viewport_size().height / window.rem_size();
+    let beside = 9. + if note { 4. } else { 0. };
+    gpui_kit::rems(wanted.min(window_height * 0.9 - beside).max(6.))
 }

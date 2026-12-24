@@ -1,6 +1,7 @@
 //! The desktop app. `shell` is the window around the tools; each tool is a module in `tools`.
 
 pub mod config;
+pub mod load;
 pub mod shell;
 pub mod state;
 pub mod store;
@@ -23,6 +24,9 @@ pub fn init(cloud: Cloud, data_dir: PathBuf, cx: &mut App) {
     theme::init(cx);
     AppState::install(cloud, data_dir, cx);
     shell::actions::bind_keys(cx);
+    for tool in tools::TOOLS {
+        (tool.bind_keys)(cx);
+    }
 }
 
 pub fn open_main_window(cx: &mut App) -> Task<Result<(AnyWindowHandle, Entity<Shell>), anyhow::Error>> {
