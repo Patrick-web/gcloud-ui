@@ -95,6 +95,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-b", ToggleExplorer, tool),
         KeyBinding::new("up", CursorUp, list),
         KeyBinding::new("down", CursorDown, list),
+        KeyBinding::new("up", CursorUp, Some("Explorer > Input")),
+        KeyBinding::new("down", CursorDown, Some("Explorer > Input")),
         KeyBinding::new("enter", OpenCursor, list),
         KeyBinding::new("space", LookAtCursor, Some("Explorer && !Input")),
         KeyBinding::new("left", FoldCursor, Some("Explorer && !Input")),
@@ -120,6 +122,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Stop, Some("Grid > DataTable")),
         KeyBinding::new("up", CursorUp, Some("RowPanel && !Input")),
         KeyBinding::new("down", CursorDown, Some("RowPanel")),
+        // A field of one line has no use for this key, but would keep it.
+        KeyBinding::new("down", CursorDown, Some("RowPanel > Input")),
         KeyBinding::new("left", FoldCursor, Some("RowPanel && !Input")),
         KeyBinding::new("right", UnfoldCursor, Some("RowPanel && !Input")),
         KeyBinding::new("alt-down", NextRow, Some("RowPanel")),

@@ -4,7 +4,7 @@ mod support;
 
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext};
 use support::{Ui, settings_for};
 
@@ -641,4 +641,290 @@ fn columns_are_hidden_found_and_remembered(cx: &mut TestAppContext) {
             .iter()
             .any(|h| h.label() == Some("Currency"))
     });
+}
+
+// Menus
+
+/// Right clicks the first visible cell with this label, and waits for its menu.
+fn cell_menu(ui: &mut Ui, label: &str) {
+    ui.with(|w, cx| {
+        let all = w.find_all_by_role(Role::GridCell);
+        let cell = all.iter().find(|c| c.visible() && c.label() == Some(label));
+        let at = cell.unwrap_or_else(|| panic!("no cell {label}")).bounds().center();
+        w.pointer_down(at, gpui_kit::MouseButton::Right, cx);
+        w.pointer_up(at, gpui_kit::MouseButton::Right, cx);
+    });
+    ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+}
+
+fn pick(ui: &mut Ui, item: &str) {
+    ui.click_role(Role::MenuItem, item);
+}
+
+fn clipboard(ui: &mut Ui) -> String {
+    ui.settle();
+    ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn a_cell_offers_filters_and_a_query_from_its_value(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    cell_menu(&mut ui, "SHIPPED");
+    pick(&mut ui, "Only rows with this value");
+    ui.until_text("Status is SHIPPED");
+    ui.until_text("WHERE Status = 'SHIPPED'");
+    ui.until_text("rows loaded");
+    cell_menu(&mut ui, "NULL");
+    pick(&mut ui, "Hide rows with NULL here");
+    ui.until_text("IS NOT NULL");
+    ui.until_text("rows loaded");
+    cell_menu(&mut ui, "SHIPPED");
+    pick(&mut ui, "Query from here in a new tab");
+    assert_eq!(
+        sql(&mut ui),
+        "SELECT *\nFROM Orders\nWHERE Status = 'SHIPPED'\nLIMIT 100"
+    );
+    assert_eq!(tabs(&mut ui).len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_header_offers_sorting_hiding_and_counting(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    let menu = |ui: &mut Ui, name: &str| {
+        let id = gpui_kit::SharedString::from(format!("header-{name}"));
+        ui.with(|w, cx| w.right_click(id, cx));
+        ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+    };
+    menu(&mut ui, "Status");
+    pick(&mut ui, "Sort descending");
+    ui.until_text("ORDER BY Status DESC, OrderId");
+    ui.until_text("rows loaded");
+    menu(&mut ui, "CustomerId");
+    pick(&mut ui, "Hide this column");
+    ui.until_text("Columns, 1 hidden");
+    menu(&mut ui, "Status");
+    pick(&mut ui, "Copy the name");
+    assert_eq!(clipboard(&mut ui), "Status");
+    menu(&mut ui, "Status");
+    pick(&mut ui, "Move left");
+    let heads = ui.labels_of(Role::ColumnHeader);
+    assert_eq!(heads[..3], ["Row", "Status", "OrderId"]);
+    menu(&mut ui, "Status");
+    pick(&mut ui, "Count the distinct values in a new tab");
+    assert!(sql(&mut ui).starts_with("SELECT Status AS Status, COUNT(*) AS n\nFROM Orders\nGROUP BY 1"));
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_cell_opens_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click_role(Role::GridCell, "ORD-1000001");
+    ui.press("shift-f10");
+    ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.press("escape");
+    ui.until("no menu", |w, _| w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "ORD-1000001", "the cell has the keyboard again");
+}
+
+#[gpui_kit::test]
+fn a_foreign_key_opens_the_row_it_points_at(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    let customer = column(&mut ui, "CustomerId")[0].clone();
+    cell_menu(&mut ui, &customer);
+    pick(&mut ui, "Open the row in Customers");
+    ui.until_text("1 row, all loaded");
+    assert_eq!(active_tab(&mut ui), "Customers in orders");
+    assert_eq!(column(&mut ui, "CustomerId"), [customer]);
+    assert_eq!(tabs(&mut ui).len(), 2, "the orders are still there");
+}
+
+// How values look
+
+#[gpui_kit::test]
+fn null_empty_and_the_word_null_are_told_apart(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click("columns");
+    ui.until_text("Show OrderId");
+    for c in ["CustomerId", "Total", "Currency", "State", "Detail", "Meta"] {
+        ui.click(&format!("column-{c}"));
+    }
+    ui.press("escape");
+    let notes = column(&mut ui, "Note");
+    for look in ["NULL", "empty text", "the text NULL"] {
+        assert!(notes.iter().any(|n| n == look), "{look}: {notes:?}");
+    }
+    cell_menu(&mut ui, "empty text");
+    pick(&mut ui, "Copy the value as SQL");
+    assert_eq!(clipboard(&mut ui), "''");
+    cell_menu(&mut ui, "the text NULL");
+    pick(&mut ui, "Copy the value as SQL");
+    assert_eq!(clipboard(&mut ui), "'NULL'");
+}
+
+#[gpui_kit::test]
+fn messages_and_enums_are_decoded_and_times_follow_the_switch(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    let state = column(&mut ui, "State");
+    assert!(state.iter().any(|s| s == "PAID" || s == "SHIPPED"), "{state:?}");
+    let detail = column(&mut ui, "Detail");
+    assert!(
+        detail
+            .iter()
+            .any(|d| d.contains("\"ship_to\"") && d.contains("Harbour Street")),
+        "{detail:?}"
+    );
+    open_table(&mut ui, "SensorReadings");
+    ui.until("readings", |w, _| {
+        w.find_all_by_role(Role::ColumnHeader)
+            .iter()
+            .any(|h| h.label() == Some("ReadAt"))
+    });
+    ui.click("zone");
+    assert_eq!(ui.find("zone").unwrap().label(), Some("UTC"));
+    // The first reading was taken at 08:00 UTC, the one of sequence 89 then 89 minutes before.
+    let (sequence, at) = (column(&mut ui, "Sequence"), column(&mut ui, "ReadAt"));
+    assert_eq!((sequence[0].as_str(), at[0].as_str()), ("89", "2026-12-24 06:31:00"));
+}
+
+// The row panel
+
+fn panel(ui: &mut Ui) -> Vec<String> {
+    ui.with(|w, _| {
+        let left = w.find("row-panel").bounds().left();
+        w.find_all_by_role(Role::TreeItem)
+            .iter()
+            .filter(|e| e.visible() && e.bounds().left() >= left)
+            .filter_map(|e| e.label().map(str::to_string))
+            .collect()
+    })
+}
+
+/// Opens the row panel on the second customer, who has an address and tags.
+fn customer(ui: &mut Ui) {
+    open_table(ui, "Customers");
+    header(ui, "Name");
+    ui.until_text("ORDER BY Name, CustomerId");
+    ui.until("rows", |w, _| {
+        !w.find("grid-status").label().unwrap_or_default().contains("Loading")
+    });
+    let id = column(ui, "CustomerId")[1].clone();
+    ui.click_role(Role::GridCell, &id);
+    ui.press("space");
+    ui.until_text("Row 2");
+}
+
+#[gpui_kit::test]
+fn the_row_panel_shows_everything_and_follows_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    customer(&mut ui);
+    let all = panel(&mut ui);
+    assert!(all[0].starts_with("CustomerId: "), "{all:?}");
+    assert!(all.iter().any(|l| l == "Address, 4 parts"), "{all:?}");
+    ui.press("down");
+    ui.until_text("Row 3");
+    ui.press("escape");
+    assert!(ui.find("row-panel").is_none());
+    ui.press("enter");
+    ui.until_text("Row 3");
+    ui.click("previous-row");
+    ui.until_text("Row 2");
+    ui.click("close-row");
+    ui.press("down");
+    ui.press("space");
+    ui.until_text("Row 3");
+}
+
+#[gpui_kit::test]
+fn nested_values_fold_are_found_and_make_filters(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    customer(&mut ui);
+    ui.click("value-Address");
+    assert!(panel(&mut ui).iter().all(|l| !l.starts_with("city")), "folded");
+    ui.click("row-search");
+    ui.input("city");
+    let found = panel(&mut ui);
+    assert_eq!(found[0], "Address, 4 parts");
+    assert!(found[1..].iter().any(|l| l.starts_with("city: ")), "{found:?}");
+    assert!(!found.iter().any(|l| l.starts_with("CustomerId")), "{found:?}");
+    let city = ui
+        .find("value-Address.city")
+        .unwrap()
+        .label()
+        .unwrap()
+        .replace("city: ", "");
+    ui.with(|w, cx| w.right_click("value-Address.history.0.city", cx));
+    pick(&mut ui, "Copy the path");
+    assert_eq!(clipboard(&mut ui), "Address.history[0].city");
+    ui.with(|w, cx| w.right_click("value-Address.city", cx));
+    pick(&mut ui, "Only rows with this value");
+    ui.until_text(&format!("Address.city is {city}"));
+    ui.until_text("JSON_VALUE(Address, '$.city') = ");
+}
+
+#[gpui_kit::test]
+fn the_row_panel_works_from_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    customer(&mut ui);
+    ui.click("row-search");
+    ui.input("Address");
+    ui.press("down");
+    ui.press("left");
+    assert_eq!(panel(&mut ui), ["Address, 4 parts"]);
+    ui.press("cmd-a");
+    ui.press("escape");
+    assert!(ui.find("row-panel").is_none(), "Escape closes it");
+}
+
+// Copies
+
+#[gpui_kit::test]
+fn cells_and_rows_are_copied_in_every_form(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    ui.click_role(Role::GridCell, "Group 1");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "Group 1");
+    ui.press("alt-cmd-c");
+    assert_eq!(
+        clipboard(&mut ui),
+        "{\n  \"GroupId\": \"1\",\n  \"Order\": \"11\",\n  \"Name\": \"Group 1\"\n}"
+    );
+    ui.press("shift-space");
+    ui.press("shift-down");
+    ui.press("cmd-c");
+    assert_eq!(
+        clipboard(&mut ui),
+        "GroupId\tOrder\tName\n1\t11\tGroup 1\n2\t10\tGroup 2\n"
+    );
+    ui.until_text("Copied 2 rows as text");
+    ui.press("shift-f10");
+    pick(&mut ui, "Copy the 2 rows as CSV");
+    assert_eq!(
+        clipboard(&mut ui),
+        "\"GroupId\",\"Order\",\"Name\"\r\n\"1\",\"11\",\"Group 1\"\r\n\"2\",\"10\",\"Group 2\"\r\n"
+    );
+    ui.press("shift-f10");
+    pick(&mut ui, "Copy the 2 rows as INSERT");
+    assert_eq!(
+        clipboard(&mut ui),
+        "INSERT INTO `Group` (GroupId, `Order`, Name)\nVALUES (1, 11, 'Group 1');\nINSERT INTO `Group` (GroupId, `Order`, Name)\nVALUES (2, 10, 'Group 2');\n"
+    );
+}
+
+#[gpui_kit::test]
+fn a_row_becomes_a_statement_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    cell_menu(&mut ui, "Group 1");
+    pick(&mut ui, "Write an UPDATE of this row");
+    assert_eq!(
+        sql(&mut ui),
+        "UPDATE `Group`\nSET `Order` = 11,\n    Name = 'Group 1'\nWHERE GroupId = 1"
+    );
 }
