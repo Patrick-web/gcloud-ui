@@ -1,4 +1,104 @@
-# The thin slice: Spanner instances of one project.
+# Every screen and state of the shell.
+
+# Setup, before anything works
 !project northwind-prod-4481
+!login missing
+!until 10 id:check-again
+!photo foundation/setup-no-gcloud
+!login out
+!restart
+!until 10 id:sign-in
+!photo foundation/setup-signed-out
+!login slow
+!restart
+!until 5 id:checking
+!snap foundation/checking-login
+
+# At work
+!login in
+!restart
 !until 10 label:"Commerce main"
-!photo foundation/slice
+!photo foundation/ready
+key cmd-p
+!until 5 label:"Search projects"
+!photo foundation/switcher
+type staging
+!snap foundation/switcher-search
+key cmd-d
+key cmd-a
+type zebra crossing
+!until 5 label:"No project matches"
+!snap foundation/switcher-no-match
+key cmd-a
+type my-own-project-77
+!snap foundation/switcher-typed-id
+key escape
+key cmd-p
+!snap foundation/switcher-favourites
+key escape
+key cmd-k
+!photo foundation/palette
+type prod
+!snap foundation/palette-search
+key escape
+key cmd-,
+!photo foundation/settings
+key escape
+key cmd-/
+!photo foundation/shortcuts
+key escape
+
+# Production and editing
+key cmd-k
+type mark as production
+key enter
+!until 5 id:production-mark
+!photo foundation/production
+key cmd-shift-e
+!photo foundation/editing-question
+key tab
+key enter
+!photo foundation/production-editing
+click id:more
+!snap foundation/menu
+key escape
+
+# Trouble while working
+!fault spanner expired
+key cmd-r
+!until 5 id:trouble
+!photo foundation/session-expired
+!faults clear
+click id:trouble-action
+!gone 10 id:trouble
+
+# Projects that answer differently
+key cmd-p
+type locked-analytics
+key enter
+!until 5 id:instances-error
+!photo foundation/no-permission
+key cmd-p
+type fresh-start-731
+key enter
+!until 5 id:instances-error
+!photo foundation/api-disabled
+key cmd-p
+type empty-sandbox
+key enter
+!until 5 label:"No Spanner instances"
+!photo foundation/nothing-there
+!fault spanner slow=6000
+key cmd-p
+type atlas-services-ci
+key enter
+!photo foundation/loading
+!faults clear
+
+# The project list fails
+!fault projects:search forbidden
+!restart
+key cmd-p
+!until 10 id:projects-retry
+!photo foundation/switcher-failed
+key escape

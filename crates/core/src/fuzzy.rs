@@ -5,6 +5,10 @@
 /// Every word of the query has to appear, either as a run of letters or, for one word,
 /// as the starts of the words in the text (`oli` finds `OrderLineItems`).
 pub fn score(query: &str, text: &str) -> Option<i32> {
+    if query.trim().is_empty() {
+        // Nothing typed yet: everything fits equally, in its own order.
+        return Some(0);
+    }
     let lower = text.to_lowercase();
     let mut total = 0;
     for word in query.to_lowercase().split_whitespace() {
@@ -70,6 +74,7 @@ mod tests {
         assert!(score("oli", "OrderLineItems").is_some());
         assert!(score("prod har", "Harbor Production").is_some());
         assert!(score("zzz", "OrderLineItems").is_none());
+        assert_eq!(rank(&["longer", "b"], "", 2, |s| s.to_string()), [&"longer", &"b"]);
         assert_eq!(rank(&["a", "b"], "", 1, |s| s.to_string()).len(), 1);
     }
 

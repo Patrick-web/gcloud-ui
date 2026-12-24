@@ -67,13 +67,10 @@ impl Endpoint {
     }
 
     /// Moves an absolute Google URL, such as an upload session, to this endpoint.
-    pub(crate) fn rebase(&self, url: &str) -> String {
-        match &self.0 {
-            Some(_) => match url.strip_prefix("https://").and_then(|r| r.split_once('/')) {
-                Some((host, rest)) => self.url(host, &format!("/{rest}")),
-                None => url.to_string(),
-            },
-            None => url.to_string(),
+    pub fn rebase(&self, url: &str) -> String {
+        match url.strip_prefix("https://").and_then(|r| r.split_once('/')) {
+            Some((host, rest)) if self.0.is_some() => self.url(host, &format!("/{rest}")),
+            _ => url.to_string(),
         }
     }
 }

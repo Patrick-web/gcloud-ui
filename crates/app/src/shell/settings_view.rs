@@ -2,15 +2,17 @@ use crate::state::AppState;
 use cloud_core::settings::Appearance;
 use gpui_kit::component::button::{Button, ButtonGroup};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, SharedString, Window, div, px};
+use gpui_kit::{App, SharedString, Window, div, rems};
 
 pub fn open(window: &mut Window, cx: &mut App) {
-    if window.has_active_dialog(cx) {
-        return;
-    }
-    window.open_dialog(cx, |dialog, _, cx| dialog.title("Settings").w(px(560.)).child(body(cx)));
+    crate::state::open_layer(window, cx, |dialog, window, cx| {
+        dialog
+            .title("Settings")
+            .w(rems(35.).to_pixels(window.rem_size()))
+            .child(body(cx))
+    });
 }
 
 fn row(title: &'static str, text: &'static str, control: impl IntoElement, cx: &App) -> impl IntoElement {

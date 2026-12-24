@@ -4,9 +4,10 @@ use crate::state::PaletteEntry;
 use crate::ui::states;
 use cloud_core::fuzzy;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, Window, div, px};
+use gpui_kit::{Context, Entity, Keystroke, Window, div, rems};
 
 /// More rows than this are slower to read than another letter is to type.
 const LIMIT: usize = 60;
@@ -30,7 +31,7 @@ impl Palette {
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut gpui_kit::App) {
         let first = std::cell::Cell::new(true);
-        window.open_dialog(cx, move |dialog, window, cx| {
+        crate::state::open_layer(window, cx, move |dialog, window, cx| {
             if first.replace(false) {
                 this.read(cx).command.clone().update(cx, |c, cx| c.focus(window, cx));
             }
@@ -38,7 +39,7 @@ impl Palette {
             dialog
                 .close_button(false)
                 .p_0()
-                .w(px(680.))
+                .w(rems(42.5).to_pixels(window.rem_size()))
                 .content(move |c, _, _| c.child(content.clone()))
         });
     }
@@ -56,8 +57,10 @@ impl Palette {
 
     /// Groups in the order of their best match.
     fn arrange(&self) -> Vec<(&'static str, Vec<PaletteEntry>)> {
-        let best = fuzzy::rank(&self.entries, &self.query, LIMIT, |(_, e)| {
-            format!("{} {}", e.label, e.detail)
+        let best = fuzzy::rank(&self.entries, &self.query, LIMIT, |(group, e)| match *group {
+            // Otherwise a search for a project would offer to change it before offering to open it.
+            super::view::ACTIONS => e.label.to_string(),
+            _ => format!("{} {}", e.label, e.detail),
         });
         let mut groups: Vec<(&'static str, Vec<PaletteEntry>)> = vec![];
         for (group, entry) in best {
@@ -91,7 +94,7 @@ impl Render for Palette {
             .filterable(false)
             .placeholder("Find a table, bucket, project or action")
             .aria_label("Find anything")
-            .max_h(px(440.))
+            .max_h(rems(27.5))
             .empty(|_, _, cx| states::empty("Nothing matches", "Try fewer letters.", cx))
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {
@@ -113,6 +116,7 @@ impl Render for Palette {
                                 .text_color(cx.theme().muted_foreground)
                                 .child(e.detail.clone()),
                         )
+                        .children(e.keys.and_then(|k| Keystroke::parse(k).ok()).map(Kbd::new))
                 })
             })));
         }

@@ -1,16 +1,16 @@
 # Progress
 
-**Now:** stage 0 (foundation), step 4 "Build test-first".
+**Now:** stage 0 (foundation), step 6 "Independent review", round 1.
 
-**Just finished:** core types, network layer, base of the fake cloud (all with tests).
+**Just finished:** the shell, 43 of 45 behaviours with evidence. F026 and F027 need a finished tool, and a second tool.
 
-**Next action:** get the app window compiling, test it, drive it, photograph it.
+**Next action:** fix what the review finds, then design Spanner.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | 4 of 7 |
+| foundation | 6 of 7 |
 | spanner | not started |
 | storage | not started |
 

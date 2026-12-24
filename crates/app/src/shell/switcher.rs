@@ -11,7 +11,7 @@ use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandSt
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, SharedString, Subscription, Window, div, px};
+use gpui_kit::{Context, Entity, SharedString, Subscription, Window, div, rems};
 
 pub struct Switcher {
     shell: Entity<Shell>,
@@ -41,7 +41,7 @@ impl Switcher {
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut gpui_kit::App) {
         let first = std::cell::Cell::new(true);
-        window.open_dialog(cx, move |dialog, window, cx| {
+        crate::state::open_layer(window, cx, move |dialog, window, cx| {
             if first.replace(false) {
                 this.read(cx).command.clone().update(cx, |c, cx| c.focus(window, cx));
             }
@@ -49,7 +49,7 @@ impl Switcher {
             dialog
                 .close_button(false)
                 .p_0()
-                .w(px(640.))
+                .w(rems(40.).to_pixels(window.rem_size()))
                 .content(move |c, _, _| c.child(content.clone()))
         });
     }
@@ -172,7 +172,7 @@ impl Render for Switcher {
             .filterable(false)
             .placeholder("Search projects, or type a project id")
             .aria_label("Search projects")
-            .max_h(px(420.))
+            .max_h(rems(26.25))
             .empty(move |_, _, cx| {
                 let (title, text) = if loading {
                     ("Loading projects", "You can already type a project id.")
@@ -222,13 +222,10 @@ impl Render for Switcher {
                                 .small()
                                 .text_color(cx.theme().warning),
                         )
-                        .child(
-                            div()
-                                .id("projects-error")
-                                .flex_1()
-                                .min_w_0()
-                                .child(format!("The project list did not load. {}", e)),
-                        )
+                        .child(div().id("projects-error").flex_1().min_w_0().child(format!(
+                            "The project list did not load: {}. You can still type a project id.",
+                            e.title()
+                        )))
                         .children(states::remedy_button("projects-retry", &e, &retry)),
                 )
             }))

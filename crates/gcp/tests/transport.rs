@@ -112,3 +112,33 @@ fn wait(done: impl Fn() -> bool) {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+#[test]
+fn the_fake_cloud_can_misbehave_in_every_way() {
+    let fake = FakeCloud::start();
+    let c = cloud(&fake);
+    let kind = |fault| {
+        fake.clear_faults();
+        fake.fault(Fault::new("/instances", fault));
+        instances(&c, fakecloud::PROD).map_err(|e| e.kind)
+    };
+    assert!(matches!(
+        kind(FaultKind::Forbidden),
+        Err(ErrorKind::PermissionDenied { .. })
+    ));
+    assert!(matches!(kind(FaultKind::Quota), Err(ErrorKind::Quota { .. })));
+    assert_eq!(kind(FaultKind::Expired).unwrap_err(), ErrorKind::SessionExpired);
+    assert_eq!(
+        kind(FaultKind::Unavailable).unwrap_err(),
+        ErrorKind::Server { status: 503 }
+    );
+    assert!(matches!(
+        kind(FaultKind::BadGateway),
+        Err(ErrorKind::Server { status: 502 })
+    ));
+    assert!(kind(FaultKind::DropAfter).is_err());
+    assert_eq!(kind(FaultKind::Empty).unwrap().len(), 0);
+    let started = Instant::now();
+    assert_eq!(kind(FaultKind::Slow(200)).unwrap().len(), 3);
+    assert!(started.elapsed() >= Duration::from_millis(200));
+}

@@ -226,7 +226,13 @@ impl CloudError {
 
     /// The server's own words, when they add something to the explanation.
     pub fn extra_detail(&self) -> Option<&str> {
-        let shown = matches!(self.kind, ErrorKind::Invalid | ErrorKind::Unexpected);
+        let shown = match &self.kind {
+            ErrorKind::Invalid | ErrorKind::Unexpected => true,
+            // These say it in their own words.
+            ErrorKind::PermissionDenied { permission, .. } => permission.is_some(),
+            ErrorKind::ApiDisabled { .. } => true,
+            _ => false,
+        };
         (!shown && !self.detail.is_empty()).then_some(self.detail.as_str())
     }
 }

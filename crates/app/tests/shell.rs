@@ -333,3 +333,102 @@ fn every_shortcut_is_listed(cx: &mut TestAppContext) {
         1
     );
 }
+
+#[gpui_kit::test]
+fn one_layer_takes_the_place_of_another_but_never_of_a_question(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-k");
+    ui.input("half a word");
+    ui.press("cmd-,");
+    assert!(ui.find("appearance-dark").is_some());
+    ui.press("escape");
+    ui.press("cmd-shift-e");
+    ui.until_label("Switch editing on");
+    ui.press("cmd-k");
+    assert!(ui.shows("Switch editing on for"), "the question stays");
+    assert!(!ui.shows("Find anything") || ui.find("ok").is_some());
+}
+
+#[gpui_kit::test]
+fn the_window_comes_back_where_it_was(cx: &mut TestAppContext) {
+    let mut s = settings_for(PROD);
+    let place = cloud_core::settings::WindowPlace {
+        x: 40.,
+        y: 60.,
+        width: 1100.,
+        height: 720.,
+    };
+    s.window = Some(place);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    let size = ui.with(|w, _| w.window_bounds().get_bounds().size);
+    assert_eq!((f32::from(size.width), f32::from(size.height)), (1100., 720.));
+}
+
+#[gpui_kit::test]
+fn cmd_1_and_the_rail_select_a_tool(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-1");
+    ui.click("tool-spanner");
+    assert_eq!(ui.settings().last_tool.as_deref(), Some("spanner"));
+    ui.press("cmd-9");
+    assert!(ui.shows("Commerce main"), "a number without a tool does nothing");
+}
+
+#[gpui_kit::test]
+fn the_shell_works_without_a_mouse(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    let mut seen = vec![];
+    for _ in 0..12 {
+        ui.press("tab");
+        let focused = ui.with(|w, _| {
+            use gpui_kit::test::TestQueryExt;
+            let all = w.elements();
+            all.iter()
+                .find(|e| e.role() == Some(Role::Button) && e.try_focused() == Ok(Some(true)))
+                .and_then(|e| e.label().map(str::to_string))
+        });
+        seen.extend(focused);
+    }
+    for label in [
+        "Project northwind-prod-4481",
+        "Read-only",
+        "Find anything",
+        "Project and app menu",
+        "Spanner",
+    ] {
+        assert!(
+            seen.iter().any(|s| s == label),
+            "{label} is reached with Tab; got {seen:?}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn searching_a_project_in_the_palette_offers_the_project_first(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(STAGING, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-k");
+    ui.input("staging-22");
+    ui.press("enter");
+    assert!(!ui.shows("Switch editing on for"));
+    assert_eq!(ui.project().as_deref(), Some(STAGING));
+}
+
+/// The driver gives full control of the app, so it must never reach a release.
+#[test]
+fn the_driver_is_off_by_default_and_never_in_a_release() {
+    let manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
+    let features = manifest
+        .split("[features]")
+        .nth(1)
+        .unwrap()
+        .split("\n[")
+        .next()
+        .unwrap();
+    assert!(!features.contains("default"), "{features}");
+    assert!(!features.contains("driver-in-release"), "{features}");
+    assert!(features.contains("driver = [\"gpui-kit/driver\"]"));
+}

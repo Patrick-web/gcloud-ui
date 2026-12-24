@@ -4,7 +4,9 @@ use crate::store;
 use cloud_core::settings::Settings;
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::Cloud;
-use gpui_kit::{App, BorrowAppContext, Global, SharedString, Task};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::dialog::{Dialog, DialogId};
+use gpui_kit::{App, BorrowAppContext, Global, SharedString, Task, Window};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -31,6 +33,7 @@ pub struct AppState {
     next_activity: u64,
     damaged_settings: Option<PathBuf>,
     saving: Option<Task<()>>,
+    layer: Option<DialogId>,
 }
 
 impl Global for AppState {}
@@ -49,6 +52,7 @@ impl AppState {
             next_activity: 1,
             damaged_settings,
             saving: None,
+            layer: None,
         });
         // Changes are saved a moment later; quitting must not lose the last one.
         cx.on_app_quit(|cx| {
@@ -162,12 +166,31 @@ impl AppState {
     }
 }
 
+/// Opens one of the shell's own layers: palette, switcher, settings, shortcuts. It takes the place
+/// of another one, but never of a question that waits for an answer.
+pub fn open_layer(
+    window: &mut Window,
+    cx: &mut App,
+    build: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
+) {
+    if let Some(id) = cx.global::<AppState>().layer {
+        window.close_dialog_by_id(id, cx);
+    }
+    if window.has_active_dialog(cx) {
+        return;
+    }
+    let id = window.open_dialog(cx, build);
+    cx.global_mut::<AppState>().layer = Some(id);
+}
+
 /// Something the palette can do.
 #[derive(Clone)]
 pub struct PaletteEntry {
     pub label: SharedString,
     pub detail: SharedString,
     pub icon: gpui_kit::assets::IconName,
+    /// The shortcut that does the same, such as `cmd-r`.
+    pub keys: Option<&'static str>,
     pub run: PaletteAction,
 }
 

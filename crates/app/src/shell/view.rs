@@ -23,6 +23,14 @@ use gpui_kit::{
 };
 use std::collections::HashMap;
 
+/// The palette group of the shell's own commands.
+pub(super) const ACTIONS: &str = "Actions";
+
+/// The shortcuts of the tools, in the order of the rail.
+const TOOL_KEYS: &[&str] = &[
+    "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
+];
+
 pub struct Shell {
     pub(super) state: ShellState,
     focus: FocusHandle,
@@ -68,6 +76,7 @@ impl Shell {
             switcher: None,
             _subscriptions: subscriptions,
         };
+        Self::listen_everywhere(window, cx);
         this.check_login(window, cx);
         if let Some(aside) = AppState::take_damaged_settings(cx) {
             // The window's layers exist only after this view does.
@@ -80,6 +89,35 @@ impl Shell {
             });
         }
         this
+    }
+
+    /// Layers sit beside the shell, not inside it. Commands that also work while one is open
+    /// are therefore heard by the app.
+    fn listen_everywhere(window: &Window, cx: &mut Context<Self>) {
+        fn on<A: gpui_kit::Action>(
+            window: &Window,
+            cx: &mut Context<Shell>,
+            run: fn(&mut Shell, &mut Window, &mut Context<Shell>),
+        ) {
+            let (handle, shell) = (window.window_handle(), cx.weak_entity());
+            let app: &mut App = cx;
+            app.on_action(move |_: &A, cx| {
+                let shell = shell.clone();
+                // The window is still busy with the key press.
+                cx.defer(move |cx| {
+                    handle
+                        .update(cx, |_, window, cx| shell.update(cx, |s, cx| run(s, window, cx)))
+                        .ok();
+                });
+            });
+        }
+        on::<OpenPalette>(window, cx, Self::open_palette);
+        on::<SwitchProject>(window, cx, Self::open_switcher);
+        on::<OpenSettings>(window, cx, |_, window, cx| settings_view::open(window, cx));
+        on::<ShowShortcuts>(window, cx, |_, window, cx| shortcuts::open(window, cx));
+        on::<ZoomIn>(window, cx, |s, _, cx| s.zoom(Some(1), cx));
+        on::<ZoomOut>(window, cx, |s, _, cx| s.zoom(Some(-1), cx));
+        on::<ZoomReset>(window, cx, |s, _, cx| s.zoom(None, cx));
     }
 
     pub fn state(&self) -> &ShellState {
@@ -230,7 +268,7 @@ impl Shell {
     }
 
     pub(super) fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.account.value().is_none() || window.has_active_dialog(cx) {
+        if self.state.account.value().is_none() {
             return;
         }
         let shell = cx.entity();
@@ -239,9 +277,6 @@ impl Shell {
     }
 
     fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if window.has_active_dialog(cx) {
-            return;
-        }
         let shell = cx.entity();
         let entries = self.palette_entries(&shell, cx);
         let palette = cx.new(|cx| Palette::new(entries, window, cx));
@@ -273,21 +308,26 @@ impl Shell {
                 }
             }
         }
-        let command = |label: &'static str, detail: &str, icon: IconName, action: Box<dyn gpui_kit::Action>| {
+        let command = |label: &'static str,
+                       detail: &str,
+                       keys: Option<&'static str>,
+                       icon: IconName,
+                       action: Box<dyn gpui_kit::Action>| {
             let action = Rc::new(action);
             (
-                "Actions",
+                ACTIONS,
                 PaletteEntry {
                     label: label.into(),
                     detail: detail.to_string().into(),
                     icon,
+                    keys,
                     run: Rc::new(move |window, cx| window.dispatch_action(action.boxed_clone(), cx)),
                 },
             )
         };
         let project = self.state.project.clone().unwrap_or_default();
         for (i, t) in TOOLS.iter().enumerate() {
-            let mut entry = command(t.name, "Tool", t.icon, Box::new(SelectTool(i)));
+            let mut entry = command(t.name, "", TOOL_KEYS.get(i).copied(), t.icon, Box::new(SelectTool(i)));
             entry.0 = "Tools";
             out.push(entry);
         }
@@ -301,6 +341,7 @@ impl Shell {
                     "Switch editing on…"
                 },
                 &project,
+                Some("cmd-shift-e"),
                 IconName::PencilLine,
                 Box::new(ToggleEditing),
             ));
@@ -311,25 +352,46 @@ impl Shell {
                     "Mark as production"
                 },
                 &project,
+                None,
                 IconName::ShieldAlert,
                 Box::new(ToggleProduction),
             ));
             out.push(command(
                 "Open in the web console",
                 &project,
+                Some("cmd-shift-o"),
                 IconName::ExternalLink,
                 Box::new(OpenInConsole),
             ));
         }
-        out.push(command("Refresh", "", IconName::RotateCw, Box::new(Refresh)));
+        out.push(command(
+            "Refresh",
+            "",
+            Some("cmd-r"),
+            IconName::RotateCw,
+            Box::new(Refresh),
+        ));
         out.push(command(
             "Switch project…",
             "",
+            Some("cmd-p"),
             IconName::FolderKanban,
             Box::new(SwitchProject),
         ));
-        out.push(command("Settings…", "", IconName::Settings, Box::new(OpenSettings)));
-        out.push(command("Shortcuts", "", IconName::Keyboard, Box::new(ShowShortcuts)));
+        out.push(command(
+            "Settings…",
+            "",
+            Some("cmd-,"),
+            IconName::Settings,
+            Box::new(OpenSettings),
+        ));
+        out.push(command(
+            "Shortcuts",
+            "",
+            Some("cmd-/"),
+            IconName::Keyboard,
+            Box::new(ShowShortcuts),
+        ));
         for listed in self.state.switcher(AppState::settings(cx), "").0 {
             let (shell, id) = (shell.clone(), listed.project.id.clone());
             out.push((
@@ -338,6 +400,7 @@ impl Shell {
                     label: listed.project.name.into(),
                     detail: listed.project.id.into(),
                     icon: IconName::FolderKanban,
+                    keys: None,
                     run: Rc::new(move |window, cx| shell.update(cx, |s, cx| s.open_project(&id, window, cx))),
                 },
             ));
@@ -477,7 +540,7 @@ impl Shell {
                 h_flex()
                     .gap_2()
                     .pr_2()
-                    .when(project.is_some(), |row| {
+                    .when(project.is_some() && signed_in, |row| {
                         row.child(
                             Button::new("editing")
                                 .small()
@@ -730,20 +793,13 @@ impl Render for Shell {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.open_palette(window, cx)))
-            .on_action(cx.listener(|this, _: &SwitchProject, window, cx| this.open_switcher(window, cx)))
             .on_action(cx.listener(|this, _: &Refresh, window, cx| this.refresh(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleEditing, window, cx| this.toggle_editing(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleProduction, _, cx| this.toggle_production(cx)))
             .on_action(cx.listener(|this, a: &SelectTool, window, cx| this.select_tool(a.0, window, cx)))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(Some(1), cx)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(Some(-1), cx)))
-            .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.zoom(None, cx)))
             .on_action(cx.listener(|this, _: &SignIn, window, cx| this.sign_in(window, cx)))
             .on_action(cx.listener(|this, _: &OpenInConsole, _, cx| this.open_in_console(cx)))
             .on_action(|_: &InstallGcloudHelp, _, cx| cx.open_url(setup::INSTALL_URL))
-            .on_action(|_: &OpenSettings, window, cx| settings_view::open(window, cx))
-            .on_action(|_: &ShowShortcuts, window, cx| shortcuts::open(window, cx))
             .child(self.render_title_bar(cx))
             .child(
                 h_flex()

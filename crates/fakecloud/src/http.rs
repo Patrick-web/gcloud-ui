@@ -24,6 +24,7 @@ pub(crate) struct Call {
 }
 
 impl Call {
+    #[allow(dead_code)] // The Spanner methods come next.
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
@@ -91,7 +92,14 @@ async fn respond(state: &Arc<State>, call: &Call, line: &str) -> Response {
     for fault in state.faults.take(line) {
         match fault {
             FaultKind::Slow(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
-            FaultKind::Forbidden => return forbidden(call, "test.permission.missing"),
+            FaultKind::Forbidden => {
+                let permission = match call.host.split('.').next() {
+                    Some("cloudresourcemanager") => "resourcemanager.projects.get",
+                    Some("storage") => "storage.objects.list",
+                    _ => "spanner.databases.select",
+                };
+                return forbidden(call, permission);
+            }
             FaultKind::Quota => {
                 let mut r = error(429, "RESOURCE_EXHAUSTED", "Quota exceeded for quota metric 'Requests'.");
                 r.headers_mut().insert("retry-after", "0".parse().unwrap());

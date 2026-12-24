@@ -76,15 +76,7 @@ pub fn gcloud_candidates(home: &Path, path: Option<&str>) -> Vec<PathBuf> {
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
         .collect();
-    dirs.extend(
-        [
-            "google-cloud-sdk/bin",
-            ".local/google-cloud-sdk/bin",
-            "Downloads/google-cloud-sdk/bin",
-            "bin",
-        ]
-        .map(|d| home.join(d)),
-    );
+    dirs.extend(["google-cloud-sdk/bin", ".local/google-cloud-sdk/bin", "bin"].map(|d| home.join(d)));
     dirs.extend(
         [
             "/opt/homebrew/bin",
