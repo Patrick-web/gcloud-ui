@@ -63,7 +63,7 @@ A was chosen. At 1000 pixels the explorer narrows and the row panel lies over th
 
 The kind is found with a real SQL tokenizer: comments, hints (`@{…}`) and WITH do not fool it. What cannot be classified is treated as a change.
 
-An open transaction holds locks, so the bar counts how long it has been open. Google ends an idle one after 10 seconds, so the app keeps it alive with `SELECT 1`, warns after 1 minute, and rolls back by itself after 5. Closing the tab, the project or the app rolls back too, after asking.
+An open transaction holds locks, so the bar counts how long it has been open. Google ends an idle one after 10 seconds, so the app keeps it alive with `SELECT 1`, warns after 1 minute, and rolls back by itself after 5. Closing the tab or the app rolls back too, after asking. Another project can be opened meanwhile: the title bar then says where a transaction is still open, and leads back to it.
 
 `@name` in a query opens a small form with one typed field per parameter. NULL is a choice of its own, not the text "NULL".
 

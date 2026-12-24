@@ -445,6 +445,35 @@ pub fn with_returned_rows(sql: &str) -> String {
     }
 }
 
+/// Counts the rows that an UPDATE or DELETE reaches, with its own condition.
+pub fn count_reached(sql: &str) -> Option<String> {
+    let all: Vec<Token> = tokens(sql)
+        .into_iter()
+        .filter(|t| t.kind != TokenKind::Comment)
+        .collect();
+    let t = without_hints(sql, &all);
+    let top: Vec<&Token> = top_level(sql, &t).map(|(_, t)| t).collect();
+    let verb = top.first()?;
+    let place = |word: &str| top.iter().position(|w| w.is(sql, word));
+    let end = place("THEN").unwrap_or(top.len());
+    let condition = place("WHERE").unwrap_or(end);
+    let (from, to) = match (verb.is(sql, "DELETE"), verb.is(sql, "UPDATE")) {
+        (true, _) => (if top.get(1)?.is(sql, "FROM") { 2 } else { 1 }, condition),
+        (_, true) => (1, place("SET")?),
+        _ => return None,
+    };
+    let text = |from: usize, to: usize| {
+        let (first, last) = (top.get(from)?, top.get(to.checked_sub(1)?)?);
+        sql.get(first.range.start..last.range.end)
+    };
+    let mut out = format!("SELECT COUNT(*) FROM {}", text(from, to)?);
+    if condition < end {
+        // On its own line, because the text may hold a comment that ends with the line.
+        out = format!("{out}\n{}", text(condition, end)?);
+    }
+    Some(out)
+}
+
 /// The columns that an UPDATE sets.
 pub fn columns_set(sql: &str) -> Vec<String> {
     let all: Vec<Token> = tokens(sql)
@@ -810,6 +839,25 @@ mod tests {
             table: table.into(),
             reach,
             returns: false,
+        }
+    }
+
+    #[test]
+    fn the_rows_that_a_change_reaches_can_be_counted() {
+        let count = |sql| count_reached(sql).unwrap_or_default();
+        assert_eq!(count("DELETE FROM Payments"), "SELECT COUNT(*) FROM Payments");
+        assert_eq!(
+            count("-- old\nDELETE `a.b` AS x WHERE x.Id IN (SELECT 1 WHERE true) THEN RETURN x.Id"),
+            "SELECT COUNT(*) FROM `a.b` AS x\nWHERE x.Id IN (SELECT 1 WHERE true)"
+        );
+        assert_eq!(
+            count(
+                "@{LOCK_SCANNED_RANGES=exclusive} UPDATE Orders o SET Note = (SELECT 'WHERE'), A = 1 WHERE o.Id = @id"
+            ),
+            "SELECT COUNT(*) FROM Orders o\nWHERE o.Id = @id"
+        );
+        for other in ["INSERT INTO T (A) VALUES (1)", "SELECT 1", "", "DELETE", "UPDATE T"] {
+            assert_eq!(count(other), "", "{other}");
         }
     }
 

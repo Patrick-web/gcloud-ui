@@ -5,7 +5,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Entity, Role, SharedString, Task, TestSupportExt as _, Window, div, rems};
 use std::rc::Rc;
 
 /// Opens with the old name selected, so that typing replaces it. An empty name is not taken.
@@ -81,11 +81,18 @@ pub fn name(
     });
 }
 
+/// A line of a question that is not known yet when it opens. The work stops when the question closes.
+pub struct Later {
+    pub line: Entity<SharedString>,
+    pub work: Rc<Task<()>>,
+}
+
 /// A question before something that cannot be taken back lightly. It starts on Cancel, or on the
 /// field where the name has to be typed.
 pub struct Confirm {
     title: SharedString,
     text: Vec<SharedString>,
+    later: Option<Later>,
     code: Option<SharedString>,
     typed: Option<SharedString>,
     action: SharedString,
@@ -98,6 +105,7 @@ impl Confirm {
         Self {
             title: title.into(),
             text: vec![],
+            later: None,
             code: None,
             typed: None,
             action: action.into(),
@@ -108,6 +116,11 @@ impl Confirm {
 
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
         self.text.push(text.into());
+        self
+    }
+
+    pub fn later(mut self, later: Later) -> Self {
+        self.later = Some(later);
         self
     }
 
@@ -174,7 +187,11 @@ impl Confirm {
                 .as_ref()
                 .is_none_or(|t| field.read(cx).value().trim() == t.as_ref());
             let theme = cx.theme();
-            let lines = self.text.iter().enumerate().map(|(i, t)| {
+            let later = self.later.as_ref().map(|l| {
+                let _work = &l.work;
+                l.line.read(cx).clone()
+            });
+            let lines = self.text.iter().cloned().chain(later).enumerate().map(|(i, t)| {
                 div()
                     .id(("confirm-text", i))
                     .test_support()

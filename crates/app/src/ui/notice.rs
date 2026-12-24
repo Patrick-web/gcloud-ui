@@ -1,6 +1,7 @@
 //! Short messages in the corner. They read well to screen readers, which plain ones do not.
 
-use gpui_kit::component::button::Button;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
@@ -18,9 +19,12 @@ fn push(
     note: Notification,
     text: SharedString,
     action: Option<(SharedString, Run)>,
+    stays: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
+    // The kit shows its own way to close only under the pointer.
+    let note = note.autohide(!stays).closable(!stays);
     let note = note.content(move |_, _, cx| {
         let action = action.clone();
         h_flex()
@@ -42,13 +46,23 @@ fn push(
                         note.dismiss(window, cx);
                     }))
             }))
+            .when(stays, |row| {
+                row.child(
+                    Button::new("notice-close")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::X)
+                        .accessibility_label("Close the message")
+                        .on_click(cx.listener(|note, _, window, cx| note.dismiss(window, cx))),
+                )
+            })
             .into_any_element()
     });
     window.push_notification(note, cx);
 }
 
 pub fn done(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    push(plain(NotificationType::Success), text.into(), None, window, cx);
+    push(plain(NotificationType::Success), text.into(), None, false, window, cx);
 }
 
 /// Done, with one thing that makes sense next, such as showing the file.
@@ -60,33 +74,20 @@ pub fn done_with(
     cx: &mut App,
 ) {
     let action = Some((label.into(), Rc::new(run) as Run));
-    push(
-        plain(NotificationType::Success).autohide(false),
-        text.into(),
-        action,
-        window,
-        cx,
-    );
+    push(plain(NotificationType::Success), text.into(), action, true, window, cx);
 }
 
-/// Stays until it is closed.
+/// Why the last command did nothing. Goes away by itself.
 pub fn warn(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    push(
-        plain(NotificationType::Warning).autohide(false),
-        text.into(),
-        None,
-        window,
-        cx,
-    );
+    push(plain(NotificationType::Warning), text.into(), None, false, window, cx);
+}
+
+/// Something that happened while nobody may have been looking. Stays until it is closed.
+pub fn important(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    push(plain(NotificationType::Warning), text.into(), None, true, window, cx);
 }
 
 /// Stays until it is closed.
 pub fn failed(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    push(
-        plain(NotificationType::Error).autohide(false),
-        text.into(),
-        None,
-        window,
-        cx,
-    );
+    push(plain(NotificationType::Error), text.into(), None, true, window, cx);
 }

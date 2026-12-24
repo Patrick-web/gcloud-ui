@@ -3027,3 +3027,96 @@ fn a_small_window_with_large_text_cuts_nothing_off(cx: &mut TestAppContext) {
         }
     }
 }
+
+// Findings of the first review
+
+#[gpui_kit::test]
+fn a_change_in_pieces_says_how_far_it_reaches(cx: &mut TestAppContext) {
+    let mut ui = editing(true, cx);
+    write(&mut ui, "DELETE FROM Payments");
+    pieces(&mut ui);
+    assert!(ui.shows("The DELETE reaches every row of Payments"));
+    ui.until_text("4,138 rows");
+    ui.press("escape");
+    ui.until("no question", |w, _| w.try_find("confirm-ok").is_none());
+    replace_sql(
+        &mut ui,
+        "UPDATE Orders AS o SET Note = 'x' WHERE o.Total > 890 AND Status = 'LATE'",
+    );
+    pieces(&mut ui);
+    ui.until_text("19 rows");
+    assert!(!ui.shows("reaches every row"));
+    ui.press("escape");
+    ui.until("no question", |w, _| w.try_find("confirm-ok").is_none());
+    // A count that fails does not look like none.
+    ui.fake.fault(Fault::new(SQL, FaultKind::Forbidden));
+    pieces(&mut ui);
+    ui.until_text("could not be counted");
+}
+
+fn pieces(ui: &mut Ui) {
+    ui.settle();
+    ui.click_label("More ways to run");
+    pick(ui, "Run in pieces, without a transaction…");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_on_when_what_it_was_on_disappears(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    add_filter(&mut ui, "CustomerId", "is", "nosuch");
+    ui.press("enter");
+    ui.until_text("No rows fit the filters");
+    ui.press("alt-cmd-2");
+    ui.until_label("Find a column");
+    ui.press("alt-cmd-1");
+    ui.settle();
+    ui.press("alt-cmd-f");
+    ui.until("the filter", |w, _| w.try_find("filter-line").is_some());
+    ui.press("escape");
+    ui.settle();
+    tab_to(&mut ui, "Clear the filters");
+    ui.press("enter");
+    ui.until("rows", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    ui.press("cmd-t");
+    ui.settle();
+    assert_eq!(tabs(&mut ui).len(), 2);
+}
+
+#[gpui_kit::test]
+fn typing_goes_on_after_a_click_on_roll_back(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    ui.click("roll-back");
+    ui.until("the end of it", |w, _| w.try_find("commit").is_none());
+    ui.settle();
+    ui.press("cmd-a");
+    ui.input("SELECT 1");
+    assert_eq!(sql(&mut ui), "SELECT 1");
+}
+
+#[gpui_kit::test]
+fn an_open_transaction_stays_in_sight_in_every_project(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    assert!(ui.find("unsaved-elsewhere").is_none(), "its own bar says it here");
+    project(&mut ui, STAGING);
+    ui.until_label("Not saved in Northwind Production");
+    ui.click("unsaved-elsewhere");
+    ui.until("the transaction again", |w, _| w.try_find("commit").is_some());
+    project(&mut ui, STAGING);
+    for _ in 0..305 {
+        ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        ui.settle();
+    }
+    end_waits(&mut ui);
+    ui.until_text("in Northwind Production was rolled back after 5 minutes");
+    assert!(ui.find("unsaved-elsewhere").is_none());
+}

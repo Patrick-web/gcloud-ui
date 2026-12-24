@@ -122,9 +122,19 @@ impl Open {
     pub fn reaches_everything(&self) -> Vec<String> {
         let all = self.changes.iter().filter(|c| c.everything);
         all.filter_map(|c| c.what.as_ref())
-            .map(|(verb, table)| format!("The {} reaches every row of {table}", verb.word()))
-            .collect()
+            .map(|(verb, table)| reaches_all(*verb, table))
+            // The same statement twice says it once.
+            .fold(vec![], |mut out, line| {
+                if !out.contains(&line) {
+                    out.push(line);
+                }
+                out
+            })
     }
+}
+
+pub fn reaches_all(verb: Verb, table: &str) -> String {
+    format!("The {} reaches every row of {table}", verb.word())
 }
 
 pub fn summary(changes: &[Change]) -> String {

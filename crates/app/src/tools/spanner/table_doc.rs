@@ -932,7 +932,9 @@ impl Render for TableDoc {
         let narrow = window.viewport_size().width / window.rem_size() < 76.;
         // The keyboard follows from the empty page to its rows, and back when they go.
         let wanted = self.focus_handle(cx);
-        if self.focus.is_focused(window) && wanted != self.focus {
+        let grid = self.grid.focus_handle(cx);
+        let stranded = grid.is_focused(window) && wanted == self.focus;
+        if stranded || self.focus.is_focused(window) && wanted != self.focus {
             wanted.focus(window, cx);
         }
         let page = v_flex()

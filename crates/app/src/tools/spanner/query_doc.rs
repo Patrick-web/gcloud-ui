@@ -7,17 +7,17 @@ use super::grid::{Grid, GridEvent};
 use super::params::{ParamForm, ParamsChanged};
 use super::picker::{Picked, Picker};
 use super::session::{How, Job, Phase, Session, SessionEvent};
-use super::transaction::Why;
+use super::transaction::{self, Why};
 use super::{Common, DocEvent, read_as};
 use crate::shell::questions;
 use crate::state::AppState;
-use crate::ui::prompt::{self, Confirm};
+use crate::ui::prompt::{self, Confirm, Later};
 use crate::ui::{self, notice};
-use cloud_core::format::short_name;
+use cloud_core::format::{plural, short_name};
 use cloud_core::settings::SavedQuery;
 use cloud_core::spanner::request::{Param, explain, word_at};
-use cloud_core::spanner::sql::{Kind, Verb, classify, format, params, statement_at, statements};
-use cloud_gcp::spanner::Mode;
+use cloud_core::spanner::sql::{Kind, Reach, Verb, classify, count_reached, format, params, statement_at, statements};
+use cloud_gcp::spanner::{Mode, Query, read_all};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::highlighter::{Diagnostic, DiagnosticSeverity};
@@ -29,7 +29,8 @@ use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizabl
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, div, relative,
+    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window, div,
+    relative,
 };
 use std::collections::HashSet;
 use std::ops::Range;
@@ -107,7 +108,11 @@ impl QueryDoc {
             }),
             cx.subscribe(&session, |this, _, event: &SessionEvent, cx| match event {
                 SessionEvent::Failed(index) => this.mark_mistake(*index, cx),
-                SessionEvent::Transaction => cx.emit(DocEvent::Changed),
+                SessionEvent::Transaction => {
+                    cx.emit(DocEvent::Changed);
+                    // The title bar tells of it, also when this tab is not on screen.
+                    cx.refresh_windows();
+                }
                 SessionEvent::Saved(database) => cx.emit(DocEvent::Written(database.clone())),
                 SessionEvent::SchemaChanged(database) => {
                     this.common.catalog.update(cx, |c, cx| c.load_schema(database, cx));
@@ -363,23 +368,32 @@ impl QueryDoc {
     fn ask_pieces(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
         let one = match jobs.as_slice() {
             [job] => match &job.kind {
-                Kind::Dml { verb, table, .. } if *verb != Verb::Insert => Some((*verb, table.clone(), job.sql.clone())),
+                Kind::Dml { verb, table, reach, .. } if *verb != Verb::Insert => {
+                    Some((*verb, table.clone(), *reach == Reach::Everything, job.clone()))
+                }
                 _ => None,
             },
             _ => None,
         };
-        let Some((verb, table, sql)) = one else {
+        let Some((verb, table, everything, job)) = one else {
             notice::warn("Only one UPDATE or DELETE at a time can run in pieces", window, cx);
             return;
         };
         let mut ask = Confirm::new(
             format!("Run this {} in pieces, without a transaction?", verb.word()),
             "Run in pieces",
-        )
+        );
+        if everything {
+            ask = ask.text(transaction::reaches_all(verb, &table));
+        }
+        if let Some(later) = self.count_first(&job, window, cx) {
+            ask = ask.later(later);
+        }
+        ask = ask
         .text("Spanner splits the work and saves each piece at once. That suits very many rows, more than one transaction can hold.")
         .text("There is no preview and it cannot be rolled back. If it stops half way, some rows are changed and others are not. A row can be reached more than once, so the statement must give the same result when it is repeated.")
         .text("Spanner only tells the least number of rows that it changed.")
-        .code(sql)
+        .code(job.sql)
         .danger();
         if verb == Verb::Delete && self.is_production(cx) {
             ask = ask.typed(table);
@@ -390,6 +404,37 @@ impl QueryDoc {
             window,
             cx,
         );
+    }
+
+    /// How many rows it reaches now. Nothing shows them afterwards, so it is said before.
+    fn count_first(&self, job: &Job, window: &mut Window, cx: &mut Context<Self>) -> Option<Later> {
+        let query = Query {
+            sql: count_reached(&job.sql)?,
+            params: job.params.clone(),
+            ..Default::default()
+        };
+        let (api, database) = (super::catalog::api(cx), self.database.clone());
+        let call = AppState::cloud(cx)
+            .runtime
+            .run(async move { read_all(api.as_ref(), &database, query, 1).await });
+        let line = cx.new(|_| SharedString::from("Counting the rows that it reaches…"));
+        let shown = line.downgrade();
+        let work = window.spawn(cx, async move |cx| {
+            let text = match call
+                .await
+                .map(|a| a.rows.first()?.first()?.as_str()?.parse::<i64>().ok())
+            {
+                Ok(Some(n)) => format!("It reaches {} as things are now.", plural(n, "row", "rows")),
+                Ok(None) => "The rows that it reaches could not be counted.".into(),
+                Err(e) => format!("The rows that it reaches could not be counted. {}.", e.title()),
+            };
+            shown.update(cx, |line, _| *line = text.into()).ok();
+            cx.update(|window, _| window.refresh()).ok();
+        });
+        Some(Later {
+            line,
+            work: Rc::new(work),
+        })
     }
 
     // The transaction

@@ -38,6 +38,16 @@ impl Shell {
         let state = ShellState::new(AppState::settings(cx), &ids);
         let subscriptions = vec![
             cx.observe_global_in::<AppState>(window, |_, _, cx| cx.notify()),
+            // What the keyboard was on is gone, such as a button that did its work.
+            cx.on_focus_lost(window, |_, window, cx| {
+                cx.defer_in(window, |this, window, cx| {
+                    if window.focused(cx).is_none_or(|f| !f.contains_focused(window, cx))
+                        && !window.has_active_dialog(cx)
+                    {
+                        this.focus_tool(window, cx);
+                    }
+                });
+            }),
             cx.observe_window_appearance(window, |_, _, cx| {
                 let s = AppState::settings(cx);
                 let (appearance, size) = (s.appearance, s.font_size);
@@ -84,7 +94,7 @@ impl Shell {
                     "Your settings could not be read, so the app starts fresh. The old file is kept as {}.",
                     aside.display()
                 );
-                notice::warn(text, window, cx);
+                notice::important(text, window, cx);
             });
         }
         this
@@ -149,6 +159,24 @@ impl Shell {
             window,
             cx,
         );
+    }
+
+    /// Changes that wait for a commit in a tool or project that is not on screen.
+    pub(super) fn unsaved_elsewhere(&self, cx: &App) -> Option<(String, usize)> {
+        let here = self.current_key();
+        let mut keys: Vec<_> = self
+            .tools
+            .iter()
+            .filter(|(key, tool)| Some(*key) != here.as_ref() && !tool.unsaved(cx).is_empty())
+            .map(|(key, _)| key.clone())
+            .collect();
+        keys.sort();
+        keys.into_iter().next()
+    }
+
+    pub(super) fn go_to(&mut self, (project, tool): (String, usize), window: &mut Window, cx: &mut Context<Self>) {
+        self.state.tool = tool;
+        self.open_project(&project, window, cx);
     }
 
     pub fn state(&self) -> &ShellState {

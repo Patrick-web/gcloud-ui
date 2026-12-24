@@ -4,6 +4,7 @@ use super::actions::*;
 use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
+use crate::tools::TOOLS;
 use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -31,12 +32,27 @@ impl Shell {
         let name = self.state.project_name(AppState::settings(cx)).map(str::to_string);
         let shows_name = name.as_ref() != project.as_ref();
 
+        let elsewhere = self.unsaved_elsewhere(cx).filter(|_| open).map(|key| {
+            let settings = AppState::settings(cx);
+            let place = match Some(&key.0) == project.as_ref() {
+                true => TOOLS[key.1].name.to_string(),
+                false => settings.name_of(&key.0).unwrap_or(&key.0).to_string(),
+            };
+            (place, key)
+        });
+
         // Room in letters rather than pixels, so that a larger text size counts as less room.
         let room = window.viewport_size().width / window.rem_size();
         let search_text = room > 66.;
         // The name gets what is left over after everything that must stay visible.
         let window_buttons = gpui_kit::px(80.) / window.rem_size();
-        let taken = window_buttons + 9.5 + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
+        let waiting = match (&elsewhere, search_text) {
+            (None, _) => 0.,
+            (_, true) => 8.,
+            (_, false) => 3.,
+        };
+        let taken =
+            waiting + window_buttons + 9.5 + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
         let left = (room - taken).max(4.);
         let shows_id = shows_name && left > 22.;
         let (name_width, id_width) = if shows_id {
@@ -113,6 +129,18 @@ impl Shell {
                     .flex_none()
                     .gap_2()
                     .pr_2()
+                    .children(elsewhere.map(|(place, key)| {
+                        Button::new("unsaved-elsewhere")
+                            .small()
+                            .warning()
+                            .icon(IconName::LockOpen)
+                            .when(search_text, |b| b.label("Not saved"))
+                            .accessibility_label(format!("Not saved in {place}"))
+                            .tooltip(format!(
+                                "An open transaction in {place} is not saved. Click to go there"
+                            ))
+                            .on_click(cx.listener(move |this, _, window, cx| this.go_to(key.clone(), window, cx)))
+                    }))
                     .when(self.open_project_id().is_some(), |row| {
                         row.child(
                             Button::new("editing")

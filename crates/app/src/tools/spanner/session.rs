@@ -495,8 +495,11 @@ impl Session {
             }
             Need::End => {
                 self.roll_back(Why::TooLong, cx);
-                let text = "The open transaction was rolled back after 5 minutes. Nothing was changed.";
-                notice::warn(text, window, cx);
+                let project = &self.common.project;
+                let name = AppState::settings(cx).name_of(project).unwrap_or(project).to_string();
+                let text =
+                    format!("The open transaction in {name} was rolled back after 5 minutes. Nothing was changed.");
+                notice::important(text, window, cx);
             }
         }
         cx.notify();

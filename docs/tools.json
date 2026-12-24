@@ -510,11 +510,12 @@
     {
      "id": "S011",
      "text": "A single click opens a table in a preview tab that the next click replaces; a double click, a filter or a sort keeps it",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:looking_at_tables_keeps_one_tab_until_it_is_kept",
       "test:a_click_on_a_header_sorts_and_keeps_the_tab"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S012",
@@ -995,11 +996,12 @@
     {
      "id": "S067",
      "text": "Every query that ran is in the history of its project with time, outcome and duration, and can be searched, opened and deleted",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_query_that_ran_is_found_again_in_the_history",
       "test:one_history_line_or_all_of_it_can_be_deleted"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S068",
@@ -1087,11 +1089,12 @@
     {
      "id": "S078",
      "text": "An UPDATE or DELETE without WHERE, or with a WHERE that is always true, is pointed out before commit",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_delete_in_production_asks_for_the_table",
       "test:a_change_of_every_row_is_noticed"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S079",
@@ -1105,10 +1108,11 @@
     {
      "id": "S080",
      "text": "Closing the tab, switching the database or quitting with an open transaction asks, and rolls back",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:closing_or_switching_asks_while_something_is_not_saved"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S081",
@@ -1130,10 +1134,11 @@
     {
      "id": "S083",
      "text": "Partitioned DML is an explicit choice whose question explains the trade-off, and reports at least N rows",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_change_in_pieces_is_explained_first_and_tells_the_least_number"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S084",
@@ -1237,10 +1242,11 @@
     {
      "id": "S096",
      "text": "Switching tools or projects and back keeps tabs, results, selection, scroll position and an open transaction",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:another_project_and_back_keeps_everything"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S097",
@@ -1253,11 +1259,12 @@
     {
      "id": "S098",
      "text": "An expired login during a query keeps the text and results and continues after signing in",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_query_goes_on_after_signing_in_again",
       "test:a_change_does_not_run_by_itself_after_signing_in"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S099",
@@ -1271,10 +1278,11 @@
     {
      "id": "S100",
      "text": "The whole tool works without a mouse and focus is visible",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_day_of_work_without_a_mouse"
-     ]
+     ],
+     "reason": "review round 1"
     },
     {
      "id": "S101",
@@ -1292,6 +1300,48 @@
      "evidence": [
       "test:queries_values_and_rows_are_not_logged_and_rows_are_not_kept"
      ]
+    },
+    {
+     "id": "S103",
+     "text": "Two tabs of the same table in different databases show which database each belongs to",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S104",
+     "text": "Row numbers are never cut off, however many rows are loaded",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S105",
+     "text": "The filter and the editor offer the names of fields inside a protobuf column, and a name the type does not have is pointed out",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S106",
+     "text": "An open transaction stays in sight in every other project and tool, and leads back to it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S107",
+     "text": "A message goes away by itself, or shows how to close it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S108",
+     "text": "The key columns stay in view while the grid scrolls sideways",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S109",
+     "text": "The folder of the last export is offered again",
+     "passes": false,
+     "evidence": []
     }
    ]
   }
