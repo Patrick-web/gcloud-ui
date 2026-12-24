@@ -1,7 +1,7 @@
 //! What the editor knows about SQL: names to offer, what a name is, and colours.
 
 use super::catalog::Catalog;
-use cloud_core::spanner::complete::{About, Paint, about, letters_typed, offers, paint};
+use cloud_core::spanner::complete::{About, Paint, about, fields_at, letters_typed, offers, paint};
 use cloud_core::spanner::schema::Schema;
 use gpui_kit::component::input::{
     CompletionProvider, DocumentRangeSemanticTokensProvider, EditorState, HoverProvider, Rope, RopeExt as _,
@@ -53,7 +53,14 @@ impl CompletionProvider for Assist {
         cx: &mut App,
     ) -> Answer<CompletionResponse> {
         let sql = text.to_string();
-        let (range, found) = offers(&sql, offset, self.schema(cx).as_deref());
+        let schema = self.schema(cx);
+        let catalog = self.catalog.read(cx);
+        let described = catalog.described(&self.database.borrow()).and_then(|d| d.get());
+        let inside = schema
+            .as_deref()
+            .zip(described)
+            .and_then(|(s, d)| fields_at(&sql, offset, s, &d.types));
+        let (range, found) = inside.unwrap_or_else(|| offers(&sql, offset, schema.as_deref()));
         // A finished word needs no list, which would take the next Enter for itself.
         let done = found
             .first()

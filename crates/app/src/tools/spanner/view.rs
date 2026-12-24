@@ -12,7 +12,7 @@ use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
 use crate::state::AppState;
 use crate::ui::prompt::{self, Confirm};
-use crate::ui::{notice, states};
+use crate::ui::{self, notice, states};
 use cloud_core::console;
 use cloud_core::format::short_name;
 use gpui_kit::assets::IconName;
@@ -20,11 +20,11 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{Sizable as _, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Subscription, TestSupportExt as _,
-    Window, div, rems,
+    AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, Role, ScrollHandle, Subscription,
+    TestSupportExt as _, Window, div, rems,
 };
 use std::collections::HashMap;
 
@@ -564,6 +564,9 @@ impl SpannerView {
         if let Some(Page::Place(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.reload(cx));
         }
+        for (_, doc) in self.queries() {
+            doc.read(cx).session.clone().update(cx, |s, cx| s.release_owed(cx));
+        }
         if let Some(Page::Query(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.resume(window, cx));
         }
@@ -653,6 +656,10 @@ impl SpannerView {
         let view = cx.entity();
         let tabs = &self.memory.tabs;
         let many = tabs.list().len() > 1;
+        let twin = |t: &DocTab| {
+            let mut others = tabs.list().iter().filter(|o| o.id != t.id && o.name == t.name);
+            others.any(|o| o.doc.database() != t.doc.database())
+        };
         let children = tabs.list().iter().map(|t| {
             let place = match &t.doc {
                 Doc::Instance { instance } => short_name(instance).to_string(),
@@ -671,20 +678,36 @@ impl SpannerView {
                     true => format!("{} in {place}, not saved yet", t.name),
                     false => format!("{} in {place}", t.name),
                 })
-                .when(!t.keep, |t| t.italic())
+                // The font has no italics, so a tab that the next click replaces is paler too.
+                .when(!t.keep, |t| t.italic().opacity(0.7))
                 .prefix(div().pl_2().child(gpui_kit::component::Icon::new(icon).xsmall()))
                 .suffix(
-                    div().pr_1().child(
-                        Button::new(("close-tab", id))
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::X)
-                            .accessibility_label(format!("Close {}", t.name))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.close(vec![id], window, cx)
-                            })),
-                    ),
+                    h_flex()
+                        .pr_1()
+                        .gap_1()
+                        .when(twin(t), |s| {
+                            let text = format!("· {place}");
+                            s.child(
+                                div()
+                                    .id(ui::id(format!("tab-place-{id}")))
+                                    .test_support()
+                                    .role(Role::Label)
+                                    .aria_label(text.clone())
+                                    .text_xs()
+                                    .child(text),
+                            )
+                        })
+                        .child(
+                            Button::new(("close-tab", id))
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::X)
+                                .accessibility_label(format!("Close {}", t.name))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.close(vec![id], window, cx)
+                                })),
+                        ),
                 )
         });
         let (menu_view, order_view) = (view.clone(), view.clone());

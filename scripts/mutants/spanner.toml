@@ -374,3 +374,131 @@ find = '''
 replace = '''
                     .min_w_0()'''
 tests = ['a_small_window_with_large_text_cuts_nothing_off']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+        if everything {
+            ask = ask.text('''
+replace = '''
+        if false && everything {
+            ask = ask.text('''
+tests = ['a_change_in_pieces_says_how_far_it_reaches']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+if let Some(later) = self.count_first(&job, window, cx) {'''
+replace = '''
+if let Some(later) = self.count_first(&job, window, cx).filter(|_| false) {'''
+tests = ['a_change_in_pieces_says_how_far_it_reaches']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''
+                        this.focus_tool(window, cx);
+                    }
+                });
+            }),'''
+replace = '''
+                        let _ = (&this, &window);
+                    }
+                });
+            }),'''
+tests = ['typing_goes_on_after_a_click_on_roll_back']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+        if stranded || self.focus'''
+replace = '''
+        if stranded && false || self.focus'''
+tests = ['the_keyboard_goes_on_when_what_it_was_on_disappears']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''
+.filter(|(key, tool)| Some(*key) != here.as_ref() && !tool.unsaved(cx).is_empty())'''
+replace = '''
+.filter(|(key, tool)| Some(*key) == here.as_ref() && !tool.unsaved(cx).is_empty())'''
+tests = ['an_open_transaction_stays_in_sight_in_every_project']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+if first || digits != t.delegate().digits() {'''
+replace = '''
+if first || digits > t.delegate().digits() {'''
+tests = ['a_number_of_a_row_is_never_cut']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+.when(self.is_pinned(col), Column::fixed_left)'''
+replace = '''
+.when(false && self.is_pinned(col), Column::fixed_left)'''
+tests = ['the_key_stays_in_view_and_the_folder_is_remembered']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/export.rs"
+find = '''
+AppState::edit_settings(cx, |s| s.download_folder'''
+replace = '''
+AppState::edit_settings(cx, |s| s.clone().download_folder'''
+tests = ['the_key_stays_in_view_and_the_folder_is_remembered']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/filters.rs"
+find = '''
+&& let Err(why) = self.types.check_path(message, &path)'''
+replace = '''
+&& let Err(why) = self.types.check_path(message, &path).or(Ok::<(), String>(()))'''
+tests = ['fields_of_a_message_are_offered_and_mistakes_are_named']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/assist.rs"
+find = '''
+            .zip(described)'''
+replace = '''
+            .zip(described.filter(|_| false))'''
+tests = ['fields_of_a_message_are_offered_and_mistakes_are_named']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''
+others.any(|o| o.doc.database() != t.doc.database())'''
+replace = '''
+others.any(|o| o.doc.database() == t.doc.database())'''
+tests = ['tabs_of_the_same_table_name_their_database']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''
+owed.lock().unwrap().push(handle);'''
+replace = '''
+let _ = (&owed, handle);'''
+tests = ['a_transaction_that_could_not_be_released_is_released_after_signing_in']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''
+            o.signed_in_since = true;'''
+replace = '''
+            o.signed_in_since = false;'''
+tests = ['after_signing_in_a_change_is_offered_again']
+
+[[mutant]]
+file = "crates/app/src/ui/notice.rs"
+find = '''
+autohide(!stays)'''
+replace = '''
+autohide(false)'''
+tests = ['a_refusal_goes_away_and_news_can_be_closed']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/filters.rs"
+find = '''
+window.dispatch_keystroke(key, cx);'''
+replace = '''
+let _ = (&key, &window, &cx);'''
+tests = ['a_column_is_found_by_typing_its_name']

@@ -352,6 +352,8 @@ impl Question {
             cx.notify();
             return;
         }
+        let typed = PathBuf::from(self.folder.read(cx).value().trim());
+        AppState::edit_settings(cx, |s| s.download_folder = Some(typed.to_string_lossy().into_owned()));
         let format = FORMATS[self.format];
         let target = free_name(&folder.join(format!("{name}.{}", format.extension())));
         let (rows, all, chosen) = (self.rows.clone(), self.all, self.format);

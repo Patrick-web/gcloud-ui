@@ -2839,7 +2839,9 @@ fn a_change_does_not_run_by_itself_after_signing_in(cx: &mut TestAppContext) {
     ui.click("trouble-action");
     ui.until("the login", |w, _| w.try_find("trouble").is_none());
     ui.settle();
-    assert!(ui.find("query-error").is_some(), "it still says why it did not run");
+    ui.until_text("You are signed in again");
+    assert!(ui.shows("It did not run, because the login had ended"));
+    assert!(ui.find("run-after-login").is_some());
     assert_eq!(ui.fake.open_transactions(), 0);
     assert_eq!(sql(&mut ui), ONE_ORDER);
 }
@@ -3119,4 +3121,252 @@ fn an_open_transaction_stays_in_sight_in_every_project(cx: &mut TestAppContext) 
     end_waits(&mut ui);
     ui.until_text("in Northwind Production was rolled back after 5 minutes");
     assert!(ui.find("unsaved-elsewhere").is_none());
+}
+
+#[gpui_kit::test]
+fn a_number_of_a_row_is_never_cut(cx: &mut TestAppContext) {
+    support::alone();
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Events");
+    let wide = |ui: &mut Ui| ui.with(|w, _| f32::from(w.find_by_label("Row").bounds().size.width));
+    let few = wide(&mut ui);
+    ui.click("page-size");
+    pick(&mut ui, "1000 at a time");
+    ui.until_text("1,000 rows loaded");
+    let first = cell_labels(&mut ui)[0].clone();
+    ui.click_role(Role::GridCell, &first);
+    ui.until("five digits", |w, cx| {
+        let status = w.find("grid-status").label().unwrap_or_default().to_string();
+        w.press("cmd-down", cx);
+        status
+            .split(',')
+            .next()
+            .is_some_and(|n| n.parse::<u32>().is_ok_and(|n| n >= 10))
+    });
+    ui.settle();
+    let more = wide(&mut ui);
+    assert!(more >= few + 8., "from {few} to {more}");
+}
+
+#[gpui_kit::test]
+fn tabs_of_the_same_table_name_their_database(cx: &mut TestAppContext) {
+    let settings = with_database(PROD, "commerce-main", "warehouse");
+    let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    write(&mut ui, "CREATE TABLE Orders (Id STRING(36)) PRIMARY KEY(Id)");
+    ui.press("cmd-enter");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.click("confirm-ok");
+    ui.until_text("The schema was changed");
+    ui.click_label("Find a table");
+    ui.input("Orders");
+    ui.until("the new table", |w, _| w.try_find("table-Orders").is_some());
+    ui.with(|w, cx| w.double_click("table-Orders", cx));
+    ui.settle();
+    assert!(!ui.shows("· warehouse"), "one goes by its name alone");
+    ui.press("cmd-o");
+    ui.until_text("warehouse in Commerce main");
+    ui.input("orders");
+    ui.settle();
+    ui.press("enter");
+    ui.until("the other tables", |w, _| {
+        w.find_all_by_role(Role::Button)
+            .iter()
+            .any(|b| b.label() == Some("Database orders in Commerce main"))
+    });
+    ui.until("its list", |w, _| w.try_find("table-Orders").is_some());
+    open_table(&mut ui, "Orders");
+    ui.until_label("· orders");
+    ui.until_label("· warehouse");
+}
+
+#[gpui_kit::test]
+fn fields_of_a_message_are_offered_and_mistakes_are_named(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-f");
+    choose(&mut ui, "filter-column", "Detail");
+    ui.until("the fields", |w, _| w.try_find("field-ship_to").is_some());
+    ui.click("filter-path");
+    typed(&mut ui, "ship_to.");
+    ui.until("the inner fields", |w, _| w.try_find("field-street").is_some());
+    typed(&mut ui, "sreet");
+    ui.click("filter-value");
+    ui.input("x");
+    let asked = ui.fake.count(SQL);
+    ui.press("enter");
+    ui.until_text("There is no field “sreet” in ship_to");
+    assert_eq!(ui.fake.count(SQL), asked, "nothing was sent");
+    ui.click("filter-path");
+    ui.press("cmd-a");
+    typed(&mut ui, "ship_to.str");
+    ui.click("field-street");
+    ui.until("the whole field", |w, _| {
+        w.find("filter-path").value().is_some_and(|v| v == "ship_to.street")
+    });
+    ui.press("escape");
+    // The same in the editor, by the name of the table and without it.
+    ui.press("cmd-t");
+    typed(&mut ui, "SELECT o.Detail.");
+    ui.press("escape");
+    ui.input(" FROM Orders AS o");
+    for _ in 0.." FROM Orders AS o".len() {
+        ui.press("left");
+    }
+    typed(&mut ui, "sh");
+    assert!(offered(&mut ui)[0].starts_with("ship_to"), "{:?}", offered(&mut ui));
+    ui.press("enter");
+    typed(&mut ui, ".str");
+    assert!(offered(&mut ui)[0].starts_with("street"), "{:?}", offered(&mut ui));
+}
+
+fn expired<'a>(tools: &std::path::Path, text: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let path = support::gcloud(tools, "in");
+    let settings = with_database(PROD, "commerce-main", "orders");
+    let mut ui = Ui::start(settings, Some(path), FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    std::fs::write(tools.join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    write(&mut ui, text);
+    ui.press("cmd-shift-enter");
+    ui.until("why", |w, _| w.try_find("query-error").is_some());
+    ui
+}
+
+#[gpui_kit::test]
+fn several_queries_go_on_after_signing_in_again(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let mut ui = expired(tools.path(), "SELECT 7 AS a; SELECT 8 AS b", cx);
+    ui.fake.clear_faults();
+    ui.click("query-error-action");
+    ui.until("the end of it", |w, _| w.try_find("query-error").is_none());
+    until_result(&mut ui, "1 row");
+}
+
+#[gpui_kit::test]
+fn after_signing_in_a_change_is_offered_again(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let mut ui = expired(tools.path(), &format!("SELECT 7 AS a; {ONE_ORDER}"), cx);
+    ui.fake.clear_faults();
+    ui.click("query-error-action");
+    ui.until_text("You are signed in again");
+    assert!(!ui.shows("session has expired"));
+    assert_eq!(ui.fake.open_transactions(), 0);
+    ui.click("run-after-login");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+}
+
+#[gpui_kit::test]
+fn a_transaction_that_could_not_be_released_is_released_after_signing_in(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = support::gcloud(tools.path(), "in");
+    let settings = with_database(PROD, "commerce-main", "orders");
+    let mut ui = Ui::start(settings, Some(path), FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    std::fs::write(tools.path().join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    ui.click("commit");
+    ui.until_text("session has expired");
+    ui.settle();
+    assert_eq!(ui.fake.open_transactions(), 1);
+    ui.fake.clear_faults();
+    ui.click("trouble-action");
+    end_waits(&mut ui);
+}
+
+#[gpui_kit::test]
+fn the_key_stays_in_view_and_the_folder_is_remembered(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click_role(Role::GridCell, "ORD-1000001");
+    for _ in 0..10 {
+        ui.press("right");
+    }
+    ui.settle();
+    let key = ui.with(|w, _| {
+        let all = w.find_all_by_role(Role::GridCell);
+        all.iter().any(|c| c.label() == Some("ORD-1000001") && c.visible())
+    });
+    assert!(key, "the key left the screen");
+    export(&mut ui, "The 100 loaded rows", "CSV");
+    ui.click("export-start");
+    ui.until_text("Orders.csv");
+    let folder = ui.dir.path().to_string_lossy().to_string();
+    ui.until("the end", |w, _| w.try_find("export-start").is_none());
+    ui.click("export");
+    ui.until("the question", |w, _| w.try_find("export-folder").is_some());
+    let shown = ui.with(|w, _| w.find("export-folder").value().map(|v| v.to_string()));
+    assert_eq!(shown, Some(folder));
+}
+
+#[gpui_kit::test]
+fn a_column_is_found_by_typing_its_name(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-f");
+    ui.until("the filter", |w, _| w.try_find("filter-line").is_some());
+    ui.press("c");
+    ui.settle();
+    ui.press("u");
+    ui.press("r");
+    ui.until("the column", |w, _| {
+        let all = w.find_all_by_role(Role::ListItem);
+        let seen: Vec<_> = all.iter().filter(|o| o.visible()).filter_map(|o| o.label()).collect();
+        seen.first() == Some(&"Currency") && !seen.contains(&"Status")
+    });
+    ui.press("enter");
+    ui.settle();
+    ui.input("EUR");
+    ui.press("enter");
+    ui.until_text("Currency is EUR");
+}
+
+#[gpui_kit::test]
+fn a_refusal_goes_away_and_news_can_be_closed(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    replace_sql(&mut ui, "SELECT 1; CREATE TABLE A (Id STRING(36)) PRIMARY KEY(Id)");
+    ui.press("cmd-shift-enter");
+    ui.until_text("cannot run together");
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
+    ui.until_gone("A schema change cannot run together");
+    // What happened while nobody looked stays, with a way to close it in view.
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    for _ in 0..305 {
+        ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        ui.settle();
+    }
+    ui.until_text("was rolled back after 5 minutes");
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(60));
+    ui.settle();
+    assert!(ui.shows("was rolled back after 5 minutes"));
+    ui.click_label("Close the message");
+    ui.until_gone("The open transaction in");
+}
+
+#[gpui_kit::test]
+fn history_never_cuts_the_time_and_the_duration(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM TableWithAVeryLongNameThatDoesNotExist");
+    ui.press("cmd-enter");
+    ui.until_text("Table not found");
+    ui.press("cmd-y");
+    ui.until("the line", |w, _| w.try_find("query-when-0").is_some());
+    let (row, when) = (ui.find("query-0").unwrap(), ui.find("query-when-0").unwrap());
+    let label = when.label().unwrap_or_default().to_string();
+    assert!(label.contains(" · ") && label.contains("ms"), "{label}");
+    assert!(when.bounds().right() <= row.bounds().right());
+    // Its own width is what the text needs: about half a letter height for each letter.
+    let wide = f32::from(when.bounds().size.width);
+    assert!(wide >= label.chars().count() as f32 * 4.5, "{label} in {wide}");
 }

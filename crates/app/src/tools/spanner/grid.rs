@@ -549,6 +549,30 @@ impl Cells {
     }
 }
 
+impl Cells {
+    /// Of the widest row number.
+    fn digits(&self) -> usize {
+        self.rows.len().max(100).to_string().len()
+    }
+
+    /// The key stays in view while the rest scrolls, when it comes first and leaves room.
+    fn is_pinned(&self, col: usize) -> bool {
+        const MOST: f32 = 24.;
+        let Some(source) = &self.source else { return false };
+        let mut width = 0.;
+        (1..=col).all(|c| {
+            let Some((place, f)) = self.field(c) else { return false };
+            width += self.width_of(place, f);
+            width <= MOST && source.table.key.iter().any(|k| k.column == f.name)
+        })
+    }
+
+    fn width_of(&self, place: usize, f: &Field) -> f32 {
+        let fitting = self.fitting.get(place).copied().unwrap_or(10.);
+        self.chosen.get(&f.name).copied().unwrap_or(fitting)
+    }
+}
+
 impl TableDelegate for Cells {
     fn columns_count(&self, _: &App) -> usize {
         self.shown.len() + 1
@@ -561,7 +585,7 @@ impl TableDelegate for Cells {
     fn column(&self, col: usize, _: &App) -> Column {
         let flat = Edges::all(px(0.));
         let Some((place, f)) = self.field(col) else {
-            let digits = self.rows.len().max(100).to_string().len() as f32;
+            let digits = self.digits() as f32;
             return Column::new("row-number", "Row")
                 .width(self.rem * (digits * 0.55 + 1.))
                 .paddings(flat)
@@ -570,13 +594,13 @@ impl TableDelegate for Cells {
                 .movable(false)
                 .selectable(false);
         };
-        let fitting = self.fitting.get(place).copied().unwrap_or(10.);
-        let width = self.chosen.get(&f.name).copied().unwrap_or(fitting);
+        let width = self.width_of(place, f);
         Column::new(f.name.clone(), f.name.clone())
             .width(self.rem * width)
             .min_width(self.rem * MIN_WIDTH)
             .paddings(flat)
             .when(f.kind.is_number(), Column::text_right)
+            .when(self.is_pinned(col), Column::fixed_left)
             .map(|c| match self.can_sort(f) {
                 true => c.sort(self.sorted(&f.name)),
                 false => c,
@@ -916,7 +940,7 @@ impl Grid {
     pub fn add(&mut self, rows: Vec<Vec<Value>>, more: bool, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
             let d = t.delegate_mut();
-            let first = d.rows.is_empty();
+            let (first, digits) = (d.rows.is_empty(), d.digits());
             let start = d.arrived.len();
             d.arrived.extend(start..start + rows.len());
             d.rows.extend(rows);
@@ -926,6 +950,8 @@ impl Grid {
             }
             if first {
                 d.fit(cx);
+            }
+            if first || digits != t.delegate().digits() {
                 t.refresh(cx);
             }
             cx.notify();

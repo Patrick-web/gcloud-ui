@@ -21,6 +21,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, AsyncWindowContext, Context, Entity, EventEmitter, Task, WeakEntity, Window};
 use serde_json::Value;
 use std::ops::Range;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -85,6 +86,8 @@ pub struct Outcome {
     pub work: Option<Operation>,
     /// Its transaction ended without saving.
     pub undone: bool,
+    /// It failed without a login, and there is one now.
+    pub signed_in_since: bool,
 }
 
 type Reader = (Receiver<Part>, Call<Value>);
@@ -108,6 +111,7 @@ impl Outcome {
             total: 0,
             work: None,
             undone: false,
+            signed_in_since: false,
         }
     }
 
@@ -191,6 +195,8 @@ pub struct Session {
     pub ended: Option<Ended>,
     /// Reads the changed rows again, one statement for each change.
     checks: Vec<String>,
+    /// Transactions that the server may still hold, because the login had ended.
+    owed: Arc<Mutex<Vec<Transaction>>>,
     keeper: Option<Task<()>>,
     ping: Option<Task<()>>,
     commit: Option<Task<()>>,
@@ -216,6 +222,7 @@ impl Session {
             open: None,
             ended: None,
             checks: vec![],
+            owed: Arc::default(),
             keeper: None,
             ping: None,
             commit: None,
@@ -513,13 +520,31 @@ impl Session {
         let open = self.open.take()?;
         self.mark_undone();
         if !open.committing {
-            let (api, handle) = (api(cx), open.handle.clone());
-            AppState::cloud(cx).runtime.run_detached(async move {
-                // Google ends it by itself when this does not arrive.
-                api.rollback(&handle).await.ok();
-            });
+            self.release(open.handle.clone(), cx);
         }
         Some(open)
+    }
+
+    /// Rolls back at the server. Goes on without the tab, which may be closing.
+    fn release(&mut self, handle: Transaction, cx: &mut App) {
+        let (api, owed) = (api(cx), self.owed.clone());
+        AppState::cloud(cx).runtime.run_detached(async move {
+            // Google ends it by itself when this does not arrive.
+            if api.rollback(&handle).await.is_err_and(|e| e.is_login()) {
+                owed.lock().unwrap().push(handle);
+            }
+        });
+    }
+
+    /// Somebody signed in again: what could not be released then can be now.
+    pub fn release_owed(&mut self, cx: &mut App) {
+        let owed = std::mem::take(&mut *self.owed.lock().unwrap());
+        for handle in owed {
+            self.release(handle, cx);
+        }
+        for o in &mut self.outcomes {
+            o.signed_in_since = true;
+        }
     }
 
     fn mark_undone(&mut self) {
@@ -588,10 +613,7 @@ impl Session {
             },
             Err(error) => {
                 // Refused, so it still holds its locks.
-                let (api, handle) = (api(cx), open.handle);
-                AppState::cloud(cx).runtime.run_detached(async move {
-                    api.rollback(&handle).await.ok();
-                });
+                self.release(open.handle, cx);
                 self.mark_undone();
                 Ended::Lost { error, jobs: open.jobs }
             }

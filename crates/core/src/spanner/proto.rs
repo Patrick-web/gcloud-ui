@@ -3,8 +3,18 @@
 use super::value::Type;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use prost_reflect::{DescriptorPool, DynamicMessage, SerializeOptions};
+use prost_reflect::{DescriptorPool, DynamicMessage, Kind, MessageDescriptor, SerializeOptions};
 use serde_json::Value;
+
+/// A field of a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    pub name: String,
+    /// Such as `string`, or the last part of the name of a message.
+    pub kind: String,
+    /// It is a message with fields of its own.
+    pub opens: bool,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Types {
@@ -65,6 +75,56 @@ impl Types {
         self.pool
             .as_ref()
             .is_some_and(|p| p.get_message_by_name(name).is_some())
+    }
+
+    /// The fields at a place inside a message. Nothing when the type or the place is not known.
+    pub fn fields(&self, message: &str, path: &[String]) -> Option<Vec<Inside>> {
+        let inside = self.walk(message, path).ok()??;
+        let all = inside.fields().map(|f| {
+            let kind = match f.kind() {
+                Kind::Message(m) => m.name().to_string(),
+                Kind::Enum(e) => e.name().to_string(),
+                other => format!("{other:?}").to_lowercase(),
+            };
+            Inside {
+                name: f.name().to_string(),
+                opens: matches!(f.kind(), Kind::Message(_)) && !f.is_map(),
+                kind: if f.is_list() { format!("repeated {kind}") } else { kind },
+            }
+        });
+        Some(all.collect())
+    }
+
+    /// Says which name of a path is wrong, when the type is known.
+    pub fn check_path(&self, message: &str, path: &[String]) -> Result<(), String> {
+        self.walk(message, path).map(|_| ())
+    }
+
+    /// The message at the end of the path, or nothing when that is a value or not known.
+    fn walk(&self, message: &str, path: &[String]) -> Result<Option<MessageDescriptor>, String> {
+        let Some(mut at) = self.pool.as_ref().and_then(|p| p.get_message_by_name(message)) else {
+            return Ok(None);
+        };
+        let mut place = message.rsplit('.').next().unwrap_or(message).to_string();
+        let mut names = path.iter().filter(|p| p.parse::<usize>().is_err()).peekable();
+        while let Some(name) = names.next() {
+            let Some(field) = at.get_field_by_name(name) else {
+                let known: Vec<String> = at.fields().map(|f| f.name().to_string()).collect();
+                return Err(format!(
+                    "There is no field “{name}” in {place}. It has {}.",
+                    known.join(", ")
+                ));
+            };
+            match field.kind() {
+                // A map has keys that only the data knows.
+                _ if field.is_map() => return Ok(None),
+                Kind::Message(m) => at = m,
+                _ if names.peek().is_some() => return Err(format!("{name} is a single value, without fields")),
+                _ => return Ok(None),
+            }
+            place = name.clone();
+        }
+        Ok(Some(at))
     }
 
     /// The message as JSON with the field names of the `.proto` file.

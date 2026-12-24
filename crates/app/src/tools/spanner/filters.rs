@@ -4,10 +4,11 @@ use super::actions::Stop;
 use super::grid::Grid;
 use crate::ui;
 use cloud_core::spanner::filter::{Bound, Filter, Op, condition, json_path, ops_for, parse_path};
-use cloud_core::spanner::proto::Types;
-use cloud_core::spanner::schema::Table;
+use cloud_core::spanner::proto::{Inside, Types};
+use cloud_core::spanner::schema::{Table, fits};
 use cloud_core::spanner::value::Type;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -16,8 +17,8 @@ use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, SharedString, Subscription, TestSupportExt as _,
-    Window, div, rems,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Role, SharedString, Subscription,
+    TestSupportExt as _, Window, div, rems,
 };
 use std::sync::Arc;
 
@@ -43,6 +44,8 @@ pub struct FilterEditor {
     table: Arc<Table>,
     types: Types,
     column: Entity<Choices>,
+    /// The closed box itself, not the search in its list.
+    column_box: FocusHandle,
     path: Entity<InputState>,
     op: Entity<Choices>,
     ops: Vec<Op>,
@@ -126,6 +129,7 @@ impl FilterEditor {
         let mut this = Self {
             table,
             types,
+            column_box: column.focus_handle(cx),
             column,
             path,
             op,
@@ -193,6 +197,87 @@ impl FilterEditor {
         self.next_field(window, cx);
     }
 
+    /// Letters typed on the closed box search in its list. The kit drops them.
+    fn type_ahead(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let mods = e.keystroke.modifiers;
+        let letter = e.keystroke.key_char.as_ref();
+        let is_letter = letter.is_some_and(|c| c.chars().all(|c| c.is_alphanumeric() || c == '_'));
+        if !self.column_box.is_focused(window) || !is_letter || mods.platform || mods.control {
+            return;
+        }
+        cx.stop_propagation();
+        window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+        let key = e.keystroke.clone();
+        // Its search box exists only once the list is drawn.
+        window.on_next_frame(move |window, cx| {
+            window.dispatch_keystroke(key, cx);
+        });
+        window.refresh();
+    }
+
+    /// What can follow the names that are typed so far.
+    fn fields(&self, cx: &App) -> Vec<Inside> {
+        let Some((_, Type::Proto(message))) = self.chosen(cx) else {
+            return vec![];
+        };
+        let text = self.path.read(cx).value();
+        let (before, word) = text.rsplit_once('.').unwrap_or(("", &text));
+        let mut all = self.types.fields(&message, &parse_path(before)).unwrap_or_default();
+        all.retain(|f| fits(&f.name, word));
+        // A finished name needs no offer.
+        all.retain(|f| f.opens || f.name != word);
+        all
+    }
+
+    fn take_field(&mut self, field: &Inside, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.path.read(cx).value();
+        let before = text.rfind('.').map_or("", |i| &text[..=i]);
+        let end = if field.opens { "." } else { "" };
+        let text = format!("{before}{}{end}", field.name);
+        self.path.update(cx, |s, cx| {
+            s.set_value(text, window, cx);
+            s.focus(window, cx);
+        });
+        if !field.opens {
+            self.next_field(window, cx);
+        }
+        self.wrong = None;
+        cx.notify();
+    }
+
+    fn render_fields(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        const MOST: usize = 12;
+        let all = self.fields(cx);
+        let more = all.len().saturating_sub(MOST);
+        (!all.is_empty()).then(|| {
+            h_flex()
+                .id("filter-fields")
+                .test_support()
+                .role(Role::Group)
+                .aria_label("Fields")
+                .w_full()
+                .flex_wrap()
+                .gap_1()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child("Fields")
+                .children(all.into_iter().take(MOST).map(|f| {
+                    let label = if f.opens {
+                        format!("{}…", f.name)
+                    } else {
+                        f.name.clone()
+                    };
+                    Button::new(ui::id(format!("field-{}", f.name)))
+                        .xsmall()
+                        .outline()
+                        .label(label)
+                        .tooltip(f.kind.clone())
+                        .on_click(cx.listener(move |this, _, window, cx| this.take_field(&f, window, cx)))
+                }))
+                .children((more > 0).then(|| format!("and {more} more")))
+        })
+    }
+
     /// Enum values can be typed by name.
     fn numbers(&self, kind: &Type, text: &str) -> String {
         let Type::Enum(name) = kind else {
@@ -215,6 +300,13 @@ impl FilterEditor {
         };
         if path.is_empty() && op.needs_value() && self.has_fields(cx) {
             self.wrong = Some("Type which field to look at".into());
+            cx.notify();
+            return;
+        }
+        if let Type::Proto(message) = &kind
+            && let Err(why) = self.types.check_path(message, &path)
+        {
+            self.wrong = Some(why);
             cx.notify();
             return;
         }
@@ -262,7 +354,7 @@ impl Render for FilterEditor {
             .flex_wrap()
             .gap_2()
             .child(
-                div().w(rems(13.)).child(
+                div().w(rems(13.)).on_key_down(cx.listener(Self::type_ahead)).child(
                     Select::new(&self.column)
                         .id("filter-column")
                         .small()
@@ -322,6 +414,7 @@ impl Render for FilterEditor {
                     .label("Cancel")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(FilterEvent::Cancel))),
             )
+            .children(self.render_fields(cx))
     }
 }
 

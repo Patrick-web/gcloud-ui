@@ -136,6 +136,15 @@ impl QueryDoc {
                 .label("Run again")
                 .on_click(on_click(&again))
         };
+        if let Phase::Failed(e) = &o.phase
+            && e.is_login()
+            && o.signed_in_since
+        {
+            let text = "It did not run, because the login had ended. A change never runs again by itself.";
+            return states::empty("You are signed in again", text, cx)
+                .child(run_again("run-after-login"))
+                .into_any_element();
+        }
         match (&o.phase, grid) {
             (Phase::Failed(e), Some(grid)) if o.is_incomplete() => bar(
                 "Not all rows came",

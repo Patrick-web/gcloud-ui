@@ -28,7 +28,7 @@ One screen with two parts that stay:
   - *Instance*: databases, backups, operations.
 - **Row panel** (right side of a grid, Space or Enter): every column of one row, one line per column, nested values as a tree. Up and Down move to the next row while it is open.
 
-A single click on a table opens it in a preview tab that the next click replaces (its name is italic). Editing a filter, sorting, or a double click keeps the tab. This is how one looks through ten tables without ending up with ten tabs.
+A single click on a table opens it in a preview tab that the next click replaces (its name is paler). Editing a filter, sorting, or a double click keeps the tab. This is how one looks through ten tables without ending up with ten tabs.
 
 ### Two layouts considered
 
@@ -128,4 +128,5 @@ An open transaction holds locks, so the bar counts how long it has been open. Go
 - **Editing in the cell.** It hides the statement. "Update this row" opens a query tab with the UPDATE filled in, which goes through the preview.
 - **Creating and resizing instances.** Rare, and costs money. The console link is there.
 - **IAM and backup schedules.** IAM is a tool of its own (stage 3).
+- **Old values beside the new ones in the preview of an UPDATE.** They would need a second read with the same condition before every change, which holds locks for longer. The key and the columns that change stand first, and rolling back and reading again shows the old values.
 - **Charts of results.** Not one of the jobs.

@@ -73,17 +73,16 @@ impl Line {
     fn details(&self) -> String {
         let database = short_name(self.database());
         match self {
-            Line::Ran(e) => {
-                let when = parse_time(&e.at).map(|t| ago(t, OffsetDateTime::now_utc()));
-                format!(
-                    "{} · {database} · {} · {}",
-                    e.outcome,
-                    when.unwrap_or_default(),
-                    duration_ms(e.elapsed_ms)
-                )
-            }
+            Line::Ran(e) => format!("{} · {database}", e.outcome),
             Line::Kept(_) => format!("{} · {database}", self.one_line()),
         }
+    }
+
+    /// Time and duration, which are never cut to make room for the rest.
+    fn when(&self) -> Option<String> {
+        let Line::Ran(e) = self else { return None };
+        let when = parse_time(&e.at).map(|t| ago(t, OffsetDateTime::now_utc()));
+        Some(format!("{} · {}", when.unwrap_or_default(), duration_ms(e.elapsed_ms)))
     }
 
     fn fits(&self, query: &str) -> bool {
@@ -306,11 +305,13 @@ impl Library {
             line.name(),
             line.details(),
         );
+        let when = line.when();
         let is_sql = matches!(line, Line::Ran(_));
         let view = cx.entity();
         let menu_line = line.clone();
         let (renames, deletes) = (name.clone(), line.clone());
-        let spoken = format!("{title}, {}", details.replace(" · ", ", "));
+        let all: Vec<&str> = [details.as_str()].into_iter().chain(when.as_deref()).collect();
+        let spoken = format!("{title}, {}", all.join(" · ").replace(" · ", ", "));
         h_flex()
             .id(SharedString::from(format!("query-{index}")))
             .test_support()
@@ -350,7 +351,16 @@ impl Library {
                             .when(failed, |l| {
                                 l.child(Icon::new(IconName::CircleX).xsmall().text_color(theme.danger))
                             })
-                            .child(div().min_w_0().truncate().child(details)),
+                            .child(div().flex_1().min_w_0().truncate().child(details))
+                            .children(when.map(|w| {
+                                div()
+                                    .id(ui::id(format!("query-when-{index}")))
+                                    .test_support()
+                                    .role(Role::Label)
+                                    .aria_label(w.clone())
+                                    .flex_none()
+                                    .child(w)
+                            })),
                     ),
             )
             .when(!is_sql, |row| {

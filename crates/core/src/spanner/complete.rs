@@ -1,7 +1,9 @@
 //! What the editor offers while SQL is being written.
 
+use super::proto::Types;
 use super::schema::{Schema, TableKind, fits, initials};
 use super::sql::{TokenKind, keywords, quote_name, quote_part, statement_at, tables_used, tokens};
+use super::value::Type;
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -64,6 +66,49 @@ const FUNCTIONS: &[(&str, &str)] = &[
 ];
 
 const MOST: usize = 50;
+
+/// The offers after `o.Detail.` or `Detail.ship_to.`: fields of a protobuf column.
+pub fn fields_at(sql: &str, cursor: usize, schema: &Schema, types: &Types) -> Option<(Range<usize>, Vec<Offer>)> {
+    let all: Vec<_> = tokens(sql)
+        .into_iter()
+        .filter(|t| t.range.start < cursor && t.kind != TokenKind::Comment)
+        .collect();
+    let typed = all
+        .last()
+        .filter(|t| t.kind == TokenKind::Word && cursor <= t.range.end)
+        .map(|t| t.range.start);
+    let range = typed.unwrap_or(cursor)..cursor;
+    // The names before it, back to where the chain of dots starts.
+    let mut before = all.iter().rev().skip(usize::from(typed.is_some()));
+    let mut chain = vec![];
+    while before.next().is_some_and(|t| t.text(sql) == ".") {
+        chain.insert(0, before.next()?.name(sql));
+    }
+    let statement = statement_at(sql, cursor).map(|r| &sql[r]).unwrap_or(sql);
+    let used = tables_used(statement);
+    let owner = used
+        .iter()
+        .find(|(_, a)| chain.first().is_some_and(|c| a.eq_ignore_ascii_case(c)));
+    let (column, path) = match owner {
+        Some((table, _)) => (schema.table(table)?.column(chain.get(1)?)?, chain.get(2..)?),
+        None => {
+            let mut tables = used.iter().filter_map(|(t, _)| schema.table(t));
+            (tables.find_map(|t| t.column(chain.first()?))?, chain.get(1..)?)
+        }
+    };
+    let Type::Proto(message) = &column.kind else {
+        return None;
+    };
+    let word = &sql[range.clone()];
+    let fields = types.fields(message, path)?;
+    let offers = fields.into_iter().filter(|f| fits(&f.name, word)).map(|f| Offer {
+        insert: quote_part(&f.name),
+        label: f.name,
+        detail: f.kind,
+        about: About::Column,
+    });
+    Some((range, rank(offers.collect(), word)))
+}
 
 /// The offers for the text before the cursor, best first, and the part they replace.
 pub fn offers(sql: &str, cursor: usize, schema: Option<&Schema>) -> (Range<usize>, Vec<Offer>) {
