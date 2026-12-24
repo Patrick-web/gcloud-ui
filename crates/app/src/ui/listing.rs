@@ -1,7 +1,7 @@
 //! A table of things that are already here, such as columns or backups: sorted, resized and copied from.
 
-use super::actions::CopyCell;
-use super::grid::{CODE, TEXT, measure};
+use super::actions::{CopyCell, OpenCursor};
+use super::text::{CODE, TEXT, measure};
 use crate::ui;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -605,7 +605,7 @@ impl Render for Listing {
                     ui::copy(t.delegate().line(row), cx);
                 }
             }))
-            .on_action(cx.listener(|this, _: &super::actions::OpenCursor, _, cx| {
+            .on_action(cx.listener(|this, _: &OpenCursor, _, cx| {
                 if let Some(row) = this.table.read(cx).selected_row() {
                     this.follow(row, cx);
                 }

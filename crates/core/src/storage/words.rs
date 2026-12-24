@@ -4,6 +4,14 @@ use super::{Bucket, Object};
 use crate::format::{bytes, count, plural};
 use serde_json::Value;
 
+/// Regions as they are written everywhere else, such as europe-west1. EU and US stay large.
+pub fn location(name: &str) -> String {
+    match name.contains('-') {
+        true => name.to_lowercase(),
+        false => name.to_uppercase(),
+    }
+}
+
 /// STANDARD becomes Standard.
 pub fn class(name: &str) -> String {
     crate::format::sentence(&name.to_lowercase().replace('_', " "))

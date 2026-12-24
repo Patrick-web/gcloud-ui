@@ -24,6 +24,7 @@ pub fn init(cloud: Cloud, data_dir: PathBuf, cx: &mut App) {
     theme::init(cx);
     AppState::install(cloud, data_dir, cx);
     shell::actions::bind_keys(cx);
+    ui::actions::bind_keys(cx);
     for tool in tools::TOOLS {
         (tool.bind_keys)(cx);
     }

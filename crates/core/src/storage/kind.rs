@@ -169,7 +169,7 @@ fn utf16(bytes: &[u8]) -> Option<String> {
         [0xFE, 0xFF] => u16::from_be_bytes,
         _ => return None,
     };
-    let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|p| read([p[0], p[1]])).collect();
+    let units: Vec<u16> = bytes[2..].as_chunks::<2>().0.iter().map(|p| read(*p)).collect();
     String::from_utf16(&units).ok()
 }
 

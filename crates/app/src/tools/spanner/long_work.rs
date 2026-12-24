@@ -1,6 +1,6 @@
 //! Lines for backups and for long work on the server, and the questions around them.
 
-use super::listing::{Act, Item, Row, Tone};
+use crate::ui::listing::{Act, Item, Row, Tone};
 use cloud_core::format::{ago, bytes, date_time, duration_ms, parse_time, short_name};
 use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;

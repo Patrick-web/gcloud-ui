@@ -1,6 +1,7 @@
 //! The tools, and the contract between a tool and the shell. See docs/decisions/0003-crates-and-tools.md.
 
 pub mod spanner;
+pub mod storage;
 
 use crate::shell::actions::Shortcut;
 use crate::state::PaletteEntry;
@@ -40,6 +41,10 @@ pub trait Tool {
     fn abandon(&self, cx: &mut App);
     /// Resources and actions for the palette.
     fn palette(&self, cx: &App) -> Vec<PaletteEntry>;
+    /// Where a pasted address leads, when this tool understands it.
+    fn read_address(&self, _text: &str) -> Option<PaletteEntry> {
+        None
+    }
     /// The palette is open: loads what it offers, and tells when that changes.
     fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription;
     /// What the palette may miss, and why.
@@ -49,4 +54,4 @@ pub trait Tool {
 }
 
 /// In the order of the tool rail. Only finished tools belong here.
-pub const TOOLS: &[ToolInfo] = &[spanner::INFO];
+pub const TOOLS: &[ToolInfo] = &[spanner::INFO, storage::INFO];

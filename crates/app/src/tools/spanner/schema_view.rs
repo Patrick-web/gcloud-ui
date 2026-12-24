@@ -2,8 +2,8 @@
 
 use super::Common;
 use super::DocEvent;
-use super::listing::{Head, Item, Listing, ListingEvent, Row, Tone, heads};
 use super::state::Doc;
+use crate::ui::listing::{Head, Item, Listing, ListingEvent, Row, Tone, heads};
 use cloud_core::spanner::schema::{Index, KeyPart, Schema, Table, TableKind, fits};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};

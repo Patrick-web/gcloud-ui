@@ -55,7 +55,27 @@ fn looks() -> Vec<(&'static str, PaletteEntry)> {
     ]
 }
 
+/// Brings the tool to the front first.
+fn in_tool(shell: &Entity<Shell>, index: usize, mut entry: PaletteEntry) -> (&'static str, PaletteEntry) {
+    let (shell, run) = (shell.clone(), entry.run.clone());
+    entry.run = Rc::new(move |window, cx| {
+        shell.update(cx, |s, cx| {
+            if s.state.tool != index {
+                s.select_tool(index, window, cx)
+            }
+        });
+        run(window, cx);
+    });
+    (TOOLS[index].name, entry)
+}
+
 impl Shell {
+    /// Where a pasted address leads.
+    pub(super) fn palette_address(&self, shell: &Entity<Self>, text: &str) -> Option<(&'static str, PaletteEntry)> {
+        let mut open = self.open_tools().into_iter();
+        open.find_map(|(i, t)| Some(in_tool(shell, i, t.read_address(text)?)))
+    }
+
     /// The tools that are open in this project, the current one first.
     fn open_tools(&self) -> Vec<(usize, &dyn Tool)> {
         let Some(project) = self.state.project.as_ref().filter(|_| self.screen() == Screen::Tool) else {
@@ -97,18 +117,7 @@ impl Shell {
     pub(super) fn palette_entries(&self, shell: &Entity<Self>, cx: &App) -> Vec<(&'static str, PaletteEntry)> {
         let mut out = vec![];
         for (index, tool) in self.open_tools() {
-            for mut entry in tool.palette(cx) {
-                let (shell, run) = (shell.clone(), entry.run.clone());
-                entry.run = Rc::new(move |window, cx| {
-                    shell.update(cx, |s, cx| {
-                        if s.state.tool != index {
-                            s.select_tool(index, window, cx)
-                        }
-                    });
-                    run(window, cx);
-                });
-                out.push((TOOLS[index].name, entry));
-            }
+            out.extend(tool.palette(cx).into_iter().map(|e| in_tool(shell, index, e)));
         }
         let command = |label: &'static str,
                        detail: &str,

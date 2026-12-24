@@ -1,0 +1,665 @@
+//! The whole tool for one project: the buckets on the left, the folder beside them.
+
+use super::actions::*;
+use super::buckets::{Buckets, BucketsEvent};
+use super::catalog::Catalog;
+use super::deeds::Deed;
+use super::files::{Files, FilesEvent};
+use super::state::{Memory, Sheet, Spot, Trail, go_to};
+use crate::state::AppState;
+use crate::ui::text::{TEXT, measure};
+use crate::ui::{self, notice, states};
+use cloud_core::console;
+use cloud_core::storage::place::Place;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, Context, Entity, FocusHandle, Focusable, Pixels, Role, Subscription, Task, TestSupportExt as _, Window, div,
+    rems,
+};
+use std::time::Duration;
+
+const ID: &str = "storage";
+
+pub struct StorageView {
+    pub(super) project: String,
+    pub(super) catalog: Entity<Catalog>,
+    pub(super) memory: Memory,
+    trail: Trail,
+    focus: FocusHandle,
+    pub(super) buckets: Entity<Buckets>,
+    pub(super) files: Entity<Files>,
+    search: Entity<InputState>,
+    /// Waits until the typing pauses.
+    typing: Option<Task<()>>,
+    panes: Entity<ResizableState>,
+    /// The text size that the panes were laid out for.
+    rem: Pixels,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl StorageView {
+    pub fn new(project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let memory: Memory = AppState::settings(cx)
+            .tool_state(&project, ID)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let catalog = cx.new(|cx| Catalog::new(&project, cx));
+        let buckets = {
+            let (project, catalog) = (project.clone(), catalog.clone());
+            cx.new(|cx| Buckets::new(project, catalog, window, cx))
+        };
+        let files = {
+            let catalog = catalog.clone();
+            cx.new(|cx| Files::new(catalog, window, cx))
+        };
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search this folder"));
+        let subscriptions = vec![
+            cx.observe(&catalog, |_, _, cx| cx.notify()),
+            cx.observe(&files, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&buckets, window, |this, _, e: &BucketsEvent, window, cx| {
+                let BucketsEvent::Open { bucket, enter } = e;
+                if this.spot(cx).place != Place::new(bucket, "") || this.spot(cx).is_search() {
+                    this.go(Spot::at(Place::new(bucket, "")), window, cx);
+                }
+                if *enter {
+                    this.focus_files(window, cx);
+                }
+            }),
+            cx.subscribe_in(&files, window, Self::on_files),
+            cx.subscribe_in(&search, window, Self::on_search),
+        ];
+        let mut this = Self {
+            project,
+            catalog,
+            memory,
+            trail: Trail::default(),
+            focus: cx.focus_handle(),
+            buckets,
+            files,
+            search,
+            typing: None,
+            panes: cx.new(|_| ResizableState::default()),
+            rem: window.rem_size(),
+            _subscriptions: subscriptions,
+        };
+        if let Some(spot) = this.memory.start() {
+            this.land(spot, false, window, cx);
+        }
+        this
+    }
+
+    pub(super) fn save(&self, cx: &mut Context<Self>) {
+        let state = serde_json::to_value(&self.memory).unwrap_or_default();
+        let project = self.project.clone();
+        AppState::edit_settings(cx, |s| s.set_tool_state(&project, ID, state));
+    }
+
+    pub(super) fn spot<'a>(&self, cx: &'a App) -> &'a Spot {
+        &self.files.read(cx).spot
+    }
+
+    pub(super) fn has_place(&self, cx: &App) -> bool {
+        !self.spot(cx).place.bucket.is_empty()
+    }
+
+    // Moving
+
+    /// Goes to a place, and can come back.
+    pub fn go(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(cx);
+        self.land(spot, false, window, cx);
+    }
+
+    /// The same for a pasted address, whose file may be far down in its folder.
+    pub fn go_hunting(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(cx);
+        self.land(spot, true, window, cx);
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.has_place(cx) {
+            let here = self.files.read(cx).here(cx);
+            self.trail.leave(here);
+        }
+    }
+
+    fn land(&mut self, spot: Spot, hunt: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.typing = None;
+        self.memory.visit(&spot.place);
+        self.search.update(cx, |s, cx| {
+            if s.value().as_ref() != spot.search {
+                s.set_value(spot.search.clone(), window, cx);
+            }
+        });
+        let bucket = spot.place.bucket.clone();
+        self.catalog.update(cx, |c, cx| c.need_access(&bucket, cx));
+        self.buckets.update(cx, |b, cx| b.set_shown(Some(bucket), window, cx));
+        self.files.update(cx, |f, cx| f.show(spot, hunt, cx));
+        self.remember(cx);
+        cx.notify();
+    }
+
+    fn remember(&mut self, cx: &mut Context<Self>) {
+        self.memory.spot = Some(self.files.read(cx).here(cx));
+        self.save(cx);
+    }
+
+    fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let here = self.files.read(cx).here(cx);
+        if let Some(spot) = self.trail.step(back, here) {
+            self.land(spot, false, window, cx);
+            self.focus_files(window, cx);
+        }
+    }
+
+    fn folder_above(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let spot = self.spot(cx);
+        let (from, deleted) = (spot.place.folder.clone(), spot.deleted);
+        if let Some(place) = spot.place.up() {
+            let spot = Spot {
+                selected: vec![from],
+                deleted,
+                ..Spot::at(place)
+            };
+            self.go(spot, window, cx);
+            self.focus_files(window, cx);
+        }
+    }
+
+    fn on_search(
+        &mut self,
+        search: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Change => {
+                self.typing = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(Duration::from_millis(200)).await;
+                    this.update_in(cx, |this, window, cx| this.search_now(window, cx)).ok();
+                }));
+            }
+            InputEvent::PressEnter { .. } => {
+                let text = search.read(cx).value().to_string();
+                if let Some(spot) = go_to(&text) {
+                    self.go_hunting(spot, window, cx);
+                } else {
+                    self.search_now(window, cx);
+                }
+                self.focus_files(window, cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn search_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.typing = None;
+        let text = self.search.read(cx).value().to_string();
+        let spot = self.spot(cx).clone();
+        if text == spot.search || !self.has_place(cx) {
+            return;
+        }
+        if let Some(to) = go_to(&text) {
+            self.go_hunting(to, window, cx);
+            self.focus_files(window, cx);
+            return;
+        }
+        // Each letter is not a place to come back to, but the folder without a search is.
+        if !spot.is_search() {
+            self.leave(cx);
+        }
+        self.land(Spot { search: text, ..spot }, false, window, cx);
+    }
+
+    fn set_deep(&mut self, deep: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.search.read(cx).value().to_string();
+        let spot = Spot {
+            deep,
+            search: text,
+            ..self.spot(cx).clone()
+        };
+        self.land(spot, false, window, cx);
+    }
+
+    fn set_deleted(&mut self, deleted: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let spot = Spot {
+            deleted,
+            ..self.spot(cx).clone()
+        };
+        self.go(spot, window, cx);
+        self.focus_files(window, cx);
+    }
+
+    fn on_files(&mut self, _: &Entity<Files>, event: &FilesEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            FilesEvent::Picked | FilesEvent::Loaded => self.remember(cx),
+            FilesEvent::Do(deed) => self.do_it(*deed, window, cx),
+        }
+        cx.notify();
+    }
+
+    /// Does something with the selected rows.
+    pub fn do_it(&mut self, deed: Deed, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = self.files.read(cx).picked(cx);
+        match deed {
+            Deed::Open => match (&picked.folders[..], picked.one_file()) {
+                ([folder], _) if picked.files.is_empty() => {
+                    let spot = self.spot(cx);
+                    let to = Spot {
+                        deleted: spot.deleted,
+                        ..Spot::at(Place::new(&spot.place.bucket, folder.clone()))
+                    };
+                    self.go(to, window, cx);
+                    self.focus_files(window, cx);
+                }
+                _ => {}
+            },
+            Deed::CopyAddress => {
+                let bucket = &self.spot(cx).place.bucket;
+                let mut all: Vec<String> = picked.folders.iter().map(|f| format!("gs://{bucket}/{f}")).collect();
+                all.extend(picked.files.iter().map(cloud_core::storage::Object::gs));
+                if all.is_empty() {
+                    all.push(self.spot(cx).place.gs());
+                }
+                let text = match all.len() {
+                    1 => format!("Copied {}", all[0]),
+                    n => format!("Copied {n} addresses"),
+                };
+                ui::copy(all.join("\n"), cx);
+                notice::done(text, window, cx);
+            }
+        }
+    }
+
+    // The keyboard
+
+    pub(super) fn focus_files(&self, window: &mut Window, cx: &mut App) {
+        self.files.focus_handle(cx).focus(window, cx);
+    }
+
+    pub fn focus_inside(&self, window: &mut Window, cx: &mut App) {
+        if self.has_place(cx) {
+            self.focus_files(window, cx);
+        } else {
+            self.buckets.update(cx, |b, cx| b.focus_search(window, cx));
+        }
+    }
+
+    pub(super) fn find_bucket(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.memory.buckets {
+            self.toggle_buckets(window, cx);
+        }
+        self.buckets.update(cx, |b, cx| b.focus_search(window, cx));
+    }
+
+    pub(super) fn toggle_buckets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.buckets = !self.memory.buckets;
+        if !self.memory.buckets && self.has_place(cx) {
+            self.focus_files(window, cx);
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    pub(super) fn focus_search(&mut self, deep: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_place(cx) {
+            self.find_bucket(window, cx);
+            return;
+        }
+        if let Some(deep) = deep.filter(|d| *d != self.spot(cx).deep) {
+            self.set_deep(deep, window, cx);
+        }
+        self.search.update(cx, |s, cx| {
+            s.focus(window, cx);
+            let end = s.value().len();
+            s.set_selected_range(0..end, cx);
+        });
+    }
+
+    /// Escape: one thing at a time, the newest first.
+    fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.files.update(cx, |f, cx| f.cancel(cx)) {
+            return;
+        }
+        if !self.search.read(cx).value().is_empty() {
+            self.clear_search(window, cx);
+        }
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        let spot = Spot {
+            search: String::new(),
+            ..self.spot(cx).clone()
+        };
+        self.land(spot, false, window, cx);
+        self.focus_files(window, cx);
+    }
+
+    // For the shell
+
+    pub fn busy(&self, cx: &App) -> bool {
+        self.files.read(cx).is_busy() || self.catalog.read(cx).is_busy()
+    }
+
+    pub fn has_data(&self, cx: &App) -> bool {
+        self.files.read(cx).has_data(cx) || self.catalog.read(cx).buckets.get().is_some()
+    }
+
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        let bucket = self.spot(cx).place.bucket.clone();
+        self.catalog.update(cx, |c, cx| {
+            c.load_buckets(cx);
+            if !bucket.is_empty() {
+                c.load_access(&bucket, cx);
+            }
+        });
+        self.files.update(cx, |f, cx| f.reload(cx));
+    }
+
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.files.update(cx, |f, cx| f.cancel(cx));
+        self.catalog.update(cx, |c, cx| c.cancel(cx));
+    }
+
+    pub fn console_url(&self, cx: &App) -> String {
+        let place = &self.spot(cx).place;
+        if place.bucket.is_empty() {
+            return console::storage_buckets(&self.project);
+        }
+        match self.files.read(cx).picked(cx).one_file() {
+            Some(o) => console::storage_object(&self.project, &place.bucket, &o.name),
+            None => console::storage_folder(&self.project, &place.bucket, &place.folder),
+        }
+    }
+
+    // Drawing
+
+    /// Bucket, folders, and the ones that do not fit behind "…".
+    fn render_way(&self, room: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let place = self.spot(cx).place.clone();
+        let mut all = vec![(place.bucket.clone(), Place::new(&place.bucket, ""))];
+        all.extend(place.crumbs());
+        let last = all.len() - 1;
+        let widths: Vec<f32> = {
+            let mut wide = measure(&cx.theme().font_family, TEXT, cx);
+            all.iter().map(|(n, _)| wide(n).min(18.) + 2.).collect()
+        };
+        // The bucket and the end of the way say the most.
+        let mut hidden = 0;
+        let mut total: f32 = widths.iter().sum();
+        while total > room && hidden + 1 < last {
+            hidden += 1;
+            total -= widths[hidden];
+            if hidden == 1 {
+                total += 2.5;
+            }
+        }
+        let muted = cx.theme().muted_foreground;
+        let view = cx.entity();
+        let between: Vec<_> = all[1..=hidden].to_vec();
+        let crumb = |i: usize, name: &str, to: Place, cx: &mut Context<Self>| {
+            let label = if i == last {
+                format!("{name}, this folder")
+            } else {
+                name.to_string()
+            };
+            Button::new(("crumb", i))
+                .ghost()
+                .small()
+                .px_1()
+                .max_w(rems(18.))
+                .accessibility_label(label)
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .when(i == last, |d| d.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                        .child(name.to_string()),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if this.spot(cx).place != to {
+                        this.go(Spot::at(to.clone()), window, cx);
+                    }
+                    this.focus_files(window, cx);
+                }))
+        };
+        let slash = move || Icon::new(IconName::ChevronRight).xsmall().flex_none().text_color(muted);
+        let mut row = h_flex()
+            .id("way")
+            .test_support()
+            .role(Role::Group)
+            .aria_label(place.gs())
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .gap_0p5()
+            .child(crumb(0, &all[0].0, all[0].1.clone(), cx));
+        if hidden > 0 {
+            row = row.child(slash()).child(
+                Button::new("crumbs-more")
+                    .ghost()
+                    .small()
+                    .px_1()
+                    .label("…")
+                    .accessibility_label("Folders in between")
+                    .dropdown_menu(move |menu, _, _| {
+                        between.iter().fold(menu, |menu, (name, to)| {
+                            let (view, to) = (view.clone(), to.clone());
+                            menu.item(PopupMenuItem::new(name.clone()).icon(IconName::Folder).on_click(
+                                move |_, window, cx| {
+                                    view.update(cx, |v, cx| v.go(Spot::at(to.clone()), window, cx));
+                                },
+                            ))
+                        })
+                    }),
+            );
+        }
+        for (i, (name, to)) in all.iter().enumerate().skip(hidden + 1) {
+            row = row.child(slash()).child(crumb(i, name, to.clone(), cx));
+        }
+        row
+    }
+
+    fn render_head(&self, room: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let (muted, warning) = (theme.muted_foreground, theme.warning);
+        let bucket = self.spot(cx).place.bucket.clone();
+        let catalog = self.catalog.read(cx);
+        let public = catalog.is_public(&bucket);
+        let pays = catalog.at(&bucket).pays;
+        let arrow = |id: &'static str, icon, label: &'static str, on: bool| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(icon)
+                .accessibility_label(label)
+                .disabled(!on)
+        };
+        let mark = |id: &'static str, icon, text: String, colour| {
+            h_flex()
+                .id(id)
+                .test_support()
+                .role(Role::Note)
+                .aria_label(text.clone())
+                .flex_none()
+                .gap_1()
+                .text_sm()
+                .text_color(colour)
+                .child(Icon::new(icon).small())
+                .child(text)
+        };
+        h_flex()
+            .h_12()
+            .flex_none()
+            .px_3()
+            .gap_1()
+            .child(
+                arrow("back", IconName::ChevronLeft, "Back", self.trail.can(true))
+                    .tooltip_with_action("Back", &Back, Some("Storage"))
+                    .on_click(cx.listener(|this, _, window, cx| this.step(true, window, cx))),
+            )
+            .child(
+                arrow("forward", IconName::ChevronRight, "Forward", self.trail.can(false))
+                    .tooltip_with_action("Forward", &Forward, Some("Storage"))
+                    .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
+            )
+            .child(self.render_way(room - 14., cx))
+            .when(public, |row| {
+                row.child(mark("public", IconName::Globe, "Public".into(), warning))
+            })
+            .when(pays, |row| {
+                let text = format!("{} pays for requests", self.project);
+                row.child(mark("payer", IconName::CreditCard, text, muted))
+            })
+    }
+
+    fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let spot = self.spot(cx).clone();
+        let muted = cx.theme().muted_foreground;
+        h_flex()
+            .key_context("SearchLine")
+            .flex_none()
+            .px_3()
+            .pb_2()
+            .gap_2()
+            .child(
+                div().flex_1().min_w_0().max_w(rems(36.)).child(
+                    Input::new(&self.search)
+                        .small()
+                        .cleanable(true)
+                        .aria_label("Search this folder")
+                        .prefix(Icon::new(IconName::Search).small().text_color(muted)),
+                ),
+            )
+            .child(
+                Toggle::new("deep")
+                    .small()
+                    .outline()
+                    .label("In subfolders too")
+                    .tooltip("Look for the text anywhere in the names below this folder")
+                    .checked(spot.deep)
+                    .on_click(cx.listener(|this, on: &bool, window, cx| this.set_deep(*on, window, cx))),
+            )
+            .child(
+                Toggle::new("deleted")
+                    .small()
+                    .outline()
+                    .label("Deleted")
+                    .tooltip("Show the files that were deleted here and can come back")
+                    .checked(spot.deleted)
+                    .on_click(cx.listener(|this, on: &bool, window, cx| this.set_deleted(*on, window, cx))),
+            )
+    }
+
+    fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let load = &self.catalog.read(cx).buckets;
+        let none = load.get().is_some_and(Vec::is_empty);
+        if none {
+            let url = console::storage_buckets(&self.project);
+            return states::empty(
+                "This project has no buckets",
+                "Buckets are created in the web console, where you also choose where the files are kept.",
+                cx,
+            )
+            .child(
+                Button::new("console-buckets")
+                    .small()
+                    .icon(IconName::ExternalLink)
+                    .label("Open the web console")
+                    .on_click(move |_, _, cx| cx.open_url(&url)),
+            );
+        }
+        states::empty(
+            "Choose a bucket",
+            "Or paste a gs:// address into Cmd+K to go straight to a file.",
+            cx,
+        )
+    }
+
+    fn render_work(&self, room: f32, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        if !self.has_place(cx) {
+            return self.render_start(cx).into_any_element();
+        }
+        v_flex()
+            .size_full()
+            .min_w_0()
+            .child(self.render_head(room, cx))
+            .when(self.spot(cx).sheet == Sheet::Files, |col| {
+                col.child(self.render_tools(cx))
+                    .child(div().flex_1().min_h_0().child(self.files.clone()))
+            })
+            .into_any_element()
+    }
+}
+
+impl Focusable for StorageView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for StorageView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = v_flex()
+            .id("storage")
+            .key_context("Storage")
+            .track_focus(&self.focus)
+            .size_full()
+            .on_action(cx.listener(|this, _: &FindBucket, window, cx| this.find_bucket(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleBuckets, window, cx| this.toggle_buckets(window, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.focus_search(None, window, cx)))
+            .on_action(cx.listener(|this, _: &FindBelow, window, cx| this.focus_search(Some(true), window, cx)))
+            .on_action(cx.listener(|this, _: &FolderAbove, window, cx| this.folder_above(window, cx)))
+            .on_action(cx.listener(|this, _: &Back, window, cx| this.step(true, window, cx)))
+            .on_action(cx.listener(|this, _: &Forward, window, cx| this.step(false, window, cx)))
+            .on_action(cx.listener(|this, _: &CopyAddress, window, cx| this.do_it(Deed::CopyAddress, window, cx)))
+            // From the search box into what it found.
+            .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.focus_files(window, cx)))
+            .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)));
+        let rem = window.rem_size();
+        let room = window.viewport_size().width / rem;
+        if !self.memory.buckets {
+            return root.child(self.render_work(room - 4., cx));
+        }
+        if rem != self.rem {
+            // The panes keep pixels, and larger text needs a wider list.
+            self.rem = rem;
+            self.panes = cx.new(|_| ResizableState::default());
+        }
+        // The list leaves most of a small window to the work.
+        let width = self.memory.buckets_width.min((room * 0.3).max(13.));
+        let work = self.render_work(room - 4. - width, cx);
+        let view = cx.entity().downgrade();
+        root.child(
+            h_resizable("storage-panes")
+                .with_state(&self.panes)
+                .child(
+                    resizable_panel()
+                        .fixed()
+                        .size(rems(width).to_pixels(rem))
+                        .size_range(rems(13.).to_pixels(rem)..rems(32.).to_pixels(rem))
+                        .child(self.buckets.clone()),
+                )
+                .child(resizable_panel().child(work))
+                .on_resize(move |state, window, cx| {
+                    let Some(width) = state.read(cx).sizes().first().map(|w| *w / window.rem_size()) else {
+                        return;
+                    };
+                    view.update(cx, |this, cx| {
+                        this.memory.buckets_width = width;
+                        this.save(cx);
+                    })
+                    .ok();
+                }),
+        )
+    }
+}

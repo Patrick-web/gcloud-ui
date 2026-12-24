@@ -1,12 +1,12 @@
 # Progress
 
-**Now:** stage 1, Cloud Storage, step 1 "Think".
+**Now:** stage 1, Cloud Storage, step 4 "Build test-first".
 
-**Just finished:** Spanner is closed. Round 4 (`docs/reviews/spanner-4.md`) scored 4 on everything, its medium findings are fixed test-first, 135 of 135 behaviours pass, and the client agrees with Google's own emulator.
+**Just finished:** the client with its file jobs, the stand-in data, and browsing: buckets, folders, search, sorting, choosing, Back and Forward, Cmd+K, pasted addresses.
 
-**Next action:** write `docs/tools/storage.md`, then list its behaviours in `docs/tools.json`.
+**Next action:** the details panel with the preview, then transfers, then changes (copy, move, delete, upload), then metadata, links, versions and bucket settings. The plan is `docs/tools/storage.md`.
 
-`scripts/check.sh` still ends in CHECK FAIL, only because foundation F027 (switching between two tools) needs a second tool.
+`scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 
 ## State of the tools
 
@@ -14,7 +14,7 @@
 |---|---|
 | foundation | 6 of 7, review passed in round 3, F027 waits for Cloud Storage |
 | spanner | closed, review passed in round 4 |
-| storage | 1 of 7 |
+| storage | 4 of 7 |
 
 ## Decisions for the user to check
 

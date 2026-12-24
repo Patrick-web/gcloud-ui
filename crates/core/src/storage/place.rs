@@ -68,20 +68,20 @@ pub fn leaf(name: &str) -> &str {
 pub fn address(text: &str) -> Option<Address> {
     let text = text.trim();
     if let Some(rest) = text.strip_prefix("gs://") {
-        return split(rest.to_string());
+        return split(rest);
     }
     let rest = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://"))?;
     let rest = rest.split(['?', '#']).next().unwrap_or(rest);
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     match host {
-        "storage.googleapis.com" | "storage.cloud.google.com" => split(decode(path)),
+        "storage.googleapis.com" | "storage.cloud.google.com" => split(&decode(path)),
         "console.cloud.google.com" => {
             let path = path.strip_prefix("storage/browser/")?;
             // The console adds settings to the last part, such as `;tab=objects`.
             let path = path.split(';').next().unwrap_or(path);
             match path.strip_prefix("_details/") {
-                Some(file) => split(decode(file)),
-                None => match split(decode(path))? {
+                Some(file) => split(&decode(file)),
+                None => match split(&decode(path))? {
                     Address::File { bucket, name } => Some(Address::Folder(Place::new(bucket, name + "/"))),
                     folder => Some(folder),
                 },
@@ -89,13 +89,13 @@ pub fn address(text: &str) -> Option<Address> {
         }
         host => {
             let bucket = host.strip_suffix(".storage.googleapis.com")?;
-            split(format!("{bucket}/{}", decode(path)))
+            split(&format!("{bucket}/{}", decode(path)))
         }
     }
 }
 
-fn split(path: String) -> Option<Address> {
-    let (bucket, name) = path.split_once('/').unwrap_or((&path, ""));
+fn split(path: &str) -> Option<Address> {
+    let (bucket, name) = path.split_once('/').unwrap_or((path, ""));
     let fits = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
     if bucket.is_empty() || !bucket.chars().all(fits) {
         return None;

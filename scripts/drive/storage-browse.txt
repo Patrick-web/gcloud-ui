@@ -1,0 +1,36 @@
+# Buckets, folders, searching and sorting in Cloud Storage.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+!photo storage/start
+key cmd-o
+type media
+key enter
+!until 10 label:"docs/"
+key down
+key down
+!photo storage/bucket
+key cmd-f
+type gs://northwind-invoices-eu/2026/05/
+key enter
+!until 10 label:"invoice-005003.pdf"
+key down
+key shift-down
+key shift-down
+!photo storage/folder
+key cmd-shift-f
+type 00500
+!until 10 id:files-chosen
+wait 700
+!photo storage/search
+key cmd-f
+type gs://northwind-data-lake-raw/warehouse/sensor_readings/year=2026/month=11/day=07/hour=06/
+key enter
+!until 10 label:"part-00000-7f3a.c000.snappy.parquet"
+!photo storage/deep-way
+key cmd-f
+type gs://northwind-hr-restricted/
+key enter
+!until 10 id:files-error
+!photo storage/no-permission

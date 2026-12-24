@@ -76,6 +76,9 @@ impl Palette {
 
     /// Groups in the order of their best match.
     fn arrange(&self, cx: &App) -> Vec<(&'static str, Vec<PaletteEntry>)> {
+        if let Some((group, entry)) = self.shell.read(cx).palette_address(&self.shell, &self.query) {
+            return vec![(group, vec![entry])];
+        }
         let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
         if self.query.trim().is_empty() {
             // Hundreds of tables would hide everything after them.

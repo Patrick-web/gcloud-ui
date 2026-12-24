@@ -43,6 +43,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-k", "Find a table, bucket, project or action"),
     s("Everywhere", "cmd-p", "Switch project"),
     s("Everywhere", "cmd-1", "Spanner"),
+    s("Everywhere", "cmd-2", "Cloud Storage"),
     s("Everywhere", "cmd-r", "Refresh what is on screen"),
     s("Everywhere", "cmd-shift-e", "Switch editing on or off"),
     s("Everywhere", "cmd-shift-o", "Open this in the web console"),

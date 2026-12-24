@@ -4,6 +4,7 @@ use super::Common;
 use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectRow, ToggleRow};
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
+use crate::ui::text::{CODE, TEXT, measure};
 use crate::ui::{self, notice};
 use cloud_core::format::plural;
 use cloud_core::spanner::cell::{Field, for_export, row_for_export};
@@ -22,7 +23,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, ClickEvent, Context, DismissEvent, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point,
-    SharedString, Subscription, TestSupportExt as _, Window, anchored, canvas, deferred, div, font, px, rems,
+    SharedString, Subscription, TestSupportExt as _, Window, anchored, canvas, deferred, div, px, rems,
 };
 use serde_json::Value;
 use std::cell::Cell;
@@ -105,34 +106,12 @@ pub struct Cells {
     ask: OnAsk,
 }
 
-/// Sizes of the text in a cell, in rems: `text_sm` and `text_xs`.
-pub const TEXT: f32 = 0.875;
-pub const CODE: f32 = 0.75;
 const MIN_WIDTH: f32 = 4.;
 const MAX_WIDTH: f32 = 24.;
 /// The row numbers come first.
 const NUMBER: usize = 0;
 
 /// Values with a structure are drawn like code.
-/// Gives the width of a text in this font, in rems.
-pub fn measure<'a>(family: &SharedString, size: f32, cx: &'a App) -> impl FnMut(&str) -> f32 + use<'a> {
-    let text = cx.text_system();
-    let font = text.resolve_font(&font(family.clone()));
-    let mut known: HashMap<char, f32> = HashMap::new();
-    move |s: &str| -> f32 {
-        s.chars()
-            .take(80)
-            .map(|c| {
-                *known.entry(c).or_insert_with(|| {
-                    // A letter of another font, such as Chinese, is about as wide as it is high.
-                    let wide = text.advance(font, px(100.), c).map(|a| a.width / px(100.));
-                    wide.unwrap_or(1.) * size
-                })
-            })
-            .sum()
-    }
-}
-
 fn is_code(f: &Field) -> bool {
     matches!(
         f.reads(),

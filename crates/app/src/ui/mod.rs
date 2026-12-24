@@ -1,9 +1,12 @@
 //! Pieces that more than one screen uses.
 
+pub mod actions;
 pub mod form;
+pub mod listing;
 pub mod notice;
 pub mod prompt;
 pub mod states;
+pub mod text;
 
 use gpui_kit::{App, ClickEvent, Context, SharedString, Window};
 use std::rc::Rc;

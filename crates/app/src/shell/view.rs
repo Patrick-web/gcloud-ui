@@ -366,12 +366,15 @@ impl Shell {
 
     /// Creates the current tool for the current project the first time it is needed.
     fn open_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(key) = self.current_key()
-            && !self.tools.contains_key(&key)
-        {
-            let tool = (TOOLS[key.1].open)(&key.0, window, cx);
-            self.tools.insert(key, tool.into());
+        if let Some(key) = self.current_key() {
+            self.open_one(key, window, cx);
         }
+    }
+
+    fn open_one(&mut self, key: (String, usize), window: &mut Window, cx: &mut Context<Self>) {
+        let (project, tool) = key.clone();
+        let open = || (TOOLS[tool].open)(&project, window, cx).into();
+        self.tools.entry(key).or_insert_with(open);
     }
 
     /// The keyboard is in the title bar, the tool rail or the status bar.
@@ -410,6 +413,12 @@ impl Shell {
     }
 
     pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(project) = self.open_project_id() {
+            // Everything of every tool can be found, also of one that was not looked at yet.
+            for i in 0..TOOLS.len() {
+                self.open_one((project.clone(), i), window, cx);
+            }
+        }
         let shell = cx.entity();
         // The palette asks the tools of the shell, which is in use until this returns.
         window.defer(cx, move |window, cx| {
@@ -483,8 +492,10 @@ impl Shell {
                     .ghost()
                     .selected(selected)
                     .w_full()
-                    .h_12()
-                    .p_0()
+                    .h_auto()
+                    .min_h_12()
+                    .px_0()
+                    .py_1p5()
                     .accessibility_label(tool.name)
                     .aria_selected(selected)
                     .tooltip_with_action(tool.name, &SelectTool(i), None)
@@ -493,7 +504,14 @@ impl Shell {
                             .items_center()
                             .gap_1()
                             .child(Icon::new(tool.icon).when(selected, |i| i.text_color(theme.primary)))
-                            .child(div().text_xs().child(tool.name)),
+                            .child(
+                                div()
+                                    .w_16()
+                                    .whitespace_normal()
+                                    .text_center()
+                                    .text_xs()
+                                    .child(tool.name),
+                            ),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| this.select_tool(i, window, cx)))
             }))

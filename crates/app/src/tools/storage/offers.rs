@@ -1,0 +1,113 @@
+//! What Cmd+K offers of this tool: its buckets, the places visited lately, and its commands.
+
+use super::state::{Spot, go_to};
+use super::view::StorageView;
+use crate::state::PaletteEntry;
+use cloud_core::Remote;
+use cloud_core::storage::place::Place;
+use gpui_kit::assets::IconName;
+use gpui_kit::{App, Context, Entity, SharedString, Window};
+use std::rc::Rc;
+
+struct Offers<'a> {
+    view: &'a Entity<StorageView>,
+    list: Vec<PaletteEntry>,
+}
+
+impl Offers<'_> {
+    fn add(
+        &mut self,
+        label: impl Into<SharedString>,
+        detail: impl Into<SharedString>,
+        icon: IconName,
+        keys: Option<&'static str>,
+        run: impl Fn(&mut StorageView, &mut Window, &mut Context<StorageView>) + 'static,
+    ) {
+        let view = self.view.clone();
+        self.list.push(PaletteEntry {
+            label: label.into(),
+            detail: detail.into(),
+            icon,
+            production: false,
+            keys,
+            run: Rc::new(move |window, cx| view.update(cx, |v, cx| run(v, window, cx))),
+        });
+    }
+
+    fn place(&mut self, label: String, detail: &'static str, icon: IconName, place: Place) {
+        self.add(label, detail, icon, None, move |v, window, cx| {
+            v.go(Spot::at(place.clone()), window, cx);
+            v.focus_files(window, cx);
+        });
+    }
+}
+
+impl StorageView {
+    pub fn palette(&self, view: &Entity<Self>, cx: &App) -> Vec<PaletteEntry> {
+        let mut out = Offers { view, list: vec![] };
+        for p in self.memory.recent.iter().filter(|p| !p.is_top()) {
+            out.place(p.gs(), "Recent folder", IconName::Folder, p.clone());
+        }
+        out.add("Find a bucket", "", IconName::Search, Some("cmd-o"), Self::find_bucket);
+        out.add(
+            "Show or hide the buckets",
+            "",
+            IconName::PanelLeft,
+            Some("cmd-b"),
+            Self::toggle_buckets,
+        );
+        if self.has_place(cx) {
+            out.add(
+                "Search this folder",
+                "",
+                IconName::Search,
+                Some("cmd-f"),
+                |v, window, cx| v.focus_search(None, window, cx),
+            );
+            out.add(
+                "Search in subfolders too",
+                "",
+                IconName::Search,
+                Some("cmd-shift-f"),
+                |v, window, cx| v.focus_search(Some(true), window, cx),
+            );
+        }
+        for b in self.catalog.read(cx).list() {
+            out.place(
+                b.name.clone(),
+                "Bucket",
+                IconName::Archive,
+                Place::new(b.name.clone(), ""),
+            );
+        }
+        out.list
+    }
+
+    /// `gs://…` and the web addresses of Cloud Storage.
+    pub fn read_address(view: &Entity<Self>, text: &str) -> Option<PaletteEntry> {
+        let to = go_to(text)?;
+        let name = to.selected.first().cloned().unwrap_or_else(|| to.place.folder.clone());
+        let view = view.clone();
+        Some(PaletteEntry {
+            label: format!("Go to gs://{}/{name}", to.place.bucket).into(),
+            detail: "Address".into(),
+            icon: IconName::ArrowRight,
+            production: false,
+            keys: None,
+            run: Rc::new(move |window, cx| {
+                view.update(cx, |v, cx| {
+                    v.go_hunting(to.clone(), window, cx);
+                    v.focus_files(window, cx);
+                })
+            }),
+        })
+    }
+
+    pub fn palette_gap(&self, cx: &App) -> Option<String> {
+        match &self.catalog.read(cx).buckets.value {
+            Remote::Failed(_, None) => Some("The buckets could not be loaded, so they are missing here.".into()),
+            v if v.value().is_none() => Some("Buckets are still loading.".into()),
+            _ => None,
+        }
+    }
+}

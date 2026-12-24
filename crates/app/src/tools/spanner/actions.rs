@@ -6,6 +6,8 @@ use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
 use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::{App, KeyBinding, actions};
 
+pub use crate::ui::actions::{CopyCell, CursorDown, CursorUp, Find, OpenCursor, Stop};
+
 actions!(
     spanner,
     [
@@ -16,13 +18,9 @@ actions!(
         NextTab,
         PreviousTab,
         RenameTab,
-        Find,
         ToggleExplorer,
         ShowHistory,
         ShowSaved,
-        CursorUp,
-        CursorDown,
-        OpenCursor,
         LookAtCursor,
         FoldCursor,
         UnfoldCursor,
@@ -31,7 +29,6 @@ actions!(
         Explain,
         Commit,
         RollBack,
-        Stop,
         Save,
         FormatSql,
         ToggleRow,
@@ -47,7 +44,6 @@ actions!(
         LookAtDdl,
         PickCell,
         SwapPane,
-        CopyCell,
         CopyRowJson,
     ]
 );
@@ -105,7 +101,6 @@ pub fn bind_keys(cx: &mut App) {
     // The table is deeper than the tool, so its keys are given to it.
     let grid = Some("Grid");
     let editor = Some("Input && mode == editor");
-    let listing = Some("Listing");
     cx.bind_keys([
         KeyBinding::new("cmd-o", PickDatabase, tool),
         KeyBinding::new("cmd-t", NewQuery, tool),
@@ -127,8 +122,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", LookAtCursor, Some("Explorer && !Input")),
         KeyBinding::new("left", FoldCursor, Some("Explorer && !Input")),
         KeyBinding::new("right", UnfoldCursor, Some("Explorer && !Input")),
-        KeyBinding::new("enter", OpenCursor, listing),
-        KeyBinding::new("cmd-c", CopyCell, listing),
         KeyBinding::new("cmd-enter", Run, query),
         KeyBinding::new("cmd-enter", Run, editor),
         KeyBinding::new("cmd-shift-enter", RunAll, query),

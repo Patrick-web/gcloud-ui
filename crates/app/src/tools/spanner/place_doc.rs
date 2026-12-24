@@ -3,7 +3,6 @@
 use super::catalog::{api, instance_of};
 use super::ddl_view::DdlView;
 use super::grid::zone;
-use super::listing::{Item, Listing, ListingEvent, Row, heads};
 use super::long_work::{self, backup_row, database_row, is_making, operation_row, what};
 use super::state::{Doc, Part};
 use super::{Common, DocEvent};
@@ -11,6 +10,7 @@ use crate::load::{self, Load};
 use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::form::Form;
+use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
 use crate::ui::prompt::Confirm;
 use crate::ui::{Handler, handler, notice, states};
 use cloud_core::format::{date_time, plural, short_name};

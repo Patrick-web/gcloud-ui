@@ -238,8 +238,10 @@
     {
      "id": "F027",
      "text": "Cmd+1 and Cmd+2 switch tools, and a tool keeps its state while another is shown",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_1_and_cmd_2_switch_tools_and_each_keeps_its_place"
+     ]
     },
     {
      "id": "F028",
@@ -1581,134 +1583,180 @@
     {
      "id": "C001",
      "text": "The buckets of the project are listed, every page of them, with their location and class",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_page_of_buckets_is_listed_and_one_is_found_by_typing"
+     ]
     },
     {
      "id": "C002",
      "text": "The bucket list can be filtered, and Enter opens the best match",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_page_of_buckets_is_listed_and_one_is_found_by_typing"
+     ]
     },
     {
      "id": "C003",
      "text": "A project without buckets says so and links to the console",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_empty_project_says_so"
+     ]
     },
     {
      "id": "C004",
      "text": "A bucket list that failed shows the error and Try again, never an empty list",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:buckets_that_failed_are_never_shown_as_none"
+     ]
     },
     {
      "id": "C005",
      "text": "Without permission the screen names the missing permission and the project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_missing_permission_is_named_with_the_project"
+     ]
     },
     {
      "id": "C006",
      "text": "An API that is switched off is named, with the link that enables it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_api_that_is_off_is_named"
+     ]
     },
     {
      "id": "C007",
      "text": "Opening a bucket shows its folders first, then its files, with size, type and date",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_bucket_shows_folders_first_and_files_with_their_facts"
+     ]
     },
     {
      "id": "C008",
      "text": "Enter and a double click open a folder; the line above shows where you are",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_part_of_the_way_and_a_double_click_go_there",
+      "test:one_walks_through_folders_with_the_keyboard"
+     ]
     },
     {
      "id": "C009",
      "text": "Every part of the path can be clicked to go there",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_part_of_the_way_and_a_double_click_go_there"
+     ]
     },
     {
      "id": "C010",
      "text": "Cmd+Up and Backspace go to the folder above, and select the folder you came from",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:one_walks_through_folders_with_the_keyboard"
+     ]
     },
     {
      "id": "C011",
      "text": "Back and Forward go through the places that were visited, with their selection",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:one_walks_through_folders_with_the_keyboard"
+     ]
     },
     {
      "id": "C012",
      "text": "Each folder shows every item: further pages load while scrolling",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:further_pages_load_while_one_scrolls"
+     ]
     },
     {
      "id": "C013",
      "text": "A page that fails keeps the loaded rows and offers Try again at the end of them",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_page_that_failed_keeps_the_rows_and_offers_to_try_again"
+     ]
     },
     {
      "id": "C014",
      "text": "A slow answer for a folder that was left never replaces the folder on screen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_slow_answer_of_a_folder_that_was_left_is_dropped"
+     ]
     },
     {
      "id": "C015",
      "text": "An empty folder and a search without a result have different messages",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_empty_folder_and_an_empty_search_say_different_things"
+     ]
     },
     {
      "id": "C016",
      "text": "Searching finds names in the folder that start with the text, on the server",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_search_finds_names_that_start_with_the_text"
+     ]
     },
     {
      "id": "C017",
      "text": "Searching in subfolders finds text anywhere in a name below the folder, and shows the path",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_search_below_the_folder_finds_text_anywhere_and_shows_the_path"
+     ]
     },
     {
      "id": "C018",
      "text": "A search says how many it found, can be stopped with Esc and cleared",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_running_search_is_stopped_with_escape"
+     ]
     },
     {
      "id": "C019",
      "text": "A gs:// address or a web address pasted into the search box goes to that place",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_pasted_address_goes_there_and_selects_the_file"
+     ]
     },
     {
      "id": "C020",
      "text": "Sorting by size or date loads the rest of the names first, says so, and can be stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_sort_by_size_reads_every_name_first",
+      "test:sorting_a_huge_folder_says_how_far_it_is_and_can_be_stopped"
+     ]
     },
     {
      "id": "C021",
      "text": "Folders stay above files however the table is sorted, and empty values stay last",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:folders_stay_above_files_in_every_order"
+     ]
     },
     {
      "id": "C022",
      "text": "A folder with 100,000 files loads, scrolls and sorts without the interface waiting",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_hundred_thousand_files_are_sorted_and_stay_quick"
+     ]
     },
     {
      "id": "C023",
@@ -1731,26 +1779,34 @@
     {
      "id": "C026",
      "text": "A marker file of a folder is not shown as a nameless file",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:odd_names_are_listed_and_opened"
+     ]
     },
     {
      "id": "C027",
      "text": "Refresh keeps the rows, the selection and the place while it loads",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refresh_keeps_the_rows_and_the_selection"
+     ]
     },
     {
      "id": "C028",
      "text": "A refresh that failed keeps the rows and says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refresh_that_failed_keeps_the_rows_and_says_so"
+     ]
     },
     {
      "id": "C029",
      "text": "Loading can be cancelled, and says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:loading_can_be_cancelled"
+     ]
     },
     {
      "id": "C030",
@@ -2175,14 +2231,18 @@
     {
      "id": "C100",
      "text": "Going to another tool or project and back keeps the folder, the selection and the search",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_place_is_kept_over_tools_projects_and_starts"
+     ]
     },
     {
      "id": "C101",
      "text": "The place is remembered when the app is started again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_restart_opens_the_same_place"
+     ]
     },
     {
      "id": "C102",
@@ -2205,8 +2265,10 @@
     {
      "id": "C105",
      "text": "Buckets that charge the requester work, and say who pays",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_bucket_that_charges_the_reader_works_and_says_who_pays"
+     ]
     }
    ]
   }
