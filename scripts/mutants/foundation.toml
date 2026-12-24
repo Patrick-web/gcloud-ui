@@ -233,7 +233,7 @@ tests = ['the_palette_tells_a_loading_and_a_failed_project_list_from_no_match', 
 
 [[mutant]]
 file = "crates/app/src/shell/commands.rs"
-find = '''if self.state.account.value().is_none() {'''
+find = '''if !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {'''
 replace = '''if false {'''
 tests = ['signed_out_the_palette_offers_only_what_works']
 
@@ -254,3 +254,34 @@ file = "crates/app/src/tools/spanner/view.rs"
 find = '''self.instances.cancel();'''
 replace = ''''''
 tests = ['a_running_refresh_is_visible_and_can_be_cancelled', 'a_slow_first_load_says_so_and_can_be_cancelled']
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''is_none_or(|whole| whole.is_focused(window))'''
+replace = '''is_none()'''
+tests = ['enter_in_the_same_instant_answers_no_question']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''if tool >= TOOLS.len() || !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {'''
+replace = '''if tool >= TOOLS.len() {'''
+tests = ['no_shortcut_walks_past_the_login']
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''rems(wanted.min(window_height * 0.9 - beside).max(6.))'''
+replace = '''rems(wanted.max(window_height * 0.0 + beside * 0.0))'''
+tests = ['a_selected_line_is_always_in_sight']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''ErrorKind::SessionExpired => "session expired",'''
+replace = ''''''
+tests = ['page_and_status_bar_agree_about_the_login']
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''    AppState::set_editing(cx, project, false);
+'''
+replace = ''''''
+tests = ['marking_as_production_switches_editing_off']

@@ -3,12 +3,40 @@
 use crate::state::AppState;
 use cloud_core::projects::looks_like_production;
 use gpui_kit::component::button::{Button, ButtonVariant};
+use gpui_kit::component::dialog::AlertDialog;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, TestSupportExt as _, Window, div};
+use gpui_kit::{App, FocusHandle, Role, TestSupportExt as _, Window, div};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Knows whether a question was only just opened. Until one of its buttons has the keyboard, Enter
+/// reaches the question as a whole, which the kit takes as yes.
+#[derive(Clone, Default)]
+pub struct Opening(Rc<RefCell<Option<FocusHandle>>>);
+
+impl Opening {
+    /// Call first in `on_ok`: an answer that came before anybody could read the question is none.
+    pub fn unread(&self, window: &Window) -> bool {
+        self.0.borrow().as_ref().is_none_or(|whole| whole.is_focused(window))
+    }
+}
+
+/// Opens a question that only a button can answer with yes.
+pub fn ask(
+    window: &mut Window,
+    cx: &mut App,
+    build: impl Fn(AlertDialog, &Opening, &mut Window, &mut App) -> AlertDialog + 'static,
+) {
+    let opening = Opening::default();
+    let given = opening.clone();
+    window.open_alert_dialog(cx, move |dialog, window, cx| build(dialog, &given, window, cx));
+    *opening.0.borrow_mut() = window.focused(cx);
+}
 
 pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx: &mut App) {
-    window.open_alert_dialog(cx, move |dialog, _, cx| {
+    ask(window, cx, move |dialog, opening, _, cx| {
+        let opening = opening.clone();
         let production = AppState::settings(cx).is_production(&project);
         let suggest = !production && looks_like_production(&name, &project);
         let text = if production {
@@ -37,18 +65,25 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
                         .bg(cx.theme().warning.opacity(0.14))
                         .text_sm()
                         .child(div().flex_1().min_w_0().child(hint))
-                        .child(Button::new("mark-first").small().outline().label("Mark as production").on_click(
-                            move |_, window, cx| {
-                                mark_as_production(&marked, cx);
-                                // A new question, so that it starts on Cancel again.
-                                window.close_dialog(cx);
-                                let (project, name) = (marked.clone(), marked_name.clone());
-                                window.defer(cx, move |window, cx| switch_editing_on(project, name, window, cx));
-                            },
-                        )),
+                        .child(
+                            Button::new("mark-first")
+                                .small()
+                                .outline()
+                                .label("Mark as production")
+                                .on_click(move |_, window, cx| {
+                                    mark_as_production(&marked, cx);
+                                    // A new question, so that it starts on Cancel again.
+                                    window.close_dialog(cx);
+                                    let (project, name) = (marked.clone(), marked_name.clone());
+                                    window.defer(cx, move |window, cx| switch_editing_on(project, name, window, cx));
+                                }),
+                        ),
                 )
             })
-            .on_ok(move |_, _, cx| {
+            .on_ok(move |_, window, cx| {
+                if opening.unread(window) {
+                    return false;
+                }
                 AppState::set_editing(cx, &target, true);
                 true
             })
@@ -62,7 +97,8 @@ pub fn mark_as_production(project: &str, cx: &mut App) {
 }
 
 pub fn remove_production_mark(project: String, window: &mut Window, cx: &mut App) {
-    window.open_alert_dialog(cx, move |dialog, _, _| {
+    ask(window, cx, move |dialog, opening, _, _| {
+        let opening = opening.clone();
         let target = project.clone();
         dialog
             .confirm()
@@ -72,7 +108,10 @@ pub fn remove_production_mark(project: String, window: &mut Window, cx: &mut App
             )
             .ok_text("Remove the mark")
             .ok_variant(ButtonVariant::Danger)
-            .on_ok(move |_, _, cx| {
+            .on_ok(move |_, window, cx| {
+                if opening.unread(window) {
+                    return false;
+                }
                 AppState::set_editing(cx, &target, false);
                 AppState::edit_settings(cx, |s| s.set_production(&target, false));
                 true

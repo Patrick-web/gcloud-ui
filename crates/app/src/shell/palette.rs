@@ -11,10 +11,18 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Keystroke, Subscription, Window, div, rems};
+use gpui_kit::{App, Context, Entity, Keystroke, Rems, Subscription, Window, div, rems};
 
 /// More rows than this are slower to read than another letter is to type.
 const LIMIT: usize = 60;
+
+/// As high as wanted, or as the window leaves room for beside the search field, a note and a help
+/// line. Otherwise the layer cuts the list, and the selected line with it.
+pub fn list_height(wanted: f32, note: bool, window: &Window) -> Rems {
+    let window_height = window.viewport_size().height / window.rem_size();
+    let beside = 9. + if note { 4. } else { 0. };
+    rems(wanted.min(window_height * 0.9 - beside).max(6.))
+}
 
 pub struct Palette {
     command: Entity<CommandState>,
@@ -92,7 +100,7 @@ impl Palette {
 }
 
 impl Render for Palette {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let groups = self.arrange(cx);
         let note = projects_note(&self.shell, cx);
         let incomplete = note.is_some();
@@ -114,7 +122,7 @@ impl Render for Palette {
             .filterable(false)
             .placeholder("Find a table, bucket, project or action")
             .aria_label("Find anything")
-            .max_h(rems(27.5))
+            .max_h(list_height(27.5, incomplete, window))
             .empty(move |_, _, cx| match incomplete {
                 true => states::empty(
                     "Nothing matches yet",

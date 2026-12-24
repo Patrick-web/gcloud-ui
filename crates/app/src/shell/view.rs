@@ -249,7 +249,8 @@ impl Shell {
     }
 
     pub(super) fn select_tool(&mut self, tool: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if tool >= TOOLS.len() {
+        // Opening a tool would take the place of the page about the login.
+        if tool >= TOOLS.len() || !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             return;
         }
         self.state.tool = tool;
@@ -437,16 +438,20 @@ impl Shell {
     }
 
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let account = match self.state.account.value() {
-            Some(a) => a.email.clone(),
-            None if self.state.signing_in => "Waiting for your browser".into(),
-            None if self.state.account.is_busy() => "Checking your login".into(),
-            None => "Not signed in".into(),
+        let words = |e: &CloudError| match e.kind {
+            ErrorKind::Offline => "no connection",
+            ErrorKind::SessionExpired => "session expired",
+            ErrorKind::GcloudMissing => "gcloud not installed",
+            _ => "not signed in",
         };
-        let account = match AppState::trouble(cx) {
-            Some(e) if e.kind == ErrorKind::Offline => format!("{account}, no connection"),
-            Some(e) if e.is_login() && self.state.account.value().is_some() => format!("{account}, session expired"),
-            _ => account,
+        let trouble = AppState::trouble(cx).filter(|e| e.is_login() || e.kind == ErrorKind::Offline);
+        let account = match (self.state.account.value(), trouble.or(self.state.account.error())) {
+            _ if self.state.signing_in => "Waiting for your browser".into(),
+            (Some(a), Some(e)) => format!("{}, {}", a.email, words(e)),
+            (Some(a), None) => a.email.clone(),
+            _ if self.state.account.is_busy() => "Checking your login".into(),
+            (None, Some(e)) => cloud_core::format::sentence(words(e)),
+            (None, None) => "Not signed in".into(),
         };
         let muted = cx.theme().muted_foreground;
         let refreshing = self.current().is_some_and(|t| t.busy(cx) && t.has_data(cx));

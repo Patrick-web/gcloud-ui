@@ -87,7 +87,8 @@ impl Shell {
                                                 .max_w(rems(id_width))
                                                 .min_w_0()
                                                 .truncate()
-                                                .text_color(theme.muted_foreground)
+                                                // Switched off, the whole button has one grey.
+                                                .when(open, |d| d.text_color(theme.muted_foreground))
                                                 .child(fit(project.as_deref().unwrap_or_default(), id_width)),
                                         )
                                     })

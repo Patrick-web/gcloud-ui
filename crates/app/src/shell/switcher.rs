@@ -288,7 +288,7 @@ impl Render for Switcher {
             .filterable(false)
             .placeholder("Search projects, or type a project id")
             .aria_label("Search projects")
-            .max_h(rems(26.25))
+            .max_h(super::palette::list_height(26.25, note.is_some(), window))
             .empty(move |_, _, cx| {
                 if let Some(problem) = &problem {
                     return states::empty("No project matches", problem, cx);
@@ -320,6 +320,10 @@ impl Render for Switcher {
         if has_rows {
             command = command.footer(|_, _, cx| {
                 h_flex()
+                    .id("switcher-help")
+                    .test_support()
+                    .role(Role::Note)
+                    .aria_label("Enter to open, Cmd+D to add or remove a favourite")
                     .gap_4()
                     .px_3()
                     .py_2()

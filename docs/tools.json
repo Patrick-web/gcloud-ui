@@ -203,7 +203,7 @@
      "evidence": [
       "test:editing_is_off_until_it_is_confirmed_for_this_project",
       "test:enter_twice_never_switches_editing_on",
-      "test:editing_cannot_be_switched_on_while_signed_out"
+      "test:enter_in_the_same_instant_answers_no_question"
      ]
     },
     {
@@ -327,8 +327,8 @@
      "passes": true,
      "evidence": [
       "test:the_shell_works_without_a_mouse",
-      "test:a_question_keeps_the_keyboard_whatever_is_pressed",
-      "test:enter_twice_never_switches_editing_on"
+      "test:no_shortcut_walks_past_the_login",
+      "test:a_selected_line_is_always_in_sight"
      ]
     },
     {
@@ -397,8 +397,7 @@
      "passes": true,
      "evidence": [
       "test:the_safety_signs_stay_visible_when_space_is_short",
-      "screen:docs/screens/foundation/long-name-dark-1000.png",
-      "screen:docs/screens/foundation/long-name-large-light-1000.png"
+      "test:a_selected_line_is_always_in_sight"
      ]
     },
     {

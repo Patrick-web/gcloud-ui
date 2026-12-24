@@ -1,17 +1,19 @@
 # Progress
 
-**Now:** stage 0 (foundation), step 6 "Independent review", round 2.
+**Now:** stage 1, Spanner, step 4 "Build test-first".
 
-**Just finished:** all 16 findings of review 1 are fixed, each with a test. Orchestrator note 4 is handled: a behaviour that a review disproves goes back to not passing until a test reproduces the finding.
+**Just finished:** the foundation passed review round 3 (all scores 4); its five findings are fixed, each with a test that failed first. The stand-in Spanner (SQL, sessions, transactions, backups, operations) and the real client against it are done and tested.
 
-**Next action:** fix what review 2 finds, then design Spanner. F024, F026 and F027 stay open until Spanner and Cloud Storage exist.
+**Next action:** the Spanner screen: state and view for the explorer, table browser and query tabs, interaction tests first.
+
+The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | 6 of 7 |
-| spanner | not started |
+| foundation | 6 of 7, review passed in round 3 |
+| spanner | 4 of 7 |
 | storage | not started |
 
 ## Decisions for the user to check

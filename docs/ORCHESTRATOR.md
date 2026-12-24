@@ -35,3 +35,5 @@ The SQL editor is GPUI Kit's own `Editor` with `EditorState` (https://gpui-kit.c
 
 Round 2 scored States and Safety 3, so the brief asks for round 3 by another fresh subagent, after the photos are retaken. Ask it to try findings 1 to 4 and 8 again in the running app at 1000x700 and at 150%: the test for 8 checks only the cutting function, not the title bar. You can continue Spanner's core meanwhile, but no Spanner screen before the foundation passes.
 The Spanner core arrived as one commit of 3,763 lines. Commit per group (filters, paging, plans), as in note 1.
+
+Done: round 3 by a fresh subagent, with the photos retaken: every score 4 (`docs/reviews/foundation-3.md`). It tried findings 1 to 4 and 8 of round 2 again at 1000x700 and 150%. Its own five findings are fixed test-first; F023, F037 and F045 were `false` until their tests reproduced them. From here one commit per group.

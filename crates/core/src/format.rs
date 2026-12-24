@@ -118,6 +118,14 @@ pub fn shorten_middle(text: &str, max: usize) -> String {
         .collect()
 }
 
+/// With a capital at the start.
+pub fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    letters
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

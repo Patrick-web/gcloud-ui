@@ -5,6 +5,7 @@ mod support;
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};
 use gcloud_ui::state::AppState;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -84,17 +85,11 @@ fn an_expired_session_keeps_the_data_and_offers_the_way_back(cx: &mut TestAppCon
     ui.until_text("Northwind Production");
     ui.fake.fault(Fault::new("spanner", FaultKind::Expired));
     ui.press("cmd-r");
-    ui.until("the bar", |w, _| {
-        use gpui_kit::test::TestWindowExt;
-        w.try_find("trouble").is_some()
-    });
+    ui.until("the bar", |w, _| w.try_find("trouble").is_some());
     assert!(ui.shows("Commerce main"), "loaded data must stay");
     ui.fake.clear_faults();
     ui.click("trouble-action");
-    ui.until("the bar to go", |w, _| {
-        use gpui_kit::test::TestWindowExt;
-        w.try_find("trouble").is_none()
-    });
+    ui.until("the bar to go", |w, _| w.try_find("trouble").is_none());
     assert!(ui.shows("Commerce main"));
 }
 
@@ -130,10 +125,7 @@ fn a_failed_project_list_still_takes_a_typed_id(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
     ui.until_label("Commerce main");
     ui.press("cmd-p");
-    ui.until("the retry button", |w, _| {
-        use gpui_kit::test::TestWindowExt;
-        w.try_find("projects-retry").is_some()
-    });
+    ui.until("the retry button", |w, _| w.try_find("projects-retry").is_some());
     ui.input("some-other-project");
     ui.press("enter");
     assert_eq!(ui.project().as_deref(), Some("some-other-project"));
@@ -318,15 +310,11 @@ fn an_empty_project_and_a_forbidden_one_read_differently(cx: &mut TestAppContext
     let mut ui = Ui::open(fakecloud::EMPTY, cx);
     ui.until_label("No Spanner instances");
     ui.with(|w, cx| {
-        use gpui_kit::test::TestWindowExt;
         w.press("cmd-p", cx);
     });
     ui.input(fakecloud::LOCKED);
     ui.press("enter");
-    ui.until("the error", |w, _| {
-        use gpui_kit::test::TestWindowExt;
-        w.try_find("instances-error").is_some()
-    });
+    ui.until("the error", |w, _| w.try_find("instances-error").is_some());
     let label = ui.find("instances-error").unwrap().label().unwrap().to_string();
     assert!(!label.contains("No Spanner"), "{label}");
 }
@@ -717,10 +705,7 @@ fn one_problem_is_told_once(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("spanner", FaultKind::DropAfter));
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
-    ui.until("the error", |w, _| {
-        use gpui_kit::test::TestWindowExt;
-        w.try_find("instances-error").is_some()
-    });
+    ui.until("the error", |w, _| w.try_find("instances-error").is_some());
     assert!(ui.find("trouble").is_none(), "the page says it already");
 }
 
@@ -801,10 +786,7 @@ fn there_is_one_login_for_every_project(cx: &mut TestAppContext) {
     ui.press("cmd-p");
     ui.input("staging-22");
     ui.press("enter");
-    ui.until("the sign-in page", |w, _| {
-        use gpui_kit::test::TestWindowExt;
-        w.try_find("sign-in").is_some()
-    });
+    ui.until("the sign-in page", |w, _| w.try_find("sign-in").is_some());
     assert!(!ui.shows("already loaded"), "nothing is loaded here");
     ui.click("sign-in");
     assert!(ui.shows("Waiting for your browser"));
@@ -975,10 +957,115 @@ fn every_star_and_switch_has_its_own_name(cx: &mut TestAppContext) {
     ui.until_text("Northwind Production");
     ui.press("cmd-p");
     let star = ui.find(&format!("star-{PROD}")).unwrap();
-    assert_eq!(
-        star.label().unwrap().as_ref() as &str,
-        "Add Northwind Production to favourites"
-    );
+    assert_eq!(star.label().unwrap(), "Add Northwind Production to favourites");
     ui.press("cmd-,");
     assert_eq!(ui.labels_of(Role::Switch), ["Keep query history"]);
+}
+
+#[gpui_kit::test]
+fn enter_in_the_same_instant_answers_no_question(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(STAGING, cx);
+    ui.until_label("Commerce main");
+    ui.with(|w, cx| {
+        for key in ["cmd-shift-e", "enter"] {
+            w.dispatch_keystroke(gpui_kit::Keystroke::parse(key).unwrap(), cx);
+        }
+    });
+    assert!(!ui.can_edit(STAGING), "nobody had read the question yet");
+    assert!(ui.shows("Switch editing on for"), "it still waits for an answer");
+    // An answer that was given on purpose counts, also after a click beside the buttons.
+    ui.with(|w, cx| {
+        use gpui_kit::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, point, px};
+        let position = w.find("surface").bounds().origin + point(px(12.), px(12.));
+        let (button, modifiers, click_count) = (MouseButton::Left, Modifiers::default(), 1);
+        let down = MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count,
+            first_mouse: false,
+        };
+        w.dispatch_event(PlatformInput::MouseDown(down), cx);
+        let up = MouseUpEvent {
+            button,
+            position,
+            modifiers,
+            click_count,
+        };
+        w.dispatch_event(PlatformInput::MouseUp(up), cx);
+    });
+    ui.click("ok");
+    assert!(ui.can_edit(STAGING));
+}
+
+#[gpui_kit::test]
+fn no_shortcut_walks_past_the_login(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "out");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_label("Sign in with your browser");
+    ui.press("cmd-1");
+    assert!(ui.find("sign-in").is_some());
+    assert!(ui.find("editing").is_none(), "the project is not open yet");
+}
+
+#[gpui_kit::test]
+fn a_selected_line_is_always_in_sight(cx: &mut TestAppContext) {
+    let mut s = settings_for(PROD);
+    s.window = Some(cloud_core::settings::WindowPlace {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 700.,
+    });
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_text("Northwind Production");
+    for _ in 0..9 {
+        ui.press("cmd-=");
+    }
+    for keys in ["cmd-k", "cmd-p"] {
+        ui.press(keys);
+        for step in 0..14 {
+            ui.press("down");
+            let (line, surface) = ui.with(|w, _| {
+                let line = w
+                    .find_all_by_role(Role::ListBoxOption)
+                    .into_iter()
+                    .find(|e| e.selected() == Some(true));
+                (line.map(|l| (l.bounds(), l.visible())), w.find("surface").bounds())
+            });
+            let (line, visible) = line.unwrap_or_else(|| panic!("{keys} {step}: no selected line is drawn"));
+            assert!(
+                visible && line.bottom() <= surface.bottom(),
+                "{keys} {step}: {line:?} in {surface:?}"
+            );
+        }
+        if keys == "cmd-p" {
+            let help = ui.find("switcher-help").expect("the help line").bounds();
+            let surface = ui.find("surface").unwrap().bounds();
+            assert!(help.bottom() <= surface.bottom() && f32::from(help.bottom()) <= 700.);
+        }
+        ui.press("escape");
+    }
+}
+
+#[gpui_kit::test]
+fn page_and_status_bar_agree_about_the_login(cx: &mut TestAppContext) {
+    let state = |ui: &mut Ui| ui.find("account").unwrap().label().unwrap().to_string();
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud_with_slow_login(tools.path(), "expired");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_text("session has expired");
+    assert_eq!(state(&mut ui), "Session expired");
+    std::fs::write(tools.path().join("login"), "in").unwrap();
+    ui.click("check-again");
+    ui.until_label("Commerce main");
+
+    std::fs::write(tools.path().join("login"), "out").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    ui.press("cmd-r");
+    ui.until_text("not signed in to Google Cloud");
+    assert_eq!(state(&mut ui), "ada@example.com, not signed in");
+    ui.click("trouble-action");
+    assert_eq!(state(&mut ui), "Waiting for your browser");
 }
