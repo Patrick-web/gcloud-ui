@@ -2251,6 +2251,7 @@ dependencies = [
  "fakecloud",
  "futures",
  "gpui-kit",
+ "log",
  "lsp-types",
  "serde",
  "serde_json",

@@ -463,6 +463,15 @@ impl QueryDoc {
         self.submit(jobs.collect(), window, cx);
     }
 
+    /// Runs again what failed because nobody was signed in. A change waits for the person who wrote it.
+    pub fn resume(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let all = &self.session.read(cx).outcomes;
+        let missed = all.iter().any(|o| matches!(&o.phase, Phase::Failed(e) if e.is_login()));
+        if missed && !all.iter().any(|o| o.job.kind.is_change()) && !self.is_busy(cx) {
+            self.run_again(window, cx);
+        }
+    }
+
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let grid = self.session.read(cx).grid().cloned();
         if self.is_busy(cx) {

@@ -4,6 +4,7 @@ use super::commands::ACTIONS;
 use super::switcher::projects_note;
 use super::view::Shell;
 use crate::state::PaletteEntry;
+use crate::tools::TOOLS;
 use crate::ui::{self, states};
 use cloud_core::fuzzy;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
@@ -11,27 +12,39 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Keystroke, Subscription, Window, div, rems};
+use gpui_kit::{
+    AnyElement, App, Context, Entity, Keystroke, Role, Subscription, TestSupportExt as _, Window, div, rems,
+};
+use std::collections::HashMap;
 
 /// More rows than this are slower to read than another letter is to type.
 const LIMIT: usize = 60;
+
+/// The rows of each tool before anything is typed.
+const AT_FIRST: usize = 12;
 
 pub struct Palette {
     command: Entity<CommandState>,
     shell: Entity<Shell>,
     query: String,
     rows: Vec<Vec<PaletteEntry>>,
-    _shell: Subscription,
+    _changes: Vec<Subscription>,
 }
 
 impl Palette {
     pub fn new(shell: Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // Projects, databases and tables can arrive while the palette is open.
+        let view = cx.weak_entity();
+        let again = move |cx: &mut App| {
+            view.update(cx, |_, cx| cx.notify()).ok();
+        };
+        let mut changes = Shell::feed_palette(&shell, again, cx);
+        changes.push(cx.observe(&shell, |_, _, cx| cx.notify()));
         Self {
             command: cx.new(|cx| CommandState::new(window, cx)),
             query: String::new(),
             rows: vec![],
-            // Projects can arrive while the palette is open.
-            _shell: cx.observe(&shell, |_, _, cx| cx.notify()),
+            _changes: changes,
             shell,
         }
     }
@@ -63,7 +76,16 @@ impl Palette {
 
     /// Groups in the order of their best match.
     fn arrange(&self, cx: &App) -> Vec<(&'static str, Vec<PaletteEntry>)> {
-        let entries = self.shell.read(cx).palette_entries(&self.shell, cx);
+        let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
+        if self.query.trim().is_empty() {
+            // Hundreds of tables would hide everything after them.
+            let mut seen = HashMap::new();
+            entries.retain(|(group, _)| {
+                let n = seen.entry(*group).or_insert(0);
+                *n += 1;
+                *n <= AT_FIRST || !TOOLS.iter().any(|t| t.name == *group)
+            });
+        }
         let best = fuzzy::rank(&entries, &self.query, LIMIT, |(group, e)| match *group {
             // Otherwise a search for a project would offer to change it before offering to open it.
             ACTIONS => e.label.to_string(),
@@ -94,8 +116,26 @@ impl Palette {
 impl Render for Palette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let groups = self.arrange(cx);
-        let note = projects_note(&self.shell, cx);
-        let incomplete = note.is_some();
+        let mut notes: Vec<AnyElement> = projects_note(&self.shell, cx).into_iter().collect();
+        for (i, gap) in self.shell.read(cx).palette_gaps(cx).into_iter().enumerate() {
+            let theme = cx.theme();
+            notes.push(
+                div()
+                    .id(ui::id(format!("palette-gap-{i}")))
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(gap.clone())
+                    .px_3()
+                    .py_2()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .child(gap)
+                    .into_any_element(),
+            );
+        }
+        let incomplete = !notes.is_empty();
         self.rows = groups.iter().map(|(_, g)| g.clone()).collect();
         let view = cx.entity().downgrade();
         let on_query = {
@@ -118,7 +158,7 @@ impl Render for Palette {
             .empty(move |_, _, cx| match incomplete {
                 true => states::empty(
                     "Nothing matches yet",
-                    "The projects are not here, so this may be incomplete.",
+                    "Not everything is here yet, so this may be incomplete.",
                     cx,
                 ),
                 false => states::empty("Nothing matches", "Try fewer letters.", cx),
@@ -148,7 +188,7 @@ impl Render for Palette {
                 })
             })));
         }
-        v_flex().w_full().children(note).child(command)
+        v_flex().w_full().children(notes).child(command)
     }
 }
 

@@ -838,32 +838,45 @@
     {
      "id": "S049",
      "text": "The schema view lists columns with type, nullability, default, generated expression, key position and options",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_schema_lists_every_column_with_all_that_is_known",
+      "screen:docs/screens/spanner/schema-light-1440.png"
+     ]
     },
     {
      "id": "S050",
      "text": "The schema view lists indexes with their columns, order, stored columns, uniqueness and state",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_schema_lists_indexes_keys_checks_and_family"
+     ]
     },
     {
      "id": "S051",
      "text": "The schema view lists foreign keys in both directions, checks, and interleaving with its delete rule, and links to the other tables",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_schema_lists_indexes_keys_checks_and_family",
+      "screen:docs/screens/spanner/schema-child.png"
+     ]
     },
     {
      "id": "S052",
      "text": "The DDL view shows the table's statement with its indexes, highlighted, and copies it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_ddl_of_a_table_comes_with_its_indexes_and_is_copied",
+      "screen:docs/screens/spanner/ddl-dark-1000.png"
+     ]
     },
     {
      "id": "S053",
      "text": "The database page shows the whole DDL and finds text in it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_database_page_has_the_whole_ddl_and_finds_text_in_it"
+     ]
     },
     {
      "id": "S054",
@@ -1150,80 +1163,110 @@
     {
      "id": "S087",
      "text": "Backups are listed with database, size, state, age and expiry, sorted and filtered",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:backups_are_listed_sorted_and_found"
+     ]
     },
     {
      "id": "S088",
      "text": "A backup can be created with a name and an expiry date that is checked against the allowed range",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_backup_is_made_with_a_name_and_a_time_that_are_checked",
+      "test:a_backup_is_kept_for_at_most_366_days"
+     ]
     },
     {
      "id": "S089",
      "text": "A backup can be restored to a new database, with the target shown first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_backup_is_restored_to_a_new_database"
+     ]
     },
     {
      "id": "S090",
      "text": "A backup can be deleted after its name is shown, and typed in a production project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_backup_in_production_is_deleted_after_its_name_is_typed"
+     ]
     },
     {
      "id": "S091",
      "text": "A failed list of backups or operations never looks like an empty one",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_list_that_failed_is_not_an_empty_list"
+     ]
     },
     {
      "id": "S092",
      "text": "Running and recent operations are listed with kind, target, progress and age, and refresh by themselves while one runs",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:operations_show_their_progress_and_refresh_while_one_runs"
+     ]
     },
     {
      "id": "S093",
      "text": "A running operation can be cancelled after a question",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_running_operation_is_cancelled_after_a_question"
+     ]
     },
     {
      "id": "S094",
      "text": "Cmd+K finds tables, databases, open tabs and saved queries of the open project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_palette_opens_tables_databases_tabs_and_saved_queries",
+      "test:the_palette_says_when_something_of_the_tool_is_missing"
+     ]
     },
     {
      "id": "S095",
      "text": "Every resource has a link that opens the same place in the web console",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_page_has_a_link_to_the_same_place_in_the_console"
+     ]
     },
     {
      "id": "S096",
      "text": "Switching tools or projects and back keeps tabs, results, selection, scroll position and an open transaction",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:another_project_and_back_keeps_everything"
+     ]
     },
     {
      "id": "S097",
      "text": "Answers that arrive after the user moved on are dropped, and their requests are stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_answer_for_a_table_that_was_left_is_dropped"
+     ]
     },
     {
      "id": "S098",
      "text": "An expired login during a query keeps the text and results and continues after signing in",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_query_goes_on_after_signing_in_again",
+      "test:a_change_does_not_run_by_itself_after_signing_in"
+     ]
     },
     {
      "id": "S099",
      "text": "A session that Spanner has dropped is replaced without the user noticing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:sessions_that_spanner_forgot_are_replaced",
+      "test:a_forgotten_session_is_replaced_silently"
+     ]
     },
     {
      "id": "S100",
@@ -1240,8 +1283,10 @@
     {
      "id": "S102",
      "text": "No query text, parameter or result is written to a log",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:queries_values_and_rows_are_not_logged_and_rows_are_not_kept"
+     ]
     }
    ]
   }

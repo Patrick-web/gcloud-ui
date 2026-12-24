@@ -236,6 +236,10 @@ impl Session {
         match (&current.grid, &current.phase) {
             (Some(g), _) => Some(g),
             (None, Phase::Waiting | Phase::Running | Phase::Stopped) => self.old.as_ref(),
+            // The text may be fine, and the rows of before still help.
+            (None, Phase::Failed(e)) if e.kind != ErrorKind::Invalid && !current.job.kind.is_change() => {
+                self.old.as_ref()
+            }
             _ => None,
         }
     }

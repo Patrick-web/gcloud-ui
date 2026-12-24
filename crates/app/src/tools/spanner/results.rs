@@ -150,6 +150,14 @@ impl QueryDoc {
             .child(div().flex_1().min_h_0().child(grid))
             .into_any_element(),
             (Phase::Failed(e), _) if e.kind == ErrorKind::Invalid => self.render_mistake(o, cx),
+            (Phase::Failed(e), Some(grid)) => bar(
+                "It did not run",
+                format!("{}. These rows are from the run before.", e.title()),
+                run_again("run-again"),
+                cx,
+            )
+            .child(div().flex_1().min_h_0().child(grid))
+            .into_any_element(),
             (Phase::Failed(e), _) => states::error("query-error", e, again, cx).into_any_element(),
             (Phase::Stopped, _) if o.is_schema() => states::empty(
                 "No longer followed",

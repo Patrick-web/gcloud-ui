@@ -9,7 +9,8 @@ use gcloud_ui::state::AppState;
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Entity, Role, TestAppContext, Window};
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
@@ -50,6 +51,22 @@ pub fn settings_for(project: &str) -> Settings {
     let mut s = Settings::default();
     s.visit(project);
     s
+}
+
+/// A made-up gcloud whose login state is the content of a file.
+pub fn gcloud(dir: &Path, state: &str) -> PathBuf {
+    let file = dir.join("login");
+    std::fs::write(&file, state).unwrap();
+    let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fake-gcloud/gcloud");
+    let path = dir.join("gcloud");
+    let script = format!(
+        "#!/bin/sh\nFAKE_GCLOUD_LOGIN_SECONDS=0 FAKE_GCLOUD_STATE='{}' exec '{}' \"$@\"\n",
+        file.display(),
+        real.display()
+    );
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
 }
 
 impl<'a> Ui<'a> {

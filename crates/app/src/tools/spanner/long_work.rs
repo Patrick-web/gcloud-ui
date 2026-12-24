@@ -6,17 +6,14 @@ use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
-pub const BACKUP: [&str; 6] = ["Backup", "Database", "State", "Size", "Made", "Expires"];
+pub const BACKUP: [&str; 6] = ["Backup", "State", "Size", "Made", "Expires", "Database"];
 pub const OPERATION: [&str; 6] = ["What", "Of", "State", "Started", "Took", "Details"];
 pub const DATABASE: [&str; 6] = ["Database", "Language", "State", "Old versions", "Made", "Dropping"];
 
-/// `24 Dec 2026, 08:03 (3 hours ago)`, sorted by time.
+/// `3 hours ago`, with the exact time behind it, sorted by time.
 fn moment(at: &str, now: OffsetDateTime, zone: UtcOffset) -> Item {
     match parse_time(at) {
-        Some(t) => Item::number(
-            t.unix_timestamp() as f64,
-            format!("{} ({})", date_time(at, zone), ago(t, now)),
-        ),
+        Some(t) => Item::number(t.unix_timestamp() as f64, ago(t, now)).exact(date_time(at, zone)),
         None => Item::text(""),
     }
 }
@@ -37,14 +34,13 @@ pub fn backup_row(b: &Backup, now: OffsetDateTime, zone: UtcOffset) -> Row {
     let act = |id, label, icon| Act { id, label, icon };
     let mut acts = vec![];
     if !is_making(b) {
-        acts.push(act("restore", "Restore to a new database…", IconName::ArchiveRestore));
+        acts.push(act("restore", "Restore…", IconName::ArchiveRestore));
         acts.push(act("delete", "Delete…", IconName::Trash));
     }
     Row {
         id: b.name.clone(),
         items: vec![
             Item::text(short_name(&b.name).to_string()),
-            Item::text(short_name(&b.database).to_string()),
             match is_making(b) {
                 true => Item::text("Being made").icon(IconName::Hourglass).tone(Tone::Busy),
                 false => Item::text("Ready").icon(IconName::CircleCheck).tone(Tone::Good),
@@ -59,6 +55,7 @@ pub fn backup_row(b: &Backup, now: OffsetDateTime, zone: UtcOffset) -> Row {
             } else {
                 expires
             },
+            Item::text(short_name(&b.database).to_string()),
         ],
         acts,
     }
@@ -135,7 +132,12 @@ pub fn database_row(d: &Database, now: OffsetDateTime, zone: UtcOffset) -> Row {
     Row {
         id: d.name.clone(),
         items: vec![
-            Item::text(short_name(&d.name).to_string()).opens(),
+            // One that speaks PostgreSQL opens in the browser.
+            match d.is_postgres() {
+                true => Item::text(short_name(&d.name).to_string()).icon(IconName::ExternalLink),
+                false => Item::text(short_name(&d.name).to_string()),
+            }
+            .opens(),
             Item::text(if d.is_postgres() { "PostgreSQL" } else { "GoogleSQL" }),
             state,
             Item::text(match d.version_retention_period.as_str() {

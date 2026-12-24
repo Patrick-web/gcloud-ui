@@ -10,7 +10,7 @@ use super::query_doc::QueryDoc;
 use super::state::{Doc, Look, Memory, Part, Tab as DocTab};
 use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
-use crate::state::{AppState, PaletteEntry};
+use crate::state::AppState;
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::{notice, states};
 use cloud_core::console;
@@ -31,7 +31,7 @@ use std::collections::HashMap;
 const ID: &str = "spanner";
 
 /// An open tab's own screen.
-enum Page {
+pub(super) enum Page {
     Table(Entity<TableDoc>),
     Query(Entity<QueryDoc>),
     Place(Entity<PlaceDoc>),
@@ -57,8 +57,8 @@ impl Page {
 }
 
 pub struct SpannerView {
-    common: Common,
-    memory: Memory,
+    pub(super) common: Common,
+    pub(super) memory: Memory,
     focus: FocusHandle,
     explorer: Option<Entity<Explorer>>,
     /// Shown in place of everything while no database is chosen.
@@ -129,7 +129,7 @@ impl SpannerView {
         cx.new(|cx| Picker::new(project, catalog, current, in_dialog, done, window, cx))
     }
 
-    fn on_picked(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_picked(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
         match picked {
             Picked::Database(name) => {
                 self.show_database(&name, window, cx);
@@ -149,7 +149,7 @@ impl SpannerView {
         self.picker = Some(self.new_picker(false, window, cx));
     }
 
-    fn pick_database(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pick_database(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.memory.database.is_some() {
             let picker = self.new_picker(true, window, cx);
             Picker::open(picker, window, cx);
@@ -207,7 +207,7 @@ impl SpannerView {
         }
     }
 
-    fn on_library(&mut self, event: &LibraryEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_library(&mut self, event: &LibraryEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             LibraryEvent::Open {
                 database,
@@ -382,7 +382,7 @@ impl SpannerView {
         }
     }
 
-    fn open_page(&mut self, doc: Doc, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_page(&mut self, doc: Doc, window: &mut Window, cx: &mut Context<Self>) {
         let name = match &doc {
             Doc::Table { table, .. } => table.clone(),
             Doc::Database { database } => short_name(database).to_string(),
@@ -394,7 +394,7 @@ impl SpannerView {
         self.focus_page(window, cx);
     }
 
-    fn open_place(&mut self, doc: Doc, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_place(&mut self, doc: Doc, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         self.open_page(doc, window, cx);
         if let Some(Page::Place(page)) = self.page() {
             page.clone().update(cx, |p, cx| match p.part() == part {
@@ -410,13 +410,13 @@ impl SpannerView {
         self.focus_page(window, cx);
     }
 
-    fn new_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn new_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(database) = self.memory.database.clone() {
             self.open_query(database, String::new(), window, cx);
         }
     }
 
-    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.memory.tabs.activate(index);
         self.settle(window, cx);
         self.focus_page(window, cx);
@@ -428,7 +428,7 @@ impl SpannerView {
         self.focus_page(window, cx);
     }
 
-    fn close(&mut self, ids: Vec<u64>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close(&mut self, ids: Vec<u64>, window: &mut Window, cx: &mut Context<Self>) {
         let docs = ids.iter().filter_map(|id| match self.pages.get(id) {
             Some((Page::Query(doc), _)) => Some((id, doc.read(cx))),
             _ => None,
@@ -469,14 +469,14 @@ impl SpannerView {
         self.focus_inside(window, cx);
     }
 
-    fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.memory.tabs.reopen().is_some() {
             self.settle(window, cx);
             self.focus_page(window, cx);
         }
     }
 
-    fn rename(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn rename(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.memory.tabs.get(id) else { return };
         let (name, view) = (tab.name.clone(), cx.entity());
         let done = move |name: String, window: &mut Window, cx: &mut App| {
@@ -519,7 +519,7 @@ impl SpannerView {
         }
     }
 
-    fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         if !self.memory.explorer {
             self.toggle_explorer(window, cx);
         }
@@ -528,7 +528,7 @@ impl SpannerView {
         }
     }
 
-    fn toggle_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.memory.explorer = !self.memory.explorer;
         let inside = self
             .explorer
@@ -543,18 +543,21 @@ impl SpannerView {
 
     // For the shell
 
-    fn page(&self) -> Option<&Page> {
+    pub(super) fn page(&self) -> Option<&Page> {
         let tab = self.memory.tabs.active()?;
         self.pages.get(&tab.id).map(|(p, _)| p)
     }
 
     /// Reads again what is looked at: the rows of the table in front, and the lists.
-    pub fn refresh(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Page::Table(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.reload(cx));
         }
         if let Some(Page::Place(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.reload(cx));
+        }
+        if let Some(Page::Query(doc)) = self.page() {
+            doc.clone().update(cx, |d, cx| d.resume(window, cx));
         }
         let database = self.memory.database.clone();
         self.common.catalog.update(cx, |c, cx| {
@@ -614,12 +617,17 @@ impl SpannerView {
         }
     }
 
-    pub fn palette(&self, _: &App) -> Vec<PaletteEntry> {
-        vec![]
+    fn active_place(&self) -> Option<(String, Option<String>)> {
+        page_of(&self.memory.tabs.active()?.doc)
     }
 
-    pub fn console_url(&self, _: &App) -> String {
+    pub fn console_url(&self, cx: &App) -> String {
         let project = &self.common.project;
+        if let Some(Page::Place(doc)) = self.page()
+            && let (Part::Backups, Some((instance, _))) = (doc.read(cx).part(), self.active_place())
+        {
+            return console::spanner_backups(project, short_name(&instance));
+        }
         match self.memory.tabs.active().map(|t| &t.doc) {
             Some(Doc::Table { database, table }) => self.common.console(database, Some(table)),
             Some(Doc::Instance { instance }) => console::spanner(project, Some(short_name(instance)), None, None),
@@ -642,12 +650,7 @@ impl SpannerView {
                 Doc::Instance { instance } => short_name(instance).to_string(),
                 other => short_name(other.database().unwrap_or_default()).to_string(),
             };
-            let icon = match &t.doc {
-                Doc::Table { .. } => IconName::Table2,
-                Doc::Query { .. } => IconName::SquareTerminal,
-                Doc::Database { .. } => IconName::Database,
-                Doc::Instance { .. } => IconName::Server,
-            };
+            let icon = t.doc.icon();
             let id = t.id;
             let unsaved = match self.pages.get(&id) {
                 Some((Page::Query(doc), _)) => doc.read(cx).unsaved(cx).is_some(),

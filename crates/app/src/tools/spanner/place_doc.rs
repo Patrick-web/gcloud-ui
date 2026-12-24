@@ -77,7 +77,9 @@ impl PlaceDoc {
         };
         let databases = listing("Databases", &long_work::DATABASE);
         let types = listing("Types", &["Type", "Used by"]);
-        let backups = listing("Backups", &long_work::BACKUP);
+        // On the page of a database that column would say the same on every line.
+        let known = long_work::BACKUP.len() - usize::from(database.is_some());
+        let backups = listing("Backups", &long_work::BACKUP[..known]);
         let operations = listing("Operations", &long_work::OPERATION);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let ddl = cx.new(|cx| DdlView::new(&common, database.as_deref().unwrap_or_default(), "DDL", window, cx));
@@ -299,7 +301,13 @@ impl PlaceDoc {
         let query = self.search.read(cx).value().trim().to_string();
         let (now, zone) = (OffsetDateTime::now_utc(), zone(&self.common, cx).0);
         let fit = |rows: Vec<Row>| rows.into_iter().filter(|r| r.matches(&query)).collect::<Vec<_>>();
-        let backups = self.backups_here().map(|b| backup_row(b, now, zone)).collect();
+        let known = long_work::BACKUP.len() - usize::from(self.database.is_some());
+        let backups = self.backups_here().map(|b| {
+            let mut row = backup_row(b, now, zone);
+            row.items.truncate(known);
+            row
+        });
+        let backups = backups.collect();
         let operations = self.operations_here().map(|o| operation_row(o, now, zone)).collect();
         let catalog = self.common.catalog.read(cx);
         let databases = catalog.databases(&self.instance).and_then(|d| d.get());
@@ -738,7 +746,7 @@ impl PlaceDoc {
             .pt_3()
             .gap_x_3()
             .flex_wrap()
-            .items_baseline()
+            .items_center()
             .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(name))
             .children(link.map(|title| {
                 Button::new("go-instance")
@@ -782,7 +790,7 @@ impl PlaceDoc {
             .child(div().flex_1())
             .when(self.part != Part::Ddl, |bar| {
                 bar.child(
-                    div().w(rems(14.)).child(
+                    div().w(rems(12.)).child(
                         Input::new(&self.search)
                             .small()
                             .cleanable(true)
@@ -791,44 +799,66 @@ impl PlaceDoc {
                     ),
                 )
             })
-            .when(matches!(self.part, Part::Databases | Part::Backups), |bar| {
-                bar.child(
-                    Button::new("back-up")
-                        .small()
-                        .outline()
-                        .icon(IconName::Archive)
-                        .label("Back up…")
-                        .loading(self.asking.is_some())
-                        .on_click(cx.listener(|this, _, window, cx| this.ask_backup(None, window, cx))),
-                )
-            })
             .children(self.render_acts(cx))
     }
 
-    /// What can be done with the selected line, beside the search. The same is in its menu.
+    /// What can be done here, and with the selected line. They keep their place when nothing is selected.
     fn render_acts(&self, cx: &mut Context<Self>) -> Vec<Button> {
-        let listing = self.listing().clone();
-        let Some((row, acts)) = listing.read(cx).selected_acts(cx) else {
-            return vec![];
+        let chosen = self.listing().read(cx).selected_acts(cx);
+        let row = chosen.as_ref().map(|c| c.0.clone());
+        let can = |id: &str| chosen.iter().flat_map(|c| &c.1).any(|a| a.id == id);
+        let button = |id: &'static str, label: &'static str, icon| {
+            Button::new(crate::ui::id(format!("act-{id}")))
+                .small()
+                .outline()
+                .icon(icon)
+                .label(label)
         };
-        acts.into_iter()
-            .map(|act| {
-                let (row, listing) = (row.clone(), listing.clone());
-                Button::new(crate::ui::id(format!("act-{}", act.id)))
-                    .small()
-                    .outline()
-                    .icon(act.icon)
-                    .label(act.label)
-                    .disabled(self.asking.is_some())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        let event = ListingEvent::Act {
-                            row: row.clone(),
-                            act: act.id,
-                        };
-                        this.on_listing(&listing, &event, window, cx);
-                    }))
-            })
-            .collect()
+        let back_up = {
+            let row = row.clone().filter(|_| self.part == Part::Databases);
+            button("back-up", "Back up…", IconName::Archive)
+                .loading(self.asking.is_some())
+                .on_click(cx.listener(move |this, _, window, cx| this.ask_backup(row.clone(), window, cx)))
+        };
+        let with_row = |id: &'static str, label, icon, hint: &'static str, cx: &mut Context<Self>| {
+            let (row, can) = (row.clone(), can(id));
+            button(id, label, icon)
+                .disabled(!can || self.asking.is_some())
+                .when(!can, |b| b.tooltip(hint))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let Some(row) = row.clone() else { return };
+                    let listing = this.listing().clone();
+                    this.on_listing(&listing, &ListingEvent::Act { row, act: id }, window, cx);
+                }))
+        };
+        match self.part {
+            Part::Databases => vec![back_up],
+            Part::Backups => vec![
+                back_up,
+                with_row(
+                    "restore",
+                    "Restore…",
+                    IconName::ArchiveRestore,
+                    "Select a backup that is ready",
+                    cx,
+                ),
+                with_row(
+                    "delete",
+                    "Delete…",
+                    IconName::Trash,
+                    "Select a backup that is ready",
+                    cx,
+                ),
+            ],
+            Part::Operations => vec![with_row(
+                "cancel",
+                "Cancel…",
+                IconName::CircleX,
+                "Select work that is still running",
+                cx,
+            )],
+            _ => vec![],
+        }
     }
 
     fn listing(&self) -> &Entity<Listing> {

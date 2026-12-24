@@ -2306,17 +2306,17 @@ fn backups_are_listed_sorted_and_found(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     page(&mut ui, "Backups of orders");
     ui.until_label("nightly-2026-12-23");
-    let row = line(&mut ui, "nightly-2026-12-23", 6);
-    assert_eq!(row[1..4], ["orders", "Ready", "39.0 GB"]);
-    assert!(row[4].ends_with("(9 hours ago)"), "{row:?}");
-    assert!(row[5].ends_with("(in 29 days)"), "{row:?}");
+    let row = line(&mut ui, "nightly-2026-12-23", 5);
+    assert_eq!(row[1..3], ["Ready", "39.0 GB"]);
+    assert!(row[3].starts_with("9 hours ago, "), "{row:?}");
+    assert!(row[4].starts_with("in 29 days, "), "{row:?}");
     ui.click("sort-Backups-Size");
     ui.settle();
     assert!(cells(&mut ui)[0].starts_with("quarterly-archive"), "the smallest first");
     ui.press("alt-cmd-f");
     ui.input("pricing");
     ui.settle();
-    assert_eq!(cells(&mut ui).len(), 6);
+    assert_eq!(cells(&mut ui).len(), 5);
     ui.input("zzz");
     ui.until_label("Nothing fits the search");
 }
@@ -2345,7 +2345,7 @@ fn a_backup_is_made_with_a_name_and_a_time_that_are_checked(cx: &mut TestAppCont
     let mut ui = editing(false, cx);
     page(&mut ui, "Backups of orders");
     ui.until_label("nightly-2026-12-23");
-    ui.click("back-up");
+    ui.click("act-back-up");
     ui.until_label("Keep for how many days");
     ui.input("Before Launch");
     ui.settle();
@@ -2375,9 +2375,7 @@ fn a_backup_is_made_with_a_name_and_a_time_that_are_checked(cx: &mut TestAppCont
     );
     ui.press("enter");
     ui.until_label("Being made");
-    ui.press("cmd-b");
-    ui.settle();
-    assert!(line(&mut ui, "before-launch", 6)[5].ends_with("(in 13 days)"));
+    assert!(line(&mut ui, "before-launch", 5)[4].starts_with("in 13 days, "));
 }
 
 #[gpui_kit::test]
@@ -2385,7 +2383,7 @@ fn changing_backups_needs_editing(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     page(&mut ui, "Backups of orders");
     ui.until_label("nightly-2026-12-23");
-    ui.click("back-up");
+    ui.click("act-back-up");
     ui.until_label("Switch editing on");
     ui.press("escape");
     ui.until_gone("Switch editing on");
@@ -2467,7 +2465,7 @@ fn a_backup_in_production_is_deleted_after_its_name_is_typed(cx: &mut TestAppCon
             .iter()
             .any(|e| e.label() == Some("before-pricing-migration"))
     });
-    assert_eq!(cells(&mut ui).len(), 18, "the others stay");
+    assert_eq!(cells(&mut ui).len(), 15, "the others stay");
 }
 
 #[gpui_kit::test]
@@ -2531,9 +2529,311 @@ fn an_instance_lists_its_databases_and_leads_to_them(cx: &mut TestAppContext) {
     assert_eq!((row[3].as_str(), row[5].as_str()), ("Kept for 3 days", "Protected"));
     let facts = ui.find("place").unwrap().label().unwrap().to_string();
     assert!(facts.contains("3 nodes"), "{facts}");
+    ui.click_role(Role::Tab, "Backups");
+    ui.until_label("nightly-2026-12-23");
+    let backup = line(&mut ui, "nightly-2026-12-23", 6);
+    assert_eq!((backup[1].as_str(), backup[5].as_str()), ("Ready", "orders"));
+    ui.click_role(Role::Tab, "Databases");
     ui.click_label("Open orders");
     ui.until("the DDL", |w, _| {
         !w.find_all_by_role(Role::MultilineTextInput).is_empty()
     });
     assert!(active_tab(&mut ui).starts_with("orders"), "{}", active_tab(&mut ui));
+}
+
+// Cmd+K
+
+fn find_anything(ui: &mut Ui, text: &str) {
+    ui.press("cmd-k");
+    ui.input(text);
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn the_palette_opens_tables_databases_tabs_and_saved_queries(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    find_anything(&mut ui, "payments");
+    ui.press("enter");
+    ui.until("the table", |w, _| w.try_find("shown-sql").is_some());
+    assert_eq!(active_tab(&mut ui), "Payments in orders");
+    // A query, kept under a name.
+    find_anything(&mut ui, "new query");
+    ui.press("enter");
+    ui.settle();
+    ui.input("SELECT 7 AS Seven");
+    ui.press("cmd-s");
+    ui.until_label("Name");
+    ui.press("cmd-a");
+    ui.input("Seven dwarfs");
+    ui.press("enter");
+    ui.settle();
+    // A tab that is open.
+    find_anything(&mut ui, "payments open tab");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(active_tab(&mut ui), "Payments in orders");
+    // The saved query again, after its tab was closed.
+    find_anything(&mut ui, "seven dwarfs open tab");
+    ui.press("enter");
+    ui.settle();
+    ui.press("cmd-w");
+    ui.settle();
+    assert_eq!(tabs(&mut ui).len(), 1);
+    find_anything(&mut ui, "seven dwarfs");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(sql(&mut ui), "SELECT 7 AS Seven");
+    // A database of another instance, not looked at before.
+    ui.press("cmd-k");
+    ui.until("the list", |w, _| w.try_find("palette-gap-0").is_none());
+    ui.input("web-events");
+    ui.settle();
+    ui.press("enter");
+    ui.until("the other tables", |w, _| {
+        w.find_all_by_role(Role::Button)
+            .iter()
+            .any(|e| e.label() == Some("Database web-events in Analytics replica"))
+    });
+}
+
+#[gpui_kit::test]
+fn the_palette_does_what_the_tab_in_front_can(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    find_anything(&mut ui, "schema of this");
+    ui.press("enter");
+    ui.until("the schema", |w, _| w.try_find("schema").is_some());
+    find_anything(&mut ui, "new query");
+    ui.press("enter");
+    ui.settle();
+    ui.input("select 1 as One");
+    find_anything(&mut ui, "format the sql");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(sql(&mut ui), "SELECT 1 AS One");
+    find_anything(&mut ui, "run the statement");
+    ui.press("enter");
+    ui.until_text("1 row");
+    find_anything(&mut ui, "backups of orders");
+    ui.press("enter");
+    ui.until_label("nightly-2026-12-23");
+    find_anything(&mut ui, "hide the table list");
+    ui.press("enter");
+    ui.settle();
+    assert!(!ui.shows("Find a table"));
+}
+
+#[gpui_kit::test]
+fn the_palette_says_when_something_of_the_tool_is_missing(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.fake
+        .fault(Fault::new("analytics-replica/databases", FaultKind::Forbidden));
+    ui.press("cmd-k");
+    ui.until("the note", |w, _| {
+        w.try_find("palette-gap-0")
+            .is_some_and(|e| e.label().is_some_and(|l| l.contains("did not load")))
+    });
+    ui.input("web-events");
+    ui.settle();
+    assert!(ui.shows("Nothing matches yet"));
+}
+
+#[gpui_kit::test]
+fn many_tables_do_not_hide_the_rest_of_the_palette(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    find_anything(&mut ui, "warehouse");
+    ui.until("the databases", |w, _| w.try_find("palette-gap-0").is_none());
+    ui.press("enter");
+    ui.until_text("Tables, 3");
+    ui.press("cmd-k");
+    ui.settle();
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(offered.iter().any(|o| o.starts_with("New query")), "{offered:?}");
+    // On to the last one, which is a project and not table number 60.
+    for _ in 0..60 {
+        ui.press("down");
+        if ui
+            .labels_of(Role::ListBoxOption)
+            .iter()
+            .any(|o| o.ends_with("services-prod"))
+        {
+            return;
+        }
+    }
+    panic!("{:?}", ui.labels_of(Role::ListBoxOption));
+}
+
+// Links, and what stays
+
+fn console_link(ui: &mut Ui) -> String {
+    ui.press("cmd-shift-o");
+    ui.settle();
+    let url = ui.cx.opened_url().unwrap();
+    let base = "https://console.cloud.google.com/spanner/instances";
+    let end = format!("?project={PROD}");
+    let rest = url.strip_prefix(base).and_then(|u| u.strip_suffix(&end));
+    rest.unwrap_or_else(|| panic!("{url}")).to_string()
+}
+
+#[gpui_kit::test]
+fn every_page_has_a_link_to_the_same_place_in_the_console(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let orders = "/commerce-main/databases/orders/details/tables";
+    assert_eq!(console_link(&mut ui), orders);
+    open_table(&mut ui, "sales.Invoices");
+    assert_eq!(console_link(&mut ui), format!("{orders}/sales.Invoices/details"));
+    write(&mut ui, "SELECT 1");
+    assert_eq!(console_link(&mut ui), orders);
+    page(&mut ui, "Backups of orders");
+    ui.until_label("nightly-2026-12-23");
+    assert_eq!(console_link(&mut ui), "/commerce-main/details/backups");
+    page(&mut ui, "DDL of orders");
+    assert_eq!(console_link(&mut ui), orders);
+    page(&mut ui, "Instance Commerce main");
+    assert_eq!(console_link(&mut ui), "/commerce-main/details/databases");
+    // A table in the list that is not open.
+    ui.with(|w, cx| w.right_click("table-Payments", cx));
+    ui.click_role(Role::MenuItem, "Open in the web console");
+    let url = ui.cx.opened_url().unwrap();
+    assert!(url.contains("/tables/Payments/details?"), "{url}");
+}
+
+/// The cells of the rows in view.
+fn cell_labels(ui: &mut Ui) -> Vec<String> {
+    ui.labels_of(Role::GridCell)
+}
+
+fn project(ui: &mut Ui, id: &str) {
+    ui.press("cmd-p");
+    ui.input(id);
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(ui.project().as_deref(), Some(id));
+}
+
+#[gpui_kit::test]
+fn another_project_and_back_keeps_everything(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    // A table, sorted and scrolled, with a row selected.
+    open_table(&mut ui, "Events");
+    header(&mut ui, "Kind");
+    ui.settle();
+    ui.until("the rows", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    let first = cell_labels(&mut ui)[0].clone();
+    ui.click_role(Role::GridCell, &first);
+    for _ in 0..3 {
+        ui.press("pagedown");
+    }
+    let seen = cell_labels(&mut ui);
+    assert_ne!(seen[0], first, "it scrolled");
+    let table_sql = shown_sql(&mut ui);
+    // A query with rows, and a change that is not saved.
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "7 rows");
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    let before = (tabs(&mut ui), active_tab(&mut ui), sql(&mut ui), cell_labels(&mut ui));
+    let asked = ui.fake.count(SQL);
+
+    project(&mut ui, STAGING);
+    assert!(ui.find("commit").is_none());
+    project(&mut ui, PROD);
+
+    let after = (tabs(&mut ui), active_tab(&mut ui), sql(&mut ui), cell_labels(&mut ui));
+    assert_eq!(after, before);
+    assert_eq!(ui.fake.open_transactions(), 1, "still open");
+    ui.click_role(Role::Tab, "Query 1 in orders");
+    assert!(result(&mut ui).starts_with("7 rows"), "{}", result(&mut ui));
+    ui.click_role(Role::Tab, "Events in orders");
+    assert_eq!((cell_labels(&mut ui), shown_sql(&mut ui)), (seen, table_sql));
+    assert_eq!(ui.fake.count(SQL), asked, "nothing ran again");
+    ui.click_role(Role::Tab, "Query 2 in orders, not saved yet");
+    ui.click("commit");
+    ui.until("the end of it", |w, _| w.try_find("commit").is_none());
+    assert_eq!(ui.fake.open_transactions(), 0);
+}
+
+#[gpui_kit::test]
+fn an_answer_for_a_table_that_was_left_is_dropped(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.fake.fault(Fault::new(SQL, FaultKind::Slow(1_500)).times(1));
+    ui.click("table-Customers");
+    ui.settle();
+    ui.click("table-Payments");
+    ui.until("the payments", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    let sql = shown_sql(&mut ui);
+    assert!(sql.contains("FROM Payments"), "{sql}");
+    let seen = cell_labels(&mut ui);
+    let started = std::time::Instant::now();
+    while started.elapsed().as_millis() < 1_800 {
+        ui.settle();
+    }
+    assert_eq!(cell_labels(&mut ui), seen, "the older answer changed nothing");
+    assert!(!ui.fake.abandoned().is_empty(), "and its request was stopped");
+}
+
+#[gpui_kit::test]
+fn a_query_goes_on_after_signing_in_again(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = support::gcloud(tools.path(), "in");
+    let settings = with_database(PROD, "commerce-main", "orders");
+    let mut ui = Ui::start(settings, Some(path), FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "7 rows");
+    let rows = cell_labels(&mut ui);
+    std::fs::write(tools.path().join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    let text = "SELECT Name FROM Customers ORDER BY Name LIMIT 9";
+    replace_sql(&mut ui, text);
+    ui.press("cmd-enter");
+    ui.until_text("session has expired");
+    assert_eq!(sql(&mut ui), text);
+    assert_eq!(cell_labels(&mut ui), rows, "the rows of before stay");
+
+    ui.fake.clear_faults();
+    ui.click("trouble-action");
+    until_result(&mut ui, "9 rows");
+    assert_eq!(sql(&mut ui), text);
+}
+
+#[gpui_kit::test]
+fn a_change_does_not_run_by_itself_after_signing_in(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = support::gcloud(tools.path(), "in");
+    let settings = with_database(PROD, "commerce-main", "orders");
+    let mut ui = Ui::start(settings, Some(path), FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    std::fs::write(tools.path().join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until_text("session has expired");
+    ui.fake.clear_faults();
+    ui.click("trouble-action");
+    ui.until("the login", |w, _| w.try_find("trouble").is_none());
+    ui.settle();
+    assert!(ui.find("query-error").is_some(), "it still says why it did not run");
+    assert_eq!(ui.fake.open_transactions(), 0);
+    assert_eq!(sql(&mut ui), ONE_ORDER);
+}
+
+#[gpui_kit::test]
+fn sessions_that_spanner_forgot_are_replaced(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Customers");
+    ui.fake.fault(Fault::new(SQL, FaultKind::SessionsLost).times(1));
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "7 rows");
+    assert!(ui.find("query-error").is_none() && ui.find("trouble").is_none());
 }

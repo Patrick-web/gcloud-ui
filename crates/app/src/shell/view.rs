@@ -19,12 +19,13 @@ use gpui_kit::{
     div,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 
 pub struct Shell {
     pub(super) state: ShellState,
     pub(super) focus: FocusHandle,
     /// Every tool that was opened, by project and tool. Kept, so nothing is lost by switching.
-    pub(super) tools: HashMap<(String, usize), Box<dyn Tool>>,
+    pub(super) tools: HashMap<(String, usize), Rc<dyn Tool>>,
     login: Option<Task<()>>,
     listing: Option<Task<()>>,
     switcher: Option<Entity<Switcher>>,
@@ -164,7 +165,7 @@ impl Shell {
     }
 
     pub(super) fn current(&self) -> Option<&dyn Tool> {
-        self.tools.get(&self.current_key()?).map(Box::as_ref)
+        self.tools.get(&self.current_key()?).map(Rc::as_ref)
     }
 
     pub(super) fn screen(&self) -> Screen {
@@ -314,7 +315,7 @@ impl Shell {
             && !self.tools.contains_key(&key)
         {
             let tool = (TOOLS[key.1].open)(&key.0, window, cx);
-            self.tools.insert(key, tool);
+            self.tools.insert(key, tool.into());
         }
     }
 
@@ -350,8 +351,11 @@ impl Shell {
 
     pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shell = cx.entity();
-        let palette = cx.new(|cx| Palette::new(shell, window, cx));
-        Palette::open(palette, window, cx);
+        // The palette asks the tools of the shell, which is in use until this returns.
+        window.defer(cx, move |window, cx| {
+            let palette = cx.new(|cx| Palette::new(shell, window, cx));
+            Palette::open(palette, window, cx);
+        });
     }
 
     pub(super) fn toggle_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {

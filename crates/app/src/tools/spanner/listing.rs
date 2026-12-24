@@ -7,6 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -51,6 +52,8 @@ impl Tone {
 #[derive(Debug, Clone)]
 pub struct Item {
     text: SharedString,
+    /// The whole of what `text` says roughly.
+    exact: Option<SharedString>,
     order: Order,
     code: bool,
     icon: Option<IconName>,
@@ -67,6 +70,7 @@ impl Item {
                 false => Order::Text(text.to_lowercase()),
             },
             text,
+            exact: None,
             code: false,
             icon: None,
             tone: Tone::Plain,
@@ -92,6 +96,16 @@ impl Item {
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
+    }
+
+    /// Shown when pointed at, and what is copied.
+    pub fn exact(mut self, exact: impl Into<SharedString>) -> Self {
+        self.exact = Some(exact.into());
+        self
+    }
+
+    fn copied(&self) -> &SharedString {
+        self.exact.as_ref().unwrap_or(&self.text)
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -125,7 +139,9 @@ impl Row {
     /// One of its texts has the search in it.
     pub fn matches(&self, query: &str) -> bool {
         let query = query.to_lowercase();
-        self.items.iter().any(|i| i.text.to_lowercase().contains(&query))
+        self.items
+            .iter()
+            .any(|i| i.text.to_lowercase().contains(&query) || i.copied().to_lowercase().contains(&query))
     }
 }
 
@@ -214,7 +230,7 @@ impl Things {
     }
 
     fn line(&self, row: usize) -> String {
-        let texts: Vec<&str> = self.rows[row].items.iter().map(|i| i.text.as_ref()).collect();
+        let texts: Vec<&str> = self.rows[row].items.iter().map(|i| i.copied().as_ref()).collect();
         texts.join("\t")
     }
 }
@@ -290,6 +306,10 @@ impl TableDelegate for Things {
         let number = self.heads[col].number;
         let colour = i.tone.colour(cx);
         h_flex()
+            .id("cell")
+            .when_some(i.exact.clone(), |c, exact| {
+                c.tooltip(move |window, cx| Tooltip::new(exact.clone()).build(window, cx))
+            })
             .size_full()
             .min_w_0()
             .px_2()
@@ -333,7 +353,11 @@ impl TableDelegate for Things {
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
-        Some(self.rows.get(row)?.items.get(col)?.text.clone())
+        let i = self.rows.get(row)?.items.get(col)?;
+        Some(match &i.exact {
+            Some(exact) => format!("{}, {exact}", i.text).into(),
+            None => i.text.clone(),
+        })
     }
 
     fn row_label(&self, row: usize, _: &App) -> Option<SharedString> {
@@ -341,7 +365,7 @@ impl TableDelegate for Things {
     }
 
     fn cell_text(&self, row: usize, col: usize, _: &App) -> String {
-        self.rows[row].items[col].text.to_string()
+        self.rows[row].items[col].copied().to_string()
     }
 
     fn context_menu(
@@ -366,7 +390,7 @@ impl TableDelegate for Things {
         let cell = self
             .pointed
             .take()
-            .and_then(|c| Some((self.heads.get(c)?.name, line.items[c].text.to_string())));
+            .and_then(|c| Some((self.heads.get(c)?.name, line.items[c].copied().to_string())));
         let whole = self.line(row);
         let menu = menu
             .when_some(cell.filter(|c| !c.1.is_empty()), |menu, (name, text)| {

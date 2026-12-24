@@ -39,13 +39,13 @@ wait 300
 click label:"Backups"
 !until 10 label:"nightly-2026-12-23"
 wait 300
-click label:"nightly-2026-12-23"
+click label:"nightly-2026-12-23" nth=0
 wait 200
 !photo spanner/backups
 click label:"Operations"
 !until 10 label:"Schema change"
 wait 300
-click label:"Schema change"
+click label:"Schema change" nth=0
 wait 200
 !photo spanner/operations
 # The page of the instance
@@ -53,3 +53,46 @@ click id:go-instance
 !until 10 label:"legacy-billing"
 wait 300
 !photo spanner/instance
+click label:"Backups"
+wait 300
+!photo spanner/instance-backups
+click id:act-back-up
+wait 300
+!snap spanner/back-up-read-only
+click label:"Switch editing on"
+wait 500
+click id:act-back-up
+!until 5 id:form-says
+wait 300
+!photo spanner/back-up
+key cmd-a
+type My backup
+wait 200
+!snap spanner/back-up-wrong
+key escape
+wait 400
+click label:"before-pricing-migration" nth=0
+click id:act-restore
+!until 5 id:form-says
+wait 300
+!photo spanner/restore
+key escape
+wait 400
+click id:act-delete
+wait 400
+!photo spanner/backup-delete
+key escape
+wait 400
+click label:"Operations"
+wait 400
+click label:"Schema change" nth=0
+click id:act-cancel
+wait 400
+!snap spanner/operation-cancel
+key escape
+wait 400
+!fault backups forbidden 1
+click label:"Backups"
+key cmd-r
+wait 800
+!photo spanner/backups-stale

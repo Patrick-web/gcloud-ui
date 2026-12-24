@@ -5,11 +5,11 @@ use super::settings_view::set_appearance;
 use super::state::Screen;
 use super::view::Shell;
 use crate::state::{AppState, PaletteEntry};
-use crate::tools::TOOLS;
+use crate::tools::{TOOLS, Tool};
 use cloud_core::settings::Appearance;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
-use gpui_kit::{App, Entity, Window};
+use gpui_kit::{App, Entity, Subscription, Window};
 use std::rc::Rc;
 
 /// The palette group of the shell's own commands.
@@ -56,28 +56,58 @@ fn looks() -> Vec<(&'static str, PaletteEntry)> {
 }
 
 impl Shell {
+    /// The tools that are open in this project, the current one first.
+    fn open_tools(&self) -> Vec<(usize, &dyn Tool)> {
+        let Some(project) = self.state.project.as_ref().filter(|_| self.screen() == Screen::Tool) else {
+            return vec![];
+        };
+        let mine = self.tools.iter().filter(|((p, _), _)| p == project);
+        let mut open: Vec<(usize, &dyn Tool)> = mine.map(|((_, i), t)| (*i, t.as_ref())).collect();
+        open.sort_by_key(|(i, _)| (*i != self.state.tool, *i));
+        open
+    }
+
+    /// The palette is open: the tools load what they offer, and tell when that changes.
+    pub(super) fn feed_palette(
+        shell: &Entity<Self>,
+        changed: impl Fn(&mut App) + Clone + 'static,
+        cx: &mut App,
+    ) -> Vec<Subscription> {
+        let feeds: Vec<_> = shell.read(cx).open_tools().iter().map(|(i, _)| *i).collect();
+        let project = shell.read(cx).state.project.clone().unwrap_or_default();
+        let mut out = vec![];
+        for i in feeds {
+            // A tool may need the shell while it starts to load.
+            let Some(tool) = shell.read(cx).tools.get(&(project.clone(), i)).cloned() else {
+                continue;
+            };
+            out.push(tool.feed_palette(Box::new(changed.clone()), cx));
+        }
+        out
+    }
+
+    pub(super) fn palette_gaps(&self, cx: &App) -> Vec<String> {
+        self.open_tools()
+            .iter()
+            .filter_map(|(_, t)| t.palette_gap(cx))
+            .collect()
+    }
+
     /// `shell` is this very entity: the entries run long after this borrow has ended.
     pub(super) fn palette_entries(&self, shell: &Entity<Self>, cx: &App) -> Vec<(&'static str, PaletteEntry)> {
         let mut out = vec![];
-        if self.screen() == Screen::Tool
-            && let Some(project) = &self.state.project
-        {
-            // The current tool first, then the others that are open in this project.
-            let mut open: Vec<_> = self.tools.iter().filter(|((p, _), _)| p == project).collect();
-            open.sort_by_key(|((_, t), _)| (*t != self.state.tool, *t));
-            for ((_, index), tool) in open {
-                for mut entry in tool.palette(cx) {
-                    let (shell, index, run) = (shell.clone(), *index, entry.run.clone());
-                    entry.run = Rc::new(move |window, cx| {
-                        shell.update(cx, |s, cx| {
-                            if s.state.tool != index {
-                                s.select_tool(index, window, cx)
-                            }
-                        });
-                        run(window, cx);
+        for (index, tool) in self.open_tools() {
+            for mut entry in tool.palette(cx) {
+                let (shell, run) = (shell.clone(), entry.run.clone());
+                entry.run = Rc::new(move |window, cx| {
+                    shell.update(cx, |s, cx| {
+                        if s.state.tool != index {
+                            s.select_tool(index, window, cx)
+                        }
                     });
-                    out.push((TOOLS[index].name, entry));
-                }
+                    run(window, cx);
+                });
+                out.push((TOOLS[index].name, entry));
             }
         }
         let command = |label: &'static str,

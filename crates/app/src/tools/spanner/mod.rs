@@ -9,6 +9,7 @@ mod grid;
 mod library;
 mod listing;
 mod long_work;
+mod offers;
 mod params;
 mod picker;
 mod place_doc;
@@ -28,7 +29,7 @@ mod view;
 use super::{Tool, ToolInfo};
 use crate::state::PaletteEntry;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyView, App, AppContext as _, Entity, Window};
+use gpui_kit::{AnyView, App, AppContext as _, Entity, Subscription, Window};
 use std::rc::Rc;
 use view::SpannerView;
 
@@ -88,7 +89,16 @@ impl Tool for Spanner {
     }
 
     fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
-        self.0.read(cx).palette(cx)
+        self.0.read(cx).palette(&self.0, cx)
+    }
+
+    fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription {
+        self.0.update(cx, |v, cx| v.want_all(cx));
+        cx.observe(&self.0, move |_, cx| changed(cx))
+    }
+
+    fn palette_gap(&self, cx: &App) -> Option<String> {
+        self.0.read(cx).palette_gap(cx)
     }
 
     fn console_url(&self, cx: &App) -> String {

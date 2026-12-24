@@ -5,7 +5,7 @@ pub mod spanner;
 use crate::shell::actions::Shortcut;
 use crate::state::PaletteEntry;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyView, App, Window};
+use gpui_kit::{AnyView, App, Subscription, Window};
 
 pub struct ToolInfo {
     pub id: &'static str,
@@ -37,6 +37,10 @@ pub trait Tool {
     fn abandon(&self, cx: &mut App);
     /// Resources and actions for the palette.
     fn palette(&self, cx: &App) -> Vec<PaletteEntry>;
+    /// The palette is open: loads what it offers, and tells when that changes.
+    fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription;
+    /// What the palette may miss, and why.
+    fn palette_gap(&self, cx: &App) -> Option<String>;
     /// The page of the web console that shows the same thing.
     fn console_url(&self, cx: &App) -> String;
 }

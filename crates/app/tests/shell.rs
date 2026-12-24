@@ -9,26 +9,10 @@ use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use support::{Ui, settings_for};
+use support::{Ui, gcloud, settings_for};
 
 const PROD: &str = fakecloud::PROD;
 const STAGING: &str = fakecloud::STAGING;
-
-/// A made-up gcloud whose login state is the content of a file.
-fn gcloud(dir: &Path, state: &str) -> PathBuf {
-    let file = dir.join("login");
-    std::fs::write(&file, state).unwrap();
-    let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fake-gcloud/gcloud");
-    let path = dir.join("gcloud");
-    let script = format!(
-        "#!/bin/sh\nFAKE_GCLOUD_LOGIN_SECONDS=0 FAKE_GCLOUD_STATE='{}' exec '{}' \"$@\"\n",
-        file.display(),
-        real.display()
-    );
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
 
 #[gpui_kit::test]
 fn the_app_lists_spanner_instances_of_the_last_project(cx: &mut TestAppContext) {

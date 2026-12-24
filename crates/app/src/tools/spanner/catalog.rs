@@ -29,6 +29,8 @@ pub struct Catalog {
     described: HashMap<String, Load<Arc<Described>>>,
     /// Descriptor files that the user picked, by database.
     files: HashMap<String, PathBuf>,
+    /// The databases of instances that are not known yet are wanted too.
+    all: bool,
 }
 
 pub fn api(cx: &App) -> Arc<dyn SpannerApi> {
@@ -67,6 +69,15 @@ impl Catalog {
         load::start(self, cx, place, async move { api.databases(&instance).await });
     }
 
+    /// The databases of every instance, also of those that are still to come.
+    pub fn want_databases(&mut self, cx: &mut Context<Self>) {
+        self.all = true;
+        if self.instances.value.is_idle() {
+            self.load_instances(cx);
+        }
+        self.need_databases(cx);
+    }
+
     /// Loads the databases of every instance that was not asked yet.
     pub fn need_databases(&mut self, cx: &mut Context<Self>) {
         let missing: Vec<String> = self
@@ -98,6 +109,11 @@ impl Catalog {
 
     pub fn schema(&self, database: &str) -> Option<&Load<Arc<Schema>>> {
         self.schemas.get(database)
+    }
+
+    pub fn known_schemas(&self) -> Vec<(String, Arc<Schema>)> {
+        let all = self.schemas.iter();
+        all.filter_map(|(d, s)| Some((d.clone(), s.get()?.clone()))).collect()
     }
 
     pub fn ready_schema(&self, database: &str) -> Option<Arc<Schema>> {

@@ -4,6 +4,7 @@ use cloud_core::spanner::filter::Filter;
 use cloud_core::spanner::page::Sort;
 use cloud_core::spanner::request::Param;
 use cloud_core::spanner::schema::{Schema, TableKind};
+use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -21,6 +22,15 @@ impl Doc {
         match self {
             Doc::Table { database, .. } | Doc::Query { database, .. } | Doc::Database { database } => Some(database),
             Doc::Instance { .. } => None,
+        }
+    }
+
+    pub fn icon(&self) -> IconName {
+        match self {
+            Doc::Table { .. } => IconName::Table2,
+            Doc::Query { .. } => IconName::SquareTerminal,
+            Doc::Database { .. } => IconName::Database,
+            Doc::Instance { .. } => IconName::Server,
         }
     }
 }
