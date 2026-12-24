@@ -295,14 +295,8 @@ tests = ['a_backup_in_production_is_deleted_after_its_name_is_typed']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/place_doc.rs"
-find = '''if watched && this.is_moving()'''
-replace = '''if false && this.is_moving()'''
-tests = ['operations_show_their_progress_and_refresh_while_one_runs']
-
-[[mutant]]
-file = "crates/app/src/tools/spanner/place_doc.rs"
-find = '''if watched && this.is_moving()'''
-replace = '''if this.is_moving()'''
+find = '''if this.is_moving() && !this.is_busy()'''
+replace = '''if false && !this.is_busy()'''
 tests = ['operations_show_their_progress_and_refresh_while_one_runs']
 
 [[mutant]]

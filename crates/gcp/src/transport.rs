@@ -17,7 +17,12 @@ const MAX_PAGES: usize = 1000;
 
 /// Where requests go. Google, or a test server on this machine.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Endpoint(Option<String>);
+pub struct Endpoint {
+    /// Nothing means Google itself.
+    base: Option<String>,
+    /// The stand-in serves every host, so the host goes in front of the path. An emulator is one host.
+    one_host: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndpointError(pub String);
@@ -36,7 +41,10 @@ impl std::error::Error for EndpointError {}
 
 impl Endpoint {
     pub fn google() -> Self {
-        Self(None)
+        Self {
+            base: None,
+            one_host: false,
+        }
     }
 
     /// Accepts loopback addresses only. See docs/decisions/0004-endpoint-override.md.
@@ -52,16 +60,25 @@ impl Endpoint {
         if !loopback || !matches!(url.scheme(), "http" | "https") {
             return Err(refuse());
         }
-        Ok(Self(Some(base.trim_end_matches('/').to_string())))
+        Ok(Self {
+            base: Some(base.trim_end_matches('/').to_string()),
+            one_host: false,
+        })
+    }
+
+    /// One of Google's own emulators, which serves a single service. Loopback only, as `local`.
+    pub fn emulator(base: &str) -> Result<Self, EndpointError> {
+        Self::local(base).map(|e| Self { one_host: true, ..e })
     }
 
     pub fn is_google(&self) -> bool {
-        self.0.is_none()
+        self.base.is_none()
     }
 
     fn url(&self, host: &str, path: &str) -> String {
-        match &self.0 {
+        match &self.base {
             None => format!("https://{host}{path}"),
+            Some(base) if self.one_host => format!("{base}{path}"),
             Some(base) => format!("{base}/{host}{path}"),
         }
     }
@@ -69,7 +86,7 @@ impl Endpoint {
     /// Moves an absolute Google URL, such as an upload session, to this endpoint.
     pub fn rebase(&self, url: &str) -> String {
         match url.strip_prefix("https://").and_then(|r| r.split_once('/')) {
-            Some((host, rest)) if self.0.is_some() => self.url(host, &format!("/{rest}")),
+            Some((host, rest)) if self.base.is_some() => self.url(host, &format!("/{rest}")),
             _ => url.to_string(),
         }
     }
@@ -360,6 +377,7 @@ mod tests {
             "nonsense",
         ] {
             assert!(Endpoint::local(bad).is_err(), "{bad}");
+            assert!(Endpoint::emulator(bad).is_err(), "{bad}");
         }
     }
 

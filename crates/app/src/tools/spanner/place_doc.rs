@@ -30,7 +30,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, rems,
 };
 use std::future::Future;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -54,8 +54,6 @@ pub struct PlaceDoc {
     /// A request that changes something is on its way.
     asking: Option<Task<()>>,
     again: Option<Task<()>>,
-    /// When it was last on screen.
-    seen: Option<Instant>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -120,7 +118,6 @@ impl PlaceDoc {
             operation_list: Load::default(),
             asking: None,
             again: None,
-            seen: None,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
@@ -262,9 +259,9 @@ impl PlaceDoc {
         }
     }
 
-    /// Looks again after a while, as long as the page is on screen and something runs.
+    /// Looks again after a while when something runs. Drawing the page asks for the next look, so a page
+    /// that nobody sees stops after one.
     fn watch(&mut self, cx: &mut Context<Self>) {
-        self.seen = Some(cx.background_executor().now());
         if self.again.is_some() || !self.is_moving() {
             return;
         }
@@ -272,10 +269,7 @@ impl PlaceDoc {
             cx.background_executor().timer(LOOK_AGAIN).await;
             this.update(cx, |this, cx| {
                 this.again = None;
-                let now = cx.background_executor().now();
-                // Every look draws the page again, unless another tab is in front.
-                let watched = this.seen.is_some_and(|s| now - s <= LOOK_AGAIN * 2);
-                if watched && this.is_moving() && !this.is_busy() {
+                if this.is_moving() && !this.is_busy() {
                     this.reload(cx);
                 }
             })

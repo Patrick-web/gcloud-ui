@@ -64,4 +64,4 @@ Done: only what was typed after the dot is marked, also in the middle of a name 
 `docs/PROGRESS.md` still says that group 4 is the latest, but schema, backups, operations, Cmd+K and links are committed. After a compaction you would plan from old facts. Update it in the same commit as each group.
 Before review round 1 of Spanner, add breaks for the last group too (Cmd+K, links, kept state, login), as you did for backups. The most important one: a change must not run by itself after signing in. Then the emulator test, then the review by a fresh subagent. Cloud Storage starts only when that review passes.
 
-Done: `docs/PROGRESS.md` is current and changes with each group. Six breaks are added for the last group, first of all a change that runs by itself after signing in. Their results are in the commit that follows.
+Done: `docs/PROGRESS.md` is current and changes with each group. Six breaks are added for the last group, first of all a change that runs by itself after signing in. All six were caught, and the emulator test runs.

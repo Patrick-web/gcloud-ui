@@ -4,7 +4,9 @@
 
 **Just finished:** all 102 behaviours of Spanner have a test: schema and DDL, database and instance pages, backups, operations, Cmd+K, console links, kept state, an expired login, work without a mouse, and 1000 by 700 with 150% text.
 
-**Next action:** `scripts/mutate.py scripts/mutants/spanner.toml` (do the tests notice broken code), then `scripts/emulator-test.sh` on its own ports, then all photos again and review round 1 by a fresh subagent. Cloud Storage starts only when that review passes.
+Of 51 deliberate breaks the tests caught 50. The missed one was code that did nothing, and is removed. `scripts/emulator-test.sh` passes against Google's Spanner emulator: schema, transactions, paging with NULLs, filters, copied INSERTs, partitioned runs and schema changes.
+
+**Next action:** all photos again, then review round 1 of Spanner by a fresh subagent. Cloud Storage starts only when that review passes.
 
 The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 

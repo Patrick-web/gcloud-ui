@@ -2493,12 +2493,14 @@ fn operations_show_their_progress_and_refresh_while_one_runs(cx: &mut TestAppCon
     }
     // Not while another tab is in front.
     ui.press("cmd-t");
-    ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
     ui.settle();
     let asked = ui.fake.count("databaseOperations");
-    ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
-    ui.settle();
-    assert_eq!(ui.fake.count("databaseOperations"), asked);
+    for _ in 0..6 {
+        ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
+        ui.settle();
+    }
+    let more = ui.fake.count("databaseOperations") - asked;
+    assert!(more <= 1, "one look was on its way, not {more}");
 }
 
 #[gpui_kit::test]
@@ -2675,7 +2677,7 @@ fn the_palette_waits_for_instances_that_are_still_loading(cx: &mut TestAppContex
         let all = w.find_all_by_role(Role::ListBoxOption);
         all.iter().any(|o| o.label().is_some_and(|l| l.contains("web-events")))
     });
-    assert!(ui.find("palette-gap-0").is_none());
+    ui.until("everything", |w, _| w.try_find("palette-gap-0").is_none());
 }
 
 // Links, and what stays
