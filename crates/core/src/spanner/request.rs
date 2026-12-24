@@ -112,10 +112,13 @@ pub fn param_type(sql: &str, name: &str, schema: Option<&Schema>) -> Type {
             return Type::Int64;
         }
         // `Column = @p`, `Column >= @p`, `Column IN UNNEST(@p)`, and `@p = Column`.
-        if before == "(" && i >= 4 && word(i - 2) == "UNNEST" && word(i - 3) == "IN" {
-            if let Some(k) = column(i - 4) {
-                return Type::Array(Box::new(k));
-            }
+        if before == "("
+            && i >= 4
+            && word(i - 2) == "UNNEST"
+            && word(i - 3) == "IN"
+            && let Some(k) = column(i - 4)
+        {
+            return Type::Array(Box::new(k));
         }
         let mut at = i;
         while at > 0
