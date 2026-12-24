@@ -2,3 +2,4 @@
 .DS_Store
 *.profraw
 /.run
+.claude/scheduled_tasks.lock
