@@ -11,7 +11,12 @@ workspace = true
 axum = "0.8"
 base64.workspace = true
 bytes = "1"
+cloud-core.workspace = true
 futures.workspace = true
+prost-reflect.workspace = true
+rusqlite = { version = "0.37", features = ["bundled", "functions", "column_decltype"] }
 serde.workspace = true
 serde_json.workspace = true
+tempfile = "3"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio.workspace = true

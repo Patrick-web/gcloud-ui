@@ -13,6 +13,7 @@ pub(crate) fn handle(call: &Call) -> Response {
         query: call.query.clone(),
         headers: call.headers.clone(),
         body: call.body.clone(),
+        faults: vec![],
     };
     call.query.insert("pageSize".into(), size.to_string());
     page(&call, "projects", all(), 20)

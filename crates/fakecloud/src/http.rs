@@ -21,10 +21,11 @@ pub(crate) struct Call {
     #[allow(dead_code)]
     pub headers: HeaderMap,
     pub body: Bytes,
+    /// Faults that the service itself has to act out.
+    pub faults: Vec<FaultKind>,
 }
 
 impl Call {
-    #[allow(dead_code)] // The Spanner methods come next.
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
@@ -74,20 +75,21 @@ async fn handle(state: Arc<State>, request: Request) -> Response {
     };
 
     let mut parts = head.uri.path().trim_start_matches('/').split('/').map(str::to_string);
-    let call = Call {
+    let mut call = Call {
         method: head.method.clone(),
         host: parts.next().unwrap_or_default(),
         parts: parts.collect(),
         query: parse_query(head.uri.query().unwrap_or_default()),
         headers: head.headers.clone(),
         body,
+        faults: vec![],
     };
-    let response = respond(&state, &call, &line).await;
+    let response = respond(&state, &mut call, &line).await;
     left.line = None;
     response
 }
 
-async fn respond(state: &Arc<State>, call: &Call, line: &str) -> Response {
+async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
     let mut drop_after = false;
     for fault in state.faults.take(line) {
         match fault {
@@ -118,6 +120,15 @@ async fn respond(state: &Arc<State>, call: &Call, line: &str) -> Response {
             }
             FaultKind::Empty => return ok(json!({})),
             FaultKind::DropAfter => drop_after = true,
+            FaultKind::Aborted => {
+                return error(
+                    409,
+                    "ABORTED",
+                    "Transaction was aborted. It was wounded by another transaction.",
+                );
+            }
+            FaultKind::SessionsLost => state.spanner.lose_sessions(),
+            kind @ (FaultKind::Cut | FaultKind::Drip(_)) => call.faults.push(kind),
         }
     }
     if !call

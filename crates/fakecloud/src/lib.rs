@@ -25,6 +25,7 @@ pub(crate) struct State {
     pub log: Mutex<Vec<String>>,
     /// Requests that ended because the client went away.
     pub abandoned: Mutex<Vec<String>>,
+    pub spanner: spanner::Store,
 }
 
 /// A running server. It stops when dropped.
@@ -51,6 +52,7 @@ impl FakeCloud {
             faults: Faults::default(),
             log: Mutex::default(),
             abandoned: Mutex::default(),
+            spanner: spanner::Store::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))
@@ -85,6 +87,15 @@ impl FakeCloud {
 
     pub fn count(&self, part: &str) -> usize {
         self.requests().iter().filter(|r| r.contains(part)).count()
+    }
+
+    /// Read-write transactions that nobody ended yet.
+    pub fn open_transactions(&self) -> usize {
+        self.state.spanner.open_transactions()
+    }
+
+    pub fn open_sessions(&self) -> usize {
+        self.state.spanner.open_sessions()
     }
 
     pub fn abandoned(&self) -> Vec<String> {

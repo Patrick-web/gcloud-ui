@@ -26,6 +26,14 @@ pub enum FaultKind {
     DropAfter,
     /// An empty list.
     Empty,
+    /// Another transaction got in the way.
+    Aborted,
+    /// Every session is forgotten, as after an hour without use.
+    SessionsLost,
+    /// A streamed answer ends after its first part.
+    Cut,
+    /// Wait this many milliseconds between the parts of a streamed answer.
+    Drip(u64),
 }
 
 impl Fault {
