@@ -1,12 +1,15 @@
 //! What the palette offers.
 
 use super::actions::*;
+use super::settings_view::set_appearance;
 use super::state::Screen;
 use super::view::Shell;
 use crate::state::{AppState, PaletteEntry};
 use crate::tools::TOOLS;
+use cloud_core::settings::Appearance;
+use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
-use gpui_kit::{App, Entity};
+use gpui_kit::{App, Entity, Window};
 use std::rc::Rc;
 
 /// The palette group of the shell's own commands.
@@ -16,6 +19,41 @@ pub(super) const ACTIONS: &str = "Actions";
 const TOOL_KEYS: &[&str] = &[
     "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
 ];
+
+/// A command that needs no view to hear it.
+fn direct(
+    label: &'static str,
+    icon: IconName,
+    keys: Option<&'static str>,
+    run: impl Fn(&mut Window, &mut App) + 'static,
+) -> (&'static str, PaletteEntry) {
+    let entry = PaletteEntry {
+        label: label.into(),
+        detail: "".into(),
+        icon,
+        production: false,
+        keys,
+        run: Rc::new(run),
+    };
+    (ACTIONS, entry)
+}
+
+fn looks() -> Vec<(&'static str, PaletteEntry)> {
+    let appearance = |label, icon, value| direct(label, icon, None, move |_, cx| set_appearance(value, cx));
+    let size = |label, icon, keys, action: fn() -> Box<dyn gpui_kit::Action>| {
+        direct(label, icon, Some(keys), move |window, cx| {
+            window.dispatch_action(action(), cx)
+        })
+    };
+    vec![
+        appearance("Light appearance", IconName::Sun, Appearance::Light),
+        appearance("Dark appearance", IconName::Moon, Appearance::Dark),
+        appearance("Appearance of the system", IconName::Monitor, Appearance::System),
+        size("Larger", IconName::ZoomIn, "cmd-=", || Box::new(ZoomIn)),
+        size("Smaller", IconName::ZoomOut, "cmd--", || Box::new(ZoomOut)),
+        size("Normal size", IconName::Search, "cmd-0", || Box::new(ZoomReset)),
+    ]
+}
 
 impl Shell {
     /// `shell` is this very entity: the entries run long after this borrow has ended.
@@ -74,15 +112,27 @@ impl Shell {
             IconName::Keyboard,
             Box::new(ShowShortcuts),
         );
-        if self.state.account.value().is_none() {
+        let sign_in = command(
+            "Sign in with your browser",
+            "",
+            None,
+            IconName::KeyRound,
+            Box::new(SignIn),
+        );
+        let missing = |e: &CloudError| e.kind == ErrorKind::GcloudMissing;
+        if !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             // Nothing else works before there is a login.
-            out.push(command(
-                "Sign in with your browser",
-                "",
-                None,
-                IconName::KeyRound,
-                Box::new(SignIn),
-            ));
+            if self.state.account.error().is_some_and(missing) {
+                out.push(command(
+                    "How to install gcloud",
+                    "",
+                    None,
+                    IconName::ExternalLink,
+                    Box::new(InstallGcloudHelp),
+                ));
+            } else {
+                out.push(sign_in);
+            }
             out.push(command(
                 "Check the login again",
                 "",
@@ -92,7 +142,21 @@ impl Shell {
             ));
             out.push(settings);
             out.push(shortcuts);
+            out.extend(looks());
             return out;
+        }
+        if AppState::trouble(cx).is_some_and(|e| e.is_login() && !missing(e)) && !self.state.signing_in {
+            out.insert(0, sign_in);
+        }
+        if self.current().is_some_and(|t| t.busy(cx)) {
+            let shell = shell.clone();
+            out.push(direct("Cancel loading", IconName::X, None, move |window, cx| {
+                shell.update(cx, |s, cx| {
+                    if let Some(tool) = s.current() {
+                        tool.cancel(window, cx);
+                    }
+                });
+            }));
         }
         let project = self.state.project.clone().unwrap_or_default();
         for (i, t) in TOOLS.iter().enumerate() {
@@ -132,6 +196,26 @@ impl Shell {
                 IconName::ExternalLink,
                 Box::new(OpenInConsole),
             ));
+            let favourite = AppState::settings(cx).favourites.contains(&project);
+            let id = project.clone();
+            out.push(direct(
+                if favourite {
+                    "Remove from favourites"
+                } else {
+                    "Add to favourites"
+                },
+                IconName::Star,
+                None,
+                move |_, cx| {
+                    AppState::edit_settings(cx, |s| {
+                        s.toggle_favourite(&id);
+                    })
+                },
+            ));
+            let id = project.clone();
+            out.push(direct("Copy the project id", IconName::Copy, None, move |_, cx| {
+                crate::ui::copy(id.clone(), cx)
+            }));
         }
         out.push(command(
             "Refresh",
@@ -149,6 +233,7 @@ impl Shell {
         ));
         out.push(settings);
         out.push(shortcuts);
+        out.extend(looks());
         for listed in self.state.switcher(AppState::settings(cx), "").0 {
             let (shell, id) = (shell.clone(), listed.project.id.clone());
             let production = AppState::settings(cx).is_production(&id);

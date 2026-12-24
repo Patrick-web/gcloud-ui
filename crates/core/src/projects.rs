@@ -81,6 +81,7 @@ pub fn is_valid_id(id: &str) -> bool {
 /// Why a typed text cannot be a project id, when it looks like an attempt at one.
 pub fn id_problem(text: &str) -> Option<String> {
     let text = text.trim();
+    // With a space it is more likely a search by name.
     if text.len() < 6 || text.contains(char::is_whitespace) || is_valid_id(text) {
         return None;
     }

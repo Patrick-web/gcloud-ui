@@ -16,7 +16,7 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
         } else {
             "Every change still shows what it will do first. Editing switches off when you quit."
         };
-        let (target, marked) = (project.clone(), project.clone());
+        let (target, marked, marked_name) = (project.clone(), project.clone(), name.clone());
         dialog
             .confirm()
             .title(format!("Switch editing on for {project}?"))
@@ -38,7 +38,13 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
                         .text_sm()
                         .child(div().flex_1().min_w_0().child(hint))
                         .child(Button::new("mark-first").small().outline().label("Mark as production").on_click(
-                            move |_, _, cx| AppState::edit_settings(cx, |s| s.set_production(&marked, true)),
+                            move |_, window, cx| {
+                                mark_as_production(&marked, cx);
+                                // A new question, so that it starts on Cancel again.
+                                window.close_dialog(cx);
+                                let (project, name) = (marked.clone(), marked_name.clone());
+                                window.defer(cx, move |window, cx| switch_editing_on(project, name, window, cx));
+                            },
                         )),
                 )
             })
@@ -47,6 +53,12 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
                 true
             })
     });
+}
+
+/// Editing that was switched on under the weaker question does not carry over.
+pub fn mark_as_production(project: &str, cx: &mut App) {
+    AppState::set_editing(cx, project, false);
+    AppState::edit_settings(cx, |s| s.set_production(project, true));
 }
 
 pub fn remove_production_mark(project: String, window: &mut Window, cx: &mut App) {

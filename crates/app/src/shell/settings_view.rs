@@ -15,6 +15,17 @@ pub fn open(window: &mut Window, cx: &mut App) {
     });
 }
 
+fn apply(cx: &mut App) {
+    let s = AppState::settings(cx);
+    let (appearance, size) = (s.appearance, s.font_size);
+    crate::theme::apply(appearance, size, cx);
+}
+
+pub fn set_appearance(appearance: Appearance, cx: &mut App) {
+    AppState::edit_settings(cx, |s| s.appearance = appearance);
+    apply(cx);
+}
+
 fn row(title: &'static str, text: &'static str, control: impl IntoElement, cx: &App) -> impl IntoElement {
     h_flex()
         .justify_between()
@@ -47,9 +58,7 @@ fn body(cx: &App) -> impl IntoElement + use<> {
                 Some(n) => s.zoom(n),
                 None => s.font_size = cloud_core::settings::DEFAULT_FONT_SIZE,
             });
-            let s = AppState::settings(cx);
-            let (a, f) = (s.appearance, s.font_size);
-            crate::theme::apply(a, f, cx);
+            apply(cx);
         }
     };
     v_flex()
@@ -65,9 +74,7 @@ fn body(cx: &App) -> impl IntoElement + use<> {
                         .outline()
                         .selected(value == appearance)
                         .on_click(move |_, _, cx| {
-                            AppState::edit_settings(cx, |s| s.appearance = value);
-                            let size = AppState::settings(cx).font_size;
-                            crate::theme::apply(value, size, cx);
+                            set_appearance(value, cx);
                         })
                 })),
             cx,
@@ -106,10 +113,13 @@ fn body(cx: &App) -> impl IntoElement + use<> {
         .child(row(
             "Keep query history",
             "The text of your queries stays on this Mac. Results are never saved.",
-            Switch::new("keep-history").checked(keep).on_change(|next, _, cx| {
-                let next = *next;
-                AppState::edit_settings(cx, |s| s.keep_history = next);
-            }),
+            Switch::new("keep-history")
+                .accessibility_label("Keep query history")
+                .checked(keep)
+                .on_change(|next, _, cx| {
+                    let next = *next;
+                    AppState::edit_settings(cx, |s| s.keep_history = next);
+                }),
             cx,
         ))
         .when(queries > 0, |col| {

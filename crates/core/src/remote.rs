@@ -93,6 +93,10 @@ impl Tickets {
         self.0 == ticket.0
     }
 
+    pub fn issued(&self) -> u64 {
+        self.0
+    }
+
     /// Makes every issued ticket stale.
     pub fn revoke(&mut self) {
         self.0 += 1;

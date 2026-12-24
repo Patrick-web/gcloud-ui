@@ -61,7 +61,7 @@
      "passes": true,
      "evidence": [
       "test:an_expired_session_keeps_the_data_and_offers_the_way_back",
-      "screen:docs/screens/foundation/session-expired-light-1440.png"
+      "test:there_is_one_login_for_every_project"
      ]
     },
     {
@@ -165,7 +165,7 @@
      "passes": true,
      "evidence": [
       "test:a_failed_project_list_still_takes_a_typed_id",
-      "screen:docs/screens/foundation/switcher-failed-light-1440.png"
+      "test:a_mistyped_project_is_not_remembered"
      ]
     },
     {
@@ -182,7 +182,7 @@
      "passes": true,
      "evidence": [
       "test:cmd_p_finds_a_project_by_part_of_its_name_or_id",
-      "screen:docs/screens/foundation/ready-dark-1000.png"
+      "test:regional_copies_stay_different_when_cut"
      ]
     },
     {
@@ -193,7 +193,7 @@
       "test:a_production_project_is_marked_with_a_word",
       "test:the_safety_signs_stay_visible_when_space_is_short",
       "test:taking_the_production_mark_away_asks_first_and_ends_editing",
-      "screen:docs/screens/foundation/long-name-large-dark-1000.png"
+      "test:marking_as_production_switches_editing_off"
      ]
     },
     {
@@ -202,7 +202,8 @@
      "passes": true,
      "evidence": [
       "test:editing_is_off_until_it_is_confirmed_for_this_project",
-      "screen:docs/screens/foundation/editing-question-light-1440.png"
+      "test:enter_twice_never_switches_editing_on",
+      "test:editing_cannot_be_switched_on_while_signed_out"
      ]
     },
     {
@@ -220,7 +221,9 @@
      "passes": true,
      "evidence": [
       "test:the_palette_finds_tools_projects_and_actions",
-      "screen:docs/screens/foundation/palette-light-1440.png"
+      "test:the_palette_offers_sign_in_when_the_session_expired",
+      "test:without_gcloud_the_palette_offers_help_and_no_sign_in",
+      "test:the_palette_reaches_every_small_action"
      ]
     },
     {
@@ -324,7 +327,8 @@
      "passes": true,
      "evidence": [
       "test:the_shell_works_without_a_mouse",
-      "test:a_question_keeps_the_keyboard_whatever_is_pressed"
+      "test:a_question_keeps_the_keyboard_whatever_is_pressed",
+      "test:enter_twice_never_switches_editing_on"
      ]
     },
     {

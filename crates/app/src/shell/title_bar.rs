@@ -1,8 +1,10 @@
 //! Which project, how safe, and the way to everything else. The safety signs never give way.
 
 use super::actions::*;
+use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
+use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -10,6 +12,12 @@ use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Role, TestSupportExt as _, Window, div, rems};
+
+/// Cuts in the middle: copies of one thing differ at the end of their names.
+fn fit(text: &str, width: f32) -> String {
+    // A letter of this font is a little over half as wide as it is high.
+    shorten_middle(text, (width / 0.58) as usize)
+}
 
 impl Shell {
     pub(super) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -19,7 +27,7 @@ impl Shell {
             .as_deref()
             .is_some_and(|p| AppState::settings(cx).is_production(p));
         let editing = project.as_deref().is_some_and(|p| AppState::can_edit(cx, p));
-        let signed_in = self.state.account.value().is_some();
+        let open = matches!(self.screen(), Screen::Tool | Screen::ChooseProject);
         let name = self.state.project_name(AppState::settings(cx)).map(str::to_string);
         let shows_name = name.as_ref() != project.as_ref();
 
@@ -54,7 +62,7 @@ impl Shell {
                             .flex_shrink(1.)
                             .ghost()
                             .small()
-                            .disabled(!signed_in)
+                            .disabled(!open)
                             .accessibility_label(match &project {
                                 Some(p) if shows_name => format!("Project {}, {p}", name.clone().unwrap_or_default()),
                                 Some(p) => format!("Project {p}"),
@@ -71,7 +79,7 @@ impl Shell {
                                             .min_w_0()
                                             .truncate()
                                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child(name.unwrap_or_else(|| "Choose a project".into())),
+                                            .child(fit(name.as_deref().unwrap_or("Choose a project"), name_width)),
                                     )
                                     .when(shows_id, |row| {
                                         row.child(
@@ -80,7 +88,7 @@ impl Shell {
                                                 .min_w_0()
                                                 .truncate()
                                                 .text_color(theme.muted_foreground)
-                                                .child(project.clone().unwrap_or_default()),
+                                                .child(fit(project.as_deref().unwrap_or_default(), id_width)),
                                         )
                                     })
                                     .child(Icon::new(IconName::ChevronsUpDown).xsmall()),
@@ -104,7 +112,7 @@ impl Shell {
                     .flex_none()
                     .gap_2()
                     .pr_2()
-                    .when(project.is_some() && signed_in, |row| {
+                    .when(self.open_project_id().is_some(), |row| {
                         row.child(
                             Button::new("editing")
                                 .small()
@@ -155,7 +163,7 @@ impl Shell {
                                 let focus = self.focus.clone();
                                 move |menu, _, _| {
                                     menu.action_context(focus.clone())
-                                        .when(project.is_some(), |menu| {
+                                        .when(open && project.is_some(), |menu| {
                                             menu.menu(
                                                 if production {
                                                     "Remove the production mark…"
@@ -174,5 +182,18 @@ impl Shell {
                             }),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit;
+
+    #[test]
+    fn regional_copies_stay_different_when_cut() {
+        let [a, b] = ["eu-w1", "us-e4"].map(|r| fit(&format!("harbour-booking-widget-integration-{r}"), 14.));
+        assert_ne!(a, b);
+        assert!(a.ends_with("eu-w1") && a.starts_with("harbour"));
+        assert_eq!(fit("shop-prod-1", 14.), "shop-prod-1");
     }
 }

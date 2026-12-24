@@ -6,7 +6,7 @@ use super::{questions, settings_view, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
 use crate::ui::{self, notice, states};
-use cloud_core::{CloudError, console};
+use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
@@ -112,11 +112,16 @@ impl Shell {
         &self.state
     }
 
+    /// The project whose state is on screen. None on the pages before that.
+    pub(super) fn open_project_id(&self) -> Option<String> {
+        self.state.project.clone().filter(|_| self.screen() == Screen::Tool)
+    }
+
     fn current_key(&self) -> Option<(String, usize)> {
         Some((self.state.project.clone()?, self.state.tool))
     }
 
-    fn current(&self) -> Option<&dyn Tool> {
+    pub(super) fn current(&self) -> Option<&dyn Tool> {
         self.tools.get(&self.current_key()?).map(Box::as_ref)
     }
 
@@ -218,11 +223,29 @@ impl Shell {
 
     pub fn open_project(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.state.project = Some(project.to_string());
-        AppState::edit_settings(cx, |s| s.visit(project));
+        // A typed id may have a mistake in it. It is remembered once something was read from it.
+        let settings = AppState::settings(cx);
+        let listed = self
+            .state
+            .projects
+            .value()
+            .is_some_and(|all| all.iter().any(|p| p.id == project));
+        if listed || settings.name_of(project).is_some() || settings.recents.iter().any(|p| p == project) {
+            AppState::edit_settings(cx, |s| s.visit(project));
+        }
         self.remember_names(cx);
         self.open_tool(window, cx);
         self.focus_tool(window, cx);
         cx.notify();
+    }
+
+    fn remember_visit(&self, cx: &mut Context<Self>) {
+        if let Some(project) = self.open_project_id()
+            && AppState::settings(cx).recents.first() != Some(&project)
+            && self.current().is_some_and(|t| t.has_data(cx))
+        {
+            cx.defer(move |cx| AppState::edit_settings(cx, |s| s.visit(&project)));
+        }
     }
 
     pub(super) fn select_tool(&mut self, tool: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -268,7 +291,7 @@ impl Shell {
     }
 
     pub(super) fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.account.value().is_none() {
+        if !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             return;
         }
         let shell = cx.entity();
@@ -283,7 +306,7 @@ impl Shell {
     }
 
     pub(super) fn toggle_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(project) = self.state.project.clone() else {
+        let Some(project) = self.open_project_id() else {
             return;
         };
         if AppState::can_edit(cx, &project) {
@@ -299,11 +322,11 @@ impl Shell {
     }
 
     fn toggle_production(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(project) = self.state.project.clone() else {
+        let Some(project) = self.open_project_id() else {
             return;
         };
         if !AppState::settings(cx).is_production(&project) {
-            AppState::edit_settings(cx, |s| s.set_production(&project, true));
+            questions::mark_as_production(&project, cx);
         } else if !window.has_active_dialog(cx) {
             questions::remove_production_mark(project, window, cx);
         }
@@ -420,6 +443,11 @@ impl Shell {
             None if self.state.account.is_busy() => "Checking your login".into(),
             None => "Not signed in".into(),
         };
+        let account = match AppState::trouble(cx) {
+            Some(e) if e.kind == ErrorKind::Offline => format!("{account}, no connection"),
+            Some(e) if e.is_login() && self.state.account.value().is_some() => format!("{account}, session expired"),
+            _ => account,
+        };
         let muted = cx.theme().muted_foreground;
         let refreshing = self.current().is_some_and(|t| t.busy(cx) && t.has_data(cx));
         StatusBar::new()
@@ -479,6 +507,7 @@ impl Shell {
         if screen != Screen::ChooseProject {
             self.switcher = None;
         }
+        let login_error = AppState::trouble(cx).filter(|e| e.is_login()).cloned();
         match screen {
             Screen::Checking => v_flex()
                 .size_full()
@@ -495,6 +524,29 @@ impl Shell {
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
                         .child("Checking your Google Cloud login"),
+                )
+                .when(
+                    states::takes_long(format!("checking-{}", self.state.attempt()), window, cx),
+                    |col| {
+                        let text = "gcloud is slow to answer. It may be waiting for the network.";
+                        col.child(
+                            div()
+                                .id("slow-check")
+                                .test_support()
+                                .role(Role::Status)
+                                .aria_label(text)
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(text),
+                        )
+                        .child(
+                            Button::new("check-again")
+                                .small()
+                                .outline()
+                                .label("Check again")
+                                .on_click(cx.listener(|this, _, window, cx| this.check_login(window, cx))),
+                        )
+                    },
                 )
                 .into_any_element(),
             Screen::Setup(error) => setup::render(&error, self.state.signing_in, cx).into_any_element(),
@@ -519,6 +571,11 @@ impl Shell {
                     .into_any_element()
             }
             Screen::Tool => match self.current() {
+                // There is one login, so every project tells the same about it.
+                Some(tool) if !tool.has_data(cx) && (self.state.signing_in || login_error.is_some()) => {
+                    let error = login_error.unwrap_or_else(|| CloudError::new(ErrorKind::SessionExpired, ""));
+                    setup::render(&error, self.state.signing_in, cx).into_any_element()
+                }
                 Some(tool) => div().size_full().child(tool.view()).into_any_element(),
                 None => div().into_any_element(),
             },
@@ -538,6 +595,7 @@ impl Render for Shell {
         if window.focused(cx).is_none() {
             self.focus.focus(window, cx);
         }
+        self.remember_visit(cx);
         let work_area = self.render_work_area(window, cx);
         v_flex()
             .id("shell")

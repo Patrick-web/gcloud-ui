@@ -3,6 +3,7 @@
 use super::{Handler, on_click};
 use crate::shell::actions::{InstallGcloudHelp, SignIn};
 use cloud_core::error::Remedy;
+use cloud_core::format::ago;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -10,6 +11,7 @@ use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, relative};
+use time::OffsetDateTime;
 
 /// Placeholder rows in the shape of what is coming.
 pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
@@ -35,15 +37,9 @@ struct Patience {
     _task: gpui_kit::Task<()>,
 }
 
-/// Placeholder rows. After a few seconds they say that it takes long, and offer to stop.
-pub fn loading(
-    label: &'static str,
-    rows: usize,
-    cancel: Handler,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
-    let patience = window.use_keyed_state(SharedString::from(label), cx, |_, cx| Patience {
+/// True once this `key` has been on screen for a few seconds.
+pub fn takes_long(key: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> bool {
+    let patience = window.use_keyed_state(key.into(), cx, |_, cx| Patience {
         over: false,
         _task: cx.spawn(async move |this: gpui_kit::WeakEntity<Patience>, cx| {
             cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
@@ -54,7 +50,18 @@ pub fn loading(
             .ok();
         }),
     });
-    let over = patience.read(cx).over;
+    patience.read(cx).over
+}
+
+/// Placeholder rows. After a few seconds they say that it takes long, and offer to stop.
+pub fn loading(
+    label: &'static str,
+    rows: usize,
+    cancel: Handler,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let over = takes_long(label, window, cx);
     let text = "This is taking longer than usual.";
     v_flex()
         .size_full()
@@ -210,12 +217,25 @@ pub fn error(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> 
 }
 
 /// A failed refresh above data that is still readable.
-pub fn stale_bar(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> Option<impl IntoElement + use<>> {
+pub fn stale_bar(
+    id: &'static str,
+    error: &CloudError,
+    loaded: OffsetDateTime,
+    retry: Handler,
+    cx: &App,
+) -> Option<impl IntoElement + use<>> {
     if error.is_login() || error.kind == ErrorKind::Offline {
         // The shell tells this once, for every tool.
         return None;
     }
-    let text = format!("{}. Showing what was loaded before.", error.title());
+    let missing = match &error.kind {
+        ErrorKind::PermissionDenied {
+            permission: Some(p), ..
+        } => format!(" (permission {p})"),
+        _ => String::new(),
+    };
+    let age = ago(loaded, OffsetDateTime::now_utc());
+    let text = format!("{}{missing}. Showing what was loaded {age}.", error.title());
     Some(
         h_flex()
             .id(id)

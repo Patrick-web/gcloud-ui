@@ -25,6 +25,8 @@ pub struct Switcher {
     query: String,
     /// What the rows on screen stand for, by group.
     rows: Vec<Vec<String>>,
+    /// Still has to select the project that was open before.
+    preselect: bool,
     _shell: Subscription,
 }
 
@@ -43,6 +45,7 @@ impl Switcher {
             command,
             query: String::new(),
             rows: vec![],
+            preselect: in_dialog,
             _shell,
         }
     }
@@ -145,9 +148,9 @@ impl Switcher {
                                 .tab_stop(false)
                                 .icon(Icon::new(IconName::Star).when(favourite, |i| i.text_color(theme.warning)))
                                 .accessibility_label(if favourite {
-                                    "Remove from favourites"
+                                    format!("Remove {name} from favourites")
                                 } else {
-                                    "Add to favourites"
+                                    format!("Add {name} to favourites")
                                 })
                                 .tooltip(if favourite {
                                     "Remove from favourites"
@@ -210,7 +213,7 @@ pub fn projects_note(shell: &Entity<Shell>, cx: &App) -> Option<AnyElement> {
 }
 
 impl Render for Switcher {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = self.shell.read(cx);
         let (listed, direct) = shell.state.switcher(AppState::settings(cx), &self.query);
         let projects = &shell.state.projects;
@@ -242,6 +245,26 @@ impl Render for Switcher {
                 ),
             );
             self.rows.push(vec![id]);
+        }
+
+        if std::mem::take(&mut self.preselect)
+            && let Some(id) = AppState::settings(cx)
+                .recents
+                .iter()
+                .find(|p| Some(*p) != current.as_ref())
+            && let Some((section, row)) = self
+                .rows
+                .iter()
+                .enumerate()
+                .find_map(|(s, g)| Some((s, g.iter().position(|r| r == id)?)))
+        {
+            let command = self.command.clone();
+            // The list knows its rows only once it is drawn.
+            window.defer(cx, move |window, cx| {
+                command.update(cx, |c, cx| {
+                    c.set_selected_index(Some(IndexPath::new(row).section(section)), window, cx)
+                });
+            });
         }
 
         let view = cx.entity().downgrade();
@@ -285,7 +308,7 @@ impl Render for Switcher {
                 } else {
                     (
                         "No project matches",
-                        "Check the spelling, or type a full project id to open it directly.",
+                        "Check the spelling, or type a full project id. An id has no spaces or capitals.",
                     )
                 };
                 states::empty(title, text, cx)

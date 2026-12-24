@@ -7,6 +7,7 @@ use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FocusHandle, Focusable, Role, Task, Window, div};
+use time::OffsetDateTime;
 
 pub struct SpannerView {
     project: String,
@@ -14,6 +15,7 @@ pub struct SpannerView {
     instances: Remote<Vec<Instance>>,
     tickets: Tickets,
     task: Option<Task<()>>,
+    loaded: OffsetDateTime,
 }
 
 impl SpannerView {
@@ -24,6 +26,7 @@ impl SpannerView {
             instances: Remote::Idle,
             tickets: Tickets::default(),
             task: None,
+            loaded: OffsetDateTime::now_utc(),
         };
         this.load(cx);
         this
@@ -64,6 +67,9 @@ impl SpannerView {
             this.update(cx, |this, cx| {
                 if this.tickets.is_current(ticket) {
                     AppState::report(cx, &result);
+                    if result.is_ok() {
+                        this.loaded = OffsetDateTime::now_utc();
+                    }
                     this.instances.finish(result);
                     cx.notify();
                 }
@@ -121,7 +127,7 @@ impl Render for SpannerView {
         let stale = match &self.instances {
             Remote::Failed(e, Some(_)) => {
                 let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
-                states::stale_bar("instances-stale", e, retry, cx)
+                states::stale_bar("instances-stale", e, self.loaded, retry, cx)
             }
             _ => None,
         };

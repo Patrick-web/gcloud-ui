@@ -232,6 +232,8 @@ impl CloudError {
             ErrorKind::PermissionDenied { permission, .. } => permission.is_some(),
             // "Connection refused (os error 61)" helps nobody.
             ErrorKind::ApiDisabled { .. } | ErrorKind::Offline => true,
+            // What gcloud prints is for a terminal.
+            ErrorKind::SignedOut | ErrorKind::SessionExpired | ErrorKind::GcloudMissing => true,
             _ => false,
         };
         (!shown && !self.detail.is_empty()).then_some(self.detail.as_str())

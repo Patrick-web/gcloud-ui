@@ -63,9 +63,10 @@ pub fn date_time(rfc3339: &str, offset: UtcOffset) -> String {
 
 /// `3 minutes ago`, `in 2 days`.
 pub fn relative(rfc3339: &str, now: OffsetDateTime) -> String {
-    let Some(t) = parse_time(rfc3339) else {
-        return rfc3339.to_string();
-    };
+    parse_time(rfc3339).map_or_else(|| rfc3339.to_string(), |t| ago(t, now))
+}
+
+pub fn ago(t: OffsetDateTime, now: OffsetDateTime) -> String {
     let d = now - t;
     let (d, future) = if d.is_negative() { (-d, true) } else { (d, false) };
     let text = if d < Duration::seconds(45) {

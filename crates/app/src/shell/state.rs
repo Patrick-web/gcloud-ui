@@ -53,6 +53,11 @@ impl ShellState {
         }
     }
 
+    /// Counts the login checks, so that each starts with fresh patience.
+    pub fn attempt(&self) -> u64 {
+        self.logins.issued()
+    }
+
     pub fn begin_login(&mut self) -> Ticket {
         self.account.begin();
         self.logins.issue()
@@ -113,7 +118,9 @@ impl ShellState {
         let current = |r: &Listed| Some(&r.project.id) == self.project.as_ref();
         rows.sort_by_key(|r| (r.section as u8, current(r)));
         let typed = query.trim();
-        let direct = is_valid_id(typed) && !rows.iter().any(|r| r.project.id == typed);
+        // A single word that fits projects is a search. With a hyphen it can still be the id of another one.
+        let could_be_id = rows.is_empty() || typed.contains('-');
+        let direct = is_valid_id(typed) && could_be_id && !rows.iter().any(|r| r.project.id == typed);
         (rows, direct.then(|| typed.to_string()))
     }
 }

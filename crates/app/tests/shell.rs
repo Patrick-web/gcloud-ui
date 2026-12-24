@@ -4,6 +4,7 @@ mod support;
 
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};
+use gcloud_ui::state::AppState;
 use gpui_kit::{Role, TestAppContext};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -80,6 +81,7 @@ fn checking_again_notices_a_login_made_in_the_terminal(cx: &mut TestAppContext) 
 fn an_expired_session_keeps_the_data_and_offers_the_way_back(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.until_label("Commerce main");
+    ui.until_text("Northwind Production");
     ui.fake.fault(Fault::new("spanner", FaultKind::Expired));
     ui.press("cmd-r");
     ui.until("the bar", |w, _| {
@@ -486,11 +488,11 @@ fn a_failed_refresh_says_so_beside_the_old_data(cx: &mut TestAppContext) {
     for fault in [FaultKind::Forbidden, FaultKind::Unavailable, FaultKind::BadGateway] {
         ui.fake.fault(Fault::new("spanner", fault));
         ui.press("cmd-r");
-        ui.until_text("Showing what was loaded before");
+        ui.until_text("Showing what was loaded");
         assert!(ui.shows("Commerce main"));
         ui.fake.clear_faults();
         ui.click("instances-stale-action");
-        ui.until_gone("Showing what was loaded before");
+        ui.until_gone("Showing what was loaded");
     }
 }
 
@@ -732,4 +734,251 @@ fn the_interface_uses_its_own_font_in_light_and_dark(cx: &mut TestAppContext) {
         let font = ui.with(|_, cx| Theme::global(cx).font_family.clone());
         assert_eq!(font, "Google Sans Flex");
     }
+}
+
+// Findings of review round 2.
+
+/// A gcloud whose login state is a file, and whose browser login never finishes.
+fn gcloud_with_slow_login(dir: &Path, state: &str) -> PathBuf {
+    let path = gcloud(dir, state);
+    let script = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, script.replace("LOGIN_SECONDS=0", "LOGIN_SECONDS=60")).unwrap();
+    path
+}
+
+#[gpui_kit::test]
+fn enter_twice_never_switches_editing_on(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-shift-e");
+    ui.press("enter");
+    assert!(ui.settings().is_production(PROD));
+    ui.press("enter");
+    assert!(!ui.can_edit(PROD));
+    ui.cx
+        .update(|cx| AppState::edit_settings(cx, |s| s.set_production(PROD, false)));
+    ui.press("cmd-shift-e");
+    ui.click("mark-first");
+    assert!(ui.shows("Switch editing on"), "the question is asked again");
+    ui.press("enter");
+    assert!(!ui.can_edit(PROD));
+    assert!(!ui.shows("Switch editing on"), "Enter pressed Cancel");
+}
+
+#[gpui_kit::test]
+fn editing_cannot_be_switched_on_while_signed_out(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "out");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_label("Sign in with your browser");
+    ui.press("cmd-shift-e");
+    assert!(!ui.shows("Switch editing on"));
+}
+
+#[gpui_kit::test]
+fn marking_as_production_switches_editing_off(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(STAGING, cx);
+    ui.until_label("Commerce main");
+    ui.cx.update(|cx| AppState::set_editing(cx, STAGING, true));
+    ui.press("cmd-k");
+    ui.input("mark as prod");
+    ui.press("enter");
+    assert!(ui.settings().is_production(STAGING));
+    assert!(!ui.can_edit(STAGING));
+}
+
+#[gpui_kit::test]
+fn there_is_one_login_for_every_project(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud_with_slow_login(tools.path(), "in");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    std::fs::write(tools.path().join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    ui.press("cmd-r");
+    ui.until_text("session has expired");
+
+    ui.press("cmd-p");
+    ui.input("staging-22");
+    ui.press("enter");
+    ui.until("the sign-in page", |w, _| {
+        use gpui_kit::test::TestWindowExt;
+        w.try_find("sign-in").is_some()
+    });
+    assert!(!ui.shows("already loaded"), "nothing is loaded here");
+    ui.click("sign-in");
+    assert!(ui.shows("Waiting for your browser"));
+    assert!(ui.find("cancel-sign-in").is_some());
+
+    // The first project tells the same, and the way back stays open.
+    ui.press("cmd-p");
+    ui.press("enter");
+    assert_eq!(ui.project().as_deref(), Some(PROD));
+    ui.click("trouble-cancel");
+    assert!(ui.find("trouble-action").is_some());
+}
+
+#[gpui_kit::test]
+fn a_login_check_that_hangs_offers_to_check_again(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = tools.path().join("gcloud");
+    std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    assert!(ui.shows("Checking your Google Cloud login"));
+    assert!(ui.find("check-again").is_none());
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(5));
+    ui.until_text("gcloud is slow to answer");
+    ui.click("check-again");
+    assert!(!ui.shows("gcloud is slow to answer"), "it counts from the start again");
+}
+
+#[gpui_kit::test]
+fn the_palette_offers_sign_in_when_the_session_expired(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "in");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    std::fs::write(tools.path().join("login"), "expired").unwrap();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    ui.press("cmd-r");
+    ui.until_text("session has expired");
+    ui.press("cmd-k");
+    let first = ui.labels_of(Role::ListBoxOption).first().cloned();
+    assert_eq!(first.as_deref(), Some("Sign in with your browser"));
+}
+
+#[gpui_kit::test]
+fn without_gcloud_the_palette_offers_help_and_no_sign_in(cx: &mut TestAppContext) {
+    let missing = PathBuf::from("/nowhere/gcloud");
+    let mut ui = Ui::start(settings_for(PROD), Some(missing), FakeCloud::start(), cx);
+    ui.until_text("gcloud is not installed");
+    ui.press("cmd-k");
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(!offered.iter().any(|l| l.starts_with("Sign in")), "{offered:?}");
+    assert!(
+        offered.iter().any(|l| l.starts_with("How to install gcloud")),
+        "{offered:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn the_palette_reaches_every_small_action(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    let mut run = |text: &str| {
+        ui.press("cmd-k");
+        ui.input(text);
+        ui.press("enter");
+        ui.settings()
+    };
+    assert_eq!(run("dark").appearance, cloud_core::settings::Appearance::Dark);
+    let before = run("light").font_size;
+    assert!(run("larger").font_size > before);
+    assert_eq!(run("normal size").font_size, before);
+    assert_eq!(run("add to favourites").favourites, [PROD]);
+    assert!(run("remove from favourites").favourites.is_empty());
+    run("copy the project id");
+    let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
+    assert_eq!(copied.as_deref(), Some(PROD));
+
+    ui.fake.fault(Fault::new("instances", FaultKind::Slow(30_000)));
+    ui.press("cmd-r");
+    assert!(ui.shows("Refreshing"));
+    ui.press("cmd-k");
+    ui.input("cancel loading");
+    ui.press("enter");
+    assert!(!ui.shows("Refreshing"));
+}
+
+#[gpui_kit::test]
+fn a_favourite_does_not_take_the_way_back(cx: &mut TestAppContext) {
+    let mut s = settings_for(STAGING);
+    s.visit(PROD);
+    s.toggle_favourite("atlas-services-dev");
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-p");
+    let listed = ui.labels_of(Role::ListBoxOption);
+    assert!(
+        listed[0].contains("atlas-services-dev"),
+        "favourites stay first: {listed:?}"
+    );
+    ui.press("enter");
+    assert_eq!(ui.project().as_deref(), Some(STAGING));
+    ui.press("cmd-p");
+    ui.press("up");
+    ui.press("enter");
+    assert_eq!(
+        ui.project().as_deref(),
+        Some("atlas-services-dev"),
+        "the keys still move from there"
+    );
+}
+
+#[gpui_kit::test]
+fn the_status_bar_tells_the_state_of_the_connection(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    let state = |ui: &mut Ui| ui.find("account").unwrap().label().unwrap().to_string();
+    assert_eq!(state(&mut ui), "ada@example.com");
+    ui.fake.fault(Fault::new("", FaultKind::DropAfter));
+    ui.press("cmd-r");
+    ui.until_text("Can't reach Google Cloud");
+    assert_eq!(state(&mut ui), "ada@example.com, no connection");
+    ui.fake.clear_faults();
+    ui.fake.fault(Fault::new("", FaultKind::Expired));
+    ui.press("cmd-r");
+    ui.until_text("session has expired");
+    assert_eq!(state(&mut ui), "ada@example.com, session expired");
+}
+
+#[gpui_kit::test]
+fn old_data_says_how_old_it_is_and_why(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.fake.fault(Fault::new("instances", FaultKind::Forbidden));
+    ui.press("cmd-r");
+    ui.until_text("Showing what was loaded");
+    assert!(
+        ui.shows("loaded just now") || ui.shows("loaded a moment ago"),
+        "{:?}",
+        ui.labels()
+    );
+    assert!(ui.shows("spanner.databases.select"));
+}
+
+#[gpui_kit::test]
+fn a_mistyped_project_is_not_remembered(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Northwind Production");
+    ui.press("cmd-p");
+    ui.input("northwind");
+    assert!(!ui.shows("Open northwind"), "the matches are enough");
+    ui.press("escape");
+    ui.press("escape");
+    ui.fake.fault(Fault::new("nortwind-prod-4481", FaultKind::Forbidden));
+    ui.press("cmd-p");
+    ui.input("nortwind-prod-4481");
+    ui.press("enter");
+    ui.until_text("access to this");
+    assert!(!ui.settings().recents.contains(&"nortwind-prod-4481".to_string()));
+    ui.fake.clear_faults();
+    ui.press("cmd-r");
+    ui.until_label("Commerce main");
+    assert_eq!(ui.settings().recents[0], "nortwind-prod-4481", "it exists after all");
+}
+
+#[gpui_kit::test]
+fn every_star_and_switch_has_its_own_name(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Northwind Production");
+    ui.press("cmd-p");
+    let star = ui.find(&format!("star-{PROD}")).unwrap();
+    assert_eq!(
+        star.label().unwrap().as_ref() as &str,
+        "Add Northwind Production to favourites"
+    );
+    ui.press("cmd-,");
+    assert_eq!(ui.labels_of(Role::Switch), ["Keep query history"]);
 }
