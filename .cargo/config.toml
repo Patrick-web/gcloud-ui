@@ -1,0 +1,3 @@
+# Every window test keeps one processor busy. More at a time only slows them down, and then they miss their deadlines.
+[env]
+RUST_TEST_THREADS = "5"

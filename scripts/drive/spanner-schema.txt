@@ -1,0 +1,55 @@
+# Schema, DDL, the database page and the instance page.
+!project northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+click id:table-Orders
+!until 10 id:shown-sql
+key alt-cmd-2
+wait 300
+!photo spanner/schema
+key alt-cmd-3
+wait 300
+!photo spanner/ddl
+click id:table-OrderLines
+!until 10 id:shown-sql
+key alt-cmd-2
+wait 300
+!snap spanner/schema-child
+
+# The page of the database
+click id:database-more
+wait 200
+!snap spanner/database-menu
+key escape
+click id:database-more
+wait 200
+click label:"DDL of orders"
+!until 10 id:place
+wait 300
+!photo spanner/database-ddl
+click label:"Protobuf types"
+wait 300
+!snap spanner/database-types
+click label:"Backups"
+!until 10 label:"nightly-2026-12-23"
+wait 300
+click label:"nightly-2026-12-23"
+wait 200
+!photo spanner/backups
+click label:"Operations"
+!until 10 label:"Schema change"
+wait 300
+click label:"Schema change"
+wait 200
+!photo spanner/operations
+# The page of the instance
+click id:go-instance
+!until 10 label:"legacy-billing"
+wait 300
+!photo spanner/instance

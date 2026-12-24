@@ -106,14 +106,33 @@ pub struct Cells {
 }
 
 /// Sizes of the text in a cell, in rems: `text_sm` and `text_xs`.
-const TEXT: f32 = 0.875;
-const CODE: f32 = 0.75;
+pub const TEXT: f32 = 0.875;
+pub const CODE: f32 = 0.75;
 const MIN_WIDTH: f32 = 4.;
 const MAX_WIDTH: f32 = 24.;
 /// The row numbers come first.
 const NUMBER: usize = 0;
 
 /// Values with a structure are drawn like code.
+/// Gives the width of a text in this font, in rems.
+pub fn measure<'a>(family: &SharedString, size: f32, cx: &'a App) -> impl FnMut(&str) -> f32 + use<'a> {
+    let text = cx.text_system();
+    let font = text.resolve_font(&font(family.clone()));
+    let mut known: HashMap<char, f32> = HashMap::new();
+    move |s: &str| -> f32 {
+        s.chars()
+            .take(80)
+            .map(|c| {
+                *known.entry(c).or_insert_with(|| {
+                    // A letter of another font, such as Chinese, is about as wide as it is high.
+                    let wide = text.advance(font, px(100.), c).map(|a| a.width / px(100.));
+                    wide.unwrap_or(1.) * size
+                })
+            })
+            .sum()
+    }
+}
+
 fn is_code(f: &Field) -> bool {
     matches!(
         f.reads(),
@@ -158,25 +177,8 @@ impl Cells {
     /// Wide enough for the name and the first rows, measured in the font they are drawn in.
     fn fit(&mut self, cx: &App) {
         let theme = cx.theme();
-        let text = cx.text_system();
-        let measure = |family: &SharedString, size: f32| {
-            let font = text.resolve_font(&font(family.clone()));
-            let mut known: HashMap<char, f32> = HashMap::new();
-            move |s: &str| -> f32 {
-                s.chars()
-                    .take(80)
-                    .map(|c| {
-                        *known.entry(c).or_insert_with(|| {
-                            // A letter of another font, such as Chinese, is about as wide as it is high.
-                            let wide = text.advance(font, px(100.), c).map(|a| a.width / px(100.));
-                            wide.unwrap_or(1.) * size
-                        })
-                    })
-                    .sum()
-            }
-        };
-        let mut plain = measure(&theme.font_family, TEXT);
-        let mut code = measure(&theme.mono_font_family, CODE);
+        let mut plain = measure(&theme.font_family, TEXT, cx);
+        let mut code = measure(&theme.mono_font_family, CODE, cx);
         self.fitting = self
             .fields
             .iter()

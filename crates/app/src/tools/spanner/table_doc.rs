@@ -2,18 +2,20 @@
 
 use super::actions::{AddFilter, Stop};
 use super::catalog::{Described, api};
+use super::ddl_view::DdlView;
 use super::export::{self, Exporter, Rows};
 use super::filters::{ColumnPicker, FilterEditor, FilterEvent, label};
 use super::grid::{Grid, GridEvent, Source, zone};
 use super::read_as;
-use super::state::Doc;
+use super::schema_view::SchemaView;
+use super::state::{Doc, Look};
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::ui::{self, handler, states};
 use cloud_core::format::{count, duration_ms, plural};
 use cloud_core::spanner::filter::{Bound, Filter, condition, ops_for};
 use cloud_core::spanner::page::{self, Sort, View};
-use cloud_core::spanner::schema::Table;
+use cloud_core::spanner::schema::{Table, ddl_of};
 use cloud_core::{CloudError, ErrorKind, Remote};
 use cloud_gcp::spanner::{Answer, Query, read_all};
 use gpui_kit::assets::IconName;
@@ -21,6 +23,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -31,7 +34,16 @@ use gpui_kit::{
 use std::sync::Arc;
 use std::time::Instant;
 
+const LOOKS: [(Look, &str); 3] = [(Look::Data, "Data"), (Look::Schema, "Schema"), (Look::Ddl, "DDL")];
 const PAGE_SIZES: [usize; 4] = [50, 100, 500, 1000];
+
+/// How a table was looked at when its tab was last open.
+#[derive(Default)]
+pub struct Shown {
+    pub filters: Vec<Filter>,
+    pub sort: Option<Sort>,
+    pub look: Look,
+}
 
 pub struct TableDoc {
     common: Common,
@@ -53,6 +65,9 @@ pub struct TableDoc {
     next: Load<()>,
     total: Load<i64>,
     focus: FocusHandle,
+    look: Look,
+    schema: Entity<SchemaView>,
+    ddl: Entity<DdlView>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -63,8 +78,7 @@ impl TableDoc {
         common: Common,
         database: String,
         name: String,
-        filters: Vec<Filter>,
-        sort: Option<Sort>,
+        shown: Shown,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -72,10 +86,19 @@ impl TableDoc {
         let grid = cx.new(|cx| Grid::new(common.clone(), remembered, true, window, cx));
         let page_size = common.prefs.read(cx).page_size;
         let exporter = cx.new(|_| Exporter::default());
+        let schema = cx.new(|cx| SchemaView::new(common.clone(), database.clone(), name.clone(), window, cx));
+        let ddl = cx.new(|cx| DdlView::new(&common, &database, "DDL", window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&grid, window, Self::on_grid),
             cx.observe(&exporter, |_, _, cx| cx.notify()),
-            cx.observe_in(&common.catalog, window, |this, _, _, cx| this.on_schema(cx)),
+            cx.observe_in(&common.catalog, window, |this, _, window, cx| {
+                this.on_schema(window, cx)
+            }),
+            cx.subscribe(&schema, |_, _, e: &DocEvent, cx| {
+                if let DocEvent::Open(doc) = e {
+                    cx.emit(DocEvent::Open(doc.clone()));
+                }
+            }),
             cx.observe(&common.prefs, {
                 let mut old = page_size;
                 move |this: &mut Self, prefs, cx| {
@@ -98,19 +121,22 @@ impl TableDoc {
             database,
             name,
             table: None,
-            filters,
-            sort,
+            filters: shown.filters,
+            sort: shown.sort,
             grid,
             first: Load::default(),
             next: Load::default(),
             total: Load::default(),
             focus: cx.focus_handle(),
+            look: shown.look,
+            schema,
+            ddl,
             _subscriptions: subscriptions,
         };
         this.common
             .catalog
             .update(cx, |c, cx| c.need_schema(&this.database, cx));
-        this.on_schema(cx);
+        this.on_schema(window, cx);
         this
     }
 
@@ -130,7 +156,34 @@ impl TableDoc {
         self.first.value.is_busy() || self.next.value.is_busy() || self.total.value.is_busy()
     }
 
-    fn on_schema(&mut self, cx: &mut Context<Self>) {
+    pub fn look(&self) -> Look {
+        self.look
+    }
+
+    pub fn show(&mut self, look: Look, window: &mut Window, cx: &mut Context<Self>) {
+        if self.look == look {
+            return;
+        }
+        self.look = look;
+        if look == Look::Data && self.first.value.is_idle() {
+            self.reload(cx);
+        }
+        self.focus_handle(cx).focus(window, cx);
+        cx.emit(DocEvent::Keep);
+        cx.emit(DocEvent::Changed);
+        cx.notify();
+    }
+
+    /// Narrows what is looked at.
+    pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.look {
+            Look::Data => self.edit_filter(None, None, window, cx),
+            Look::Schema => self.schema.update(cx, |s, cx| s.find(window, cx)),
+            Look::Ddl => self.ddl.update(cx, |d, cx| d.find(window, cx)),
+        }
+    }
+
+    fn on_schema(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let catalog = self.common.catalog.read(cx);
         let described = catalog.described(&self.database).and_then(|d| d.get().cloned());
         let schema = catalog.ready_schema(&self.database);
@@ -138,6 +191,8 @@ impl TableDoc {
             && self.described.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &d))
         {
             self.grid.update(cx, |g, cx| g.set_types(d.types.clone(), cx));
+            let mine = ddl_of(&d.statements, &self.name);
+            self.ddl.update(cx, |v, cx| v.set(&mine, window, cx));
             self.described = Some(d);
         }
         if let Some(schema) = schema {
@@ -147,7 +202,7 @@ impl TableDoc {
                 self.table = found.clone();
                 let source = found.map(|table| Source { schema, table });
                 self.grid.update(cx, |g, cx| g.set_source(source, cx));
-                if first || self.first.value.is_idle() {
+                if self.look == Look::Data && (first || self.first.value.is_idle()) {
                     self.reload(cx);
                 }
             } else if found.is_none() {
@@ -262,14 +317,10 @@ impl TableDoc {
     }
 
     /// Something about the look changed: read again, and keep this tab.
-    fn look(&mut self, cx: &mut Context<Self>) {
+    fn read_anew(&mut self, cx: &mut Context<Self>) {
         cx.emit(DocEvent::Keep);
         cx.emit(DocEvent::Changed);
         self.reload(cx);
-    }
-
-    pub fn add_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.edit_filter(None, None, window, cx);
     }
 
     fn edit_filter(&mut self, at: Option<usize>, start: Option<Filter>, window: &mut Window, cx: &mut Context<Self>) {
@@ -285,7 +336,7 @@ impl TableDoc {
                     Some(i) if i < this.filters.len() => this.filters[i] = f.clone(),
                     _ => this.filters.push(f.clone()),
                 }
-                this.look(cx);
+                this.read_anew(cx);
             }
             cx.notify();
         });
@@ -299,20 +350,20 @@ impl TableDoc {
 
     fn clear_filters(&mut self, cx: &mut Context<Self>) {
         self.filters.clear();
-        self.look(cx);
+        self.read_anew(cx);
     }
 
     fn on_grid(&mut self, _: &Entity<Grid>, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Sort(sort) => {
                 self.sort = sort.clone();
-                self.look(cx);
+                self.read_anew(cx);
             }
             GridEvent::More => self.more(cx),
             GridEvent::Filter(f) => {
                 if !self.filters.contains(f) {
                     self.filters.push(f.clone());
-                    self.look(cx);
+                    self.read_anew(cx);
                 }
             }
             GridEvent::EditFilter { column } => {
@@ -483,7 +534,7 @@ impl TableDoc {
                     .accessibility_label(format!("Use {text}"))
                     .on_click(cx.listener(move |this, on, _, cx| {
                         this.filters[i].on = *on;
-                        this.look(cx);
+                        this.read_anew(cx);
                     })),
             )
             .child(
@@ -505,9 +556,58 @@ impl TableDoc {
                     .accessibility_label(format!("Remove {text}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.filters.remove(i);
-                        this.look(cx);
+                        this.read_anew(cx);
                     })),
             )
+    }
+
+    fn render_looks(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let at = LOOKS.iter().position(|l| l.0 == self.look).unwrap_or(0);
+        div().id("looks").test_support().child(
+            TabBar::new("look-tabs")
+                .segmented()
+                .small()
+                .selected_index(at)
+                .children(LOOKS.map(|(_, name)| Tab::new().px_3().label(name).aria_label(name)))
+                .on_click(cx.listener(|this, i: &usize, window, cx| this.show(LOOKS[*i].0, window, cx))),
+        )
+    }
+
+    /// The statements that made this table, once they are read.
+    fn render_ddl(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let database = self.database.clone();
+        let again = handler(cx, move |this: &mut Self, _, cx| {
+            this.common.catalog.update(cx, |c, cx| c.load_schema(&database, cx));
+        });
+        let load = self.common.catalog.read(cx).described(&self.database);
+        let at = load.map(|l| l.at);
+        match load.map(|l| &l.value) {
+            Some(Remote::Failed(e, None)) => states::error("ddl-error", e, again, cx).into_any_element(),
+            Some(Remote::Idle) => states::cancelled(again, cx).into_any_element(),
+            None | Some(Remote::Loading) => {
+                let stop = handler(cx, |this: &mut Self, _, cx| {
+                    this.common.catalog.update(cx, |c, cx| c.cancel(cx));
+                });
+                states::loading("Loading the DDL", 10, stop, window, cx).into_any_element()
+            }
+            Some(_) if self.ddl.read(cx).is_empty() => states::empty(
+                &format!("{} has no DDL", self.name),
+                "Tables that Spanner makes itself are not part of the database's statements.",
+                cx,
+            )
+            .into_any_element(),
+            Some(value) => {
+                let bar = value
+                    .error()
+                    .zip(at)
+                    .and_then(|(e, at)| states::stale_bar("ddl-stale", e, at, again, cx));
+                v_flex()
+                    .size_full()
+                    .children(bar)
+                    .child(div().flex_1().min_h_0().child(self.ddl.clone()))
+                    .into_any_element()
+            }
+        }
     }
 
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -525,6 +625,7 @@ impl TableDoc {
             .py_2()
             .gap_2()
             .flex_wrap()
+            .child(self.render_looks(cx))
             .child(
                 Button::new("add-filter")
                     .small()
@@ -560,7 +661,7 @@ impl TableDoc {
                     .tooltip("Stop sorting")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.sort = None;
-                        this.look(cx);
+                        this.read_anew(cx);
                     }))
             }))
             .child(div().flex_1())
@@ -809,6 +910,11 @@ pub fn zone_button(common: &Common, utc: bool) -> Button {
 
 impl Focusable for TableDoc {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match self.look {
+            Look::Schema if self.table.is_some() => return self.schema.focus_handle(cx),
+            Look::Ddl if !self.ddl.read(cx).is_empty() => return self.ddl.focus_handle(cx),
+            _ => {}
+        }
         match self.first.get().is_some() && self.grid.read(cx).len(cx) > 0 {
             true => self.grid.focus_handle(cx),
             false => self.focus.clone(),
@@ -824,12 +930,23 @@ impl Render for TableDoc {
         if self.focus.is_focused(window) && wanted != self.focus {
             wanted.focus(window, cx);
         }
-        v_flex()
+        let page = v_flex()
             .key_context("TableDoc")
             .track_focus(&self.focus)
             .size_full()
-            .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
-            .child(self.render_toolbar(cx))
+            .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)));
+        if self.look != Look::Data {
+            let body = match (self.look, &self.table) {
+                (Look::Ddl, _) => self.render_ddl(window, cx),
+                // The same words as for rows while the table is not known.
+                (_, None) => self.render_rows(window, cx),
+                _ => self.schema.clone().into_any_element(),
+            };
+            return page
+                .child(h_flex().px_3().py_2().child(self.render_looks(cx)))
+                .child(div().flex_1().min_h_0().child(body));
+        }
+        page.child(self.render_toolbar(cx))
             .children(
                 self.editor
                     .as_ref()

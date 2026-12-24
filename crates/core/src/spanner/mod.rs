@@ -1,5 +1,6 @@
 //! Spanner: SQL text, typed values, the schema, filters, paging, plans and export. No I/O.
 
+pub mod admin;
 pub mod cell;
 pub mod complete;
 pub mod export;

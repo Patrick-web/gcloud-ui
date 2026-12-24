@@ -10,6 +10,7 @@ pub struct Column {
     pub not_null: bool,
     pub default: Option<String>,
     pub generated: Option<String>,
+    pub options: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -189,7 +190,9 @@ impl Reader<'_> {
                 c.generated = Some(self.bracket()?);
                 self.eat("STORED");
             } else if self.eat("OPTIONS") {
-                self.bracket()?;
+                let all = self.bracket()?;
+                let pairs = all.split(',').filter_map(|o| o.split_once('='));
+                c.options = pairs.map(|(k, v)| (k.trim().into(), v.trim().to_uppercase())).collect();
             } else {
                 return Ok(c);
             }

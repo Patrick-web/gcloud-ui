@@ -38,6 +38,17 @@ impl<T> Remote<T> {
         }
     }
 
+    /// The same state without its value, to draw what is around the value.
+    pub fn hollow(&self) -> Remote<()> {
+        match self {
+            Remote::Idle => Remote::Idle,
+            Remote::Loading => Remote::Loading,
+            Remote::Ready(_) => Remote::Ready(()),
+            Remote::Refreshing(_) => Remote::Refreshing(()),
+            Remote::Failed(e, old) => Remote::Failed(e.clone(), old.as_ref().map(|_| ())),
+        }
+    }
+
     pub fn is_busy(&self) -> bool {
         matches!(self, Remote::Loading | Remote::Refreshing(_))
     }

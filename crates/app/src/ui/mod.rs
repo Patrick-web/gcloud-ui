@@ -1,5 +1,6 @@
 //! Pieces that more than one screen uses.
 
+pub mod form;
 pub mod notice;
 pub mod prompt;
 pub mod states;

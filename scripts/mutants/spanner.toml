@@ -182,27 +182,31 @@ tests = ['running_closes_the_list_of_offers']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
-find = '''if !AppState::can_edit(cx, &project) {'''
+find = '''            if !AppState::can_edit(cx, &project) {'''
 replace = '''if false {'''
 tests = ['a_change_is_refused_while_editing_is_off']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
-find = '''        self.start(jobs, window, cx);
+find = '''        } else {
+            self.start(jobs, window, cx);
+        }
     }
 
-    fn stop('''
-replace = '''        self.database = self.session.read(cx).current().map(|o| o.database.clone()).unwrap_or_default();
-        self.start(jobs, window, cx);
+    fn is_production('''
+replace = '''        } else {
+            self.database = self.session.read(cx).current().map(|o| o.database.clone()).unwrap_or_default();
+            self.start(jobs, window, cx);
+        }
     }
 
-    fn stop('''
+    fn is_production('''
 tests = ['run_again_goes_to_the_database_beside_run']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/session.rs"
-find = '''if !read(&this, index, reader, cx).await {'''
-replace = '''if !read(&this, index, reader, cx).await && false {'''
+find = '''read(&this, index, reader, cx).await,'''
+replace = '''read(&this, index, reader, cx).await || true,'''
 tests = ['several_statements_give_a_result_each_and_stop_at_a_failure']
 
 [[mutant]]
@@ -269,3 +273,52 @@ file = "crates/app/src/tools/spanner/session.rs"
 find = '''o.undone = o.changed.is_some_and(|n| n > 0);'''
 replace = '''o.undone = false;'''
 tests = ['rolling_back_changes_nothing']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''            Remote::Failed(e, None) => states::error("place-error", e, retry, cx).into_any_element(),
+'''
+replace = ''''''
+tests = ['a_list_that_failed_is_not_an_empty_list']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''        if AppState::can_edit(cx, &project) {'''
+replace = '''        if true {'''
+tests = ['changing_backups_needs_editing']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''let ask = if production { ask.typed(short.clone()) } else { ask };'''
+replace = '''let ask = if production { ask } else { ask };'''
+tests = ['a_backup_in_production_is_deleted_after_its_name_is_typed']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''if watched && this.is_moving()'''
+replace = '''if false && this.is_moving()'''
+tests = ['operations_show_their_progress_and_refresh_while_one_runs']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''if watched && this.is_moving()'''
+replace = '''if this.is_moving()'''
+tests = ['operations_show_their_progress_and_refresh_while_one_runs']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''if let Some(problem) = backup_id_problem(name) {'''
+replace = '''if let Some(problem) = backup_id_problem(name).filter(|_| false) {'''
+tests = ['a_backup_is_made_with_a_name_and_a_time_that_are_checked']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''all.filter(|o| self.mine(&o.database))'''
+replace = '''all.filter(|o| self.mine(&o.target))'''
+tests = ['a_backup_that_is_made_is_an_operation_on_its_database']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/schema_view.rs"
+find = '''if row.starts_with('>') {'''
+replace = '''if !row.starts_with('>') {'''
+tests = ['the_schema_lists_indexes_keys_checks_and_family']

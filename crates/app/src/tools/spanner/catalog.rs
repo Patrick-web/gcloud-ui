@@ -82,6 +82,12 @@ impl Catalog {
         }
     }
 
+    pub fn need_databases_of(&mut self, instance: &str, cx: &mut Context<Self>) {
+        if self.databases.get(instance).is_none_or(|d| d.value.is_idle()) {
+            self.load_databases(instance, cx);
+        }
+    }
+
     /// Asks again for every list of databases.
     pub fn reload_databases(&mut self, cx: &mut Context<Self>) {
         let known: Vec<String> = self.databases.keys().cloned().collect();

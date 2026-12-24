@@ -38,6 +38,18 @@ const TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "COLUMN_OPTIONS",
+        &[
+            "TABLE_CATALOG",
+            "TABLE_SCHEMA",
+            "TABLE_NAME",
+            "COLUMN_NAME",
+            "OPTION_NAME",
+            "OPTION_TYPE",
+            "OPTION_VALUE",
+        ],
+    ),
+    (
         "INDEXES",
         &[
             "TABLE_CATALOG",
@@ -222,6 +234,11 @@ pub fn write(tx: &Transaction, m: &Model) -> Result<()> {
                 option(c.default.clone()),
                 option(c.generated.clone()),
             )?;
+            for (k, v) in &c.options {
+                let place = [t(""), t(schema.clone()), t(name.clone()), t(c.name.clone())];
+                let row = place.into_iter().chain([t(k.clone()), t("BOOL"), t(v.clone())]);
+                add("COLUMN_OPTIONS", row.collect())?;
+            }
         }
         let kind_of = |c: &str| {
             x.columns

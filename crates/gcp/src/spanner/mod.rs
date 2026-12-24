@@ -87,6 +87,8 @@ pub struct Operation {
     pub kind: OperationKind,
     /// The database or backup it works on.
     pub target: String,
+    /// The database it reads or changes.
+    pub database: String,
     pub statements: Vec<String>,
     /// 0 to 100, when the server says so.
     pub progress: Option<i64>,
@@ -129,6 +131,10 @@ impl Operation {
             kind,
             target: match text(&m["database"]) {
                 t if t.is_empty() || kind == OperationKind::Backup => text(&m["name"]),
+                t => t,
+            },
+            database: match text(&m["database"]) {
+                t if t.is_empty() => text(&m["name"]),
                 t => t,
             },
             statements: m["statements"].as_array().into_iter().flatten().map(text).collect(),
@@ -460,11 +466,12 @@ impl SpannerApi for RestSpanner {
     }
 
     async fn schema(&self, database: &str) -> Result<Schema, CloudError> {
-        // One session for all five, before they start side by side.
+        // One session for all six, before they start side by side.
         self.reading_session(database).await?;
-        let (tables, columns, indexes, foreign_keys, checks) = tokio::try_join!(
+        let (tables, columns, options, indexes, foreign_keys, checks) = tokio::try_join!(
             self.read(database, schema::TABLES),
             self.read(database, schema::COLUMNS),
+            self.read(database, schema::OPTIONS),
             self.read(database, schema::INDEXES),
             self.read(database, schema::FOREIGN_KEYS),
             self.read(database, schema::CHECKS),
@@ -472,6 +479,7 @@ impl SpannerApi for RestSpanner {
         Ok(Schema::read(&SchemaRows {
             tables,
             columns,
+            options,
             indexes,
             foreign_keys,
             checks,

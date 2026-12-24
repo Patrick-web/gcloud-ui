@@ -143,7 +143,7 @@ fn tables_are_grouped_and_interleaved_ones_follow_their_parent(cx: &mut TestAppC
     assert_eq!(at("OrderLines, inside Orders"), at("Orders") + 1);
     assert_eq!(at("OrderLineSerials, inside OrderLines"), at("Orders") + 2);
     assert!(at("Views, 1") < at("OpenOrders"));
-    assert_eq!(all.last().unwrap(), "System tables, 8", "system tables are folded");
+    assert_eq!(all.last().unwrap(), "System tables, 9", "system tables are folded");
     let (parent, child) = (
         ui.find("table-name-Orders").unwrap(),
         ui.find("table-name-OrderLines").unwrap(),
@@ -1188,6 +1188,7 @@ fn the_statement_of_a_table_is_copied(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_hundred_thousand_rows_scroll_without_waiting(cx: &mut TestAppContext) {
+    support::alone();
     let mut ui = orders(cx);
     open_table(&mut ui, "Events");
     ui.click("page-size");
@@ -2108,4 +2109,431 @@ fn run_again_goes_to_the_database_beside_run(cx: &mut TestAppContext) {
     ui.click("run-again");
     ui.until_text("in scratch");
     ui.until_text("Table not found: Events");
+}
+
+// Schema
+
+/// The texts of the cells on screen.
+fn cells(ui: &mut Ui) -> Vec<String> {
+    ui.labels_of(Role::Cell)
+}
+
+fn look(ui: &mut Ui, name: &str) {
+    ui.click_role(Role::Tab, name);
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn the_schema_lists_every_column_with_all_that_is_known(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    look(&mut ui, "Schema");
+    ui.until_label("Columns 11");
+    let all = cells(&mut ui);
+    assert_eq!(all[..5], ["OrderId", "STRING(20)", "Never", "1", ""], "{all:?}");
+    let at = |name: &str| all.iter().position(|c| c == name).unwrap();
+    assert_eq!(all[at("Status") + 4], "'NEW'", "the default");
+    assert_eq!(all[at("Note") + 2], "Allowed", "NULL");
+    open_table(&mut ui, "Customers");
+    look(&mut ui, "Schema");
+    ui.until_label("Columns 10");
+    assert!(cells(&mut ui).contains(&"allow_commit_timestamp = true".to_string()));
+    // Sorted by its header, and found by name.
+    ui.click("sort-Columns-Column");
+    assert_eq!(cells(&mut ui)[0], "Address");
+    ui.click_label("Find a column");
+    ui.input("vip");
+    ui.until_label("Columns 1 of 10");
+}
+
+#[gpui_kit::test]
+fn the_schema_lists_indexes_keys_checks_and_family(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    look(&mut ui, "Schema");
+    ui.until_label("Indexes 2");
+    ui.press("cmd-b");
+    ui.settle();
+    let all = cells(&mut ui);
+    let index = all.iter().position(|c| c == "OrdersByCustomer").unwrap();
+    assert_eq!(
+        all[index..index + 5],
+        [
+            "OrdersByCustomer",
+            "CustomerId, PlacedAt DESC",
+            "Status, Total",
+            "",
+            "Ready"
+        ]
+    );
+    let key = all.iter().position(|c| c == "Points at").unwrap();
+    assert_eq!(all[key + 1..key + 4], ["CustomerId", "Customers", "CustomerId"]);
+    // The checks are below; a search brings together all that has to do with a column.
+    ui.press("alt-cmd-f");
+    ui.input("total");
+    ui.until_label("Indexes 1 of 2");
+    let found = cells(&mut ui);
+    assert!(found.iter().any(|c| c == "Total >= 0"), "{found:?}");
+    ui.press("cmd-a");
+    ui.press("backspace");
+    ui.click("go-OrderLines");
+    ui.until("the other table", |w, _| w.try_find("shown-sql").is_some());
+    assert!(active_tab(&mut ui).starts_with("OrderLines"), "{}", active_tab(&mut ui));
+    look(&mut ui, "Schema");
+    let family = ui.find("fact-Interleaved in").unwrap().label().unwrap().to_string();
+    assert!(family.contains("ON DELETE CASCADE"), "{family}");
+    // The other end of the foreign key.
+    ui.press("cmd-b");
+    open_table(&mut ui, "Customers");
+    look(&mut ui, "Schema");
+    let all = cells(&mut ui);
+    let key = all.iter().position(|c| c == "Pointed at by").unwrap();
+    assert_eq!(all[key + 2], "Orders");
+    ui.click_label("Open Orders");
+    assert!(active_tab(&mut ui).starts_with("Orders"), "{}", active_tab(&mut ui));
+}
+
+#[gpui_kit::test]
+fn the_ddl_of_a_table_comes_with_its_indexes_and_is_copied(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-3");
+    ui.until("the DDL", |w, _| {
+        !w.find_all_by_role(Role::MultilineTextInput).is_empty()
+    });
+    let text = sql(&mut ui);
+    assert!(text.starts_with("CREATE TABLE Orders ("), "{text}");
+    assert!(text.contains("CREATE INDEX OrdersByStatus ON Orders(Status);"));
+    assert!(!text.contains("CREATE TABLE OrderLines"));
+    ui.click("copy-ddl");
+    assert_eq!(clipboard(&mut ui), text);
+    ui.input("nothing is changed");
+    assert_eq!(sql(&mut ui), text);
+}
+
+#[gpui_kit::test]
+fn a_table_tab_opens_again_on_what_it_showed(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-2");
+    ui.until_label("Columns 11");
+    open_table(&mut ui, "Customers");
+    ui.press("ctrl-shift-tab");
+    ui.until_label("Columns 11");
+    let asked = ui.fake.count(SQL);
+    ui.press("alt-cmd-1");
+    ui.settle();
+    assert!(ui.find("shown-sql").is_some());
+    assert_eq!(ui.fake.count(SQL), asked, "the rows were still there");
+}
+
+#[gpui_kit::test]
+fn a_ddl_that_could_not_be_read_says_why(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("alt-cmd-3");
+    ui.fake.fault(Fault::new("/ddl", FaultKind::Forbidden).times(1));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| w.try_find("ddl-stale").is_some());
+    assert!(sql(&mut ui).starts_with("CREATE TABLE Orders"), "the old text stays");
+}
+
+// The pages of a database and an instance
+
+/// Opens one from the menu beside the name of the database.
+fn page(ui: &mut Ui, item: &str) {
+    ui.click("database-more");
+    ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.click_role(Role::MenuItem, item);
+    ui.until("the page", |w, _| w.try_find("place").is_some());
+}
+
+/// The line of a list that starts with this text.
+fn line(ui: &mut Ui, first: &str, wide: usize) -> Vec<String> {
+    let all = cells(ui);
+    let at = all
+        .iter()
+        .position(|c| c == first)
+        .unwrap_or_else(|| panic!("no {first} in {all:?}"));
+    all[at..at + wide].to_vec()
+}
+
+fn says(ui: &mut Ui) -> String {
+    ui.find("form-says")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn the_database_page_has_the_whole_ddl_and_finds_text_in_it(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "DDL of orders");
+    ui.until("the DDL", |w, _| {
+        !w.find_all_by_role(Role::MultilineTextInput).is_empty()
+    });
+    let text = sql(&mut ui);
+    assert!(text.starts_with("CREATE PROTO BUNDLE"), "{text}");
+    assert!(text.contains("CREATE TABLE sales.Invoices") && text.contains("CREATE VIEW OpenOrders"));
+    ui.press("alt-cmd-f");
+    ui.settle();
+    ui.input("OrderLineSerials");
+    ui.settle();
+    let finds = |ui: &mut Ui| ui.find("ddl-finds").and_then(|e| e.label().map(str::to_string));
+    assert_eq!(finds(&mut ui).as_deref(), Some("Find 1 of 1"));
+    ui.press("cmd-a");
+    ui.input("CREATE TABLE");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(finds(&mut ui).as_deref(), Some("Find 2 of 11"));
+    ui.press("cmd-a");
+    ui.input("Nowhere");
+    ui.settle();
+    assert_eq!(finds(&mut ui).as_deref(), Some("Not found"));
+}
+
+#[gpui_kit::test]
+fn protobuf_types_are_listed_with_the_columns_that_use_them(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "DDL of orders");
+    ui.click_role(Role::Tab, "Protobuf types");
+    ui.settle();
+    assert_eq!(line(&mut ui, "shop.v1.OrderDetail", 2)[1], "Orders.Detail");
+    assert_eq!(line(&mut ui, "shop.v1.OrderState", 2)[1], "Orders.State");
+}
+
+#[gpui_kit::test]
+fn backups_are_listed_sorted_and_found(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "Backups of orders");
+    ui.until_label("nightly-2026-12-23");
+    let row = line(&mut ui, "nightly-2026-12-23", 6);
+    assert_eq!(row[1..4], ["orders", "Ready", "39.0 GB"]);
+    assert!(row[4].ends_with("(9 hours ago)"), "{row:?}");
+    assert!(row[5].ends_with("(in 29 days)"), "{row:?}");
+    ui.click("sort-Backups-Size");
+    ui.settle();
+    assert!(cells(&mut ui)[0].starts_with("quarterly-archive"), "the smallest first");
+    ui.press("alt-cmd-f");
+    ui.input("pricing");
+    ui.settle();
+    assert_eq!(cells(&mut ui).len(), 6);
+    ui.input("zzz");
+    ui.until_label("Nothing fits the search");
+}
+
+#[gpui_kit::test]
+fn a_list_that_failed_is_not_an_empty_list(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.fake.fault(Fault::new("/backups", FaultKind::Forbidden).times(1));
+    ui.fake
+        .fault(Fault::new("/backupOperations", FaultKind::Forbidden).times(1));
+    page(&mut ui, "Backups of orders");
+    ui.until("the error", |w, _| w.try_find("place-error").is_some());
+    assert!(!ui.shows("No backups"));
+    ui.click("place-error-action");
+    ui.until_label("nightly-2026-12-23");
+    ui.click_role(Role::Tab, "Operations");
+    ui.until("the error", |w, _| w.try_find("place-error").is_some());
+    assert!(!ui.shows("No operations"));
+    // And nothing really is nothing.
+    ui.click("place-error-action");
+    ui.until_label("Schema change");
+}
+
+#[gpui_kit::test]
+fn a_backup_is_made_with_a_name_and_a_time_that_are_checked(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    page(&mut ui, "Backups of orders");
+    ui.until_label("nightly-2026-12-23");
+    ui.click("back-up");
+    ui.until_label("Keep for how many days");
+    ui.input("Before Launch");
+    ui.settle();
+    assert_eq!(says(&mut ui), "Start with a small letter");
+    ui.press("enter");
+    ui.press("cmd-a");
+    ui.input("nightly-2026-12-23");
+    ui.settle();
+    assert_eq!(says(&mut ui), "There is a backup nightly-2026-12-23 already");
+    ui.press("cmd-a");
+    ui.input("before-launch");
+    ui.click_label("Keep for how many days");
+    ui.press("cmd-a");
+    ui.input("400");
+    ui.settle();
+    assert_eq!(says(&mut ui), "Keep it for 1 to 366 days");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(ui.fake.count("backupId"), 0, "nothing was sent yet");
+    ui.press("cmd-a");
+    ui.input("14");
+    ui.settle();
+    assert!(
+        says(&mut ui).starts_with("Backs up orders as it is now."),
+        "{}",
+        says(&mut ui)
+    );
+    ui.press("enter");
+    ui.until_label("Being made");
+    ui.press("cmd-b");
+    ui.settle();
+    assert!(line(&mut ui, "before-launch", 6)[5].ends_with("(in 13 days)"));
+}
+
+#[gpui_kit::test]
+fn changing_backups_needs_editing(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "Backups of orders");
+    ui.until_label("nightly-2026-12-23");
+    ui.click("back-up");
+    ui.until_label("Switch editing on");
+    ui.press("escape");
+    ui.until_gone("Switch editing on");
+    ui.click_role(Role::Cell, "nightly-2026-12-23");
+    for act in ["act-restore", "act-delete"] {
+        ui.click(act);
+        ui.until_label("Switch editing on");
+        ui.press("escape");
+        ui.until_gone("Switch editing on");
+    }
+    ui.click_role(Role::Tab, "Operations");
+    ui.until_label("Schema change");
+    ui.click_role(Role::Cell, "Schema change");
+    ui.click("act-cancel");
+    ui.until_label("Switch editing on");
+    assert_eq!(ui.fake.count("backupId"), 0);
+}
+
+#[gpui_kit::test]
+fn a_backup_that_is_made_is_an_operation_on_its_database(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "Operations on orders");
+    ui.until_label("Schema change");
+    assert_eq!(line(&mut ui, "Backup", 3)[1..], ["nightly-2026-12-23", "Done"]);
+}
+
+#[gpui_kit::test]
+fn a_backup_is_restored_to_a_new_database(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    page(&mut ui, "Backups of orders");
+    ui.until_label("nightly-2026-12-23");
+    ui.click_role(Role::Cell, "nightly-2026-12-23");
+    ui.click("act-restore");
+    ui.until("the form", |w, _| w.try_find("form-says").is_some());
+    let text = says(&mut ui);
+    assert!(
+        text.starts_with("Makes a new database orders-restored in Commerce main")
+            && text.contains("nightly-2026-12-23"),
+        "{text}"
+    );
+    ui.input("orders");
+    ui.settle();
+    assert!(says(&mut ui).starts_with("There is a database orders already"));
+    ui.press("cmd-a");
+    ui.input("orders-check");
+    ui.press("enter");
+    ui.until_label("Restore");
+    let row = line(&mut ui, "Restore", 3);
+    assert_eq!(row[1], "orders-check");
+    assert!(row[2].starts_with("Running"), "{row:?}");
+    assert!(
+        active_tab(&mut ui).starts_with("Commerce main"),
+        "{}",
+        active_tab(&mut ui)
+    );
+}
+
+#[gpui_kit::test]
+fn a_backup_in_production_is_deleted_after_its_name_is_typed(cx: &mut TestAppContext) {
+    let mut ui = editing(true, cx);
+    page(&mut ui, "Backups of orders");
+    ui.until_label("before-pricing-migration");
+    ui.click_role(Role::Cell, "before-pricing-migration");
+    ui.click("act-delete");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.press("enter");
+    ui.input("before-pricing");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(
+        ui.fake
+            .count("DELETE /v1/projects/northwind-prod-4481/instances/commerce-main/backups"),
+        0
+    );
+    ui.input("-migration");
+    ui.press("enter");
+    ui.until("the backup to go", |w, _| {
+        !w.find_all_by_role(Role::Cell)
+            .iter()
+            .any(|e| e.label() == Some("before-pricing-migration"))
+    });
+    assert_eq!(cells(&mut ui).len(), 18, "the others stay");
+}
+
+#[gpui_kit::test]
+fn operations_show_their_progress_and_refresh_while_one_runs(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "Operations on orders");
+    ui.until_label("Schema change");
+    let row = line(&mut ui, "Schema change", 6);
+    assert_eq!(row[1], "orders");
+    assert!(row[2].starts_with("Running, 3"), "{row:?}");
+    assert!(row[4].ends_with("so far"), "{row:?}");
+    assert!(row[5].contains("CREATE INDEX EventsByKind"), "{row:?}");
+    let all = cells(&mut ui);
+    assert!(
+        all.iter().any(|c| c == "Failed") && all.iter().any(|c| c.starts_with("Found uniqueness")),
+        "{all:?}"
+    );
+    let asked = ui.fake.count("databaseOperations");
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(6));
+    ui.until("another look", |_, _| true);
+    let started = std::time::Instant::now();
+    while ui.fake.count("databaseOperations") == asked {
+        ui.settle();
+        assert!(started.elapsed().as_secs() < 5, "it did not look again");
+    }
+    // Not while another tab is in front.
+    ui.press("cmd-t");
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
+    ui.settle();
+    let asked = ui.fake.count("databaseOperations");
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
+    ui.settle();
+    assert_eq!(ui.fake.count("databaseOperations"), asked);
+}
+
+#[gpui_kit::test]
+fn a_running_operation_is_cancelled_after_a_question(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    page(&mut ui, "Operations on orders");
+    ui.until_label("Schema change");
+    ui.click_role(Role::Cell, "Schema change");
+    ui.click("act-cancel");
+    ui.until("the question", |w, _| w.try_find("confirm-code").is_some());
+    ui.press("escape");
+    ui.until("no question", |w, _| w.try_find("confirm-code").is_none());
+    assert_eq!(ui.fake.count(":cancel"), 0);
+    ui.click("act-cancel");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.click("confirm-ok");
+    ui.until_label("Cancelled");
+    assert_eq!(ui.fake.count(":cancel"), 1);
+}
+
+#[gpui_kit::test]
+fn an_instance_lists_its_databases_and_leads_to_them(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    page(&mut ui, "Instance Commerce main");
+    ui.until_label("legacy-billing");
+    assert_eq!(line(&mut ui, "legacy-billing", 3)[1..], ["PostgreSQL", "Ready"]);
+    let row = line(&mut ui, "orders", 6);
+    assert_eq!((row[3].as_str(), row[5].as_str()), ("Kept for 3 days", "Protected"));
+    let facts = ui.find("place").unwrap().label().unwrap().to_string();
+    assert!(facts.contains("3 nodes"), "{facts}");
+    ui.click_label("Open orders");
+    ui.until("the DDL", |w, _| {
+        !w.find_all_by_role(Role::MultilineTextInput).is_empty()
+    });
+    assert!(active_tab(&mut ui).starts_with("orders"), "{}", active_tab(&mut ui));
 }

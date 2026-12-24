@@ -8,9 +8,35 @@ use gcloud_ui::shell::Shell;
 use gcloud_ui::state::AppState;
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Entity, Role, TestAppContext, Window};
+use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
+
+/// Tests share this, except one that measures time: it waits until it has the computer to itself.
+static MACHINE: RwLock<()> = RwLock::new(());
+
+enum Turn {
+    Shared(#[allow(unused)] RwLockReadGuard<'static, ()>),
+    Alone(#[allow(unused)] RwLockWriteGuard<'static, ()>),
+}
+
+// Every test has its own thread, and gives its turn back when that ends.
+thread_local!(static TURN: RefCell<Option<Turn>> = const { RefCell::new(None) });
+
+/// To be called before the app is opened.
+pub fn alone() {
+    TURN.with_borrow_mut(|turn| {
+        *turn = None;
+        *turn = Some(Turn::Alone(MACHINE.write().unwrap_or_else(PoisonError::into_inner)));
+    });
+}
+
+fn share() {
+    TURN.with_borrow_mut(|turn| {
+        turn.get_or_insert_with(|| Turn::Shared(MACHINE.read().unwrap_or_else(PoisonError::into_inner)));
+    });
+}
 
 pub struct Ui<'a> {
     pub cx: &'a mut TestAppContext,
@@ -44,6 +70,7 @@ impl<'a> Ui<'a> {
         fake: FakeCloud,
         cx: &'a mut TestAppContext,
     ) -> Self {
+        share();
         cx.executor().allow_parking();
         let auth: Arc<dyn TokenSource> = match gcloud {
             Some(path) => Arc::new(Gcloud::at(path)),

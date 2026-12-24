@@ -171,7 +171,7 @@ fn the_schema_is_complete() {
     let of = |k| schema.tables.iter().filter(|t| t.kind == k).count();
     assert_eq!(
         (of(TableKind::Table), of(TableKind::View), of(TableKind::System)),
-        (11, 1, 8)
+        (11, 1, 9)
     );
     let orders = schema.table("Orders").unwrap();
     assert_eq!(orders.key[0].column, "OrderId");

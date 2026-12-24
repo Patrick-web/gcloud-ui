@@ -9,6 +9,8 @@ pub const TABLES: &str = "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE, PARENT_TA
 ROW_DELETION_POLICY_EXPRESSION FROM INFORMATION_SCHEMA.TABLES ORDER BY TABLE_SCHEMA, TABLE_NAME";
 pub const COLUMNS: &str = "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, SPANNER_TYPE, IS_NULLABLE, COLUMN_DEFAULT, \
 GENERATION_EXPRESSION, IS_STORED FROM INFORMATION_SCHEMA.COLUMNS ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION";
+pub const OPTIONS: &str = "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, OPTION_NAME, OPTION_VALUE \
+FROM INFORMATION_SCHEMA.COLUMN_OPTIONS ORDER BY TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, OPTION_NAME";
 pub const INDEXES: &str = "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, \
 i.IS_NULL_FILTERED, i.INDEX_STATE, i.SPANNER_IS_MANAGED, c.COLUMN_NAME, c.ORDINAL_POSITION, c.COLUMN_ORDERING \
 FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS c \
@@ -54,6 +56,8 @@ pub struct Column {
     pub nullable: bool,
     pub default: Option<String>,
     pub generated: Option<String>,
+    /// Such as `allow_commit_timestamp`, with their values.
+    pub options: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +128,7 @@ pub struct Schema {
 pub struct Rows {
     pub tables: Vec<Vec<Value>>,
     pub columns: Vec<Vec<Value>>,
+    pub options: Vec<Vec<Value>>,
     pub indexes: Vec<Vec<Value>>,
     pub foreign_keys: Vec<Vec<Value>>,
     pub checks: Vec<Vec<Value>>,
@@ -184,7 +189,14 @@ impl Schema {
                     nullable: text(r, 4) != "NO",
                     default: optional(r, 5),
                     generated: optional(r, 6),
+                    options: vec![],
                 });
+            }
+        }
+        for r in &rows.options {
+            let table = by_name.get_mut(&full_name(&text(r, 0), &text(r, 1)));
+            if let Some(c) = table.and_then(|t| t.columns.iter_mut().find(|c| c.name == text(r, 2))) {
+                c.options.push((text(r, 3), text(r, 4)));
             }
         }
         for r in &rows.indexes {
@@ -276,6 +288,12 @@ impl Schema {
         self.foreign_keys
             .iter()
             .find(|k| k.from == table && k.columns.iter().any(|c| c == column))
+    }
+
+    /// Its own foreign keys, and those of other tables that point at it.
+    pub fn keys_of(&self, table: &str) -> (Vec<&ForeignKey>, Vec<&ForeignKey>) {
+        let of = |end: fn(&ForeignKey) -> &str| self.foreign_keys.iter().filter(|k| end(k) == table).collect();
+        (of(|k| &k.from), of(|k| &k.to))
     }
 
     /// The tables that fit the search, with the parents that show where they are.
@@ -432,6 +450,7 @@ pub(crate) mod tests {
                 ["", "Lines", "Id", "INT64", "NO", null, null, null],
                 ["", "Lines", "Line", "INT64", "NO", null, null, null]
             ])),
+            options: rows(json!([["", "Orders", "CreatedAt", "allow_commit_timestamp", "TRUE"]])),
             indexes: rows(json!([
                 [
                     "",
@@ -553,6 +572,21 @@ pub(crate) mod tests {
         assert!(s.table("Lines").unwrap().key[1].descending);
         assert_eq!(s.points_to("Orders", "CustomerId").unwrap().to, "Customers");
         assert_eq!(s.table("sales.Order").unwrap().sql_name(), "sales.`Order`");
+    }
+
+    #[test]
+    fn a_column_knows_its_options_and_a_table_who_points_at_it() {
+        let s = shop();
+        let orders = s.table("Orders").unwrap();
+        let options = &orders.column("CreatedAt").unwrap().options;
+        assert_eq!(
+            options[..],
+            [("allow_commit_timestamp".to_string(), "TRUE".to_string())]
+        );
+        assert!(orders.column("Id").unwrap().options.is_empty());
+        let (own, others) = s.keys_of("Orders");
+        assert_eq!((own.len(), others.len()), (1, 0));
+        assert_eq!(s.keys_of("Customers").1[0].from, "Orders");
     }
 
     #[test]

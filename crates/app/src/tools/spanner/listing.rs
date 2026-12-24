@@ -1,0 +1,615 @@
+//! A table of things that are already here, such as columns or backups: sorted, resized and copied from.
+
+use super::actions::CopyCell;
+use super::grid::{CODE, TEXT, measure};
+use crate::ui;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, Hsla, MouseButton, Pixels, SharedString,
+    Subscription, TestSupportExt as _, Window, canvas, div, px,
+};
+use std::cell::Cell;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// What a cell is sorted by. Nothing stays last, whichever way it goes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Order {
+    Text(String),
+    Number(f64),
+    Nothing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Muted,
+    Good,
+    Busy,
+    Bad,
+}
+
+impl Tone {
+    fn colour(self, cx: &App) -> Hsla {
+        let theme = cx.theme();
+        match self {
+            Tone::Plain => theme.foreground,
+            Tone::Muted => theme.muted_foreground,
+            Tone::Good => theme.success,
+            Tone::Busy => theme.info,
+            Tone::Bad => theme.danger,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Item {
+    text: SharedString,
+    order: Order,
+    code: bool,
+    icon: Option<IconName>,
+    tone: Tone,
+    opens: bool,
+}
+
+impl Item {
+    pub fn text(text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        Self {
+            order: match text.is_empty() {
+                true => Order::Nothing,
+                false => Order::Text(text.to_lowercase()),
+            },
+            text,
+            code: false,
+            icon: None,
+            tone: Tone::Plain,
+            opens: false,
+        }
+    }
+
+    pub fn code(text: impl Into<SharedString>) -> Self {
+        Self {
+            code: true,
+            ..Self::text(text)
+        }
+    }
+
+    /// Shown as `text`, sorted as a number.
+    pub fn number(n: f64, text: impl Into<SharedString>) -> Self {
+        Self {
+            order: Order::Number(n),
+            ..Self::text(text)
+        }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// A click on it goes somewhere.
+    pub fn opens(mut self) -> Self {
+        self.opens = true;
+        self
+    }
+}
+
+/// Something that can be done with a row.
+#[derive(Debug, Clone)]
+pub struct Act {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: IconName,
+}
+
+#[derive(Debug, Clone)]
+pub struct Row {
+    pub id: String,
+    pub items: Vec<Item>,
+    pub acts: Vec<Act>,
+}
+
+impl Row {
+    /// One of its texts has the search in it.
+    pub fn matches(&self, query: &str) -> bool {
+        let query = query.to_lowercase();
+        self.items.iter().any(|i| i.text.to_lowercase().contains(&query))
+    }
+}
+
+pub struct Head {
+    pub name: &'static str,
+    pub number: bool,
+}
+
+pub fn heads(names: &[&'static str]) -> Vec<Head> {
+    names.iter().map(|name| Head { name, number: false }).collect()
+}
+
+pub enum ListingEvent {
+    /// The row was followed to where it leads.
+    Open {
+        row: String,
+    },
+    Act {
+        row: String,
+        act: &'static str,
+    },
+    /// The keyboard is on this line, between these heights on the screen.
+    Moved {
+        top: Pixels,
+        bottom: Pixels,
+    },
+}
+
+type Out = Rc<dyn Fn(ListingEvent, &mut App)>;
+
+struct Things {
+    name: &'static str,
+    heads: Vec<Head>,
+    rows: Vec<Row>,
+    /// The order they came in, to go back to.
+    came: Vec<String>,
+    sort: Option<(usize, bool)>,
+    fitting: Vec<f32>,
+    chosen: HashMap<usize, f32>,
+    rem: Pixels,
+    /// The column under the last right click.
+    pointed: Option<usize>,
+    out: Out,
+}
+
+fn compare(a: &Order, b: &Order, descending: bool) -> Ordering {
+    let order = match (a, b) {
+        (Order::Nothing, Order::Nothing) => return Ordering::Equal,
+        (Order::Nothing, _) => return Ordering::Greater,
+        (_, Order::Nothing) => return Ordering::Less,
+        (Order::Number(a), Order::Number(b)) => a.total_cmp(b),
+        (Order::Text(a), Order::Text(b)) => a.cmp(b),
+        (Order::Number(_), Order::Text(_)) => Ordering::Less,
+        (Order::Text(_), Order::Number(_)) => Ordering::Greater,
+    };
+    if descending { order.reverse() } else { order }
+}
+
+impl Things {
+    fn arrange(&mut self) {
+        let place: HashMap<&String, usize> = self.came.iter().enumerate().map(|(i, id)| (id, i)).collect();
+        self.rows.sort_by(|a, b| {
+            let first = place.get(&a.id).cmp(&place.get(&b.id));
+            match self.sort {
+                Some((c, descending)) => compare(&a.items[c].order, &b.items[c].order, descending).then(first),
+                None => first,
+            }
+        });
+    }
+
+    fn fit(&mut self, cx: &App) {
+        let theme = cx.theme();
+        let mut plain = measure(&theme.font_family, TEXT, cx);
+        let mut code = measure(&theme.mono_font_family, CODE, cx);
+        self.fitting = (0..self.heads.len())
+            .map(|c| {
+                let name = plain(self.heads[c].name) + 2.75;
+                let widest = self.rows.iter().take(200).map(|r| {
+                    let i = &r.items[c];
+                    let text = if i.code { code(&i.text) } else { plain(&i.text) };
+                    text + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
+                });
+                widest.fold(name, f32::max).clamp(4., 30.)
+            })
+            .collect();
+    }
+
+    fn line(&self, row: usize) -> String {
+        let texts: Vec<&str> = self.rows[row].items.iter().map(|i| i.text.as_ref()).collect();
+        texts.join("\t")
+    }
+}
+
+impl TableDelegate for Things {
+    fn columns_count(&self, _: &App) -> usize {
+        self.heads.len()
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.rows.len()
+    }
+
+    fn column(&self, col: usize, _: &App) -> Column {
+        let head = &self.heads[col];
+        let width = self.chosen.get(&col).or(self.fitting.get(col)).copied().unwrap_or(8.);
+        Column::new(head.name, head.name)
+            .width(self.rem * width)
+            .min_width(self.rem * 4.)
+            .paddings(Edges::all(px(0.)))
+            .movable(false)
+            .when(head.number, Column::text_right)
+            .sort(match self.sort {
+                Some((c, true)) if c == col => ColumnSort::Descending,
+                Some((c, false)) if c == col => ColumnSort::Ascending,
+                _ => ColumnSort::Default,
+            })
+    }
+
+    fn perform_sort(&mut self, col: usize, _: ColumnSort, _: &mut Window, cx: &mut Context<TableState<Self>>) {
+        self.sort = match self.sort {
+            Some((c, false)) if c == col => Some((col, true)),
+            Some((c, true)) if c == col => None,
+            _ => Some((col, false)),
+        };
+        self.arrange();
+        // The selection is a place, which now holds another row.
+        cx.spawn(async move |this, cx| {
+            this.update(cx, |t, cx| {
+                t.clear_selection(cx);
+                t.refresh(cx);
+            })
+        })
+        .detach();
+    }
+
+    fn render_th(&mut self, col: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+        let head = &self.heads[col];
+        h_flex()
+            .id(ui::id(format!("sort-{}-{}", self.name, head.name)))
+            .test_support()
+            .size_full()
+            .min_w_0()
+            .px_2()
+            .when(head.number, |h| h.justify_end())
+            .cursor_pointer()
+            .child(div().min_w_0().truncate().child(head.name))
+            .on_click(cx.listener(move |t, _, window, cx| {
+                t.delegate_mut().perform_sort(col, ColumnSort::Default, window, cx);
+                cx.notify();
+            }))
+    }
+
+    fn render_td(
+        &mut self,
+        row: usize,
+        col: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let (id, i) = (self.rows[row].id.clone(), self.rows[row].items[col].clone());
+        let theme = cx.theme();
+        let number = self.heads[col].number;
+        let colour = i.tone.colour(cx);
+        h_flex()
+            .size_full()
+            .min_w_0()
+            .px_2()
+            .gap_1p5()
+            .when(number, |c| c.justify_end().font_features(ui::tabular()))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |t, _, _, _| t.delegate_mut().pointed = Some(col)),
+            )
+            .children(
+                i.icon
+                    .map(|icon| Icon::new(icon).xsmall().flex_none().text_color(colour)),
+            )
+            .child(match i.opens && !i.text.is_empty() {
+                true => {
+                    let out = self.out.clone();
+                    Button::new(ui::id(format!("open-{}-{id}-{col}", self.name)))
+                        .link()
+                        .small()
+                        .text_sm()
+                        .p_0()
+                        .label(i.text.clone())
+                        .accessibility_label(format!("Open {}", i.text))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            out(ListingEvent::Open { row: id.clone() }, cx)
+                        })
+                        .into_any_element()
+                }
+                false => div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(match i.tone {
+                        Tone::Muted | Tone::Bad => colour,
+                        _ => theme.foreground,
+                    })
+                    .when(i.code, |c| c.font_family(theme.mono_font_family.clone()).text_xs())
+                    .child(i.text)
+                    .into_any_element(),
+            })
+    }
+
+    fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
+        Some(self.rows.get(row)?.items.get(col)?.text.clone())
+    }
+
+    fn row_label(&self, row: usize, _: &App) -> Option<SharedString> {
+        self.rows.get(row)?.items.first().map(|i| i.text.clone())
+    }
+
+    fn cell_text(&self, row: usize, col: usize, _: &App) -> String {
+        self.rows[row].items[col].text.to_string()
+    }
+
+    fn context_menu(
+        &mut self,
+        row: usize,
+        menu: PopupMenu,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> PopupMenu {
+        let Some(line) = self.rows.get(row) else { return menu };
+        let out = self.out.clone();
+        let follow = line.items.iter().find(|i| i.opens && !i.text.is_empty());
+        let menu = menu.when_some(follow, |menu, i| {
+            let (out, row) = (out.clone(), line.id.clone());
+            menu.item(
+                PopupMenuItem::new(format!("Open {}", i.text))
+                    .icon(IconName::ArrowRight)
+                    .on_click(move |_, _, cx| out(ListingEvent::Open { row: row.clone() }, cx)),
+            )
+            .separator()
+        });
+        let cell = self
+            .pointed
+            .take()
+            .and_then(|c| Some((self.heads.get(c)?.name, line.items[c].text.to_string())));
+        let whole = self.line(row);
+        let menu = menu
+            .when_some(cell.filter(|c| !c.1.is_empty()), |menu, (name, text)| {
+                menu.item(
+                    PopupMenuItem::new(format!("Copy {}", name.to_lowercase()))
+                        .icon(IconName::Copy)
+                        .on_click(move |_, _, cx| ui::copy(text.clone(), cx)),
+                )
+            })
+            .item(
+                PopupMenuItem::new("Copy the row")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| ui::copy(whole.clone(), cx)),
+            )
+            .when(!line.acts.is_empty(), |menu| menu.separator());
+        line.acts.iter().fold(menu, |menu, act| {
+            let (out, row, id) = (out.clone(), line.id.clone(), act.id);
+            menu.item(PopupMenuItem::new(act.label).icon(act.icon).on_click(move |_, _, cx| {
+                out(
+                    ListingEvent::Act {
+                        row: row.clone(),
+                        act: id,
+                    },
+                    cx,
+                )
+            }))
+        })
+    }
+
+    fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
+        // The screen around it says why there is nothing.
+        div()
+    }
+}
+
+pub struct Listing {
+    table: Entity<TableState<Things>>,
+    rem: Pixels,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// As high as its rows, inside a page that scrolls.
+    whole: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<ListingEvent> for Listing {}
+
+impl Listing {
+    pub fn new(name: &'static str, heads: Vec<Head>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let view = cx.weak_entity();
+        // Asked from inside the table, which is busy then.
+        let out: Out = Rc::new(move |event, cx: &mut App| {
+            let view = view.clone();
+            cx.defer(move |cx| {
+                view.update(cx, |_, cx| cx.emit(event)).ok();
+            });
+        });
+        let things = Things {
+            name,
+            heads,
+            rows: vec![],
+            came: vec![],
+            sort: None,
+            fitting: vec![],
+            chosen: HashMap::new(),
+            rem: window.rem_size(),
+            pointed: None,
+            out,
+        };
+        let table = cx.new(|cx| {
+            TableState::new(things, window, cx)
+                .col_selectable(false)
+                .col_movable(false)
+                .loop_selection(false)
+        });
+        Self {
+            rem: window.rem_size(),
+            bounds: Rc::default(),
+            whole: false,
+            _subscriptions: vec![
+                cx.subscribe(&table, Self::on_table),
+                // What can be done depends on the selected row.
+                cx.observe(&table, |_, _, cx| cx.notify()),
+            ],
+            table,
+        }
+    }
+
+    pub fn whole(mut self) -> Self {
+        self.whole = true;
+        self
+    }
+
+    pub fn len(&self, cx: &App) -> usize {
+        self.table.read(cx).delegate().rows.len()
+    }
+
+    /// Other columns, for example because nothing has a default value.
+    pub fn set_heads(&mut self, heads: Vec<Head>, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, _| {
+            let d = t.delegate_mut();
+            if d.heads.iter().map(|h| h.name).ne(heads.iter().map(|h| h.name)) {
+                (d.sort, d.chosen) = (None, HashMap::new());
+                // Rows of the old columns do not fit the new ones.
+                d.rows.clear();
+                d.heads = heads;
+            }
+        });
+    }
+
+    /// Shows these rows, with the same one selected.
+    pub fn set_rows(&mut self, rows: Vec<Row>, cx: &mut Context<Self>) {
+        let old = self.selected(cx);
+        self.table.update(cx, |t, cx| {
+            let d = t.delegate_mut();
+            d.came = rows.iter().map(|r| r.id.clone()).collect();
+            d.rows = rows;
+            d.arrange();
+            d.fit(cx);
+            let place = old.and_then(|id| d.rows.iter().position(|r| r.id == id));
+            t.refresh(cx);
+            match place {
+                Some(i) if t.selected_row() != Some(i) => t.set_selected_row(i, cx),
+                Some(_) => {}
+                None => t.clear_selection(cx),
+            }
+        });
+        cx.notify();
+    }
+
+    pub fn selected(&self, cx: &App) -> Option<String> {
+        let t = self.table.read(cx);
+        Some(t.delegate().rows.get(t.selected_row()?)?.id.clone())
+    }
+
+    /// The selected row, with what can be done with it.
+    pub fn selected_acts(&self, cx: &App) -> Option<(String, Vec<Act>)> {
+        let t = self.table.read(cx);
+        let row = t.delegate().rows.get(t.selected_row()?)?;
+        Some((row.id.clone(), row.acts.clone()))
+    }
+
+    fn on_table(&mut self, table: Entity<TableState<Things>>, event: &TableEvent, cx: &mut Context<Self>) {
+        match event {
+            TableEvent::DoubleClickedRow(row) => self.follow(*row, cx),
+            TableEvent::SelectRow(row) => {
+                let b = self.bounds.get();
+                let top = b.top() + self.line() * (*row as f32 + 1.);
+                cx.emit(ListingEvent::Moved {
+                    top,
+                    bottom: top + self.line(),
+                });
+            }
+            TableEvent::ColumnWidthsChanged(widths) => table.update(cx, |t, _| {
+                let d = t.delegate_mut();
+                for (i, w) in widths.iter().enumerate() {
+                    d.chosen.insert(i, *w / d.rem);
+                }
+            }),
+            _ => {}
+        }
+    }
+
+    fn line(&self) -> Pixels {
+        self.rem * 1.75
+    }
+
+    /// Goes where the row leads.
+    fn follow(&mut self, row: usize, cx: &mut Context<Self>) {
+        let d = self.table.read(cx).delegate();
+        let Some(r) = d.rows.get(row) else { return };
+        if r.items.iter().any(|i| i.opens && !i.text.is_empty()) {
+            let row = r.id.clone();
+            cx.emit(ListingEvent::Open { row });
+        }
+    }
+}
+
+impl Focusable for Listing {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.table.focus_handle(cx)
+    }
+}
+
+impl Render for Listing {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rem = window.rem_size();
+        if rem != self.rem {
+            self.rem = rem;
+            self.table.update(cx, |t, cx| {
+                t.delegate_mut().rem = rem;
+                t.refresh(cx);
+            });
+        }
+        let (bounds, name) = (self.bounds.clone(), self.table.read(cx).delegate().name);
+        let height = self.line() * (self.len(cx) as f32 + 1.) + px(2.);
+        div()
+            .id(name)
+            .key_context("Listing")
+            .relative()
+            .w_full()
+            .text_sm()
+            .map(|d| {
+                if self.whole {
+                    d.h(height).flex_none()
+                } else {
+                    d.h_full()
+                }
+            })
+            .on_action(cx.listener(|this, _: &CopyCell, _, cx| {
+                let t = this.table.read(cx);
+                if let Some(row) = t.selected_row() {
+                    ui::copy(t.delegate().line(row), cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &super::actions::OpenCursor, _, cx| {
+                if let Some(row) = this.table.read(cx).selected_row() {
+                    this.follow(row, cx);
+                }
+            }))
+            .child(
+                canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            .child(
+                DataTable::new(&self.table)
+                    .accessibility_label(name)
+                    .bordered(false)
+                    .with_size(Size::Size(self.line())),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_is_last_in_both_directions() {
+        let n = Order::Number;
+        assert_eq!(compare(&n(9.), &n(10.), false), Ordering::Less);
+        assert_eq!(compare(&n(9.), &n(10.), true), Ordering::Greater);
+        assert_eq!(compare(&Order::Nothing, &n(1.), false), Ordering::Greater);
+        assert_eq!(compare(&Order::Nothing, &n(1.), true), Ordering::Greater);
+    }
+}

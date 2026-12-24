@@ -2,9 +2,10 @@
 
 use super::Common;
 use super::actions::*;
+use super::catalog::instance_of;
 use super::library::{Library, LibraryEvent, Shelf};
 use super::picker::database_title;
-use super::state::{Row, rows};
+use super::state::{Doc, Part, Row, rows};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::console;
@@ -13,7 +14,7 @@ use cloud_core::spanner::schema::TableKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -26,6 +27,7 @@ use std::collections::HashSet;
 
 pub enum ExplorerEvent {
     PickDatabase,
+    Page(Doc, Part),
     /// `keep` opens a tab of its own; `enter` moves the keyboard into it.
     Open {
         table: String,
@@ -376,6 +378,63 @@ impl Explorer {
         }
     }
 
+    /// The pages of the database and its instance.
+    fn render_more(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let database = Doc::Database {
+            database: self.database.clone(),
+        };
+        let instance = instance_of(&self.database).to_string();
+        let title = self.common.catalog.read(cx).instance_title(&instance);
+        let (name, url) = (
+            short_name(&self.database).to_string(),
+            self.common.console(&self.database, None),
+        );
+        let instance = Doc::Instance { instance };
+        let view = cx.entity();
+        Button::new("database-more")
+            .ghost()
+            .small()
+            .icon(IconName::Ellipsis)
+            .accessibility_label("DDL, backups and operations")
+            .tooltip("DDL, backups and operations")
+            .dropdown_menu(move |menu, _, _| {
+                let to = |doc: &Doc, part| {
+                    let (view, doc) = (view.clone(), doc.clone());
+                    move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
+                        view.update(cx, |_, cx| cx.emit(ExplorerEvent::Page(doc.clone(), part)))
+                    }
+                };
+                let url = url.clone();
+                menu.item(
+                    PopupMenuItem::new(format!("DDL of {name}"))
+                        .icon(IconName::Database)
+                        .on_click(to(&database, Part::Ddl)),
+                )
+                .item(
+                    PopupMenuItem::new(format!("Backups of {name}"))
+                        .icon(IconName::Archive)
+                        .on_click(to(&database, Part::Backups)),
+                )
+                .item(
+                    PopupMenuItem::new(format!("Operations on {name}"))
+                        .icon(IconName::Hourglass)
+                        .on_click(to(&database, Part::Operations)),
+                )
+                .separator()
+                .item(
+                    PopupMenuItem::new(format!("Instance {title}"))
+                        .icon(IconName::Server)
+                        .on_click(to(&instance, Part::Databases)),
+                )
+                .separator()
+                .item(
+                    PopupMenuItem::new("Open in the web console")
+                        .icon(IconName::ExternalLink)
+                        .on_click(move |_, _, cx| cx.open_url(&url)),
+                )
+            })
+    }
+
     fn render_tables(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let database = self.database.clone();
         let retry = ui::handler(cx, move |this: &mut Self, _, cx| {
@@ -477,37 +536,45 @@ impl Render for Explorer {
             .on_action(cx.listener(|this, _: &FoldCursor, _, cx| this.fold_at_cursor(true, cx)))
             .on_action(cx.listener(|this, _: &UnfoldCursor, _, cx| this.fold_at_cursor(false, cx)))
             .child(
-                div().p_2().pb_1().child(
-                    Button::new("database")
-                        .ghost()
-                        .w_full()
-                        .h_12()
-                        .px_2()
-                        .accessibility_label(title)
-                        .tooltip_with_action("Choose a database", &PickDatabase, Some("Spanner"))
-                        .child(
-                            h_flex()
-                                .w_full()
-                                .gap_2()
-                                .child(Icon::new(IconName::Database).small().text_color(muted))
-                                .child(
-                                    v_flex()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .items_start()
-                                        .child(
-                                            div()
-                                                .w_full()
-                                                .truncate()
-                                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                                .child(short_name(&self.database).to_string()),
-                                        )
-                                        .child(div().w_full().truncate().text_xs().text_color(muted).child(instance)),
-                                )
-                                .child(Icon::new(IconName::ChevronsUpDown).small().text_color(muted)),
-                        )
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ExplorerEvent::PickDatabase))),
-                ),
+                h_flex()
+                    .p_2()
+                    .pb_1()
+                    .gap_1()
+                    .child(
+                        Button::new("database")
+                            .ghost()
+                            .flex_1()
+                            .min_w_0()
+                            .h_12()
+                            .px_2()
+                            .accessibility_label(title)
+                            .tooltip_with_action("Choose a database", &PickDatabase, Some("Spanner"))
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .gap_2()
+                                    .child(Icon::new(IconName::Database).small().text_color(muted))
+                                    .child(
+                                        v_flex()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .items_start()
+                                            .child(
+                                                div()
+                                                    .w_full()
+                                                    .truncate()
+                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                    .child(short_name(&self.database).to_string()),
+                                            )
+                                            .child(
+                                                div().w_full().truncate().text_xs().text_color(muted).child(instance),
+                                            ),
+                                    )
+                                    .child(Icon::new(IconName::ChevronsUpDown).small().text_color(muted)),
+                            )
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ExplorerEvent::PickDatabase))),
+                    )
+                    .child(self.render_more(cx)),
             )
             .child(
                 div().px_3().pb_2().child(

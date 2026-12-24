@@ -40,6 +40,9 @@ actions!(
         PreviousRow,
         CopyValue,
         AddFilter,
+        LookAtData,
+        LookAtSchema,
+        LookAtDdl,
         CopyCell,
         CopyRowJson,
     ]
@@ -82,6 +85,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("shift-space", "Select the whole row"),
     s("alt-down", "In the row panel: the next row"),
     s("alt-up", "In the row panel: the row before"),
+    s("alt-cmd-1", "In a table tab: its rows"),
+    s("alt-cmd-2", "In a table tab: its schema"),
+    s("alt-cmd-3", "In a table tab: its DDL"),
     s("cmd-c", "Copy the cell, or the selected rows"),
     s("alt-cmd-c", "Copy the row as JSON"),
 ];
@@ -93,6 +99,7 @@ pub fn bind_keys(cx: &mut App) {
     // The table is deeper than the tool, so its keys are given to it.
     let grid = Some("Grid");
     let editor = Some("Input && mode == editor");
+    let listing = Some("Listing");
     cx.bind_keys([
         KeyBinding::new("cmd-o", PickDatabase, tool),
         KeyBinding::new("cmd-t", NewQuery, tool),
@@ -114,6 +121,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", LookAtCursor, Some("Explorer && !Input")),
         KeyBinding::new("left", FoldCursor, Some("Explorer && !Input")),
         KeyBinding::new("right", UnfoldCursor, Some("Explorer && !Input")),
+        KeyBinding::new("enter", OpenCursor, listing),
+        KeyBinding::new("cmd-c", CopyCell, listing),
         KeyBinding::new("cmd-enter", Run, query),
         KeyBinding::new("cmd-enter", Run, editor),
         KeyBinding::new("cmd-shift-enter", RunAll, query),
@@ -133,6 +142,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-space", ShowCompletions, editor),
         KeyBinding::new("cmd-i", ShowHover, editor),
         KeyBinding::new("alt-cmd-f", AddFilter, tool),
+        KeyBinding::new("alt-cmd-1", LookAtData, tool),
+        KeyBinding::new("alt-cmd-2", LookAtSchema, tool),
+        KeyBinding::new("alt-cmd-3", LookAtDdl, tool),
         KeyBinding::new("space", ToggleRow, grid),
         KeyBinding::new("enter", ToggleRow, grid),
         KeyBinding::new("shift-space", SelectRow, grid),

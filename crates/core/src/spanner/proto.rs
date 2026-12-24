@@ -48,6 +48,19 @@ impl Types {
         names
     }
 
+    /// Every message and enum, also those that no column uses.
+    pub fn names(&self) -> Vec<String> {
+        let enums = self
+            .pool
+            .iter()
+            .flat_map(|p| p.all_enums())
+            .map(|e| e.full_name().to_string());
+        let mut names = self.messages();
+        names.extend(enums.filter(|n| !n.starts_with("google.protobuf.")));
+        names.sort();
+        names
+    }
+
     pub fn knows(&self, name: &str) -> bool {
         self.pool
             .as_ref()

@@ -25,6 +25,28 @@ impl Doc {
     }
 }
 
+/// What a table tab shows of its table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Look {
+    #[default]
+    Data,
+    Schema,
+    Ddl,
+}
+
+/// What the page of a database or an instance shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Part {
+    /// The first one there is.
+    #[default]
+    Main,
+    Databases,
+    Ddl,
+    Types,
+    Backups,
+    Operations,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
     pub id: u64,
@@ -37,6 +59,10 @@ pub struct Tab {
     pub filters: Vec<Filter>,
     #[serde(default)]
     pub sort: Option<Sort>,
+    #[serde(default)]
+    pub look: Look,
+    #[serde(default)]
+    pub part: Part,
     /// The saved query it came from.
     #[serde(default)]
     pub saved_as: Option<String>,
@@ -106,6 +132,8 @@ impl Tabs {
             keep,
             filters: vec![],
             sort: None,
+            look: Look::Data,
+            part: Part::Main,
             saved_as: None,
             params: vec![],
         };

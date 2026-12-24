@@ -5,9 +5,10 @@ use super::catalog::Catalog;
 use super::explorer::{Explorer, ExplorerEvent, Panel};
 use super::library::{LibraryEvent, Shelf};
 use super::picker::{Picked, Picker};
+use super::place_doc::{PlaceDoc, page_of};
 use super::query_doc::QueryDoc;
-use super::state::{Doc, Memory, Tab as DocTab};
-use super::table_doc::TableDoc;
+use super::state::{Doc, Look, Memory, Part, Tab as DocTab};
+use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
 use crate::state::{AppState, PaletteEntry};
 use crate::ui::prompt::{self, Confirm};
@@ -33,6 +34,7 @@ const ID: &str = "spanner";
 enum Page {
     Table(Entity<TableDoc>),
     Query(Entity<QueryDoc>),
+    Place(Entity<PlaceDoc>),
 }
 
 impl Page {
@@ -40,6 +42,7 @@ impl Page {
         match self {
             Page::Table(d) => d.clone().into(),
             Page::Query(d) => d.clone().into(),
+            Page::Place(d) => d.clone().into(),
         }
     }
 
@@ -47,6 +50,7 @@ impl Page {
         let handle = match self {
             Page::Table(d) => d.focus_handle(cx),
             Page::Query(d) => d.focus_handle(cx),
+            Page::Place(d) => d.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -134,7 +138,10 @@ impl SpannerView {
                     e.update(cx, |e, cx| e.focus_search(window, cx));
                 }
             }
-            Picked::Instance(_) => {}
+            Picked::Instance(instance) => {
+                self.picker = None;
+                self.open_page(Doc::Instance { instance }, window, cx);
+            }
         }
     }
 
@@ -177,6 +184,7 @@ impl SpannerView {
         };
         match event {
             ExplorerEvent::Library(event) => self.on_library(event, window, cx),
+            ExplorerEvent::Page(doc, part) => self.open_place(doc.clone(), *part, window, cx),
             ExplorerEvent::PickDatabase => self.pick_database(window, cx),
             ExplorerEvent::Open { table, keep, enter } => {
                 let doc = Doc::Table {
@@ -261,6 +269,8 @@ impl SpannerView {
                 self.show_database(database, window, cx);
             }
             self.strip.scroll_to_item(self.memory.tabs.active_index());
+        } else if self.memory.database.is_none() && self.picker.is_none() {
+            self.show_picker(window, cx);
         }
         let shown = match self.memory.tabs.active().map(|t| &t.doc) {
             Some(Doc::Table { table, .. }) => Some(table.clone()),
@@ -276,7 +286,11 @@ impl SpannerView {
     fn make_page(&mut self, tab: &DocTab, window: &mut Window, cx: &mut Context<Self>) -> (Page, Subscription) {
         let common = self.common.clone();
         let id = tab.id;
-        let (filters, sort) = (tab.filters.clone(), tab.sort.clone());
+        let shown = Shown {
+            filters: tab.filters.clone(),
+            sort: tab.sort.clone(),
+            look: tab.look,
+        };
         match tab.doc.clone() {
             Doc::Query { database, sql } => {
                 let (params, saved_as) = (tab.params.clone(), tab.saved_as.clone());
@@ -287,18 +301,20 @@ impl SpannerView {
                 (Page::Query(doc), events)
             }
             Doc::Table { database, table } => {
-                let doc = cx.new(|cx| TableDoc::new(common, database, table, filters, sort, window, cx));
+                let doc = cx.new(|cx| TableDoc::new(common, database, table, shown, window, cx));
                 let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
                     this.on_page(id, e, window, cx)
                 });
                 (Page::Table(doc), events)
             }
-            Doc::Database { database } | Doc::Instance { instance: database } => {
-                let doc = cx.new(|cx| TableDoc::new(common, database, String::new(), vec![], None, window, cx));
+            doc @ (Doc::Database { .. } | Doc::Instance { .. }) => {
+                let (instance, database) = page_of(&doc).unwrap_or_default();
+                let part = tab.part;
+                let doc = cx.new(|cx| PlaceDoc::new(common, instance, database, part, window, cx));
                 let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
                     this.on_page(id, e, window, cx)
                 });
-                (Page::Table(doc), events)
+                (Page::Place(doc), events)
             }
         }
     }
@@ -325,21 +341,16 @@ impl SpannerView {
                     let doc = doc.read(cx);
                     tab.filters = doc.filters().to_vec();
                     tab.sort = doc.sort().cloned();
+                    tab.look = doc.look();
+                }
+                if let (Some((Page::Place(doc), _)), Some(tab)) = (self.pages.get(&id), self.memory.tabs.get_mut(id)) {
+                    tab.part = doc.read(cx).part();
                 }
                 self.save(cx);
                 cx.notify();
             }
-            DocEvent::Open(doc) => {
-                let name = match doc {
-                    Doc::Table { table, .. } => table.clone(),
-                    Doc::Database { database } => short_name(database).to_string(),
-                    Doc::Instance { instance } => self.common.catalog.read(cx).instance_title(instance),
-                    Doc::Query { .. } => "Query".into(),
-                };
-                self.memory.tabs.open(doc.clone(), name, true);
-                self.settle(window, cx);
-                self.focus_page(window, cx);
-            }
+            DocEvent::Open(doc) => self.open_page(doc.clone(), window, cx),
+            DocEvent::Place { doc, part } => self.open_place(doc.clone(), *part, window, cx),
             DocEvent::Beside { doc, filters } => {
                 let name = match doc {
                     Doc::Table { table, .. } => table.clone(),
@@ -368,6 +379,28 @@ impl SpannerView {
                 cx.notify();
             }
             DocEvent::Query { database, sql } => self.open_query(database.clone(), sql.clone(), window, cx),
+        }
+    }
+
+    fn open_page(&mut self, doc: Doc, window: &mut Window, cx: &mut Context<Self>) {
+        let name = match &doc {
+            Doc::Table { table, .. } => table.clone(),
+            Doc::Database { database } => short_name(database).to_string(),
+            Doc::Instance { instance } => self.common.catalog.read(cx).instance_title(instance),
+            Doc::Query { .. } => "Query".into(),
+        };
+        self.memory.tabs.open(doc, name, true);
+        self.settle(window, cx);
+        self.focus_page(window, cx);
+    }
+
+    fn open_place(&mut self, doc: Doc, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_page(doc, window, cx);
+        if let Some(Page::Place(page)) = self.page() {
+            page.clone().update(cx, |p, cx| match p.part() == part {
+                true => p.reload(cx),
+                false => p.show(part, window, cx),
+            });
         }
     }
 
@@ -477,6 +510,15 @@ impl SpannerView {
         }
     }
 
+    fn look(&mut self, look: Look, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Page::Table(doc)) = self.page() {
+            doc.clone().update(cx, |d, cx| d.show(look, window, cx));
+        }
+        if let Some(Page::Place(doc)) = self.page() {
+            doc.clone().update(cx, |d, cx| d.show_at(look as usize, window, cx));
+        }
+    }
+
     fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         if !self.memory.explorer {
             self.toggle_explorer(window, cx);
@@ -511,6 +553,9 @@ impl SpannerView {
         if let Some(Page::Table(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.reload(cx));
         }
+        if let Some(Page::Place(doc)) = self.page() {
+            doc.clone().update(cx, |d, cx| d.reload(cx));
+        }
         let database = self.memory.database.clone();
         self.common.catalog.update(cx, |c, cx| {
             c.load_instances(cx);
@@ -524,6 +569,7 @@ impl SpannerView {
     pub fn busy(&self, cx: &App) -> bool {
         let page = match self.page() {
             Some(Page::Table(doc)) => doc.read(cx).is_busy(),
+            Some(Page::Place(doc)) => doc.read(cx).is_busy(),
             // A query shows its own time and Stop.
             Some(Page::Query(_)) | None => false,
         };
@@ -540,6 +586,7 @@ impl SpannerView {
         match self.page() {
             Some(Page::Table(doc)) => doc.clone().update(cx, |d, cx| d.cancel(cx)),
             Some(Page::Query(doc)) => doc.clone().update(cx, |d, cx| d.cancel(cx)),
+            Some(Page::Place(doc)) => doc.clone().update(cx, |d, cx| d.cancel(cx)),
             None => {}
         }
         self.common.catalog.update(cx, |c, cx| c.cancel(cx));
@@ -745,9 +792,15 @@ impl Render for SpannerView {
                 }))
                 .on_action(cx.listener(|this, _: &AddFilter, window, cx| {
                     if let Some(Page::Table(doc)) = this.page() {
-                        doc.clone().update(cx, |d, cx| d.add_filter(window, cx));
+                        doc.clone().update(cx, |d, cx| d.find(window, cx));
+                    }
+                    if let Some(Page::Place(doc)) = this.page() {
+                        doc.clone().update(cx, |d, cx| d.find(window, cx));
                     }
                 }))
+                .on_action(cx.listener(|this, _: &LookAtData, window, cx| this.look(Look::Data, window, cx)))
+                .on_action(cx.listener(|this, _: &LookAtSchema, window, cx| this.look(Look::Schema, window, cx)))
+                .on_action(cx.listener(|this, _: &LookAtDdl, window, cx| this.look(Look::Ddl, window, cx)))
                 .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)));
         if let Some(picker) = &self.picker {
             return root

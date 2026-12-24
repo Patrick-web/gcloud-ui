@@ -1,18 +1,23 @@
 mod actions;
 mod assist;
 mod catalog;
+mod ddl_view;
 mod explorer;
 mod export;
 mod filters;
 mod grid;
 mod library;
+mod listing;
+mod long_work;
 mod params;
 mod picker;
+mod place_doc;
 mod plan_view;
 mod query_doc;
 mod read_as;
 mod results;
 mod row_panel;
+mod schema_view;
 mod session;
 mod state;
 mod table_doc;
@@ -98,6 +103,11 @@ pub enum DocEvent {
     /// What it shows changed, and has to be remembered.
     Changed,
     Open(state::Doc),
+    /// The page of a database or an instance, on one of its parts.
+    Place {
+        doc: state::Doc,
+        part: state::Part,
+    },
     /// Another look at a table, in a tab of its own.
     Beside {
         doc: state::Doc,
