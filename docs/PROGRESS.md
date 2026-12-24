@@ -1,12 +1,12 @@
 # Progress
 
-**Now:** stage 1, Spanner, step 4 "Build test-first".
+**Now:** stage 1, Spanner, step 6 "Independent review", round 1.
 
 **Just finished:** all 102 behaviours of Spanner have a test: schema and DDL, database and instance pages, backups, operations, Cmd+K, console links, kept state, an expired login, work without a mouse, and 1000 by 700 with 150% text.
 
 Of 51 deliberate breaks the tests caught 50. The missed one was code that did nothing, and is removed. `scripts/emulator-test.sh` passes against Google's Spanner emulator: schema, transactions, paging with NULLs, filters, copied INSERTs, partitioned runs and schema changes.
 
-**Next action:** all photos again, then review round 1 of Spanner by a fresh subagent. Cloud Storage starts only when that review passes.
+**Next action:** review round 1 of Spanner is under way (`docs/reviews/spanner-1.md`). Fix every serious finding and every score below 4 test-first, then round 2 by another fresh subagent. Cloud Storage starts only when that review passes.
 
 The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 
@@ -15,7 +15,7 @@ The foundation closes together with Spanner and Cloud Storage: F024, F026 and F0
 | Tool | Step |
 |---|---|
 | foundation | 6 of 7, review passed in round 3 |
-| spanner | 4 of 7 |
+| spanner | 6 of 7, round 1 under way |
 | storage | not started |
 
 ## Decisions for the user to check

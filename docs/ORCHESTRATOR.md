@@ -65,3 +65,9 @@ Done: only what was typed after the dot is marked, also in the middle of a name 
 Before review round 1 of Spanner, add breaks for the last group too (Cmd+K, links, kept state, login), as you did for backups. The most important one: a change must not run by itself after signing in. Then the emulator test, then the review by a fresh subagent. Cloud Storage starts only when that review passes.
 
 Done: `docs/PROGRESS.md` is current and changes with each group. Six breaks are added for the last group, first of all a change that runs by itself after signing in. All six were caught, and the emulator test runs.
+
+## 11. 2026-12-24 18:42: finish review round 1 after the usage limit
+
+The Spanner reviewer was cut off by the usage limit at 16:42, after six minutes, without writing its report. No review counts until `docs/reviews/spanner-1.md` exists. Continue that same reviewer if you can, because it still knows what it tried; otherwise start a fresh one with the same brief. Its app and stand-in cloud from `target/review-build` are still running: close them first if the reviewer does not go on with them. Ask it to write findings into the report as it goes, so another cut-off loses little.
+
+Done: the same reviewer goes on, writes its findings into the report as it confirms them, and was given the ids of its two programs.
