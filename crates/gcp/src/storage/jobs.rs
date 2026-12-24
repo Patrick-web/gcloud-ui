@@ -540,7 +540,14 @@ pub async fn everything(
 }
 
 /// The start of a file, unpacked when it is kept packed. The second value says that this is all of it.
-pub async fn beginning(api: &dyn StorageApi, at: &At, o: &Object, most: u64) -> Result<(Vec<u8>, bool), CloudError> {
+/// `seen` counts what has arrived.
+pub async fn beginning(
+    api: &dyn StorageApi,
+    at: &At,
+    o: &Object,
+    most: u64,
+    seen: &AtomicU64,
+) -> Result<(Vec<u8>, bool), CloudError> {
     if o.size == 0 {
         return Ok((vec![], true));
     }
@@ -548,6 +555,7 @@ pub async fn beginning(api: &dyn StorageApi, at: &At, o: &Object, most: u64) -> 
     let mut bytes = Vec::with_capacity(most.min(o.size) as usize);
     while let Some(b) = stream.next().await {
         bytes.extend_from_slice(&b?);
+        seen.store(bytes.len() as u64, Relaxed);
     }
     let whole = o.size <= most;
     // Also a file such as events.json.gz, which is packed by its own type.

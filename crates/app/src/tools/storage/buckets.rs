@@ -2,6 +2,7 @@
 
 use super::actions::*;
 use super::catalog::Catalog;
+use super::state::{Spot, go_to};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::console;
@@ -23,6 +24,8 @@ use std::ops::Range;
 pub enum BucketsEvent {
     /// `enter` moves the keyboard into the files.
     Open { bucket: String, enter: bool },
+    /// An address was pasted.
+    Go(Spot),
 }
 
 pub struct Buckets {
@@ -130,6 +133,10 @@ impl Buckets {
     }
 
     fn open_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some(spot) = go_to(&self.search.read(cx).value()) {
+            cx.emit(BucketsEvent::Go(spot));
+            return;
+        }
         if let Some(bucket) = self.cursor.and_then(|c| self.rows.get(c)).cloned() {
             cx.emit(BucketsEvent::Open { bucket, enter: true });
         }
@@ -229,6 +236,11 @@ impl Buckets {
             (true, _) => Some(states::empty(
                 "No buckets yet",
                 "Buckets of this project are listed here.",
+                cx,
+            )),
+            (_, true) if go_to(&self.search.read(cx).value()).is_some() => Some(states::empty(
+                "Press Enter to go there",
+                "This is an address in Cloud Storage.",
                 cx,
             )),
             (_, true) => Some(states::empty("No bucket matches", "Any part of a name finds it.", cx)),

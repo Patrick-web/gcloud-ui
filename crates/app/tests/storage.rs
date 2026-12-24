@@ -82,6 +82,11 @@ fn at(ui: &mut Ui, address: &str) {
     loaded(ui);
 }
 
+fn clipboard(ui: &mut Ui) -> String {
+    ui.settle();
+    ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default()
+}
+
 /// Types into the search box and waits for the answer.
 fn search(ui: &mut Ui, text: &str) {
     ui.press("cmd-f");
@@ -283,6 +288,271 @@ fn an_empty_folder_and_an_empty_search_say_different_things(cx: &mut TestAppCont
     ui.until_label("This folder is empty");
 }
 
+// Details and preview
+
+/// Opens the details of a file.
+fn looking<'a>(bucket: &str, name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let parent = name.rfind('/').map_or("", |i| &name[..=i]);
+    let mut ui = folder(bucket, parent, cx);
+    select(&mut ui, &name[parent.len()..]);
+    ui.press("space");
+    ui.until("the details", |w, _| w.try_find("details").is_some());
+    ui
+}
+
+/// The text in the preview.
+fn text(ui: &mut Ui) -> String {
+    ui.until("the text", |w, _| {
+        w.find_all_by_label("The text of the file")
+            .iter()
+            .any(|e| e.value().is_some_and(|v| !v.is_empty()))
+    });
+    ui.with(|w, _| {
+        let all = w.find_all_by_label("The text of the file");
+        all.iter().find_map(|e| e.value().map(str::to_string)).unwrap()
+    })
+}
+
+fn label_of(ui: &mut Ui, id: &str) -> String {
+    ui.find(id)
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn the_details_follow_the_selected_file(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/pier.jpg", cx);
+    ui.until_label("Picture, 800 × 500 pixels");
+    assert_eq!(label_of(&mut ui, "details-title"), "pier.jpg");
+    ui.press("down");
+    ui.until_label("Picture, 400 × 250 pixels");
+    assert_eq!(label_of(&mut ui, "details-title"), "pier.webp");
+    // From the panel itself.
+    ui.click("file-before");
+    ui.until_label("Picture, 800 × 500 pixels");
+    assert_eq!(chosen(&mut ui), ["pier.jpg"]);
+    ui.press("space");
+    assert!(ui.find("details").is_none());
+    assert_eq!(chosen(&mut ui), ["pier.jpg"]);
+    ui.press("enter");
+    ui.until_label("Picture, 800 × 500 pixels");
+}
+
+#[gpui_kit::test]
+fn every_fact_about_a_file_is_listed_and_copied(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/harbour-dawn.png", cx);
+    ui.click_label("Details");
+    ui.until_label("Address: gs://northwind-media-assets/photos/harbour-dawn.png");
+    ui.until_label("Caching: public, max-age=3600");
+    ui.until_label("photographer: M. Okafor");
+    let all = ui.labels_of(Role::ListItem);
+    let size = all.iter().find(|l| l.starts_with("Size: ")).unwrap();
+    assert!(size.contains("KB, ") && size.ends_with(" bytes"), "{size}");
+    let changed = all.iter().find(|l| l.starts_with("Changed: ")).unwrap();
+    assert!(
+        changed.contains(", 2026-") && changed.ends_with("ago"),
+        "exact as well: {changed}"
+    );
+    // With the keyboard alone.
+    ui.click_label("Address: gs://northwind-media-assets/photos/harbour-dawn.png");
+    ui.press("cmd-c");
+    assert_eq!(
+        clipboard(&mut ui),
+        "gs://northwind-media-assets/photos/harbour-dawn.png"
+    );
+    ui.press("down");
+    ui.press("down");
+    ui.press("cmd-c");
+    let bytes = clipboard(&mut ui);
+    assert!(bytes.parse::<u64>().is_ok(), "the exact size: {bytes}");
+    ui.press("escape");
+    assert!(ui.find("details").is_none());
+}
+
+#[gpui_kit::test]
+fn text_shows_its_start_and_loads_more(cx: &mut TestAppContext) {
+    let mut ui = looking(LOGS, "nginx/access-today.log", cx);
+    let first = text(&mut ui);
+    assert!(first.starts_with("10.8."), "{}", &first[..60]);
+    let note = label_of(&mut ui, "preview-note");
+    assert!(note.starts_with("The first 256.0 KB of "), "{note}");
+    assert!(first.len() <= 256 * 1024);
+    ui.click("read-on");
+    ui.until("more of it", |w, _| {
+        w.find("preview-note")
+            .label()
+            .is_some_and(|l| l.starts_with("The first 1.0 MB of "))
+    });
+    assert!(text(&mut ui).len() > first.len());
+}
+
+#[gpui_kit::test]
+fn json_is_indented_and_can_be_seen_as_it_is(cx: &mut TestAppContext) {
+    let mut ui = looking(INVOICES, "2026/export.json", cx);
+    let nice = text(&mut ui);
+    assert!(nice.contains("\n  \"count\": 9007199254740993,\n"), "{nice}");
+    ui.click_label("As it is");
+    let plain = text(&mut ui);
+    assert!(!plain.contains('\n') && plain.contains("9007199254740993"), "{plain}");
+    select(&mut ui, "broken.json");
+    ui.until_text("This is not valid JSON");
+    assert_eq!(text(&mut ui), "{\"half\": [1, 2,");
+}
+
+#[gpui_kit::test]
+fn csv_is_a_table_and_can_be_seen_as_it_is(cx: &mut TestAppContext) {
+    let mut ui = looking(INVOICES, "2026/summary.csv", cx);
+    ui.until_text("400 rows");
+    ui.until_label("Harbour 0, dock 0");
+    ui.click_label("As it is");
+    assert!(text(&mut ui).starts_with("invoice,customer,total,status\n12000,"));
+}
+
+#[gpui_kit::test]
+fn pdf_files_are_shown_page_by_page(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "docs/berth-prices.pdf", cx);
+    ui.until_label("Page 1 of 3");
+    ui.click("page-after");
+    ui.until_label("Page 2 of 3");
+    // The arrow keys turn the pages in the whole window.
+    ui.press("cmd-y");
+    ui.press("right");
+    ui.until_label("Page 3 of 3");
+    ui.press("right");
+    ui.press("left");
+    ui.until_label("Page 2 of 3");
+    ui.press("escape");
+    select(&mut ui, "damaged.pdf");
+    ui.until_text("This is not a PDF that can be read");
+}
+
+/// Plays without a sound: time passes only when it is moved.
+mod still {
+    use gcloud_ui::tools::storage::preview::player::{Frame, Playing, Ready};
+    use std::cell::Cell;
+
+    pub struct Still(pub Cell<f64>, pub Cell<bool>);
+
+    impl Playing for Still {
+        fn ready(&self) -> Ready {
+            Ready::Yes
+        }
+        fn length(&self) -> f64 {
+            90.
+        }
+        fn position(&self) -> f64 {
+            self.0.get()
+        }
+        fn is_playing(&self) -> bool {
+            self.1.get()
+        }
+        fn play(&self) {
+            self.1.set(true)
+        }
+        fn pause(&self) {
+            self.1.set(false)
+        }
+        fn go_to(&self, position: f64) {
+            self.0.set(position)
+        }
+        fn frame(&self) -> Option<Frame> {
+            None
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn sound_and_film_play_with_a_position(cx: &mut TestAppContext) {
+    use gcloud_ui::tools::storage::preview::player::Player;
+    let mut ui = folder(MEDIA, "video/", cx);
+    ui.cx.update(|cx| {
+        cx.set_global(Player(|path| {
+            assert!(std::fs::metadata(path).unwrap().len() > 0);
+            Some(Box::new(still::Still(0.0.into(), false.into())))
+        }))
+    });
+    select(&mut ui, "harbour.mp4");
+    ui.press("space");
+    ui.until_label("0:00 of 1:30");
+    ui.click("play");
+    ui.until_label("Pause");
+    ui.press("cmd-y");
+    ui.press("right");
+    ui.press("right");
+    ui.until_label("0:10 of 1:30");
+    ui.press("left");
+    ui.until_label("0:05 of 1:30");
+    ui.press("space");
+    ui.until_label("Play");
+}
+
+#[gpui_kit::test]
+fn a_file_without_a_preview_says_what_it_is(cx: &mut TestAppContext) {
+    let mut ui = looking("northwind-data-lake-raw", "models/huge-checkpoint.bin", cx);
+    ui.until_text("No preview for this kind of file");
+    assert!(ui.find("preview-download").is_some() && ui.find("preview-open").is_some());
+    select(&mut ui, "poster-too-large.png");
+    ui.until_text("Too large for a preview");
+    ui.until_text("up to 30.0 MB");
+    let read = ui
+        .fake
+        .requests()
+        .into_iter()
+        .filter(|r| r.contains("alt=media"))
+        .count();
+    assert_eq!(read, 0, "nothing of them was loaded");
+}
+
+#[gpui_kit::test]
+fn bytes_that_are_no_text_or_no_picture_are_told(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/no-type", cx);
+    ui.until_text("No preview for this kind of file");
+    select(&mut ui, "broken.png");
+    ui.until_text("This is not a picture that can be shown");
+    // The type says nothing, the name does.
+    select(&mut ui, "scan-0001.JPG");
+    ui.until_label("Picture, 300 × 420 pixels");
+}
+
+#[gpui_kit::test]
+fn a_preview_fills_the_window_until_escape(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/pier.jpg", cx);
+    ui.until_label("Picture, 800 × 500 pixels");
+    let before = ui.find("picture").unwrap().bounds().size.width;
+    ui.press("cmd-y");
+    assert!(ui.find("files-loaded").is_none() && ui.find("bucket-count").is_none());
+    assert!(ui.find("picture").unwrap().bounds().size.width > before * 2.);
+    ui.press("alt-down");
+    ui.until_label("Picture, 400 × 250 pixels");
+    ui.press("escape");
+    assert!(ui.find("files-loaded").is_some());
+    assert_eq!(chosen(&mut ui), ["pier.webp"]);
+}
+
+#[gpui_kit::test]
+fn only_the_last_file_is_shown_when_one_goes_through_them_quickly(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/buoy.gif", cx);
+    ui.until_label("Picture, 160 × 160 pixels");
+    ui.fake.fault(Fault::new("pier.jpg", FaultKind::Slow(600)));
+    select(&mut ui, "pier.jpg");
+    select(&mut ui, "pier.webp");
+    ui.until_label("Picture, 400 × 250 pixels");
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    ui.settle();
+    assert_eq!(label_of(&mut ui, "picture"), "Picture, 400 × 250 pixels");
+}
+
+#[gpui_kit::test]
+fn a_preview_that_failed_can_be_tried_again(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.fake.fault(Fault::new("alt=media", FaultKind::Forbidden).times(1));
+    select(&mut ui, "pier.jpg");
+    ui.press("space");
+    ui.until("the error", |w, _| w.try_find("preview-error").is_some());
+    ui.click_label("Try again");
+    ui.until_label("Picture, 800 × 500 pixels");
+}
+
 // Searching
 
 #[gpui_kit::test]
@@ -338,6 +608,18 @@ fn a_running_search_is_stopped_with_escape(cx: &mut TestAppContext) {
     ui.press("escape");
     at(&mut ui, "gs://northwind-media-assets/");
     assert!(names(&mut ui).contains(&"docs/".to_string()));
+}
+
+#[gpui_kit::test]
+fn an_address_also_works_where_one_looks_for_a_bucket(cx: &mut TestAppContext) {
+    let mut ui = buckets(PROD, FakeCloud::start(), cx);
+    ui.until_label("42 buckets");
+    ui.press("cmd-o");
+    ui.input("gs://northwind-media-assets/photos/pier.jpg");
+    ui.until_text("Press Enter to go there");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-media-assets/photos/");
+    assert_eq!(chosen(&mut ui), ["pier.jpg"]);
 }
 
 #[gpui_kit::test]

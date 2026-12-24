@@ -17,12 +17,29 @@ anyhow = "1"
 cloud-core.workspace = true
 cloud-gcp.workspace = true
 futures.workspace = true
-gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
+gpui-kit = { workspace = true, features = ["tree-sitter-sql", "tree-sitter-yaml"] }
+# The same version as the kit's, for the pixels of a preview.
+image = { version = "0.25", default-features = false }
 # The types that the kit's editor takes for completion and hover.
 lsp-types = "0.97"
 serde.workspace = true
 serde_json.workspace = true
+# Films and sounds are unpacked into a private folder that goes away with the app.
+tempfile = "3"
 time = { version = "0.3", features = ["local-offset", "formatting"] }
+
+# What macOS draws and plays by itself: PDF pages, sound and film.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
+    "std", "AVPlayer", "AVPlayerItem", "AVPlayerItemOutput",
+    "objc2-core-foundation", "objc2-core-media", "objc2-core-video",
+] }
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-core-media = "0.3.2"
+objc2-core-video = "0.3.2"
+objc2-foundation = "0.3.2"
 
 [dev-dependencies]
 fakecloud.workspace = true

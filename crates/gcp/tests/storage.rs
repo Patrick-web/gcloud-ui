@@ -167,7 +167,9 @@ fn odd_names_are_found_read_and_removed() {
     for name in names.iter().filter(|n| !n.ends_with('/')) {
         let o = s.object(MEDIA, name);
         assert_eq!(&o.name, name);
-        let (bytes, whole) = s.wait(beginning(s.api(), &at(MEDIA), &o, 100)).unwrap();
+        let (bytes, whole) = s
+            .wait(beginning(s.api(), &at(MEDIA), &o, 100, &Default::default()))
+            .unwrap();
         assert_eq!(
             (bytes.as_slice(), whole),
             (&b"A note with an odd name.\n"[..], true),
@@ -272,6 +274,7 @@ fn a_file_that_is_stored_packed_is_saved_unpacked() {
             &at(LOGS),
             &s.object(LOGS, "nginx/access-packed.log"),
             4096,
+            &Default::default(),
         ))
         .unwrap();
     assert!(text.starts_with(b"10.8.") && !whole);

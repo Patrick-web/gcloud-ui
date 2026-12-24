@@ -1,7 +1,7 @@
 //! The Cloud Storage JSON API, with uploads in parts, copies in steps, versions and soft delete.
 
 mod glob;
-mod samples;
+pub mod samples;
 mod seed;
 mod store;
 

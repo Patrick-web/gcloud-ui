@@ -1811,56 +1811,78 @@
     {
      "id": "C030",
      "text": "Space opens the details of a file, and Up and Down go to the next one",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_details_follow_the_selected_file"
+     ]
     },
     {
      "id": "C031",
      "text": "The details show every field with units, and each can be copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_fact_about_a_file_is_listed_and_copied",
+      "test:a_file_is_described_with_units_and_without_empty_lines"
+     ]
     },
     {
      "id": "C032",
      "text": "Times are shown in local time, with the exact time on pointing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_fact_about_a_file_is_listed_and_copied"
+     ]
     },
     {
      "id": "C033",
      "text": "Images are shown in the preview, fitted and with their size in pixels",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_details_follow_the_selected_file",
+      "screen:docs/screens/storage/preview-picture-light-1440.png"
+     ]
     },
     {
      "id": "C034",
      "text": "Text is shown in the preview, the first part of a large file with Load more",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:text_shows_its_start_and_loads_more"
+     ]
     },
     {
      "id": "C035",
      "text": "JSON is indented in the preview, and can be shown as it is",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:json_is_indented_and_can_be_seen_as_it_is"
+     ]
     },
     {
      "id": "C036",
      "text": "CSV is shown as a table in the preview",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:csv_is_a_table_and_can_be_seen_as_it_is"
+     ]
     },
     {
      "id": "C037",
      "text": "PDF files are shown page by page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:pdf_files_are_shown_page_by_page",
+      "screen:docs/screens/storage/preview-whole-light-1440.png"
+     ]
     },
     {
      "id": "C038",
      "text": "Audio and video play in the preview, with play, pause and a position",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:sound_and_film_play_with_a_position",
+      "screen:docs/screens/storage/preview-film-light-1440.png"
+     ]
     },
     {
      "id": "C039",
@@ -1871,38 +1893,50 @@
     {
      "id": "C040",
      "text": "A file that is too large for a preview is not loaded, and says why",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_file_without_a_preview_says_what_it_is"
+     ]
     },
     {
      "id": "C041",
      "text": "The kind of a file with a meaningless type is found by its name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:bytes_that_are_no_text_or_no_picture_are_told"
+     ]
     },
     {
      "id": "C042",
      "text": "Text that is not text does not fill the preview with signs",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:bytes_that_are_no_text_or_no_picture_are_told"
+     ]
     },
     {
      "id": "C043",
      "text": "A preview can fill the window and Esc closes it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_preview_fills_the_window_until_escape"
+     ]
     },
     {
      "id": "C044",
      "text": "Changing the file quickly shows the preview of the last one only",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:only_the_last_file_is_shown_when_one_goes_through_them_quickly"
+     ]
     },
     {
      "id": "C045",
      "text": "A preview that failed shows the error and Try again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_preview_that_failed_can_be_tried_again"
+     ]
     },
     {
      "id": "C046",

@@ -2,8 +2,11 @@ mod actions;
 mod buckets;
 mod catalog;
 mod deeds;
+mod details;
+mod facts;
 mod files;
 mod offers;
+pub mod preview;
 mod reads;
 mod state;
 mod view;
@@ -38,8 +41,8 @@ impl Tool for Storage {
         self.0.update(cx, |v, cx| v.focus_inside(window, cx));
     }
 
-    fn refresh(&self, _: &mut Window, cx: &mut App) {
-        self.0.update(cx, |v, cx| v.refresh(cx));
+    fn refresh(&self, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.refresh(window, cx));
     }
 
     fn busy(&self, cx: &App) -> bool {

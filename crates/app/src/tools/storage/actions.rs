@@ -27,6 +27,13 @@ actions!(
         ShowSettings,
         ShowAccess,
         ShowDeleted,
+        NextFile,
+        PreviousFile,
+        PreviousPage,
+        NextPage,
+        PlayOrPause,
+        EarlierPart,
+        LaterPart,
     ]
 );
 
@@ -48,6 +55,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("cmd-[", "Back"),
     s("cmd-]", "Forward"),
     s("space", "Show or hide the details"),
+    s("alt-down", "The next file, from the details"),
+    s("alt-up", "The file before, from the details"),
     s("cmd-y", "Show the preview in the whole window"),
     s("cmd-d", "Download"),
     s("cmd-u", "Upload"),
@@ -103,6 +112,16 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", CursorUp, Some("Buckets > Input")),
         KeyBinding::new("down", CursorDown, Some("Buckets > Input")),
         KeyBinding::new("enter", OpenCursor, buckets),
+        KeyBinding::new("alt-down", NextFile, Some("Details")),
+        KeyBinding::new("alt-up", PreviousFile, Some("Details")),
+        KeyBinding::new("left", PreviousPage, Some("Pages")),
+        KeyBinding::new("right", NextPage, Some("Pages")),
+        KeyBinding::new("space", PlayOrPause, Some("Playing")),
+        KeyBinding::new("left", EarlierPart, Some("Playing")),
+        KeyBinding::new("right", LaterPart, Some("Playing")),
+        KeyBinding::new("up", CursorUp, Some("Facts")),
+        KeyBinding::new("down", CursorDown, Some("Facts")),
+        KeyBinding::new("cmd-c", CopyCell, Some("Facts")),
         // From the search box into what it found.
         KeyBinding::new("down", CursorDown, Some("SearchLine > Input")),
     ]);

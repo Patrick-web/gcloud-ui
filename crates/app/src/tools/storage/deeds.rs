@@ -6,6 +6,8 @@ use gpui_kit::assets::IconName;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deed {
     Open,
+    Download,
+    OpenElsewhere,
     CopyAddress,
 }
 

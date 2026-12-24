@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Cloud Storage, step 4 "Build test-first".
 
-**Just finished:** the client with its file jobs, the stand-in data, and browsing: buckets, folders, search, sorting, choosing, Back and Forward, Cmd+K, pasted addresses.
+**Just finished:** the client with its file jobs, the stand-in data, browsing and searching, and the details panel with every preview (pictures, text, JSON, CSV, PDF, sound, film).
 
-**Next action:** the details panel with the preview, then transfers, then changes (copy, move, delete, upload), then metadata, links, versions and bucket settings. The plan is `docs/tools/storage.md`.
+**Next action:** transfers (download, upload, their strip), then copy, move, rename and delete, then metadata, links, versions and bucket settings. The plan is `docs/tools/storage.md`.
 
 `scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 

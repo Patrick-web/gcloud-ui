@@ -33,10 +33,12 @@ fn bucket(project: &str, name: &str, about: Value) -> Bucket {
 }
 
 fn put(b: &mut Bucket, name: &str, kind: &str, blob: &Arc<Blob>, age: f64) {
-    b.files
-        .entry(name.into())
-        .or_default()
-        .push(Version::new(name, kind, blob.clone(), age));
+    let versions = b.files.entry(name.into()).or_default();
+    // The one before stopped being the live one at that moment.
+    if let Some(before) = versions.last_mut() {
+        before.about["timeDeleted"] = json!(days_ago(age));
+    }
+    versions.push(Version::new(name, kind, blob.clone(), age));
 }
 
 fn blob(bytes: impl Into<Vec<u8>>) -> Arc<Blob> {

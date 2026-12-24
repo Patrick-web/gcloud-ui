@@ -4,6 +4,7 @@ use super::actions::*;
 use super::buckets::{Buckets, BucketsEvent};
 use super::catalog::Catalog;
 use super::deeds::Deed;
+use super::details::{Details, DetailsEvent};
 use super::files::{Files, FilesEvent};
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use crate::state::AppState;
@@ -34,12 +35,13 @@ pub struct StorageView {
     focus: FocusHandle,
     pub(super) buckets: Entity<Buckets>,
     pub(super) files: Entity<Files>,
+    pub(super) details: Entity<Details>,
     search: Entity<InputState>,
     /// Waits until the typing pauses.
     typing: Option<Task<()>>,
     panes: Entity<ResizableState>,
-    /// The text size that the panes were laid out for.
-    rem: Pixels,
+    /// The text size and the panes that were laid out.
+    laid_out: (Pixels, bool, bool),
     _subscriptions: Vec<Subscription>,
 }
 
@@ -58,20 +60,33 @@ impl StorageView {
             let catalog = catalog.clone();
             cx.new(|cx| Files::new(catalog, window, cx))
         };
+        let details = {
+            let catalog = catalog.clone();
+            cx.new(|cx| Details::new(catalog, window, cx))
+        };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search this folder"));
         let subscriptions = vec![
             cx.observe(&catalog, |_, _, cx| cx.notify()),
             cx.observe(&files, |_, _, cx| cx.notify()),
             cx.subscribe_in(&buckets, window, |this, _, e: &BucketsEvent, window, cx| {
-                let BucketsEvent::Open { bucket, enter } = e;
+                let (bucket, enter) = match e {
+                    BucketsEvent::Open { bucket, enter } => (bucket, *enter),
+                    BucketsEvent::Go(spot) => {
+                        this.go_hunting(spot.clone(), window, cx);
+                        this.focus_files(window, cx);
+                        return;
+                    }
+                };
                 if this.spot(cx).place != Place::new(bucket, "") || this.spot(cx).is_search() {
                     this.go(Spot::at(Place::new(bucket, "")), window, cx);
                 }
-                if *enter {
+                if enter {
                     this.focus_files(window, cx);
                 }
             }),
             cx.subscribe_in(&files, window, Self::on_files),
+            cx.observe(&details, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&details, window, Self::on_details),
             cx.subscribe_in(&search, window, Self::on_search),
         ];
         let mut this = Self {
@@ -82,10 +97,11 @@ impl StorageView {
             focus: cx.focus_handle(),
             buckets,
             files,
+            details,
             search,
             typing: None,
             panes: cx.new(|_| ResizableState::default()),
-            rem: window.rem_size(),
+            laid_out: (window.rem_size(), true, false),
             _subscriptions: subscriptions,
         };
         if let Some(spot) = this.memory.start() {
@@ -239,8 +255,69 @@ impl StorageView {
 
     fn on_files(&mut self, _: &Entity<Files>, event: &FilesEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            FilesEvent::Picked | FilesEvent::Loaded => self.remember(cx),
+            FilesEvent::Picked | FilesEvent::Loaded => {
+                self.remember(cx);
+                self.fill_details(window, cx);
+            }
             FilesEvent::Do(deed) => self.do_it(*deed, window, cx),
+        }
+        cx.notify();
+    }
+
+    fn on_details(&mut self, _: &Entity<Details>, event: &DetailsEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            DetailsEvent::Close => self.close_details(window, cx),
+            DetailsEvent::Step(by) => self.files.update(cx, |f, cx| f.step(*by, cx)),
+            DetailsEvent::Whole => self.toggle_whole(window, cx),
+            DetailsEvent::Do(deed) => self.do_it(*deed, window, cx),
+        }
+    }
+
+    fn fill_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.memory.details {
+            let picked = self.files.read(cx).picked(cx);
+            self.details.update(cx, |d, cx| d.show(picked, window, cx));
+        }
+    }
+
+    pub(super) fn open_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.details = true;
+        self.fill_details(window, cx);
+        self.save(cx);
+        cx.notify();
+    }
+
+    fn close_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.details = false;
+        self.details.update(cx, |d, cx| d.close(cx));
+        self.focus_files(window, cx);
+        self.save(cx);
+        cx.notify();
+    }
+
+    fn toggle_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.memory.details {
+            true => self.close_details(window, cx),
+            false => self.open_details(window, cx),
+        }
+    }
+
+    pub(super) fn toggle_whole(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let whole = !self.details.read(cx).whole;
+        if whole && self.files.read(cx).picked(cx).one_file().is_none() {
+            notice::warn("Select one file first", window, cx);
+            return;
+        }
+        if whole && !self.memory.details {
+            self.open_details(window, cx);
+        }
+        self.details.update(cx, |d, cx| {
+            d.whole = whole;
+            cx.notify();
+        });
+        match whole {
+            true => self.details.update(cx, |d, cx| d.enter(window, cx)),
+            false => self.focus_files(window, cx),
         }
         cx.notify();
     }
@@ -259,8 +336,10 @@ impl StorageView {
                     self.go(to, window, cx);
                     self.focus_files(window, cx);
                 }
+                (_, Some(_)) => self.open_details(window, cx),
                 _ => {}
             },
+            Deed::Download | Deed::OpenElsewhere => {}
             Deed::CopyAddress => {
                 let bucket = &self.spot(cx).place.bucket;
                 let mut all: Vec<String> = picked.folders.iter().map(|f| format!("gs://{bucket}/{f}")).collect();
@@ -325,11 +404,21 @@ impl StorageView {
 
     /// Escape: one thing at a time, the newest first.
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.details.read(cx).whole {
+            self.toggle_whole(window, cx);
+            return;
+        }
+        if self.details.focus_handle(cx).contains_focused(window, cx) {
+            self.close_details(window, cx);
+            return;
+        }
         if self.files.update(cx, |f, cx| f.cancel(cx)) {
             return;
         }
         if !self.search.read(cx).value().is_empty() {
             self.clear_search(window, cx);
+        } else if self.memory.details {
+            self.close_details(window, cx);
         }
     }
 
@@ -346,14 +435,17 @@ impl StorageView {
     // For the shell
 
     pub fn busy(&self, cx: &App) -> bool {
-        self.files.read(cx).is_busy() || self.catalog.read(cx).is_busy()
+        self.files.read(cx).is_busy() || self.details.read(cx).is_busy(cx) || self.catalog.read(cx).is_busy()
     }
 
     pub fn has_data(&self, cx: &App) -> bool {
         self.files.read(cx).has_data(cx) || self.catalog.read(cx).buckets.get().is_some()
     }
 
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.memory.details {
+            self.details.update(cx, |d, cx| d.reload(window, cx));
+        }
         let bucket = self.spot(cx).place.bucket.clone();
         self.catalog.update(cx, |c, cx| {
             c.load_buckets(cx);
@@ -621,41 +713,66 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &FolderAbove, window, cx| this.folder_above(window, cx)))
             .on_action(cx.listener(|this, _: &Back, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &Forward, window, cx| this.step(false, window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleDetails, window, cx| this.toggle_details(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleWhole, window, cx| this.toggle_whole(window, cx)))
             .on_action(cx.listener(|this, _: &CopyAddress, window, cx| this.do_it(Deed::CopyAddress, window, cx)))
             // From the search box into what it found.
             .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.focus_files(window, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)));
         let rem = window.rem_size();
         let room = window.viewport_size().width / rem;
-        if !self.memory.buckets {
-            return root.child(self.render_work(room - 4., cx));
+        let shown = self.memory.details && self.has_place(cx) && self.spot(cx).sheet == Sheet::Files;
+        // Without room for all of it the details cover the files, and with a little more only the buckets go.
+        if shown && (self.details.read(cx).whole || room < 56.) {
+            return root.child(self.details.clone());
         }
-        if rem != self.rem {
+        let buckets = self.memory.buckets && !(shown && room < 76.);
+        if !buckets && !shown {
+            return root.child(self.render_work(room - 5., cx));
+        }
+        if self.laid_out != (rem, buckets, shown) {
             // The panes keep pixels, and larger text needs a wider list.
-            self.rem = rem;
+            self.laid_out = (rem, buckets, shown);
             self.panes = cx.new(|_| ResizableState::default());
         }
         // The list leaves most of a small window to the work.
-        let width = self.memory.buckets_width.min((room * 0.3).max(13.));
-        let work = self.render_work(room - 4. - width, cx);
+        let list = self.memory.buckets_width.min((room * 0.3).max(13.));
+        let beside = self.memory.details_width.clamp(20., (room * 0.5).max(20.));
+        let left = room - 5. - if buckets { list } else { 0. } - if shown { beside } else { 0. };
+        let work = self.render_work(left, cx);
         let view = cx.entity().downgrade();
+        let px = |w: f32| rems(w).to_pixels(rem);
         root.child(
             h_resizable("storage-panes")
                 .with_state(&self.panes)
-                .child(
-                    resizable_panel()
-                        .fixed()
-                        .size(rems(width).to_pixels(rem))
-                        .size_range(rems(13.).to_pixels(rem)..rems(32.).to_pixels(rem))
-                        .child(self.buckets.clone()),
-                )
+                .when(buckets, |panes| {
+                    panes.child(
+                        resizable_panel()
+                            .fixed()
+                            .size(px(list))
+                            .size_range(px(13.)..px(32.))
+                            .child(self.buckets.clone()),
+                    )
+                })
                 .child(resizable_panel().child(work))
+                .when(shown, |panes| {
+                    panes.child(
+                        resizable_panel()
+                            .fixed()
+                            .size(px(beside))
+                            .size_range(px(20.)..px(80.))
+                            .child(self.details.clone()),
+                    )
+                })
                 .on_resize(move |state, window, cx| {
-                    let Some(width) = state.read(cx).sizes().first().map(|w| *w / window.rem_size()) else {
-                        return;
-                    };
+                    let sizes: Vec<f32> = state.read(cx).sizes().iter().map(|w| *w / window.rem_size()).collect();
                     view.update(cx, |this, cx| {
-                        this.memory.buckets_width = width;
+                        if let Some(w) = sizes.first().filter(|_| buckets) {
+                            this.memory.buckets_width = *w;
+                        }
+                        if let Some(w) = sizes.last().filter(|_| shown) {
+                            this.memory.details_width = *w;
+                        }
                         this.save(cx);
                     })
                     .ok();

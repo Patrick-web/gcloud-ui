@@ -4,7 +4,7 @@ use super::actions::*;
 use super::catalog::{Catalog, api};
 use super::deeds::{DEEDS, Deed, Picked};
 use super::reads::{self, Read};
-use super::state::{By, File, Line, Memory, Rows, Spot, loading_all, picked};
+use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
 use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::{self, states};
@@ -143,7 +143,7 @@ impl Table {
                 bytes(f.object.size),
                 Some(cloud_core::format::plural(f.object.size, "byte", "bytes")),
             ),
-            (Line::File(f), By::Changed) => (date_time(f.when(), zone), exact(f)),
+            (Line::File(f), By::Changed) => (date_time(f.when(), zone), exact(f.when())),
             (Line::File(f), By::Type) => (f.object.content_type.clone(), None),
             (Line::File(f), By::Class) => (words::class(&f.object.storage_class), None),
         }
@@ -166,9 +166,9 @@ impl Table {
 }
 
 /// To the second, and how long ago.
-fn exact(f: &File) -> Option<String> {
-    let t = parse_time(f.when())?.to_offset(ui::local_offset());
-    let ago = relative(f.when(), OffsetDateTime::now_utc());
+pub fn exact(when: &str) -> Option<String> {
+    let t = parse_time(when)?.to_offset(ui::local_offset());
+    let ago = relative(when, OffsetDateTime::now_utc());
     Some(format!(
         "{}-{:02}-{:02} {:02}:{:02}:{:02}, {ago}",
         t.year(),
@@ -771,6 +771,25 @@ impl Files {
         let all = 0..self.rows(cx).len();
         self.table.update(cx, |t, cx| t.set_selected_rows(all, cx));
         self.on_selection(self.table.clone(), cx);
+    }
+
+    /// Selects the file after this one, or before it, and leaves folders out.
+    pub fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let d = self.table.read(cx).delegate();
+        let (len, at) = (d.rows.len() as isize, d.selected.first().map_or(-1, |r| *r as isize));
+        let mut to = at + by;
+        while to >= 0 && to < len {
+            if matches!(d.rows.line(to as usize), Some(Line::File(_))) {
+                let to = to as usize;
+                self.table.update(cx, |t, cx| {
+                    t.set_selected_rows([to], cx);
+                    t.scroll_to_row(to, cx);
+                });
+                self.on_selection(self.table.clone(), cx);
+                return;
+            }
+            to += by;
+        }
     }
 
     fn copy_rows(&self, cx: &mut Context<Self>) {

@@ -1,0 +1,258 @@
+//! Beside the files: what is in the selected one, and what is known about it.
+
+use super::actions::{NextFile, PreviousFile};
+use super::catalog::Catalog;
+use super::deeds::{Deed, Picked};
+use super::facts::Facts;
+use super::files::icon;
+use super::preview::{Preview, PreviewEvent};
+use super::state::picked;
+use crate::ui::states;
+use crate::ui::text::{measure, middle};
+use cloud_core::storage::Object;
+use cloud_core::storage::kind::kind;
+use cloud_core::storage::place::leaf;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, Subscription, TestSupportExt as _,
+    Window, canvas, div,
+};
+use std::cell::Cell;
+use std::rc::Rc;
+
+pub enum DetailsEvent {
+    Close,
+    /// To the next file, or the one before.
+    Step(isize),
+    Whole,
+    Do(Deed),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Preview,
+    Facts,
+}
+
+const PAGES: [(Page, &str); 2] = [(Page::Preview, "Preview"), (Page::Facts, "Details")];
+
+pub struct Details {
+    picked: Picked,
+    page: Page,
+    pub whole: bool,
+    preview: Entity<Preview>,
+    facts: Entity<Facts>,
+    focus: FocusHandle,
+    width: Rc<Cell<Pixels>>,
+    _preview: Subscription,
+}
+
+impl EventEmitter<DetailsEvent> for Details {}
+
+impl Details {
+    pub fn new(catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let preview = cx.new(|cx| Preview::new(catalog, window, cx));
+        let subscription = cx.subscribe(&preview, |_, _, e: &PreviewEvent, cx| {
+            cx.emit(DetailsEvent::Do(match e {
+                PreviewEvent::Download => Deed::Download,
+                PreviewEvent::OpenElsewhere => Deed::OpenElsewhere,
+            }))
+        });
+        Self {
+            picked: Picked::default(),
+            page: Page::Preview,
+            whole: false,
+            preview,
+            facts: cx.new(Facts::new),
+            focus: cx.focus_handle(),
+            width: Rc::default(),
+            _preview: subscription,
+        }
+    }
+
+    fn object(&self) -> Option<&Object> {
+        self.picked.one_file()
+    }
+
+    pub fn show(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+        self.picked = picked;
+        self.fill(window, cx);
+    }
+
+    fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let object = self.object().cloned();
+        self.facts.update(cx, |f, cx| f.set(object.as_ref(), cx));
+        // What nobody looks at is not loaded.
+        let shown = object.filter(|_| self.page == Page::Preview);
+        self.preview.update(cx, |p, cx| match shown {
+            Some(o) => p.show(Some(o), window, cx),
+            None => p.stop(cx),
+        });
+        cx.notify();
+    }
+
+    pub fn set_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = page;
+        self.fill(window, cx);
+    }
+
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.whole = false;
+        self.preview.update(cx, |p, cx| p.stop(cx));
+    }
+
+    pub fn is_busy(&self, cx: &App) -> bool {
+        self.preview.read(cx).is_busy()
+    }
+
+    pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.preview.update(cx, |p, cx| p.start(window, cx));
+    }
+
+    /// Moves the keyboard to what is shown.
+    pub fn enter(&self, window: &mut Window, cx: &mut App) {
+        match self.page {
+            Page::Preview => self.preview.focus_handle(cx),
+            Page::Facts => self.facts.focus_handle(cx),
+        }
+        .focus(window, cx);
+    }
+
+    fn render_head(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let button = |id: &'static str, icon, label: &'static str, keys: &str| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(icon)
+                .accessibility_label(label)
+                .tooltip(format!("{label} ({keys})"))
+        };
+        let name = self.object().map_or_else(String::new, |o| leaf(&o.name).to_string());
+        let title = match self.object() {
+            Some(_) => name.clone(),
+            None if self.picked.is_empty() => "No file selected".to_string(),
+            None => picked(self.picked.folders.len(), &self.picked.files.iter().collect::<Vec<_>>()),
+        };
+        let rem = theme.font_size;
+        let room = self.width.get() / rem - 12.5;
+        let mut one = measure(&theme.font_family, 1.05, cx);
+        let mut buffer = [0; 4];
+        let shown = match room > 4. {
+            true => middle(&title, room, |c| one(c.encode_utf8(&mut buffer))),
+            false => title.clone(),
+        };
+        let k = self.object().map(|o| icon(kind(&o.content_type, &o.name)));
+        let (whole, whole_label) = match self.whole {
+            true => (IconName::Minimize2, "Back to the files"),
+            false => (IconName::Maximize2, "Fill the window"),
+        };
+        h_flex()
+            .h_12()
+            .flex_none()
+            .pl_3()
+            .pr_2()
+            .gap_1()
+            .children(k.map(|k| Icon::new(k).small().flex_none().text_color(muted)))
+            .child(
+                div()
+                    .id("details-title")
+                    .test_support()
+                    .role(Role::Heading)
+                    .aria_label(title)
+                    .flex_1()
+                    .min_w_0()
+                    .pl_1()
+                    .truncate()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(shown),
+            )
+            .child(
+                button("file-before", IconName::ChevronUp, "The file before", "⌥↑")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(-1)))),
+            )
+            .child(
+                button("file-after", IconName::ChevronDown, "The next file", "⌥↓")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(1)))),
+            )
+            .child(
+                button("whole", whole, whole_label, "⌘Y")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Whole))),
+            )
+            .child(
+                button("close-details", IconName::X, "Close the details", "Esc")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Close))),
+            )
+    }
+
+    fn render_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let at = PAGES.iter().position(|(p, _)| *p == self.page).unwrap_or(0);
+        h_flex().flex_none().px_3().pb_1().child(
+            div().id("details-pages").test_support().child(
+                TabBar::new("details-tabs")
+                    .segmented()
+                    .small()
+                    .selected_index(at)
+                    .children(PAGES.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
+                    .on_click(cx.listener(|this, i: &usize, window, cx| this.set_page(PAGES[*i].0, window, cx))),
+            ),
+        )
+    }
+}
+
+impl Focusable for Details {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Details {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (width, view) = (self.width.clone(), cx.entity_id());
+        let one = self.object().is_some();
+        v_flex()
+            .id("details")
+            .test_support()
+            .key_context("Details")
+            .track_focus(&self.focus)
+            .size_full()
+            .min_w_0()
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().background)
+            .on_action(cx.listener(|_, _: &NextFile, _, cx| cx.emit(DetailsEvent::Step(1))))
+            .on_action(cx.listener(|_, _: &PreviousFile, _, cx| cx.emit(DetailsEvent::Step(-1))))
+            .child(
+                canvas(
+                    move |b, _, cx| {
+                        if width.replace(b.size.width) != b.size.width {
+                            cx.defer(move |cx| cx.notify(view));
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
+            .child(self.render_head(cx))
+            .map(|col| {
+                if !one {
+                    let text = match self.picked.is_empty() {
+                        true => "Select a file to see what is in it.",
+                        false => "Select one file to see what is in it.",
+                    };
+                    return col.child(states::empty("Nothing to show", text, cx));
+                }
+                col.child(self.render_pages(cx))
+                    .child(div().flex_1().min_h_0().map(|area| match self.page {
+                        Page::Preview => area.child(self.preview.clone()),
+                        Page::Facts => area.child(self.facts.clone()),
+                    }))
+            })
+    }
+}

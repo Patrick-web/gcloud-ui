@@ -7,6 +7,7 @@ mod projects;
 mod spanner;
 mod storage;
 pub use spanner::descriptors;
+pub use storage::samples;
 
 pub use faults::{Fault, FaultKind};
 

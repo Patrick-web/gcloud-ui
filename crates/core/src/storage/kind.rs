@@ -173,6 +173,62 @@ fn utf16(bytes: &[u8]) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
+/// JSON with a line for each value, and every value written exactly as it was: reading numbers and
+/// writing them again would change some. A text that goes on is indented as far as it goes.
+/// Nothing when it is all there and is not JSON.
+pub fn indent(text: &str, whole: bool) -> Option<String> {
+    if whole {
+        serde_json::from_str::<serde::de::IgnoredAny>(text).ok()?;
+    } else if !text.trim_start().starts_with(['{', '[']) {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut depth = 0usize;
+    let line = |out: &mut String, depth: usize| {
+        out.push('\n');
+        out.extend(std::iter::repeat_n("  ", depth.min(100)));
+    };
+    let mut signs = text.chars().peekable();
+    while let Some(c) = signs.next() {
+        match c {
+            '"' => {
+                out.push(c);
+                while let Some(c) = signs.next() {
+                    out.push(c);
+                    match c {
+                        '\\' => out.extend(signs.next()),
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '{' | '[' => {
+                out.push(c);
+                while signs.next_if(|c| c.is_ascii_whitespace()).is_some() {}
+                if let Some(end) = signs.next_if(|e| (c, *e) == ('{', '}') || (c, *e) == ('[', ']')) {
+                    out.push(end);
+                } else {
+                    depth += 1;
+                    line(&mut out, depth);
+                }
+            }
+            '}' | ']' => {
+                depth = depth.saturating_sub(1);
+                line(&mut out, depth);
+                out.push(c);
+            }
+            ',' => {
+                out.push(c);
+                line(&mut out, depth);
+            }
+            ':' => out.push_str(": "),
+            c if c.is_ascii_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
 /// The fields of a CSV text, with quotes and line breaks inside them. Stops after `most` rows.
 pub fn table(text: &str, most: usize) -> Vec<Vec<String>> {
     let first = text.lines().next().unwrap_or_default();
@@ -227,6 +283,22 @@ mod tests {
         assert_eq!(kind("application/vnd.api+json", "x"), Kind::Text);
         assert_eq!(kind("application/zip", "a.zip"), Kind::Other);
         assert_eq!(kind("", "v1.2/data"), Kind::Other);
+    }
+
+    #[test]
+    fn json_is_indented_without_changing_a_value() {
+        let text = r#"{"id":9007199254740993,"price":1.10,"tags":["a, b",{"x":[]}],"no":{ },"say":"\"{hi}\""}"#;
+        assert_eq!(
+            indent(text, true).unwrap(),
+            "{\n  \"id\": 9007199254740993,\n  \"price\": 1.10,\n  \"tags\": [\n    \"a, b\",\n    {\n      \"x\": []\n    }\n  ],\n  \"no\": {},\n  \"say\": \"\\\"{hi}\\\"\"\n}"
+        );
+        assert_eq!(indent("{\"half\": [1, 2,", true), None);
+        assert_eq!(
+            indent("{\"half\":[1,2", false).unwrap(),
+            "{\n  \"half\": [\n    1,\n    2"
+        );
+        assert_eq!(indent("not json", false), None);
+        assert!(indent(&"[".repeat(100_000), false).unwrap().len() < 30_000_000);
     }
 
     #[test]

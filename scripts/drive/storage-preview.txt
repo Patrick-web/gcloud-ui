@@ -1,0 +1,64 @@
+# What is in a file, in the panel beside the files and in the whole window.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/harbour-dawn.png
+key enter
+!until 10 label:"harbour-dawn.png"
+key space
+!until 10 label:"Picture, 960 × 600 pixels"
+!photo storage/preview-picture
+click label:"Details"
+wait 200
+!photo storage/facts
+click label:"Preview"
+key cmd-f
+type gs://northwind-media-assets/docs/berth-prices.pdf
+key enter
+!until 10 label:"Page 1 of 3"
+!photo storage/preview-pdf
+key cmd-y
+wait 200
+!photo storage/preview-whole
+key escape
+key cmd-f
+type gs://northwind-invoices-eu/2026/export.json
+key enter
+!until 10 label:"The text of the file"
+wait 500
+!photo storage/preview-json
+key cmd-f
+type gs://northwind-invoices-eu/2026/summary.csv
+key enter
+!until 10 label:"400 rows"
+wait 300
+!photo storage/preview-csv
+key cmd-f
+type gs://northwind-media-assets/video/harbour.mp4
+key enter
+!until 10 id:play
+wait 500
+click id:play
+wait 1500
+click id:play
+wait 300
+!photo storage/preview-film
+key cmd-f
+type gs://northwind-media-assets/audio/fog-horn.wav
+key enter
+!until 10 id:play
+wait 500
+!photo storage/preview-sound
+key cmd-f
+type gs://northwind-data-lake-raw/models/huge-checkpoint.bin
+key enter
+!until 10 id:preview-open
+!photo storage/preview-none
+key cmd-f
+type gs://northwind-web-logs/nginx/access-today.log
+key enter
+!until 10 id:read-on
+wait 500
+!photo storage/preview-log
