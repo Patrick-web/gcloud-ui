@@ -1,0 +1,105 @@
+//! Links that open the same resource in the web console.
+
+const BASE: &str = "https://console.cloud.google.com";
+
+/// Percent-encodes everything except unreserved characters.
+pub fn encode(text: &str) -> String {
+    encode_keeping(text, "")
+}
+
+/// Percent-encodes, leaving the characters in `keep` as they are.
+pub fn encode_keeping(text: &str, keep: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        let c = b as char;
+        if b.is_ascii_alphanumeric() || "-_.~".contains(c) || (b.is_ascii() && keep.contains(c)) {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+pub fn project_home(project: &str) -> String {
+    format!("{BASE}/home/dashboard?project={}", encode(project))
+}
+
+pub fn spanner(project: &str, instance: Option<&str>, database: Option<&str>, table: Option<&str>) -> String {
+    let mut path = String::from("/spanner/instances");
+    if let Some(i) = instance {
+        path += &format!("/{}/details", encode(i));
+        if let Some(d) = database {
+            path = format!(
+                "/spanner/instances/{}/databases/{}/details/tables",
+                encode(i),
+                encode(d)
+            );
+            if let Some(t) = table {
+                path += &format!("/{}/details", encode(t));
+            }
+        } else {
+            path += "/databases";
+        }
+    }
+    format!("{BASE}{path}?project={}", encode(project))
+}
+
+pub fn spanner_backups(project: &str, instance: &str) -> String {
+    format!(
+        "{BASE}/spanner/instances/{}/details/backups?project={}",
+        encode(instance),
+        encode(project)
+    )
+}
+
+pub fn storage_folder(project: &str, bucket: &str, prefix: &str) -> String {
+    let path = if prefix.is_empty() {
+        encode(bucket)
+    } else {
+        format!(
+            "{}/{}",
+            encode(bucket),
+            encode_keeping(prefix.trim_end_matches('/'), "/")
+        )
+    };
+    format!("{BASE}/storage/browser/{path}?project={}", encode(project))
+}
+
+pub fn storage_object(project: &str, bucket: &str, object: &str) -> String {
+    format!(
+        "{BASE}/storage/browser/_details/{}/{}?project={}",
+        encode(bucket),
+        encode_keeping(object, "/"),
+        encode(project)
+    )
+}
+
+pub fn storage_buckets(project: &str) -> String {
+    format!("{BASE}/storage/browser?project={}", encode(project))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_point_at_the_same_resource_and_escape_names() {
+        assert_eq!(
+            spanner("p-1", Some("main"), Some("orders db"), Some("Orders")),
+            "https://console.cloud.google.com/spanner/instances/main/databases/orders%20db/details/tables/Orders/details?project=p-1"
+        );
+        assert_eq!(
+            spanner("p-1", Some("main"), None, None),
+            "https://console.cloud.google.com/spanner/instances/main/details/databases?project=p-1"
+        );
+        assert_eq!(
+            storage_object("p", "b", "año/a?b#c.txt"),
+            "https://console.cloud.google.com/storage/browser/_details/b/a%C3%B1o/a%3Fb%23c.txt?project=p"
+        );
+        assert_eq!(
+            storage_folder("p", "b", "logs/2026/"),
+            "https://console.cloud.google.com/storage/browser/b/logs/2026?project=p"
+        );
+    }
+}

@@ -1,0 +1,117 @@
+//! Commands of the shell and their keys. The shortcut list is made from the same table.
+
+use gpui_kit::{Action, App, KeyBinding, actions};
+use serde::Deserialize;
+
+actions!(
+    shell,
+    [
+        OpenPalette,
+        SwitchProject,
+        OpenSettings,
+        ShowShortcuts,
+        Refresh,
+        ToggleEditing,
+        ToggleProduction,
+        ToggleFavourite,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset,
+        SignIn,
+        InstallGcloudHelp,
+        OpenInConsole,
+        Quit,
+    ]
+);
+
+#[derive(Clone, PartialEq, Deserialize, Action)]
+#[action(namespace = shell, no_json)]
+pub struct SelectTool(pub usize);
+
+pub struct Shortcut {
+    pub section: &'static str,
+    pub keys: &'static str,
+    pub what: &'static str,
+}
+
+const fn s(section: &'static str, keys: &'static str, what: &'static str) -> Shortcut {
+    Shortcut { section, keys, what }
+}
+
+/// Everything the shortcut list shows, in order.
+pub const SHORTCUTS: &[Shortcut] = &[
+    s("Everywhere", "cmd-k", "Find a table, bucket, project or action"),
+    s("Everywhere", "cmd-p", "Switch project"),
+    s("Everywhere", "cmd-1", "Spanner"),
+    s("Everywhere", "cmd-r", "Refresh what is on screen"),
+    s("Everywhere", "cmd-shift-e", "Switch editing on or off"),
+    s("Everywhere", "cmd-shift-o", "Open this in the web console"),
+    s("Everywhere", "cmd-,", "Settings"),
+    s("Everywhere", "cmd-/", "Shortcuts"),
+    s("Everywhere", "cmd-=", "Larger"),
+    s("Everywhere", "cmd--", "Smaller"),
+    s("Everywhere", "cmd-0", "Normal size"),
+    s("Everywhere", "escape", "Close the top layer"),
+];
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-k", OpenPalette, None),
+        KeyBinding::new("cmd-p", SwitchProject, None),
+        KeyBinding::new("cmd-r", Refresh, None),
+        KeyBinding::new("cmd-,", OpenSettings, None),
+        KeyBinding::new("cmd-/", ShowShortcuts, None),
+        KeyBinding::new("cmd-shift-e", ToggleEditing, None),
+        KeyBinding::new("cmd-shift-o", OpenInConsole, None),
+        KeyBinding::new("cmd-=", ZoomIn, None),
+        KeyBinding::new("cmd-+", ZoomIn, None),
+        KeyBinding::new("cmd--", ZoomOut, None),
+        KeyBinding::new("cmd-0", ZoomReset, None),
+        KeyBinding::new("cmd-d", ToggleFavourite, Some("ProjectSwitcher")),
+        KeyBinding::new("cmd-q", Quit, None),
+    ]);
+    const DIGITS: [&str; 9] = [
+        "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
+    ];
+    cx.bind_keys(
+        DIGITS
+            .into_iter()
+            .enumerate()
+            .map(|(i, keys)| KeyBinding::new(keys, SelectTool(i), None)),
+    );
+}
+
+/// The menu bar. Call after the keys are bound: the menu copies its shortcuts from them.
+pub fn set_menus(cx: &mut App) {
+    use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+    use gpui_kit::{Menu, MenuItem, OsAction};
+    cx.set_menus(vec![
+        Menu::new("gcloud-ui").items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action("Quit", Quit),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("Go").items([
+            MenuItem::action("Find…", OpenPalette),
+            MenuItem::action("Switch Project…", SwitchProject),
+            MenuItem::action("Refresh", Refresh),
+            MenuItem::action("Open in Web Console", OpenInConsole),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Larger", ZoomIn),
+            MenuItem::action("Smaller", ZoomOut),
+            MenuItem::action("Normal Size", ZoomReset),
+            MenuItem::separator(),
+            MenuItem::action("Shortcuts", ShowShortcuts),
+        ]),
+    ]);
+}

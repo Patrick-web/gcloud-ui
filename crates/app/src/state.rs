@@ -1,0 +1,174 @@
+//! What the whole app shares: the cloud, the settings, who may edit, and the health of the login.
+
+use crate::store;
+use cloud_core::settings::Settings;
+use cloud_core::{CloudError, ErrorKind};
+use cloud_gcp::Cloud;
+use gpui_kit::{App, BorrowAppContext, Global, SharedString, Task};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+/// Work that goes on while the user does something else, shown in the status bar.
+#[derive(Clone)]
+pub struct Activity {
+    pub id: u64,
+    pub title: SharedString,
+    /// 0 to 1, or `None` when the end is not known.
+    pub progress: Option<f32>,
+}
+
+pub struct AppState {
+    cloud: Cloud,
+    settings: Settings,
+    data_dir: PathBuf,
+    /// Never saved: every start begins read-only.
+    editing: HashSet<String>,
+    /// A problem that affects every tool: the login or the connection.
+    trouble: Option<CloudError>,
+    activities: Vec<Activity>,
+    next_activity: u64,
+    damaged_settings: Option<PathBuf>,
+    saving: Option<Task<()>>,
+}
+
+impl Global for AppState {}
+
+impl AppState {
+    pub fn install(cloud: Cloud, data_dir: PathBuf, cx: &mut App) {
+        let (settings, damaged_settings) = store::load(&data_dir);
+        crate::theme::apply(settings.appearance, settings.font_size, cx);
+        cx.set_global(Self {
+            cloud,
+            settings,
+            data_dir,
+            editing: HashSet::new(),
+            trouble: None,
+            activities: vec![],
+            next_activity: 1,
+            damaged_settings,
+            saving: None,
+        });
+        // Changes are saved a moment later; quitting must not lose the last one.
+        cx.on_app_quit(|cx| {
+            Self::save_now(cx);
+            async {}
+        })
+        .detach();
+    }
+
+    pub fn cloud(cx: &App) -> Cloud {
+        cx.global::<Self>().cloud.clone()
+    }
+
+    pub fn settings(cx: &App) -> &Settings {
+        &cx.global::<Self>().settings
+    }
+
+    pub fn data_dir(cx: &App) -> &Path {
+        &cx.global::<Self>().data_dir
+    }
+
+    /// Changes the settings and writes them shortly after, away from the interface thread.
+    pub fn edit_settings(cx: &mut App, edit: impl FnOnce(&mut Settings)) {
+        let task = cx.spawn(async move |cx| {
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            let Some((dir, settings)) = cx.update(|cx| {
+                cx.try_global::<Self>()
+                    .map(|s| (s.data_dir.clone(), s.settings.clone()))
+            }) else {
+                return;
+            };
+            cx.background_executor()
+                .spawn(async move { store::save(&dir, &settings).ok() })
+                .await;
+        });
+        cx.update_global::<Self, _>(|state, _| {
+            edit(&mut state.settings);
+            state.saving = Some(task);
+        });
+    }
+
+    pub fn save_now(cx: &App) {
+        let state = cx.global::<Self>();
+        store::save(&state.data_dir, &state.settings).ok();
+    }
+
+    pub fn can_edit(cx: &App, project: &str) -> bool {
+        cx.global::<Self>().editing.contains(project)
+    }
+
+    pub fn set_editing(cx: &mut App, project: &str, on: bool) {
+        let project = project.to_string();
+        cx.update_global::<Self, _>(|s, _| {
+            if on {
+                s.editing.insert(project);
+            } else {
+                s.editing.remove(&project);
+            }
+        });
+    }
+
+    pub fn trouble(cx: &App) -> Option<&CloudError> {
+        cx.global::<Self>().trouble.as_ref()
+    }
+
+    /// Tools pass every outcome through here, so a lost login or connection is shown once, for all.
+    pub fn report<T>(cx: &mut App, result: &Result<T, CloudError>) {
+        let trouble = match result {
+            Err(e) if e.is_login() || e.kind == ErrorKind::Offline => Some(e.clone()),
+            // Any answer, also a refusal, proves that both work again.
+            _ => None,
+        };
+        if cx.global::<Self>().trouble != trouble {
+            cx.update_global::<Self, _>(|s, _| s.trouble = trouble);
+        }
+    }
+
+    pub fn activities(cx: &App) -> &[Activity] {
+        &cx.global::<Self>().activities
+    }
+
+    pub fn start_activity(cx: &mut App, title: impl Into<SharedString>) -> u64 {
+        let title = title.into();
+        cx.update_global::<Self, _>(|s, _| {
+            let id = s.next_activity;
+            s.next_activity += 1;
+            s.activities.push(Activity {
+                id,
+                title,
+                progress: None,
+            });
+            id
+        })
+    }
+
+    pub fn set_activity_progress(cx: &mut App, id: u64, progress: f32) {
+        cx.update_global::<Self, _>(|s, _| {
+            if let Some(a) = s.activities.iter_mut().find(|a| a.id == id) {
+                a.progress = Some(progress.clamp(0.0, 1.0));
+            }
+        });
+    }
+
+    pub fn end_activity(cx: &mut App, id: u64) {
+        cx.update_global::<Self, _>(|s, _| s.activities.retain(|a| a.id != id));
+    }
+
+    /// The damaged file that was set aside at the start, told once.
+    pub fn take_damaged_settings(cx: &mut App) -> Option<PathBuf> {
+        cx.update_global::<Self, _>(|s, _| s.damaged_settings.take())
+    }
+}
+
+/// Something the palette can do.
+#[derive(Clone)]
+pub struct PaletteEntry {
+    pub label: SharedString,
+    pub detail: SharedString,
+    pub icon: gpui_kit::assets::IconName,
+    pub run: PaletteAction,
+}
+
+pub type PaletteAction = Rc<dyn Fn(&mut gpui_kit::Window, &mut App)>;

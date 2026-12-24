@@ -1,0 +1,93 @@
+//! A local server that imitates the Google Cloud APIs the app uses, with data that looks
+//! like real work and faults that can be switched on per request.
+
+mod faults;
+mod http;
+mod projects;
+mod spanner;
+
+pub use faults::{Fault, FaultKind};
+
+use faults::Faults;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+/// Projects with a special behaviour. The rest hold ordinary data.
+pub const PROD: &str = "northwind-prod-4481";
+pub const STAGING: &str = "northwind-staging-2207";
+pub const EMPTY: &str = "empty-sandbox";
+pub const LOCKED: &str = "locked-analytics";
+pub const DISABLED: &str = "fresh-start-731";
+pub const SLOW: &str = "slow-archive-19";
+
+pub(crate) struct State {
+    pub faults: Faults,
+    pub log: Mutex<Vec<String>>,
+    /// Requests that ended because the client went away.
+    pub abandoned: Mutex<Vec<String>>,
+}
+
+/// A running server. It stops when dropped.
+pub struct FakeCloud {
+    addr: SocketAddr,
+    state: Arc<State>,
+    _runtime: tokio::runtime::Runtime,
+}
+
+impl FakeCloud {
+    /// Starts on a free port.
+    pub fn start() -> Self {
+        Self::start_on(0)
+    }
+
+    pub fn start_on(port: u16) -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .thread_name("fakecloud")
+            .enable_all()
+            .build()
+            .expect("start the fakecloud runtime");
+        let state = Arc::new(State {
+            faults: Faults::default(),
+            log: Mutex::default(),
+            abandoned: Mutex::default(),
+        });
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))
+            .expect("bind fakecloud to a local port");
+        let addr = listener.local_addr().expect("local address");
+        let app = http::router(state.clone());
+        runtime.spawn(async move { axum::serve(listener, app).await });
+        Self {
+            addr,
+            state,
+            _runtime: runtime,
+        }
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    /// Makes matching requests misbehave. See [`Fault`].
+    pub fn fault(&self, fault: Fault) {
+        self.state.faults.add(fault);
+    }
+
+    pub fn clear_faults(&self) {
+        self.state.faults.clear();
+    }
+
+    /// Every request so far, as `GET spanner.googleapis.com/v1/... `.
+    pub fn requests(&self) -> Vec<String> {
+        self.state.log.lock().unwrap().clone()
+    }
+
+    pub fn count(&self, part: &str) -> usize {
+        self.requests().iter().filter(|r| r.contains(part)).count()
+    }
+
+    pub fn abandoned(&self) -> Vec<String> {
+        self.state.abandoned.lock().unwrap().clone()
+    }
+}

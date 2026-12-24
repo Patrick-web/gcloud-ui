@@ -1,0 +1,176 @@
+//! The whole app in a test window, talking to a fake cloud over real HTTP.
+#![allow(dead_code)]
+
+use cloud_core::settings::Settings;
+use cloud_gcp::{Cloud, Endpoint, FixedToken, Gcloud, TokenSource};
+use fakecloud::FakeCloud;
+use gcloud_ui::shell::Shell;
+use gcloud_ui::state::AppState;
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{AnyWindowHandle, App, AppContext as _, Entity, Role, TestAppContext, Window};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub struct Ui<'a> {
+    pub cx: &'a mut TestAppContext,
+    pub fake: FakeCloud,
+    pub dir: tempfile::TempDir,
+    pub window: AnyWindowHandle,
+    pub shell: Entity<Shell>,
+}
+
+pub fn settings_for(project: &str) -> Settings {
+    let mut s = Settings::default();
+    s.visit(project);
+    s
+}
+
+impl<'a> Ui<'a> {
+    /// Opens the app in one project and waits for nothing.
+    pub fn open(project: &str, cx: &'a mut TestAppContext) -> Self {
+        Self::start(settings_for(project), None, FakeCloud::start(), cx)
+    }
+
+    pub fn start(settings: Settings, gcloud: Option<PathBuf>, fake: FakeCloud, cx: &'a mut TestAppContext) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        gcloud_ui::store::save(dir.path(), &settings).unwrap();
+        Self::start_in(dir, gcloud, fake, cx)
+    }
+
+    pub fn start_in(
+        dir: tempfile::TempDir,
+        gcloud: Option<PathBuf>,
+        fake: FakeCloud,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
+        cx.executor().allow_parking();
+        let auth: Arc<dyn TokenSource> = match gcloud {
+            Some(path) => Arc::new(Gcloud::at(path)),
+            None => Arc::new(FixedToken),
+        };
+        let cloud = Cloud::new(Endpoint::local(&fake.url()).unwrap(), auth);
+        let path = dir.path().to_path_buf();
+        cx.update(|cx| gcloud_ui::init(cloud, path, cx));
+        let opening = cx.update(gcloud_ui::open_main_window);
+        let (window, shell) = cx.foreground_executor().block_test(opening).unwrap();
+        let mut ui = Self {
+            cx,
+            fake,
+            dir,
+            window,
+            shell,
+        };
+        ui.settle();
+        ui
+    }
+
+    /// Runs `f` on the window, after everything that is ready has been done and drawn.
+    pub fn with<R>(&mut self, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
+        self.settle();
+        let out = self
+            .cx
+            .update_window(self.window, |_, window, cx| f(window, cx))
+            .unwrap();
+        self.settle();
+        out
+    }
+
+    pub fn settle(&mut self) {
+        self.cx.run_until_parked();
+        self.cx
+            .update_window(self.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        self.cx.run_until_parked();
+    }
+
+    /// Waits for something that needs an answer from the server.
+    pub fn until(&mut self, what: &str, mut done: impl FnMut(&mut Window, &mut App) -> bool) {
+        let started = Instant::now();
+        loop {
+            self.cx.executor().advance_clock(Duration::from_millis(20));
+            if self.with(&mut done) {
+                return;
+            }
+            if started.elapsed() > Duration::from_secs(10) {
+                let seen = self.labels();
+                panic!("waited for {what}; on screen: {seen:#?}");
+            }
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    pub fn until_label(&mut self, label: &str) {
+        self.until(label, |w, _| w.find_all_by_label(label).iter().any(|e| e.visible()));
+    }
+
+    /// Any visible element whose label contains `part`.
+    pub fn until_text(&mut self, part: &str) {
+        self.until(part, |w, _| shows(w, part));
+    }
+
+    pub fn until_gone(&mut self, part: &str) {
+        self.until(&format!("{part} to go"), |w, _| !shows(w, part));
+    }
+
+    pub fn shows(&mut self, part: &str) -> bool {
+        self.with(|w, _| shows(w, part))
+    }
+
+    pub fn labels(&mut self) -> Vec<String> {
+        self.with(|w, _| {
+            w.elements()
+                .iter()
+                .filter(|e| e.visible())
+                .filter_map(|e| Some(format!("{:?} {}", e.role()?, e.label()?)))
+                .collect()
+        })
+    }
+
+    pub fn labels_of(&mut self, role: Role) -> Vec<String> {
+        self.with(|w, _| {
+            w.find_all_by_role(role)
+                .iter()
+                .filter(|e| e.visible())
+                .filter_map(|e| e.label().map(str::to_string))
+                .collect()
+        })
+    }
+
+    pub fn click(&mut self, id: &str) {
+        let id = gpui_kit::SharedString::from(id.to_string());
+        self.with(|w, cx| w.click(id, cx));
+    }
+
+    pub fn press(&mut self, key: &str) {
+        self.with(|w, cx| w.press(key, cx));
+    }
+
+    pub fn input(&mut self, text: &str) {
+        self.with(|w, cx| w.input(text, cx));
+    }
+
+    pub fn find(&mut self, id: &str) -> Option<ElementSnapshot> {
+        let id = gpui_kit::SharedString::from(id.to_string());
+        self.with(|w, _| w.try_find(id))
+    }
+
+    pub fn project(&mut self) -> Option<String> {
+        self.shell.read_with(self.cx, |s, _| s.state().project.clone())
+    }
+
+    pub fn settings(&mut self) -> Settings {
+        self.cx.update(|cx| AppState::settings(cx).clone())
+    }
+
+    pub fn can_edit(&mut self, project: &str) -> bool {
+        self.cx.update(|cx| AppState::can_edit(cx, project))
+    }
+}
+
+pub fn shows(window: &Window, part: &str) -> bool {
+    window
+        .elements()
+        .iter()
+        .any(|e| e.visible() && e.label().is_some_and(|l| l.contains(part)))
+}

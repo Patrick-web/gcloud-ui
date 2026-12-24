@@ -1,0 +1,279 @@
+{
+ "tools": {
+  "foundation": {
+   "title": "Foundation",
+   "behaviours": [
+    {
+     "id": "F001",
+     "text": "gcloud is found in its usual install locations even when PATH does not contain it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F002",
+     "text": "When gcloud is not installed, a setup page says so, gives the install command to copy and offers to check again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F003",
+     "text": "When nobody is signed in, a setup page offers to sign in and gives the command to copy",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F004",
+     "text": "Checking again after signing in opens the app without a restart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F005",
+     "text": "An access token is kept in memory and its debug output never shows it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F006",
+     "text": "A 401 refreshes the token once and repeats the request; the user sees nothing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F007",
+     "text": "A 401 that survives a refresh reads \"session expired\", with a way to sign in again, and loaded data stays on screen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F008",
+     "text": "GET requests are retried with growing waits after 429 and 503, and a Retry-After header is respected",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F009",
+     "text": "A request that changes something is not repeated after an unclear failure",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F010",
+     "text": "Lists are read through every page",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F011",
+     "text": "Dropping a request closes its connection",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F012",
+     "text": "A 403 names the missing permission and the project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F013",
+     "text": "A disabled API is named, with a link that enables it for this project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F014",
+     "text": "Quota, offline, timeout and not found errors each have their own message and action",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F015",
+     "text": "Raw server responses are never the main text of an error",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F016",
+     "text": "The project switcher opens with Cmd+P and finds a project by any part of its name or id",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F017",
+     "text": "The switcher lists favourites first, then recent projects, then the rest",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F018",
+     "text": "A project can be marked as favourite from the switcher",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F019",
+     "text": "A failed project list says why, offers to try again and still lets me type a project id",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F020",
+     "text": "An account with no projects, and a search that matches none, read differently",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F021",
+     "text": "The current project's name and id are always visible",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F022",
+     "text": "A project can be marked as production, and the title bar then shows the word and a colour in every tool",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F023",
+     "text": "Every project starts read-only; editing is switched on by a deliberate action that names the project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F024",
+     "text": "Switching project returns to the state each tool had in that project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F025",
+     "text": "Cmd+K opens the palette, which finds tools, projects and actions by name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F026",
+     "text": "The palette lists resources offered by the open tools and opens them",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F027",
+     "text": "Cmd+1 and Cmd+2 switch tools, and a tool keeps its state while another is shown",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F028",
+     "text": "Each request carries a ticket and an answer to an older request is ignored",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F029",
+     "text": "While a value refreshes, the previous value stays; if the refresh fails, the previous value stays with the error beside it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F030",
+     "text": "Settings, recent projects, favourites and production marks survive a restart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F031",
+     "text": "The window opens again with its last size and position, moved back on screen if a display is gone",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F032",
+     "text": "The last project and tool open again after a restart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F033",
+     "text": "A damaged settings file is set aside and the app starts with defaults",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F034",
+     "text": "Light, dark and follow-the-system appearance can be chosen in settings",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F035",
+     "text": "Cmd+= and Cmd+- change the size of the whole interface and Cmd+0 resets it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F036",
+     "text": "Cmd+/ lists every shortcut",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F037",
+     "text": "Every action in the shell works from the keyboard and focus is visible",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F038",
+     "text": "Escape closes the top layer and focus returns to where it was",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F039",
+     "text": "Each resource has a link that opens the same thing in the web console",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F040",
+     "text": "The test endpoint refuses any address that is not loopback",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F041",
+     "text": "With the test endpoint set, the real gcloud is never run",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F042",
+     "text": "The driver feature is off by default and refused in a release build",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F043",
+     "text": "fakecloud can add slowness, 403, 429, expired logins, empty lists and dropped connections to chosen requests",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F044",
+     "text": "Settings hold no tokens, query results or secret values, and logs contain none",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F045",
+     "text": "The window works at 1000 by 700 with nothing cut off",
+     "passes": false,
+     "evidence": []
+    }
+   ]
+  }
+ }
+}

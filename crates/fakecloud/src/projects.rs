@@ -1,0 +1,60 @@
+use crate::http::{Call, page};
+use crate::{DISABLED, EMPTY, LOCKED, PROD, SLOW, STAGING};
+use axum::response::Response;
+use serde_json::{Value, json};
+
+pub(crate) fn handle(call: &Call) -> Response {
+    // Pages of 20, so reading only the first page is noticed.
+    let size = call.param("pageSize").parse::<usize>().unwrap_or(20).min(20);
+    let mut call = Call {
+        method: call.method.clone(),
+        host: call.host.clone(),
+        parts: call.parts.clone(),
+        query: call.query.clone(),
+        headers: call.headers.clone(),
+        body: call.body.clone(),
+    };
+    call.query.insert("pageSize".into(), size.to_string());
+    page(&call, "projects", all(), 20)
+}
+
+fn all() -> Vec<Value> {
+    let mut list: Vec<(String, String)> = [
+        (PROD, "Northwind Production"),
+        (STAGING, "Northwind Staging"),
+        ("northwind-dev-9913", "Northwind Development"),
+        (EMPTY, "Empty Sandbox"),
+        (LOCKED, "Locked Analytics"),
+        (DISABLED, "Fresh Start"),
+        (SLOW, "Slow Archive"),
+        (
+            "harbour-booking-widget-integration-eu-w1",
+            "Harbour Booking Widget Integration for Partner Websites (Europe West)",
+        ),
+    ]
+    .map(|(id, name)| (id.to_string(), name.to_string()))
+    .into();
+    let teams = [
+        "atlas", "beacon", "compass", "drift", "ember", "fjord", "grove", "halyard", "inlet", "jetty",
+    ];
+    for team in teams {
+        for (env, label) in [
+            ("prod", "Production"),
+            ("staging", "Staging"),
+            ("dev", "Development"),
+            ("ci", "CI"),
+        ] {
+            let title = team[..1].to_uppercase() + &team[1..];
+            list.push((format!("{team}-services-{env}"), format!("{title} Services {label}")));
+        }
+    }
+    let mut out: Vec<_> = list
+        .into_iter()
+        .enumerate()
+        .map(|(i, (id, name))| {
+            json!({"name": format!("projects/{}", 100000 + i), "projectId": id, "displayName": name, "state": "ACTIVE"})
+        })
+        .collect();
+    out.push(json!({"name": "projects/9", "projectId": "gone-project-1", "displayName": "Being deleted", "state": "DELETE_REQUESTED"}));
+    out
+}

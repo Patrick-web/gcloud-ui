@@ -1,0 +1,12 @@
+//! Domain types and pure logic. No I/O and no GPUI.
+
+pub mod console;
+pub mod error;
+pub mod format;
+pub mod fuzzy;
+pub mod projects;
+pub mod remote;
+pub mod settings;
+
+pub use error::{CloudError, ErrorKind};
+pub use remote::{Remote, Ticket, Tickets};

@@ -1,0 +1,196 @@
+//! What the shell knows, without any drawing.
+
+use cloud_core::projects::{Listed, Project, arrange, is_valid_id};
+use cloud_core::settings::Settings;
+use cloud_core::{CloudError, Remote, Ticket, Tickets};
+use cloud_gcp::Account;
+
+#[derive(Default)]
+pub struct ShellState {
+    pub account: Remote<Account>,
+    pub projects: Remote<Vec<Project>>,
+    pub project: Option<String>,
+    pub tool: usize,
+    pub signing_in: bool,
+    logins: Tickets,
+    lists: Tickets,
+}
+
+/// What the work area shows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Screen {
+    /// The first login check is running and there is nothing to show yet.
+    Checking,
+    /// Something has to be set up before anything works.
+    Setup(CloudError),
+    /// Signed in, but no project is open.
+    ChooseProject,
+    Tool,
+}
+
+impl ShellState {
+    pub fn new(settings: &Settings, tools: &[&str]) -> Self {
+        Self {
+            project: settings.last_project.clone(),
+            tool: settings
+                .last_tool
+                .as_deref()
+                .and_then(|id| tools.iter().position(|t| *t == id))
+                .unwrap_or(0),
+            ..Self::default()
+        }
+    }
+
+    /// `opened` says whether a tool already shows data. Then a lost login must not take the screen away.
+    pub fn screen(&self, opened: bool) -> Screen {
+        match &self.account {
+            Remote::Failed(e, None) if e.is_login() && !opened => Screen::Setup(e.clone()),
+            Remote::Idle | Remote::Loading if !opened => Screen::Checking,
+            _ if self.project.is_none() => Screen::ChooseProject,
+            _ => Screen::Tool,
+        }
+    }
+
+    pub fn begin_login(&mut self) -> Ticket {
+        self.account.begin();
+        self.logins.issue()
+    }
+
+    pub fn finish_login(&mut self, ticket: Ticket, result: Result<Account, CloudError>) -> bool {
+        let current = self.logins.is_current(ticket);
+        if current {
+            self.signing_in = false;
+            // An old account must not be shown for a login that no longer works.
+            if result.as_ref().is_err_and(CloudError::is_login) {
+                self.account = Remote::Idle;
+            }
+            self.account.finish(result);
+        }
+        current
+    }
+
+    pub fn cancel_sign_in(&mut self) {
+        self.logins.revoke();
+        self.signing_in = false;
+        self.account.cancel();
+        if self.account.is_idle() {
+            self.account = Remote::Failed(CloudError::new(cloud_core::ErrorKind::SignedOut, ""), None);
+        }
+    }
+
+    pub fn begin_projects(&mut self) -> Ticket {
+        self.projects.begin();
+        self.lists.issue()
+    }
+
+    pub fn finish_projects(&mut self, ticket: Ticket, result: Result<Vec<Project>, CloudError>) {
+        if self.lists.is_current(ticket) {
+            self.projects.finish(result);
+        }
+    }
+
+    pub fn project_name(&self) -> Option<&str> {
+        let id = self.project.as_deref()?;
+        Some(
+            self.projects
+                .value()
+                .and_then(|all| all.iter().find(|p| p.id == id))
+                .map_or(id, |p| p.name.as_str()),
+        )
+    }
+
+    /// The switcher's rows, and the typed text when it could be the id of a project that is not listed.
+    pub fn switcher(&self, settings: &Settings, query: &str) -> (Vec<Listed>, Option<String>) {
+        let empty = vec![];
+        let all = self.projects.value().unwrap_or(&empty);
+        let rows = arrange(all, &settings.favourites, &settings.recents, query);
+        let typed = query.trim();
+        let direct = is_valid_id(typed) && !rows.iter().any(|r| r.project.id == typed);
+        (rows, direct.then(|| typed.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cloud_core::ErrorKind;
+
+    fn account() -> Account {
+        Account {
+            email: "ada@example.com".into(),
+        }
+    }
+
+    #[test]
+    fn the_first_check_leads_to_setup_or_to_a_project() {
+        let mut s = ShellState::new(&Settings::default(), &["spanner"]);
+        let t = s.begin_login();
+        assert_eq!(s.screen(false), Screen::Checking);
+        let missing = CloudError::new(ErrorKind::GcloudMissing, "");
+        s.finish_login(t, Err(missing.clone()));
+        assert_eq!(s.screen(false), Screen::Setup(missing));
+        let t = s.begin_login();
+        s.finish_login(t, Ok(account()));
+        assert_eq!(s.screen(false), Screen::ChooseProject);
+        s.project = Some("p".into());
+        assert_eq!(s.screen(false), Screen::Tool);
+    }
+
+    #[test]
+    fn a_login_lost_while_working_keeps_the_tool() {
+        let mut s = ShellState {
+            project: Some("p".into()),
+            ..Default::default()
+        };
+        let t = s.begin_login();
+        s.finish_login(t, Ok(account()));
+        let t = s.begin_login();
+        s.finish_login(t, Err(CloudError::new(ErrorKind::SessionExpired, "")));
+        assert_eq!(s.screen(true), Screen::Tool);
+    }
+
+    #[test]
+    fn an_older_login_answer_is_ignored() {
+        let mut s = ShellState::default();
+        let old = s.begin_login();
+        let new = s.begin_login();
+        assert!(s.finish_login(new, Ok(account())));
+        assert!(!s.finish_login(old, Err(CloudError::new(ErrorKind::SignedOut, ""))));
+        assert!(s.account.value().is_some());
+    }
+
+    #[test]
+    fn cancelling_a_sign_in_returns_to_the_setup_page() {
+        let mut s = ShellState::default();
+        let t = s.begin_login();
+        s.signing_in = true;
+        s.cancel_sign_in();
+        assert!(matches!(s.screen(false), Screen::Setup(_)));
+        assert!(
+            !s.finish_login(t, Ok(account())),
+            "the cancelled sign-in must not come back"
+        );
+    }
+
+    #[test]
+    fn a_failed_list_still_accepts_a_typed_id() {
+        let mut s = ShellState::default();
+        let t = s.begin_projects();
+        s.finish_projects(t, Err(CloudError::new(ErrorKind::Offline, "")));
+        let (rows, direct) = s.switcher(&Settings::default(), "my-own-project");
+        assert!(rows.is_empty());
+        assert_eq!(direct.as_deref(), Some("my-own-project"));
+        assert_eq!(s.switcher(&Settings::default(), "my own").1, None);
+    }
+
+    #[test]
+    fn the_last_tool_and_project_open_again() {
+        let mut settings = Settings::default();
+        settings.visit("p-123456");
+        settings.last_tool = Some("storage".into());
+        let s = ShellState::new(&settings, &["spanner", "storage"]);
+        assert_eq!((s.project.as_deref(), s.tool), (Some("p-123456"), 1));
+        settings.last_tool = Some("removed".into());
+        assert_eq!(ShellState::new(&settings, &["spanner"]).tool, 0);
+    }
+}

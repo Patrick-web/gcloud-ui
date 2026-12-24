@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "gpui-kit": {
+      "source": {
+        "source": "github",
+        "repo": "longbridge/gpui-kit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "gpui-kit@gpui-kit": true
+  }
+}

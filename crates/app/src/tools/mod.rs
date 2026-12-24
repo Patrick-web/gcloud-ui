@@ -1,0 +1,31 @@
+//! The tools, and the contract between a tool and the shell. See docs/decisions/0003-crates-and-tools.md.
+
+pub mod spanner;
+
+use crate::state::PaletteEntry;
+use gpui_kit::assets::IconName;
+use gpui_kit::{AnyView, App, Window};
+
+pub struct ToolInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub icon: IconName,
+    /// Opens the tool for one project. Called once per project; the result is kept.
+    pub open: fn(&str, &mut Window, &mut App) -> Box<dyn Tool>,
+}
+
+/// An open tool, in one project.
+pub trait Tool {
+    fn view(&self) -> AnyView;
+    /// Moves the keyboard into the tool.
+    fn focus(&self, window: &mut Window, cx: &mut App);
+    /// Loads again what is on screen.
+    fn refresh(&self, window: &mut Window, cx: &mut App);
+    /// Resources and actions for the palette.
+    fn palette(&self, cx: &App) -> Vec<PaletteEntry>;
+    /// The page of the web console that shows the same thing.
+    fn console_url(&self, cx: &App) -> String;
+}
+
+/// In the order of the tool rail. Only finished tools belong here.
+pub const TOOLS: &[ToolInfo] = &[spanner::INFO];

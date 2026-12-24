@@ -1,0 +1,75 @@
+//! Short messages in the corner. They read well to screen readers, which plain ones do not.
+
+use gpui_kit::component::button::Button;
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div};
+use std::rc::Rc;
+
+type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+fn push(
+    note: Notification,
+    text: SharedString,
+    action: Option<(SharedString, Run)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let note = note.content(move |_, _, cx| {
+        let action = action.clone();
+        h_flex()
+            .id("notice")
+            .test_support()
+            .role(Role::Alert)
+            .aria_label(text.clone())
+            .w_full()
+            .gap_3()
+            .text_sm()
+            .child(div().flex_1().min_w_0().child(text.clone()))
+            .children(action.map(|(label, run)| {
+                Button::new("notice-action")
+                    .small()
+                    .outline()
+                    .label(label)
+                    .on_click(cx.listener(move |note, _, window, cx| {
+                        run(window, cx);
+                        note.dismiss(window, cx);
+                    }))
+            }))
+            .into_any_element()
+    });
+    window.push_notification(note, cx);
+}
+
+pub fn done(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    push(Notification::success(""), text.into(), None, window, cx);
+}
+
+/// Done, with one thing that makes sense next, such as showing the file.
+pub fn done_with(
+    text: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    run: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let action = Some((label.into(), Rc::new(run) as Run));
+    push(
+        Notification::success("").autohide(false),
+        text.into(),
+        action,
+        window,
+        cx,
+    );
+}
+
+/// Stays until it is closed.
+pub fn warn(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    push(Notification::warning("").autohide(false), text.into(), None, window, cx);
+}
+
+/// Stays until it is closed.
+pub fn failed(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    push(Notification::error("").autohide(false), text.into(), None, window, cx);
+}

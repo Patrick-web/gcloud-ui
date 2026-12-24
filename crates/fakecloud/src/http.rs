@@ -1,0 +1,263 @@
+use crate::faults::FaultKind;
+use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, projects, spanner};
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::{HeaderMap, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// A request, taken apart for the services.
+pub(crate) struct Call {
+    pub method: Method,
+    pub host: String,
+    /// Path parts after the host, still percent-encoded.
+    pub parts: Vec<String>,
+    pub query: HashMap<String, String>,
+    #[allow(dead_code)]
+    pub headers: HeaderMap,
+    pub body: Bytes,
+}
+
+impl Call {
+    pub fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+
+    pub fn param(&self, key: &str) -> &str {
+        self.query.get(key).map(String::as_str).unwrap_or_default()
+    }
+
+    /// The project in `/v1/projects/{project}/...`.
+    pub fn project(&self) -> &str {
+        match self.parts.iter().position(|p| p == "projects") {
+            Some(i) => self.parts.get(i + 1).map(String::as_str).unwrap_or_default(),
+            None => self.param("project"),
+        }
+    }
+}
+
+/// Written down when the client leaves before the answer is ready.
+struct Abandoned {
+    state: Arc<State>,
+    line: Option<String>,
+}
+
+impl Drop for Abandoned {
+    fn drop(&mut self) {
+        if let Some(line) = self.line.take() {
+            self.state.abandoned.lock().unwrap().push(line);
+        }
+    }
+}
+
+pub(crate) fn router(state: Arc<State>) -> Router {
+    Router::new().fallback(move |request: Request| handle(state.clone(), request))
+}
+
+async fn handle(state: Arc<State>, request: Request) -> Response {
+    let (head, body) = request.into_parts();
+    let line = format!("{} {}", head.method, head.uri.to_string().trim_start_matches('/'));
+    let body = to_bytes(body, usize::MAX).await.unwrap_or_default();
+    if head.uri.path() == "/__faults" {
+        return control(&state, &head.method, &body);
+    }
+    state.log.lock().unwrap().push(line.clone());
+    let mut left = Abandoned {
+        state: state.clone(),
+        line: Some(line.clone()),
+    };
+
+    let mut parts = head.uri.path().trim_start_matches('/').split('/').map(str::to_string);
+    let call = Call {
+        method: head.method.clone(),
+        host: parts.next().unwrap_or_default(),
+        parts: parts.collect(),
+        query: parse_query(head.uri.query().unwrap_or_default()),
+        headers: head.headers.clone(),
+        body,
+    };
+    let response = respond(&state, &call, &line).await;
+    left.line = None;
+    response
+}
+
+async fn respond(state: &Arc<State>, call: &Call, line: &str) -> Response {
+    let mut drop_after = false;
+    for fault in state.faults.take(line) {
+        match fault {
+            FaultKind::Slow(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
+            FaultKind::Forbidden => return forbidden(call, "test.permission.missing"),
+            FaultKind::Quota => {
+                let mut r = error(429, "RESOURCE_EXHAUSTED", "Quota exceeded for quota metric 'Requests'.");
+                r.headers_mut().insert("retry-after", "0".parse().unwrap());
+                return r;
+            }
+            FaultKind::Expired => {
+                return error(
+                    401,
+                    "UNAUTHENTICATED",
+                    "Request had invalid authentication credentials.",
+                );
+            }
+            FaultKind::Unavailable => return error(503, "UNAVAILABLE", "The service is currently unavailable."),
+            FaultKind::BadGateway => {
+                return (StatusCode::BAD_GATEWAY, "<html><h1>502 Bad Gateway</h1></html>").into_response();
+            }
+            FaultKind::Empty => return ok(json!({})),
+            FaultKind::DropAfter => drop_after = true,
+        }
+    }
+    if !call
+        .headers
+        .get("authorization")
+        .is_some_and(|a| a.to_str().unwrap_or("").starts_with("Bearer "))
+    {
+        return error(
+            401,
+            "UNAUTHENTICATED",
+            "Request is missing required authentication credential.",
+        );
+    }
+    let response = service(state, call).await;
+    if drop_after {
+        // An error while sending the body closes the connection.
+        let broken = futures::stream::once(async { Err::<Bytes, _>(std::io::Error::other("dropped")) });
+        return Response::builder()
+            .header("content-length", "1000")
+            .body(Body::from_stream(broken))
+            .unwrap();
+    }
+    response
+}
+
+async fn service(state: &Arc<State>, call: &Call) -> Response {
+    match call.project() {
+        LOCKED => {
+            return forbidden(
+                call,
+                match call.host.as_str() {
+                    "storage.googleapis.com" => "storage.buckets.list",
+                    _ => "spanner.instances.list",
+                },
+            );
+        }
+        DISABLED => return api_disabled(call),
+        SLOW => tokio::time::sleep(Duration::from_secs(4)).await,
+        EMPTY if call.method == Method::GET => return ok(json!({})),
+        _ => {}
+    }
+    match call.host.as_str() {
+        "cloudresourcemanager.googleapis.com" => projects::handle(call),
+        "spanner.googleapis.com" => spanner::handle(state, call).await,
+        _ => not_found("Unknown service"),
+    }
+}
+
+fn control(state: &State, method: &Method, body: &[u8]) -> Response {
+    if method == Method::DELETE {
+        state.faults.clear();
+        return ok(json!({}));
+    }
+    match serde_json::from_slice(body) {
+        Ok(fault) => {
+            state.faults.add(fault);
+            ok(json!({}))
+        }
+        Err(e) => error(400, "INVALID_ARGUMENT", &e.to_string()),
+    }
+}
+
+fn parse_query(query: &str) -> HashMap<String, String> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(k, v)| (decode(k), decode(v)))
+        .collect()
+}
+
+/// Undoes percent-encoding.
+pub(crate) fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(b) = text.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(b);
+            i += 3;
+            continue;
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub(crate) fn ok(body: Value) -> Response {
+    axum::Json(body).into_response()
+}
+
+pub(crate) fn error(code: u16, status: &str, message: &str) -> Response {
+    let body = json!({"error": {"code": code, "message": message, "status": status}});
+    (StatusCode::from_u16(code).unwrap(), axum::Json(body)).into_response()
+}
+
+pub(crate) fn not_found(message: &str) -> Response {
+    error(404, "NOT_FOUND", message)
+}
+
+pub(crate) fn forbidden(call: &Call, permission: &str) -> Response {
+    let project = call.project();
+    let body = json!({"error": {
+        "code": 403, "status": "PERMISSION_DENIED",
+        "message": format!("Caller is missing IAM permission {permission} on resource projects/{project}."),
+        "details": [{
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "IAM_PERMISSION_DENIED",
+            "domain": call.host, "metadata": {"permission": permission, "resource": format!("projects/{project}")}
+        }]
+    }});
+    (StatusCode::FORBIDDEN, axum::Json(body)).into_response()
+}
+
+fn api_disabled(call: &Call) -> Response {
+    let (host, project) = (&call.host, call.project());
+    let url = format!("https://console.developers.google.com/apis/api/{host}/overview?project={project}");
+    let body = json!({"error": {
+        "code": 403, "status": "PERMISSION_DENIED",
+        "message": format!("{host} has not been used in project {project} before or it is disabled. Enable it by visiting {url} then retry."),
+        "details": [
+            {"@type": "type.googleapis.com/google.rpc.Help", "links": [{"description": "Google developers console API activation", "url": url}]},
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "SERVICE_DISABLED", "domain": "googleapis.com",
+             "metadata": {"service": host, "consumer": format!("projects/{project}")}}
+        ]
+    }});
+    (StatusCode::FORBIDDEN, axum::Json(body)).into_response()
+}
+
+/// One page of a list, honouring `pageSize` and `pageToken`.
+pub(crate) fn page(call: &Call, key: &str, items: Vec<Value>, default_size: usize) -> Response {
+    let size = call
+        .param("pageSize")
+        .parse()
+        .or_else(|_| call.param("maxResults").parse())
+        .unwrap_or(default_size)
+        .clamp(1, 1000);
+    let start: usize = call.param("pageToken").trim_start_matches("page-").parse().unwrap_or(0);
+    let total = items.len();
+    let chunk: Vec<_> = items.into_iter().skip(start).take(size).collect();
+    let next = start + chunk.len();
+    let mut body = json!({});
+    if !chunk.is_empty() {
+        body[key] = Value::Array(chunk);
+    }
+    if next < total {
+        body["nextPageToken"] = json!(format!("page-{next}"));
+    }
+    ok(body)
+}

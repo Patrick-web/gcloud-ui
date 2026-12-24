@@ -1,0 +1,93 @@
+# Foundation: the app shell
+
+The shell is what stays on screen while you move between tools. Its job is to answer three questions at all times: which project am I in, can I break something here, and how do I get to the thing I want.
+
+## The jobs, ranked
+
+1. **Get to a resource in a named project within two seconds.** Several times an hour.
+2. **Know which project I am touching, and whether it is production,** without looking for it.
+3. **Recover when signed out or when the session expired,** without losing what I was doing.
+4. **Switch editing on for one project, deliberately,** and see that it is on.
+5. **Come back tomorrow to the same place:** project, tool, tabs, window size.
+
+## What the web console does today, and where it wastes time
+
+- The project picker is a modal with a slow search and forgets context: changing project reloads the page and often drops you on a different page.
+- A production project looks exactly like a sandbox. The only difference is a name in a small button.
+- An expired login loses the form or query you were writing.
+- Every page load is 3 to 8 seconds before the first row.
+
+## Screens and how you move between them
+
+One window:
+
+- **Title bar:** project switcher (name, id, favourite), production marker, editing switch, command palette button, account and settings.
+- **Tool rail** on the left: one entry per tool, with its name and shortcut. Only finished tools are listed.
+- **Work area:** the current tool. Each project and tool pair keeps its own state while the app runs.
+- **Status bar:** account, connection state, background work (uploads, exports, long operations).
+
+Over it: the project switcher (Cmd+P), the command palette (Cmd+K), settings (Cmd+,), the shortcut list (Cmd+/) and confirm dialogs.
+
+Before a login exists, the work area is replaced by a setup page with the exact step that is missing. If a login expires while working, the tool stays where it was and a bar above it offers the way back.
+
+### Two layouts considered
+
+**A. Tool rail + work area (chosen).**
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ ●●●  [sample-prod ▾] PRODUCTION  [Read-only]      [Search ⌘K]│
+├────┬─────────────────────────────────────────────────────────┤
+│ ▤  │                                                         │
+│Span│                 the tool                                │
+│ ⛁  │                                                         │
+│Stor│                                                         │
+├────┴─────────────────────────────────────────────────────────┤
+│ ada@example.com                         2 uploads · 64%      │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**B. One tree for everything.** A single sidebar with project → service → resource, tabs on the right mixing tables, buckets and logs.
+
+A was chosen. Each tool needs its own navigation (300 tables, 40 folders deep), and a single tree makes both harder to scan. B mixes projects in one view, which is how a query ends up in the wrong project. The palette gives A the "everything in one place" part of B.
+
+## States
+
+| State | What you see |
+|---|---|
+| Checking the login | The window with its last project and a quiet "Checking your Google Cloud login" line. No full-screen spinner |
+| gcloud not installed | Setup page: what is missing, the install command with a copy button, Check again |
+| Not signed in | Setup page: Sign in (runs `gcloud auth login`, which opens the browser), the command to copy, Check again |
+| Session expired while working | A bar above the tool: Sign in again. Data already loaded stays readable |
+| No project chosen | The project list in the work area, not an empty tool |
+| Projects loading, failed, none, none matching | Four different views in the switcher. A failed list still lets you type a project id |
+| Offline | A bar: "Can't reach Google Cloud", Try again. Loaded data stays |
+| No permission, API disabled | Shown by the tool where it happened, naming the permission or API and the project |
+
+## Keyboard
+
+| Keys | Does |
+|---|---|
+| Cmd+K | Command palette: tools, projects, resources, actions |
+| Cmd+P | Switch project |
+| Cmd+1, Cmd+2 … | Switch tool |
+| Cmd+R | Refresh the current view |
+| Cmd+, | Settings |
+| Cmd+/ | All shortcuts |
+| Cmd+Shift+E | Switch editing on or off |
+| Cmd+= Cmd+- Cmd+0 | Zoom |
+| Escape | Close the top layer |
+
+## What can go wrong, and what it costs
+
+- **Working in the wrong project** costs production data. The project name is always visible; production colours the whole title bar and adds the word, so colour is not the only signal; editing is off by default in every project.
+- **A stale answer from the previous project** shown under the new project's name. Every request belongs to the project it was made for, and a project's answers go only to its own state.
+- **A token on disk or in a log** costs the whole account. Tokens live in memory only, in a type that prints as `[hidden]`.
+- **A test endpoint used with a real token.** The override accepts loopback addresses only, and with it the app never runs the real gcloud unless told which binary to use.
+
+## Left out, with the reason
+
+- **Several accounts at once.** gcloud has one active account; following it keeps the app and the terminal in agreement. The account is shown.
+- **Several windows.** Tabs inside each tool cover the need. Two windows with different projects raises the wrong-project risk.
+- **Entries for tools that are not built.** A tool appears when it is finished.
+- **Creating or editing projects.** Rare, and the console is fine for it.

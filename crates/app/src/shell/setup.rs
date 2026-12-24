@@ -1,0 +1,115 @@
+//! The page shown when there is no working login yet: exactly one thing to do.
+
+use super::view::Shell;
+use crate::ui;
+use cloud_core::{CloudError, ErrorKind};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::clipboard::Clipboard;
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{Context, Role, TestSupportExt as _, div, rems};
+
+pub const INSTALL_URL: &str = "https://cloud.google.com/sdk/docs/install";
+const INSTALL_COMMAND: &str = "brew install --cask gcloud-cli";
+const LOGIN_COMMAND: &str = "gcloud auth login";
+
+pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+    let missing = error.kind == ErrorKind::GcloudMissing;
+    let command = if missing { INSTALL_COMMAND } else { LOGIN_COMMAND };
+    let theme = cx.theme();
+    let text = if signing_in {
+        "Finish signing in in your browser. This page moves on by itself.".to_string()
+    } else {
+        error.explanation()
+    };
+    let check = ui::handler(cx, |shell: &mut Shell, window, cx| shell.check_login(window, cx));
+    v_flex().size_full().items_center().justify_center().p_8().child(
+        v_flex()
+            .id("setup")
+            .test_support()
+            .role(Role::Group)
+            .aria_label(error.title())
+            .w_full()
+            .max_w(rems(30.))
+            .gap_4()
+            .child(
+                Icon::new(if missing {
+                    IconName::Terminal
+                } else {
+                    IconName::KeyRound
+                })
+                .size_8()
+                .text_color(theme.primary),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(if signing_in {
+                                "Waiting for your browser".into()
+                            } else {
+                                error.title()
+                            }),
+                    )
+                    .child(div().text_color(theme.muted_foreground).child(text)),
+            )
+            .when(!signing_in, |col| {
+                col.child(
+                    h_flex()
+                        .justify_between()
+                        .px_3()
+                        .py_2()
+                        .rounded(theme.radius)
+                        .bg(theme.muted)
+                        .font_family(theme.mono_font_family.clone())
+                        .text_sm()
+                        .child(command)
+                        .child(
+                            Clipboard::new("copy-command")
+                                .value(command)
+                                .accessibility_label("Copy the command"),
+                        ),
+                )
+            })
+            .child(h_flex().gap_2().map(|row| {
+                if signing_in {
+                    row.child(
+                        Button::new("cancel-sign-in")
+                            .label("Cancel")
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
+                    )
+                } else if missing {
+                    row.child(
+                        Button::new("check-again")
+                            .primary()
+                            .label("Check again")
+                            .on_click(ui::on_click(&check)),
+                    )
+                    .child(
+                        Button::new("other-ways")
+                            .ghost()
+                            .label("Other ways to install")
+                            .icon(IconName::ExternalLink)
+                            .on_click(|_, _, cx| cx.open_url(INSTALL_URL)),
+                    )
+                } else {
+                    row.child(
+                        Button::new("sign-in")
+                            .primary()
+                            .label("Sign in with your browser")
+                            .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
+                    )
+                    .child(
+                        Button::new("check-again")
+                            .ghost()
+                            .label("Check again")
+                            .on_click(ui::on_click(&check)),
+                    )
+                }
+            })),
+    )
+}

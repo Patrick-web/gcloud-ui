@@ -1,0 +1,135 @@
+use crate::state::AppState;
+use cloud_core::settings::Appearance;
+use gpui_kit::component::button::{Button, ButtonGroup};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, SharedString, Window, div, px};
+
+pub fn open(window: &mut Window, cx: &mut App) {
+    if window.has_active_dialog(cx) {
+        return;
+    }
+    window.open_dialog(cx, |dialog, _, cx| dialog.title("Settings").w(px(560.)).child(body(cx)));
+}
+
+fn row(title: &'static str, text: &'static str, control: impl IntoElement, cx: &App) -> impl IntoElement {
+    h_flex()
+        .justify_between()
+        .gap_6()
+        .py_3()
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(title)
+                .child(div().text_sm().text_color(cx.theme().muted_foreground).child(text)),
+        )
+        .child(control)
+}
+
+fn body(cx: &App) -> impl IntoElement + use<> {
+    let s = AppState::settings(cx);
+    let (appearance, size, keep) = (s.appearance, s.font_size, s.keep_history);
+    let queries: usize = s.history.values().map(Vec::len).sum();
+    let folder = AppState::data_dir(cx).display().to_string();
+    let choices = [
+        ("System", Appearance::System),
+        ("Light", Appearance::Light),
+        ("Dark", Appearance::Dark),
+    ];
+    let set_size = |size: Option<i32>| {
+        move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
+            AppState::edit_settings(cx, |s| match size {
+                Some(n) => s.zoom(n),
+                None => s.font_size = cloud_core::settings::DEFAULT_FONT_SIZE,
+            });
+            let s = AppState::settings(cx);
+            let (a, f) = (s.appearance, s.font_size);
+            crate::theme::apply(a, f, cx);
+        }
+    };
+    v_flex()
+        .pb_4()
+        .child(row(
+            "Appearance",
+            "System follows the setting of your Mac.",
+            ButtonGroup::new("appearance")
+                .small()
+                .children(choices.map(|(label, value)| {
+                    Button::new(SharedString::from(format!("appearance-{}", label.to_lowercase())))
+                        .label(label)
+                        .outline()
+                        .selected(value == appearance)
+                        .on_click(move |_, _, cx| {
+                            AppState::edit_settings(cx, |s| s.appearance = value);
+                            let size = AppState::settings(cx).font_size;
+                            crate::theme::apply(value, size, cx);
+                        })
+                })),
+            cx,
+        ))
+        .child(row(
+            "Size",
+            "Everything grows and shrinks together.",
+            h_flex()
+                .gap_2()
+                .child(
+                    Button::new("smaller")
+                        .small()
+                        .outline()
+                        .label("Smaller")
+                        .on_click(set_size(Some(-1))),
+                )
+                .child(
+                    Button::new("size-reset")
+                        .small()
+                        .outline()
+                        .label(format!(
+                            "{:.0}%",
+                            size / cloud_core::settings::DEFAULT_FONT_SIZE * 100.0
+                        ))
+                        .on_click(set_size(None)),
+                )
+                .child(
+                    Button::new("larger")
+                        .small()
+                        .outline()
+                        .label("Larger")
+                        .on_click(set_size(Some(1))),
+                ),
+            cx,
+        ))
+        .child(row(
+            "Keep query history",
+            "The text of your queries stays on this Mac. Results are never saved.",
+            Switch::new("keep-history").checked(keep).on_change(|next, _, cx| {
+                let next = *next;
+                AppState::edit_settings(cx, |s| s.keep_history = next);
+            }),
+            cx,
+        ))
+        .when(queries > 0, |col| {
+            col.child(row(
+                "Clear query history",
+                "Saved queries stay.",
+                Button::new("clear-history")
+                    .small()
+                    .outline()
+                    .label(format!(
+                        "Clear {}",
+                        cloud_core::format::plural(queries as i64, "query", "queries")
+                    ))
+                    .on_click(|_, _, cx| AppState::edit_settings(cx, |s| s.history.clear())),
+                cx,
+            ))
+        })
+        .child(
+            div()
+                .pt_2()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(format!("Settings are kept in {folder}")),
+        )
+}

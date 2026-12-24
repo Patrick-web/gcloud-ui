@@ -1,0 +1,169 @@
+//! What a region shows when it has no data to show: loading, empty, failed.
+
+use super::{Handler, on_click};
+use crate::shell::actions::{InstallGcloudHelp, SignIn};
+use cloud_core::error::Remedy;
+use cloud_core::{CloudError, ErrorKind};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Role, SharedString, TestSupportExt as _, div, relative};
+
+/// Placeholder rows in the shape of what is coming.
+pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
+    v_flex()
+        .id(label)
+        .test_support()
+        .role(Role::Status)
+        .aria_label(label)
+        .w_full()
+        .p_3()
+        .gap_3()
+        .children((0..rows).map(|i| {
+            let width = [0.62, 0.45, 0.7, 0.38, 0.55][i % 5];
+            h_flex()
+                .gap_2()
+                .child(Skeleton::new().size_4())
+                .child(Skeleton::new().h_3().w(relative(width)))
+        }))
+}
+
+fn block(
+    id: impl Into<SharedString>,
+    title: &str,
+) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
+    v_flex()
+        .id(id.into())
+        .test_support()
+        .role(Role::Status)
+        .aria_label(title.to_string())
+        .size_full()
+        .items_center()
+        .justify_center()
+        .p_6()
+        .gap_2()
+        .text_center()
+}
+
+/// Nothing here, and that is fine. Says what would be here.
+pub fn empty(title: &str, text: &str, cx: &App) -> impl IntoElement + use<> {
+    empty_with(title, text, cx)
+}
+
+pub fn empty_with(
+    title: &str,
+    text: &str,
+    cx: &App,
+) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
+    block(title.to_string(), title)
+        .child(
+            div()
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .max_w_96()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(text.to_string()),
+        )
+}
+
+fn icon(kind: &ErrorKind) -> IconName {
+    match kind {
+        ErrorKind::PermissionDenied { .. } => IconName::Lock,
+        ErrorKind::ApiDisabled { .. } => IconName::PowerOff,
+        ErrorKind::Offline => IconName::WifiOff,
+        ErrorKind::GcloudMissing | ErrorKind::SignedOut | ErrorKind::SessionExpired => IconName::KeyRound,
+        ErrorKind::Quota { .. } | ErrorKind::Timeout => IconName::Hourglass,
+        ErrorKind::NotFound => IconName::SearchX,
+        _ => IconName::TriangleAlert,
+    }
+}
+
+/// The button that helps with this error, if there is one.
+pub fn remedy_button(id: impl Into<SharedString>, error: &CloudError, retry: &Handler) -> Option<Button> {
+    let id: SharedString = id.into();
+    let button = Button::new(id).small();
+    Some(match error.remedy() {
+        Remedy::Retry => button
+            .label("Try again")
+            .icon(IconName::RotateCw)
+            .on_click(on_click(retry)),
+        Remedy::SignIn => button
+            .label("Sign in")
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(SignIn), cx)),
+        Remedy::InstallGcloud => button
+            .label("How to install")
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(InstallGcloudHelp), cx)),
+        Remedy::EnableApi(url) => button
+            .label("Enable in the console")
+            .icon(IconName::ExternalLink)
+            .on_click(move |_, _, cx| cx.open_url(&url)),
+        Remedy::None => return None,
+    })
+}
+
+/// A failure that leaves the region with nothing else to show.
+pub fn error(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> impl IntoElement + use<> {
+    let enable = matches!(error.remedy(), Remedy::EnableApi(_));
+    block(id, &error.title())
+        .child(
+            Icon::new(icon(&error.kind))
+                .size_6()
+                .text_color(cx.theme().muted_foreground),
+        )
+        .child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(error.title()))
+        .child(
+            div()
+                .max_w_96()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(error.explanation()),
+        )
+        .children(error.extra_detail().map(|d| {
+            div()
+                .max_w_96()
+                .text_xs()
+                .font_family(cx.theme().mono_font_family.clone())
+                .text_color(cx.theme().muted_foreground)
+                .child(d.chars().take(300).collect::<String>())
+        }))
+        .child(
+            h_flex()
+                .pt_2()
+                .gap_2()
+                .children(remedy_button(format!("{id}-action"), error, &retry))
+                .when(enable, |row| {
+                    row.child(
+                        Button::new(SharedString::from(format!("{id}-retry")))
+                            .small()
+                            .ghost()
+                            .label("Try again")
+                            .on_click(on_click(&retry)),
+                    )
+                }),
+        )
+}
+
+/// A failed refresh above data that is still readable.
+pub fn stale_bar(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> impl IntoElement + use<> {
+    let text = format!("{}. Showing what was loaded before.", error.title());
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Status)
+        .aria_label(text.clone())
+        .w_full()
+        .px_3()
+        .py_1()
+        .gap_2()
+        .text_sm()
+        .bg(cx.theme().warning.opacity(0.12))
+        .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning))
+        .child(div().flex_1().min_w_0().truncate().child(text))
+        .children(remedy_button(format!("{id}-action"), error, &retry))
+}

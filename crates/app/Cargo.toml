@@ -1,0 +1,28 @@
+[package]
+name = "gcloud-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+default-run = "gcloud-ui"
+
+[lints]
+workspace = true
+
+[features]
+# Lets a script click, type and take screenshots. Debug builds only: see docs/decisions.
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+anyhow = "1"
+cloud-core.workspace = true
+cloud-gcp.workspace = true
+futures.workspace = true
+gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
+serde.workspace = true
+serde_json.workspace = true
+time = { version = "0.3", features = ["local-offset", "formatting"] }
+
+[dev-dependencies]
+fakecloud.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
+tempfile = "3"

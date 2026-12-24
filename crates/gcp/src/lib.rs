@@ -1,0 +1,37 @@
+//! Google Cloud over REST. One trait per service, one shared transport.
+
+mod auth;
+mod projects;
+mod runtime;
+pub mod spanner;
+mod transport;
+
+pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
+pub use projects::{ProjectsApi, RestProjects};
+pub use runtime::{Call, Runtime};
+pub use spanner::{RestSpanner, SpannerApi};
+pub use transport::{Endpoint, EndpointError, Method, Request, Transport};
+
+use std::sync::Arc;
+
+/// Every service, sharing one login and one connection pool.
+#[derive(Clone)]
+pub struct Cloud {
+    pub runtime: Runtime,
+    pub auth: Arc<dyn TokenSource>,
+    pub projects: Arc<dyn ProjectsApi>,
+    pub spanner: Arc<dyn SpannerApi>,
+}
+
+impl Cloud {
+    pub fn new(endpoint: Endpoint, auth: Arc<dyn TokenSource>) -> Self {
+        let runtime = Runtime::new();
+        let transport = Arc::new(Transport::new(endpoint, auth.clone()));
+        Self {
+            runtime,
+            auth,
+            projects: Arc::new(RestProjects::new(transport.clone())),
+            spanner: Arc::new(RestSpanner::new(transport)),
+        }
+    }
+}

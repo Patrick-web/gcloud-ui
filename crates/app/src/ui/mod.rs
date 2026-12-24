@@ -1,0 +1,36 @@
+//! Pieces that more than one screen uses.
+
+pub mod notice;
+pub mod states;
+
+use gpui_kit::{App, ClickEvent, Context, SharedString, Window};
+use std::rc::Rc;
+
+pub type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A callback into a view that shared elements can hold.
+pub fn handler<V: 'static>(cx: &Context<V>, run: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static) -> Handler {
+    let view = cx.weak_entity();
+    Rc::new(move |window, cx| {
+        view.update(cx, |view, cx| run(view, window, cx)).ok();
+    })
+}
+
+pub fn on_click(handler: &Handler) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let handler = handler.clone();
+    move |_, window, cx| handler(window, cx)
+}
+
+/// The offset of this machine's clock, for showing times.
+pub fn local_offset() -> time::UtcOffset {
+    static OFFSET: std::sync::OnceLock<time::UtcOffset> = std::sync::OnceLock::new();
+    *OFFSET.get_or_init(|| time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC))
+}
+
+pub fn copy(text: impl Into<String>, cx: &mut App) {
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.into()));
+}
+
+pub fn id(name: impl Into<String>) -> SharedString {
+    SharedString::from(name.into())
+}

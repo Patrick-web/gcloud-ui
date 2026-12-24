@@ -1,0 +1,263 @@
+//! What the app remembers between runs. Never tokens, query results or secret values.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+const MAX_RECENTS: usize = 8;
+const MAX_HISTORY: usize = 500;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WindowPlace {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ProjectSettings {
+    pub production: bool,
+    /// Opaque state that a tool keeps for this project, by tool id.
+    pub tools: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub sql: String,
+    pub database: String,
+    pub at: String,
+    pub elapsed_ms: u64,
+    pub outcome: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedQuery {
+    pub name: String,
+    pub sql: String,
+    pub database: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub appearance: Appearance,
+    pub font_size: f32,
+    pub favourites: Vec<String>,
+    pub recents: Vec<String>,
+    pub projects: BTreeMap<String, ProjectSettings>,
+    pub last_project: Option<String>,
+    pub last_tool: Option<String>,
+    pub window: Option<WindowPlace>,
+    pub keep_history: bool,
+    pub history: BTreeMap<String, Vec<HistoryEntry>>,
+    pub saved_queries: BTreeMap<String, Vec<SavedQuery>>,
+    pub download_folder: Option<String>,
+}
+
+pub const DEFAULT_FONT_SIZE: f32 = 16.0;
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            appearance: Appearance::System,
+            font_size: DEFAULT_FONT_SIZE,
+            favourites: vec![],
+            recents: vec![],
+            projects: BTreeMap::new(),
+            last_project: None,
+            last_tool: None,
+            window: None,
+            keep_history: true,
+            history: BTreeMap::new(),
+            saved_queries: BTreeMap::new(),
+            download_folder: None,
+        }
+    }
+}
+
+impl Settings {
+    pub fn visit(&mut self, project: &str) {
+        self.recents.retain(|p| p != project);
+        self.recents.insert(0, project.to_string());
+        self.recents.truncate(MAX_RECENTS);
+        self.last_project = Some(project.to_string());
+    }
+
+    pub fn toggle_favourite(&mut self, project: &str) -> bool {
+        if self.favourites.iter().any(|p| p == project) {
+            self.favourites.retain(|p| p != project);
+            false
+        } else {
+            self.favourites.push(project.to_string());
+            true
+        }
+    }
+
+    pub fn is_production(&self, project: &str) -> bool {
+        self.projects.get(project).is_some_and(|p| p.production)
+    }
+
+    pub fn set_production(&mut self, project: &str, production: bool) {
+        self.projects.entry(project.to_string()).or_default().production = production;
+    }
+
+    pub fn tool_state(&self, project: &str, tool: &str) -> Option<&serde_json::Value> {
+        self.projects.get(project)?.tools.get(tool)
+    }
+
+    pub fn set_tool_state(&mut self, project: &str, tool: &str, state: serde_json::Value) {
+        self.projects
+            .entry(project.to_string())
+            .or_default()
+            .tools
+            .insert(tool.to_string(), state);
+    }
+
+    /// Changes the size of the interface by one step, within readable limits.
+    pub fn zoom(&mut self, steps: i32) {
+        self.font_size = (self.font_size + steps as f32).clamp(12.0, 24.0);
+    }
+
+    /// Newest first. Running the same statement again moves it to the top.
+    pub fn remember_query(&mut self, project: &str, entry: HistoryEntry) {
+        if !self.keep_history {
+            return;
+        }
+        let list = self.history.entry(project.to_string()).or_default();
+        list.retain(|e| !(e.sql == entry.sql && e.database == entry.database));
+        list.insert(0, entry);
+        list.truncate(MAX_HISTORY);
+    }
+
+    /// Reads settings; `None` means the text is damaged.
+    pub fn parse(text: &str) -> Option<Settings> {
+        let mut s: Settings = serde_json::from_str(text).ok()?;
+        if !s.font_size.is_finite() {
+            s.font_size = DEFAULT_FONT_SIZE;
+        }
+        s.zoom(0);
+        Some(s)
+    }
+}
+
+/// Keeps a remembered window reachable: at least its title bar must be on one of the displays.
+pub fn fit_window(place: WindowPlace, displays: &[WindowPlace], minimum: (f32, f32)) -> WindowPlace {
+    let width = place.width.max(minimum.0);
+    let height = place.height.max(minimum.1);
+    let visible = displays.iter().any(|d| {
+        let across = (place.x + width).min(d.x + d.width) - place.x.max(d.x);
+        across >= 120.0 && place.y >= d.y && place.y <= d.y + d.height - 60.0
+    });
+    let home = displays.first().copied().unwrap_or(place);
+    if visible {
+        WindowPlace { width, height, ..place }
+    } else {
+        let (width, height) = (width.min(home.width), height.min(home.height));
+        WindowPlace {
+            x: home.x + (home.width - width) / 2.0,
+            y: home.y + (home.height - height) / 2.0,
+            width,
+            height,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recents_are_newest_first_without_repeats() {
+        let mut s = Settings::default();
+        for p in ["a", "b", "a", "c"] {
+            s.visit(p);
+        }
+        assert_eq!(s.recents, ["c", "a", "b"]);
+        assert_eq!(s.last_project.as_deref(), Some("c"));
+        for i in 0..20 {
+            s.visit(&format!("p{i}"));
+        }
+        assert_eq!(s.recents.len(), MAX_RECENTS);
+    }
+
+    #[test]
+    fn settings_survive_a_round_trip_and_unknown_fields() {
+        let mut s = Settings::default();
+        s.toggle_favourite("fav");
+        s.set_production("prod", true);
+        s.set_tool_state("prod", "spanner", serde_json::json!({"tabs": 3}));
+        let text = serde_json::to_string(&s).unwrap();
+        assert_eq!(Settings::parse(&text).unwrap(), s);
+        assert!(s.is_production("prod"));
+        assert!(!s.is_production("other"));
+        assert!(Settings::parse(r#"{"favourites":["x"],"from_the_future":1}"#).is_some());
+        assert!(Settings::parse("{half a fi").is_none());
+    }
+
+    #[test]
+    fn zoom_stays_readable() {
+        let mut s = Settings::default();
+        s.zoom(100);
+        assert_eq!(s.font_size, 24.0);
+        s.zoom(-100);
+        assert_eq!(s.font_size, 12.0);
+    }
+
+    #[test]
+    fn a_window_on_a_missing_display_comes_back() {
+        let screen = WindowPlace {
+            x: 0.0,
+            y: 0.0,
+            width: 1512.0,
+            height: 982.0,
+        };
+        let on = WindowPlace {
+            x: 100.0,
+            y: 50.0,
+            width: 1200.0,
+            height: 800.0,
+        };
+        assert_eq!(fit_window(on, &[screen], (900.0, 600.0)), on);
+        let gone = WindowPlace { x: 4000.0, ..on };
+        let back = fit_window(gone, &[screen], (900.0, 600.0));
+        assert_eq!((back.x, back.y), (156.0, 91.0));
+        let tiny = WindowPlace {
+            width: 10.0,
+            height: 10.0,
+            ..on
+        };
+        assert_eq!(fit_window(tiny, &[screen], (900.0, 600.0)).width, 900.0);
+    }
+
+    #[test]
+    fn history_moves_repeats_to_the_top_and_can_be_off() {
+        let e = |sql: &str| HistoryEntry {
+            sql: sql.into(),
+            database: "d".into(),
+            at: String::new(),
+            elapsed_ms: 1,
+            outcome: "1 row".into(),
+            ok: true,
+        };
+        let mut s = Settings::default();
+        for q in ["one", "two", "one"] {
+            s.remember_query("p", e(q));
+        }
+        let list: Vec<_> = s.history["p"].iter().map(|h| h.sql.as_str()).collect();
+        assert_eq!(list, ["one", "two"]);
+        s.keep_history = false;
+        s.remember_query("p", e("three"));
+        assert_eq!(s.history["p"].len(), 2);
+    }
+}

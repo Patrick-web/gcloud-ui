@@ -1,0 +1,4 @@
+# The thin slice: Spanner instances of one project.
+!project northwind-prod-4481
+!until 10 label:"Commerce main"
+!photo foundation/slice

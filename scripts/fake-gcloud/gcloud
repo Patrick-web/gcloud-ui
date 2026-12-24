@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stands in for the real gcloud in scripted runs. FAKE_GCLOUD_STATE is a file that holds
+# "in", "out", "expired" or "slow"; signing in writes "in" to it.
+state=$(cat "$FAKE_GCLOUD_STATE" 2>/dev/null || echo in)
+[ "$state" = slow ] && sleep 30
+case "$*" in
+  *"auth login"*)
+    sleep "${FAKE_GCLOUD_LOGIN_SECONDS:-1}"
+    echo in >"$FAKE_GCLOUD_STATE" ;;
+  *print-access-token*)
+    case "$state" in
+      out) echo "ERROR: (gcloud.auth.print-access-token) You do not currently have an active account selected." >&2; exit 1 ;;
+      expired) echo "ERROR: (gcloud.auth.print-access-token) There was a problem refreshing your current auth tokens: Reauthentication failed." >&2; exit 1 ;;
+      *) echo "made-up-token" ;;
+    esac ;;
+  *) [ "$state" = out ] || echo "ada@example.com" ;;
+esac
