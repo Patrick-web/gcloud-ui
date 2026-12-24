@@ -107,8 +107,8 @@ mod tests {
 
     #[test]
     fn search_matches_any_part_of_name_or_id() {
-        let all = [p("sample-prod-4481", "Harbor Production"), p("lab", "Lab")];
-        for q in ["4481", "produc", "har prod", "HARBOR"] {
+        let all = [p("orders-prod-4481", "Orders Production"), p("lab", "Lab")];
+        for q in ["4481", "produc", "ord prod", "ORDERS"] {
             assert_eq!(arrange(&all, &[], &[], q).len(), 1, "{q}");
         }
         assert!(arrange(&all, &[], &[], "nothing").is_empty());
@@ -122,14 +122,14 @@ mod tests {
 
     #[test]
     fn project_ids_are_checked() {
-        assert!(is_valid_id("sample-prod"));
-        assert!(is_valid_id("example.com:sample-prod"));
+        assert!(is_valid_id("orders-prod"));
+        assert!(is_valid_id("example.com:orders-prod"));
         for bad in [
             "",
             "short",
-            "Harbor-prod",
-            "1harbor",
-            "harbor-",
+            "Orders-prod",
+            "1orders",
+            "orders-",
             "a b c d e f",
             "../../etc",
         ] {
