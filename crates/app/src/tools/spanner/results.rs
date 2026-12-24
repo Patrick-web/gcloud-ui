@@ -286,6 +286,7 @@ impl QueryDoc {
         let tip = ran.clone();
         let utc = self.common.prefs.read(cx).utc;
         h_flex()
+            .flex_wrap()
             .px_3()
             .py_1()
             .gap_2()
@@ -300,7 +301,13 @@ impl QueryDoc {
                     .role(Role::Status)
                     .aria_label(text.clone())
                     .flex_none()
+                    .max_w_full()
+                    .truncate()
                     .font_features(ui::tabular())
+                    .tooltip({
+                        let text = text.clone();
+                        move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+                    })
                     .child(text),
             )
             .when(held, |f| {
@@ -342,7 +349,7 @@ impl QueryDoc {
                     .disabled(!has_rows || self.exporter.read(cx).is_busy())
                     .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
             )
-            .child(zone_button(&self.common, utc))
+            .child(zone_button(&self.common, utc, window))
     }
 
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {

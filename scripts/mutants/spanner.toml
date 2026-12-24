@@ -322,3 +322,61 @@ file = "crates/app/src/tools/spanner/schema_view.rs"
 find = '''if row.starts_with('>') {'''
 replace = '''if !row.starts_with('>') {'''
 tests = ['the_schema_lists_indexes_keys_checks_and_family']
+
+# Cmd+K, links, what stays, and the login
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+if missed && !all.iter().any(|o| o.job.kind.is_change()) && !self.is_busy(cx)'''
+replace = '''
+if missed && !self.is_busy(cx)'''
+tests = ['a_change_does_not_run_by_itself_after_signing_in']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''
+            doc.clone().update(cx, |d, cx| d.resume(window, cx));'''
+replace = '''
+            let _ = (doc, &window);'''
+tests = ['a_query_goes_on_after_signing_in_again']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''
+if catalog.read(cx).misses_databases() {'''
+replace = '''
+if false && catalog.read(cx).misses_databases() {'''
+tests = ['the_palette_waits_for_instances_that_are_still_loading']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''
+            return console::spanner_backups(project, short_name(&instance));'''
+replace = '''
+            let _ = &instance;'''
+tests = ['every_page_has_a_link_to_the_same_place_in_the_console']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/offers.rs"
+find = '''
+                Some(Remote::Failed(_, None)) => failed = true,
+                Some(v) if v.value().is_some() => {}
+                _ => waits = true,
+            }
+        }
+        if let'''
+replace = '''
+                _ => {}
+            }
+        }
+        if let'''
+tests = ['the_palette_says_when_something_of_the_tool_is_missing']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/transaction_bar.rs"
+find = '''
+                    .min_w(rems(11.))'''
+replace = '''
+                    .min_w_0()'''
+tests = ['a_small_window_with_large_text_cuts_nothing_off']

@@ -1,0 +1,41 @@
+!project northwind-prod-4481
+!production northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+resize 1000 700
+key cmd-shift-e
+wait 400
+click label:"Switch editing on"
+wait 400
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 300
+click id:table-Orders
+!until 10 id:shown-sql
+wait 500
+!snap spanner/small-125-rows
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 300
+!snap spanner/small-150-rows
+key cmd-t
+type UPDATE Orders SET Note = 'checked' WHERE OrderId = 'ORD-1000001'
+key cmd-enter
+!until 10 id:commit
+wait 300
+!snap spanner/small-150-change
+click id:roll-back
+wait 600
+!snap spanner/small-150-undone
+key cmd-w
+wait 400

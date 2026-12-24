@@ -2663,6 +2663,21 @@ fn many_tables_do_not_hide_the_rest_of_the_palette(cx: &mut TestAppContext) {
     panic!("{:?}", ui.labels_of(Role::ListBoxOption));
 }
 
+#[gpui_kit::test]
+fn the_palette_waits_for_instances_that_are_still_loading(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("instances", FaultKind::Slow(1_500)).times(1));
+    let mut ui = Ui::start(with_database(PROD, "commerce-main", "orders"), None, fake, cx);
+    ui.press("cmd-k");
+    assert!(ui.find("palette-gap-0").is_some(), "the instances are not there yet");
+    ui.input("web-events");
+    ui.until("the database", |w, _| {
+        let all = w.find_all_by_role(Role::ListBoxOption);
+        all.iter().any(|o| o.label().is_some_and(|l| l.contains("web-events")))
+    });
+    assert!(ui.find("palette-gap-0").is_none());
+}
+
 // Links, and what stays
 
 fn console_link(ui: &mut Ui) -> String {
@@ -2836,4 +2851,177 @@ fn sessions_that_spanner_forgot_are_replaced(cx: &mut TestAppContext) {
     ui.press("cmd-enter");
     until_result(&mut ui, "7 rows");
     assert!(ui.find("query-error").is_none() && ui.find("trouble").is_none());
+}
+
+// Without a mouse, and in a small window
+
+/// Presses Tab until the keyboard is on the button with this label.
+fn tab_to(ui: &mut Ui, label: &str) {
+    for _ in 0..60 {
+        let on = ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::Button);
+            let mut mine = all.iter().filter(|e| e.label().is_some_and(|l| l.starts_with(label)));
+            mine.any(|e| e.focused() == Some(true))
+        });
+        if on {
+            return;
+        }
+        ui.press("tab");
+    }
+    panic!("Tab does not reach {label}");
+}
+
+#[gpui_kit::test]
+fn a_day_of_work_without_a_mouse(cx: &mut TestAppContext) {
+    let mut ui = Ui::start(settings_for(PROD), None, FakeCloud::start(), cx);
+    ui.until_text("orders");
+    ui.input("orders");
+    ui.settle();
+    ui.press("enter");
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    // The table, a filter on it, one row and its schema.
+    ui.press("cmd-f");
+    ui.input("Orders");
+    ui.press("enter");
+    ui.until("rows", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+    ui.press("down");
+    ui.press("space");
+    ui.until("the row", |w, _| w.try_find("row-panel").is_some());
+    ui.press("escape");
+    tab_to(&mut ui, "Columns");
+    ui.press("alt-cmd-2");
+    ui.settle();
+    ui.press("alt-cmd-1");
+    // A query, by itself and with its plan.
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "7 rows");
+    // Out of the editor, where Tab writes a tab, and on to the buttons.
+    ui.press("escape");
+    ui.press("alt-cmd-enter");
+    ui.settle();
+    ui.press("ctrl-shift-tab");
+    ui.settle();
+    assert_eq!(active_tab(&mut ui), "Orders in orders");
+    // A backup is deleted: a change, a question and its answer.
+    ui.press("cmd-shift-e");
+    ui.until_label("Switch editing on");
+    tab_to(&mut ui, "Switch editing on");
+    ui.press("enter");
+    ui.until_label("Editing on");
+    find_anything(&mut ui, "backups of orders");
+    ui.press("enter");
+    ui.until_label("nightly-2026-12-23");
+    ui.press("down");
+    ui.press("down");
+    tab_to(&mut ui, "Delete…");
+    ui.press("enter");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    tab_to(&mut ui, "Delete the backup");
+    ui.press("enter");
+    ui.until("the backup to go", |w, _| {
+        w.find_all_by_role(Role::Cell)
+            .iter()
+            .filter(|c| c.label() == Some("Ready"))
+            .count()
+            == 3
+    });
+}
+
+/// Every button that is drawn is inside the window, and none of a row lies on another.
+fn nothing_is_cut(ui: &mut Ui, place: &str) {
+    let (width, height) = (1000., 700.);
+    let buttons: Vec<(String, [f32; 4])> = ui.with(|w, _| {
+        let all = w.elements();
+        let buttons = all.iter().filter(|e| e.visible() && e.role() == Some(Role::Button));
+        let named = buttons.filter_map(|e| {
+            let b = e.bounds();
+            let sides = [b.left(), b.top(), b.right(), b.bottom()].map(f32::from);
+            Some((e.label()?.to_string(), sides))
+        });
+        // A wide table goes on beside the window, and scrolls.
+        let named = named.filter(|(name, _)| !name.starts_with("Sort by"));
+        named.collect()
+    });
+    assert!(buttons.len() > 5, "{place}: {buttons:?}");
+    let right = |ui: &mut Ui, role, label: &str| {
+        ui.with(|w, _| {
+            let all = w.find_all_by_role(role);
+            let one = all.iter().find(|e| e.label().is_some_and(|l| l.starts_with(label)));
+            one.map(|e| f32::from(e.bounds().right())).unwrap()
+        })
+    };
+    let (tab, menu) = (right(ui, Role::Tab, "Saved"), right(ui, Role::Button, "DDL, backups"));
+    assert!(tab <= menu + 1., "{place}: Saved ends at {tab}, the list at {menu}");
+    for (name, [l, t, r, b]) in &buttons {
+        assert!(
+            *l >= 0. && *t >= 0. && *r <= width + 0.5 && *b <= height + 0.5,
+            "{place}: {name} is cut: {l} {t} {r} {b}"
+        );
+        assert!(
+            r - l >= 14. && b - t >= 14.,
+            "{place}: {name} is squeezed: {} by {}",
+            r - l,
+            b - t
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn a_small_window_with_large_text_cuts_nothing_off(cx: &mut TestAppContext) {
+    let mut s = with_database(PROD, "commerce-main", "orders");
+    s.set_production(PROD, true);
+    s.window = Some(cloud_core::settings::WindowPlace {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 700.,
+    });
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    for zoom in [0, 4, 8] {
+        for _ in 0..if zoom == 0 { 0 } else { 4 } {
+            ui.press("cmd-=");
+        }
+        open_table(&mut ui, "Orders");
+        nothing_is_cut(&mut ui, &format!("rows at {zoom}"));
+        ui.press("alt-cmd-2");
+        ui.settle();
+        nothing_is_cut(&mut ui, &format!("schema at {zoom}"));
+        ui.press("alt-cmd-1");
+        write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+        ui.press("cmd-enter");
+        until_result(&mut ui, "7 rows");
+        nothing_is_cut(&mut ui, &format!("query at {zoom}"));
+        ui.press("cmd-w");
+        write(&mut ui, ONE_ORDER);
+        ui.press("cmd-enter");
+        ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+        nothing_is_cut(&mut ui, &format!("transaction at {zoom}"));
+        let bar = ui.find("transaction").unwrap().bounds();
+        let line = ui.find("result-status").unwrap().bounds();
+        assert!(
+            bar.top() >= line.bottom(),
+            "the bar covers the result at {zoom}: {bar:?}"
+        );
+        assert!(
+            f32::from(bar.size.height) < 700. / 3.,
+            "the bar takes the window at {zoom}: {bar:?}"
+        );
+        ui.click("roll-back");
+        ui.until("the end of it", |w, _| w.try_find("commit").is_none());
+        assert!(!ui.shows("Export query"), "A {zoom}");
+        ui.press("cmd-w");
+        ui.settle();
+        assert!(!ui.shows("Export query"), "B {zoom}");
+        for item in ["Backups of orders", "Operations on orders"] {
+            page(&mut ui, item);
+            ui.settle();
+            nothing_is_cut(&mut ui, &format!("{item} at {zoom}"));
+        }
+    }
 }

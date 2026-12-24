@@ -23,8 +23,8 @@ use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyView, App, Context, Entity, FocusHandle, Focusable, ScrollHandle, Subscription, TestSupportExt as _, Window,
-    div, rems,
+    AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Subscription, TestSupportExt as _,
+    Window, div, rems,
 };
 use std::collections::HashMap;
 
@@ -66,6 +66,8 @@ pub struct SpannerView {
     /// Made when a tab is first looked at, then kept.
     pages: HashMap<u64, (Page, Subscription)>,
     panes: Entity<ResizableState>,
+    /// The text size that the panes were laid out for.
+    rem: Pixels,
     strip: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -86,7 +88,12 @@ impl SpannerView {
             prefs: cx.new(|_| memory.prefs.clone()),
         };
         let subscriptions = vec![
-            cx.observe(&common.catalog, |_, _, cx| cx.notify()),
+            cx.observe(&common.catalog, |_, catalog, cx| {
+                if catalog.read(cx).misses_databases() {
+                    catalog.update(cx, |c, cx| c.need_databases(cx));
+                }
+                cx.notify();
+            }),
             cx.observe(&common.prefs, |this, prefs, cx| {
                 this.memory.prefs = prefs.read(cx).clone();
                 this.save(cx);
@@ -100,6 +107,7 @@ impl SpannerView {
             picker: None,
             pages: HashMap::new(),
             panes: cx.new(|_| ResizableState::default()),
+            rem: window.rem_size(),
             strip: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
@@ -846,6 +854,12 @@ impl Render for SpannerView {
             return root.child(work);
         };
         let rem = window.rem_size();
+        if rem != self.rem {
+            // The panes keep pixels, and larger text needs a wider list.
+            self.rem = rem;
+            self.panes = cx.new(|_| ResizableState::default());
+        }
+        let room = window.viewport_size().width / rem;
         let view = cx.entity().downgrade();
         root.child(
             h_resizable("panes")
@@ -853,8 +867,9 @@ impl Render for SpannerView {
                 .child(
                     resizable_panel()
                         .fixed()
-                        .size(rems(self.memory.explorer_width).to_pixels(rem))
-                        .size_range(rems(12.).to_pixels(rem)..rems(32.).to_pixels(rem))
+                        // The list leaves most of a small window to the work.
+                        .size(rems(self.memory.explorer_width.min((room * 0.36).max(14.))).to_pixels(rem))
+                        .size_range(rems(14.).to_pixels(rem)..rems(32.).to_pixels(rem))
                         .child(explorer),
                 )
                 .child(resizable_panel().child(work))

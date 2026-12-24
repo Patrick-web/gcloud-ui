@@ -703,7 +703,7 @@ impl TableDoc {
             )
     }
 
-    fn render_footer(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_footer(&self, narrow: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let held = self.grid.read(cx).len(cx);
         let more = self.grid.read(cx).cells(cx).more;
         let rows = plural(held as i128, "row", "rows");
@@ -732,6 +732,7 @@ impl TableDoc {
         let utc = self.common.prefs.read(cx).utc;
         let prefs = self.common.prefs.clone();
         h_flex()
+            .flex_wrap()
             .px_3()
             .py_1()
             .gap_2()
@@ -745,7 +746,8 @@ impl TableDoc {
                     .test_support()
                     .role(Role::Status)
                     .aria_label(status.clone())
-                    .min_w_0()
+                    .flex_none()
+                    .max_w_full()
                     .truncate()
                     .font_features(ui::tabular())
                     .child(seen),
@@ -814,7 +816,7 @@ impl TableDoc {
                         })
                     }),
             )
-            .child(zone_button(&self.common, utc))
+            .child(zone_button(&self.common, utc, window))
     }
 
     fn render_rows(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -888,7 +890,9 @@ impl TableDoc {
 }
 
 /// Local time or UTC, for every time that is shown.
-pub fn zone_button(common: &Common, utc: bool) -> Button {
+/// Shorter where large text meets a small window.
+pub fn zone_button(common: &Common, utc: bool, window: &Window) -> Button {
+    let tight = window.viewport_size().width / window.rem_size() < 56.;
     let prefs = common.prefs.clone();
     let (label, other) = match utc {
         true => ("UTC", "Show times in local time"),
@@ -898,7 +902,8 @@ pub fn zone_button(common: &Common, utc: bool) -> Button {
         .ghost()
         .xsmall()
         .icon(IconName::Clock)
-        .label(label)
+        .label(if tight && !utc { "Local" } else { label })
+        .accessibility_label(label)
         .tooltip(other)
         .on_click(move |_, _, cx| {
             prefs.update(cx, |p, cx| {
@@ -954,7 +959,7 @@ impl Render for TableDoc {
             )
             .children(self.render_sql(cx))
             .child(div().flex_1().min_h_0().child(self.render_rows(window, cx)))
-            .child(self.render_footer(narrow, cx))
+            .child(self.render_footer(narrow, window, cx))
     }
 }
 

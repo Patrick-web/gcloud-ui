@@ -1271,14 +1271,19 @@
     {
      "id": "S100",
      "text": "The whole tool works without a mouse and focus is visible",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_day_of_work_without_a_mouse"
+     ]
     },
     {
      "id": "S101",
      "text": "The tool works at 1000 by 700 and at 150% text size with nothing cut off",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_small_window_with_large_text_cuts_nothing_off",
+      "screen:docs/screens/spanner/small-150-change.png"
+     ]
     },
     {
      "id": "S102",

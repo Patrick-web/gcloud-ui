@@ -58,3 +58,10 @@ Done: the table photos are taken again after the fixes, together with those of t
 `docs/screens/spanner/completion-light-1440.png`: after `o.` with nothing typed, the first two letters of every column are blue ("Or", "Cu", "St"), as if `o.` were part of the match. Mark only what was typed after the dot, with a test. In the same menu, long types are cut without a sign (`PROTO<shop.v1.OrderDetail> ·`): shorten the type, so the table name stays readable. If the kit draws this and offers no way, record it in `docs/decisions`. Small: do it with the next look at the screen.
 
 Done: only what was typed after the dot is marked, also in the middle of a name and as initials (test `only_typed_letters_are_marked`), through the kit's own highlighter setting. Types lose their package (`PROTO<OrderDetail>`), so the table name stays readable (test `a_long_type_leaves_room_for_the_table`). Photos taken again.
+
+## 10. 2026-12-24 15:58: update the progress file, and what comes before the review
+
+`docs/PROGRESS.md` still says that group 4 is the latest, but schema, backups, operations, Cmd+K and links are committed. After a compaction you would plan from old facts. Update it in the same commit as each group.
+Before review round 1 of Spanner, add breaks for the last group too (Cmd+K, links, kept state, login), as you did for backups. The most important one: a change must not run by itself after signing in. Then the emulator test, then the review by a fresh subagent. Cloud Storage starts only when that review passes.
+
+Done: `docs/PROGRESS.md` is current and changes with each group. Six breaks are added for the last group, first of all a change that runs by itself after signing in. Their results are in the commit that follows.

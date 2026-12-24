@@ -80,17 +80,19 @@ impl Catalog {
 
     /// Loads the databases of every instance that was not asked yet.
     pub fn need_databases(&mut self, cx: &mut Context<Self>) {
-        let missing: Vec<String> = self
-            .instances
-            .get()
-            .into_iter()
-            .flatten()
-            .map(|i| i.name.clone())
-            .filter(|i| !self.databases.contains_key(i))
-            .collect();
-        for i in missing {
+        for i in self.not_asked() {
             self.load_databases(&i, cx);
         }
+    }
+
+    fn not_asked(&self) -> Vec<String> {
+        let all = self.instances.get().into_iter().flatten().map(|i| i.name.clone());
+        all.filter(|i| !self.databases.contains_key(i)).collect()
+    }
+
+    /// Whether instances came in after somebody wanted the databases of all.
+    pub fn misses_databases(&self) -> bool {
+        self.all && !self.not_asked().is_empty()
     }
 
     pub fn need_databases_of(&mut self, instance: &str, cx: &mut Context<Self>) {

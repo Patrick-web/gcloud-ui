@@ -11,7 +11,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div, rems,
+};
 use std::time::Duration;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -44,6 +46,8 @@ impl Bar {
             .aria_label(label)
             .w_full()
             .flex_none()
+            // Without room beside the text, the buttons go below it.
+            .flex_wrap()
             .px_3()
             .py_2()
             .gap_3()
@@ -56,11 +60,11 @@ impl Bar {
             .child(
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(rems(11.))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(self.title))
                     .children(self.lines.into_iter().map(|l| div().child(l))),
             )
-            .children(self.buttons)
+            .child(h_flex().flex_none().ml_auto().gap_3().children(self.buttons))
             .into_any_element()
     }
 }
