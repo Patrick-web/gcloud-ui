@@ -5,6 +5,7 @@ mod explorer;
 mod export;
 mod filters;
 mod grid;
+mod library;
 mod params;
 mod picker;
 mod plan_view;

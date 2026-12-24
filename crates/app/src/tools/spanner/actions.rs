@@ -1,7 +1,7 @@
 //! Commands of the Spanner tool and their keys.
 
 use crate::shell::actions::Shortcut;
-use gpui_kit::component::input::{ShowCompletions, ShowHover};
+use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
 use gpui_kit::{App, KeyBinding, actions};
 
 actions!(
@@ -16,6 +16,8 @@ actions!(
         RenameTab,
         Find,
         ToggleExplorer,
+        ShowHistory,
+        ShowSaved,
         CursorUp,
         CursorDown,
         OpenCursor,
@@ -58,12 +60,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("ctrl-shift-tab", "Previous tab"),
     s("cmd-f", "Find a table, or text in a query"),
     s("cmd-b", "Show or hide the table list"),
+    s("cmd-y", "Queries that ran"),
+    s("alt-cmd-s", "Saved queries"),
     s("cmd-enter", "Run the statement at the cursor, or the selection"),
     s("cmd-shift-enter", "Run every statement"),
     s("alt-cmd-enter", "Show the plan without running"),
     s("escape", "Stop what is running, or close the row panel"),
     s("cmd-s", "Save the query"),
     s("cmd-shift-f", "Format the SQL"),
+    s("alt-cmd-r", "Find and replace in the SQL"),
     s("ctrl-space", "Offer names while writing SQL"),
     s("cmd-i", "Explain the name at the cursor"),
     s("alt-cmd-f", "Add a filter to a table"),
@@ -93,6 +98,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PreviousTab, tool),
         KeyBinding::new("cmd-f", Find, tool),
         KeyBinding::new("cmd-b", ToggleExplorer, tool),
+        KeyBinding::new("cmd-y", ShowHistory, tool),
+        // The editor would take this key for "do again", which also has cmd-shift-z.
+        KeyBinding::new("cmd-y", ShowHistory, editor),
+        KeyBinding::new("alt-cmd-s", ShowSaved, tool),
         KeyBinding::new("up", CursorUp, list),
         KeyBinding::new("down", CursorDown, list),
         KeyBinding::new("up", CursorUp, Some("Explorer > Input")),
@@ -110,6 +119,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Stop, tool),
         KeyBinding::new("cmd-s", Save, query),
         KeyBinding::new("cmd-shift-f", FormatSql, query),
+        KeyBinding::new("cmd-shift-f", FormatSql, editor),
+        // The editor has its own replace on the key that formats here.
+        KeyBinding::new("alt-cmd-r", Replace, editor),
         KeyBinding::new("ctrl-space", ShowCompletions, editor),
         KeyBinding::new("cmd-i", ShowHover, editor),
         KeyBinding::new("alt-cmd-f", AddFilter, tool),

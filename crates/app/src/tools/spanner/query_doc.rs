@@ -139,6 +139,10 @@ impl QueryDoc {
         self.params.read(cx).filled()
     }
 
+    pub fn set_saved_as(&mut self, name: Option<String>) {
+        self.saved_as = name;
+    }
+
     pub fn is_busy(&self, cx: &App) -> bool {
         self.session.read(cx).is_busy()
     }

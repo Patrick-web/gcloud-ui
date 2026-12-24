@@ -2,7 +2,8 @@
 
 use super::actions::*;
 use super::catalog::Catalog;
-use super::explorer::{Explorer, ExplorerEvent};
+use super::explorer::{Explorer, ExplorerEvent, Panel};
+use super::library::{LibraryEvent, Shelf};
 use super::picker::{Picked, Picker};
 use super::query_doc::QueryDoc;
 use super::state::{Doc, Memory, Tab as DocTab};
@@ -174,6 +175,7 @@ impl SpannerView {
             return;
         };
         match event {
+            ExplorerEvent::Library(event) => self.on_library(event, window, cx),
             ExplorerEvent::PickDatabase => self.pick_database(window, cx),
             ExplorerEvent::Open { table, keep, enter } => {
                 let doc = Doc::Table {
@@ -192,6 +194,51 @@ impl SpannerView {
                     cloud_core::spanner::sql::quote_name(table)
                 );
                 self.open_query(database, sql, window, cx);
+            }
+        }
+    }
+
+    fn on_library(&mut self, event: &LibraryEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            LibraryEvent::Open {
+                database,
+                sql,
+                saved_as,
+            } => {
+                let tabs = &mut self.memory.tabs;
+                let open = saved_as
+                    .as_ref()
+                    .and_then(|n| tabs.list().iter().position(|t| t.saved_as.as_ref() == Some(n)));
+                match open {
+                    Some(i) => tabs.activate(i),
+                    None => {
+                        let id = tabs.open_query(database.clone(), sql.clone(), saved_as.clone());
+                        if let Some(t) = tabs.get_mut(id) {
+                            t.saved_as = saved_as.clone();
+                        }
+                    }
+                }
+                self.settle(window, cx);
+                self.focus_page(window, cx);
+            }
+            LibraryEvent::Renamed { from, to } => {
+                for id in self.memory.tabs.list().iter().map(|t| t.id).collect::<Vec<_>>() {
+                    let Some(tab) = self.memory.tabs.get_mut(id) else {
+                        continue;
+                    };
+                    if tab.saved_as.as_ref() != Some(from) {
+                        continue;
+                    }
+                    tab.saved_as = to.clone();
+                    if let Some(name) = to {
+                        tab.name = name.clone();
+                    }
+                    if let Some((Page::Query(doc), _)) = self.pages.get(&id) {
+                        doc.update(cx, |d, _| d.set_saved_as(to.clone()));
+                    }
+                }
+                self.save(cx);
+                cx.notify();
             }
         }
     }
@@ -386,12 +433,12 @@ impl SpannerView {
         }
     }
 
-    fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         if !self.memory.explorer {
             self.toggle_explorer(window, cx);
         }
         if let Some(e) = &self.explorer {
-            e.update(cx, |e, cx| e.focus_search(window, cx));
+            e.update(cx, |e, cx| e.show_panel(panel, window, cx));
         }
     }
 
@@ -599,28 +646,35 @@ impl Focusable for SpannerView {
 
 impl Render for SpannerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = v_flex()
-            .id("spanner")
-            .key_context("Spanner")
-            .track_focus(&self.focus)
-            .size_full()
-            .on_action(cx.listener(|this, _: &PickDatabase, window, cx| this.pick_database(window, cx)))
-            .on_action(cx.listener(|this, _: &NewQuery, window, cx| this.new_query(window, cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                if let Some(id) = this.memory.tabs.active().map(|t| t.id) {
-                    this.close(vec![id], window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
-            .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step(1, window, cx)))
-            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step(-1, window, cx)))
-            .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
-            .on_action(cx.listener(|this, _: &AddFilter, window, cx| {
-                if let Some(Page::Table(doc)) = this.page() {
-                    doc.clone().update(cx, |d, cx| d.add_filter(window, cx));
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)));
+        let root =
+            v_flex()
+                .id("spanner")
+                .key_context("Spanner")
+                .track_focus(&self.focus)
+                .size_full()
+                .on_action(cx.listener(|this, _: &PickDatabase, window, cx| this.pick_database(window, cx)))
+                .on_action(cx.listener(|this, _: &NewQuery, window, cx| this.new_query(window, cx)))
+                .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                    if let Some(id) = this.memory.tabs.active().map(|t| t.id) {
+                        this.close(vec![id], window, cx);
+                    }
+                }))
+                .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
+                .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step(1, window, cx)))
+                .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step(-1, window, cx)))
+                .on_action(cx.listener(|this, _: &Find, window, cx| this.show_panel(Panel::Tables, window, cx)))
+                .on_action(cx.listener(|this, _: &ShowHistory, window, cx| {
+                    this.show_panel(Panel::Queries(Shelf::History), window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &ShowSaved, window, cx| {
+                    this.show_panel(Panel::Queries(Shelf::Saved), window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &AddFilter, window, cx| {
+                    if let Some(Page::Table(doc)) = this.page() {
+                        doc.clone().update(cx, |d, cx| d.add_filter(window, cx));
+                    }
+                }))
+                .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)));
         if let Some(picker) = &self.picker {
             return root
                 .items_center()

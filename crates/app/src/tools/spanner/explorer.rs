@@ -2,6 +2,7 @@
 
 use super::Common;
 use super::actions::*;
+use super::library::{Library, LibraryEvent, Shelf};
 use super::picker::database_title;
 use super::state::{Row, rows};
 use crate::ui::{self, states};
@@ -14,6 +15,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -31,10 +33,26 @@ pub enum ExplorerEvent {
         enter: bool,
     },
     Query(String),
+    Library(LibraryEvent),
 }
+
+/// What the panel lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    Tables,
+    Queries(Shelf),
+}
+
+const PANELS: [(Panel, &str); 3] = [
+    (Panel::Tables, "Tables"),
+    (Panel::Queries(Shelf::History), "History"),
+    (Panel::Queries(Shelf::Saved), "Saved"),
+];
 
 pub struct Explorer {
     common: Common,
+    panel: Panel,
+    library: Entity<Library>,
     database: String,
     /// The table of the tab in front.
     shown: Option<String>,
@@ -58,7 +76,11 @@ impl Focusable for Explorer {
 impl Explorer {
     pub fn new(common: Common, database: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a table"));
+        let library = cx.new(|cx| Library::new(common.clone(), window, cx));
         let subscriptions = vec![
+            cx.subscribe(&library, |_: &mut Self, _, event: &LibraryEvent, cx| {
+                cx.emit(ExplorerEvent::Library(event.clone()));
+            }),
             cx.observe(&common.catalog, |this: &mut Self, _, cx| {
                 this.arrange(cx);
                 cx.notify();
@@ -77,6 +99,8 @@ impl Explorer {
         ];
         let mut this = Self {
             common,
+            panel: Panel::Tables,
+            library,
             database,
             shown: None,
             search,
@@ -110,7 +134,19 @@ impl Explorer {
     }
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
-        self.search.update(cx, |s, cx| s.focus(window, cx));
+        match self.panel {
+            Panel::Tables => self.search.update(cx, |s, cx| s.focus(window, cx)),
+            Panel::Queries(_) => self.library.update(cx, |l, cx| l.focus_search(window, cx)),
+        }
+    }
+
+    pub fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = panel;
+        if let Panel::Queries(shelf) = panel {
+            self.library.update(cx, |l, cx| l.show(shelf, window, cx));
+        }
+        self.focus_search(window, cx);
+        cx.notify();
     }
 
     fn query(&self, cx: &App) -> String {
@@ -475,14 +511,28 @@ impl Render for Explorer {
             )
             .child(
                 div().px_3().pb_2().child(
-                    Input::new(&self.search)
+                    TabBar::new("panels")
+                        .segmented()
                         .small()
-                        .cleanable(true)
-                        .aria_label("Find a table")
-                        .prefix(Icon::new(IconName::Search).small().text_color(muted)),
+                        .selected_index(PANELS.iter().position(|p| p.0 == self.panel).unwrap_or(0))
+                        .children(PANELS.map(|(_, name)| Tab::new().flex_1().label(name).aria_label(name)))
+                        .on_click(cx.listener(|this, i: &usize, window, cx| this.show_panel(PANELS[*i].0, window, cx))),
                 ),
             )
-            .child(div().flex_1().min_h_0().child(tables))
+            .map(|panel| match self.panel {
+                Panel::Tables => panel
+                    .child(
+                        div().px_3().pb_2().child(
+                            Input::new(&self.search)
+                                .small()
+                                .cleanable(true)
+                                .aria_label("Find a table")
+                                .prefix(Icon::new(IconName::Search).small().text_color(muted)),
+                        ),
+                    )
+                    .child(div().flex_1().min_h_0().child(tables)),
+                Panel::Queries(_) => panel.child(div().flex_1().min_h_0().child(self.library.clone())),
+            })
     }
 }
 

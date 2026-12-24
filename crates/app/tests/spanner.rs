@@ -1440,3 +1440,304 @@ fn each_query_tab_runs_on_its_own_database(cx: &mut TestAppContext) {
     ui.press("ctrl-tab");
     ui.until_text("Runs in scratch");
 }
+
+/// Waits for a finished result that starts like this.
+fn until_result(ui: &mut Ui, start: &str) {
+    let start = start.to_string();
+    ui.until(&start.clone(), move |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().is_some_and(|l| l.starts_with(&start) && l.contains("read ")))
+    });
+}
+
+/// Types letter by letter, as a person does.
+fn typed(ui: &mut Ui, text: &str) {
+    for c in text.chars() {
+        ui.input(&c.to_string());
+    }
+}
+
+fn offered(ui: &mut Ui) -> Vec<String> {
+    // The menu asks for its list a moment after the key.
+    ui.until("the offers", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.labels_of(Role::MenuItem)
+}
+
+#[gpui_kit::test]
+fn names_are_completed_from_the_tables_in_the_query(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-t");
+    typed(&mut ui, "SELECT * FROM Cust");
+    assert_eq!(offered(&mut ui)[0], "Customers");
+    ui.press("enter");
+    ui.until("the name", |w, _| {
+        w.find_all_by_role(Role::MultilineTextInput)
+            .iter()
+            .any(|e| e.visible() && e.value().is_some_and(|v| v == "SELECT * FROM Customers"))
+    });
+    typed(&mut ui, " AS c WHERE c.Bal");
+    assert_eq!(offered(&mut ui).len(), 1, "only the columns of that table");
+    ui.press("enter");
+    ui.settle();
+    assert!(sql(&mut ui).ends_with("WHERE c.Balance"), "{}", sql(&mut ui));
+    ui.press("cmd-a");
+    ui.press("backspace");
+    typed(&mut ui, "SELECT * FROM Grou");
+    assert!(offered(&mut ui).contains(&"Group".to_string()));
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(sql(&mut ui), "SELECT * FROM `Group`", "a reserved word is quoted");
+}
+
+#[gpui_kit::test]
+fn offers_can_be_asked_for_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM ");
+    ui.press("escape");
+    ui.press("ctrl-space");
+    assert!(offered(&mut ui).contains(&"Orders".to_string()));
+    ui.press("escape");
+    assert_eq!(sql(&mut ui), "SELECT * FROM ");
+}
+
+#[gpui_kit::test]
+fn parameters_are_asked_with_their_type_and_kept_for_the_tab(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(
+        &mut ui,
+        "SELECT COUNT(*) AS n FROM OrderLines WHERE Sku = @sku AND Quantity >= @least",
+    );
+    ui.until_label("Type of @least, INT64");
+    assert!(ui.shows("Type of @sku, STRING"));
+    ui.press("cmd-enter");
+    ui.until_text("Type a value, or choose NULL");
+    assert!(ui.find("result-status").is_none(), "nothing ran");
+    // The keyboard is already in the field that needs a value.
+    ui.input("two");
+    ui.press("cmd-enter");
+    ui.until_text("whole number");
+    ui.press("cmd-a");
+    ui.input("2");
+    ui.click("param-sku");
+    ui.input("nothing");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "1 row");
+    ui.click_label("@sku is NULL");
+    ui.press("cmd-t");
+    ui.press("ctrl-shift-tab");
+    assert_eq!(ui.find("param-least").unwrap().value().unwrap(), "2");
+    assert!(ui.find("param-null-sku").unwrap().checked() == Some(true));
+}
+
+#[gpui_kit::test]
+fn the_plan_is_shown_without_running_and_leaves_out_what_was_not_measured(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(
+        &mut ui,
+        "SELECT Status, COUNT(*) FROM Orders GROUP BY Status ORDER BY Status",
+    );
+    ui.press("alt-cmd-enter");
+    ui.until_text("Plan, nothing ran");
+    let steps: Vec<String> = ui
+        .labels_of(Role::TreeItem)
+        .into_iter()
+        .filter(|l| l.contains("Scan"))
+        .collect();
+    assert!(
+        steps[0].contains("Table Orders") && steps[0].contains("Reads the whole table"),
+        "{steps:?}"
+    );
+    assert!(!steps[0].contains(" 0 "), "no invented numbers: {steps:?}");
+}
+
+#[gpui_kit::test]
+fn a_measured_run_shows_rows_and_the_time_of_each_step(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Status, COUNT(*) AS n FROM Orders GROUP BY Status");
+    ui.click_label("More ways to run");
+    ui.until_text("Run and measure each step");
+    pick(&mut ui, "Run and measure each step");
+    ui.until_text("ran 1 times");
+    assert!(ui.shows("CPU time "), "the totals");
+    ui.click_role(Role::Tab, "Rows");
+    ui.until_gone("ran 1 times");
+    assert!(result(&mut ui).contains("rows"));
+}
+
+#[gpui_kit::test]
+fn sql_is_formatted_and_that_can_be_undone(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "select a, 'x  y' from t where b = 1");
+    ui.press("cmd-shift-f");
+    ui.settle();
+    let after = sql(&mut ui);
+    assert!(
+        after.contains("SELECT") && after.contains('\n') && after.contains("'x  y'"),
+        "{after}"
+    );
+    ui.press("cmd-z");
+    assert_eq!(sql(&mut ui), "select a, 'x  y' from t where b = 1");
+}
+
+#[gpui_kit::test]
+fn results_are_sorted_here_as_numbers_and_exported(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Quantity FROM OrderLines LIMIT 300");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "300 rows");
+    header(&mut ui, "Quantity");
+    ui.settle();
+    let up: Vec<i64> = column(&mut ui, "Quantity")
+        .iter()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    assert!(up.is_sorted() && up.len() > 5, "{up:?}");
+    header(&mut ui, "Quantity");
+    ui.settle();
+    let down: Vec<i64> = column(&mut ui, "Quantity")
+        .iter()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    assert!(
+        down[0] >= up[up.len() - 1] && down.is_sorted_by(|a, b| a >= b),
+        "{down:?}"
+    );
+    ui.click("export");
+    ui.until_text("Export query");
+    let folder = ui.dir.path().to_string_lossy().to_string();
+    ui.click("export-folder");
+    ui.press("cmd-a");
+    ui.input(&folder);
+    ui.click("export-start");
+    let file = ui.dir.path().join("query.csv");
+    ui.until("the file", |_, _| file.exists());
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text.lines().count(), 301);
+}
+
+#[gpui_kit::test]
+fn every_row_of_a_long_query_is_exported(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT EventId FROM Events WHERE EventId IS NOT NULL");
+    ui.press("cmd-enter");
+    ui.until_text("First 10,000 rows");
+    ui.click("export");
+    ui.until_text("Export query");
+    ui.click_label("Every row of the query, which runs again");
+    let folder = ui.dir.path().to_string_lossy().to_string();
+    ui.click("export-folder");
+    ui.press("cmd-a");
+    ui.input(&folder);
+    ui.click("export-start");
+    let file = ui.dir.path().join("query.csv");
+    ui.until("the file", |_, _| file.exists());
+    assert_eq!(std::fs::read_to_string(&file).unwrap().lines().count(), 100_001);
+}
+
+#[gpui_kit::test]
+fn a_change_is_refused_while_editing_is_off(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let before = ui.fake.count(SQL);
+    write(
+        &mut ui,
+        "/* SELECT */ UPDATE Customers SET Name = 'x' WHERE CustomerId = 'none'",
+    );
+    ui.press("cmd-enter");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    assert_eq!(ui.fake.count(SQL), before, "nothing was sent");
+}
+
+#[gpui_kit::test]
+fn a_query_that_ran_is_found_again_in_the_history(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 41 AS earlier");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "1 row");
+    ui.press("cmd-a");
+    ui.input("SELECT * FROM Missing");
+    ui.press("cmd-enter");
+    ui.until_text("Table not found");
+    ui.press("cmd-y");
+    ui.until_text("SELECT 41 AS earlier, 1 row");
+    let seen = ui.labels_of(Role::ListItem);
+    assert!(
+        seen[0].contains("Missing") && seen[0].contains("Table not found") && seen[0].contains("orders"),
+        "{seen:?}"
+    );
+    ui.input("earlier");
+    ui.until_gone("SELECT * FROM Missing, ");
+    ui.press("down");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(sql(&mut ui), "SELECT 41 AS earlier");
+    assert_eq!(tabs(&mut ui).len(), 2, "in a tab of its own");
+}
+
+#[gpui_kit::test]
+fn one_history_line_or_all_of_it_can_be_deleted(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    for text in ["SELECT 1 AS one", "SELECT 2 AS two", "SELECT 3 AS three"] {
+        write(&mut ui, text);
+        ui.press("cmd-enter");
+        until_result(&mut ui, "1 row");
+    }
+    ui.press("cmd-y");
+    ui.until_text("SELECT 3 AS three, ");
+    ui.click_label("Delete SELECT 2 AS two");
+    ui.until_gone("SELECT 2 AS two, ");
+    assert_eq!(ui.settings().history[PROD].len(), 2);
+    ui.click("clear-history");
+    ui.until_text("Delete the whole history?");
+    ui.click_label("Delete");
+    ui.until_text("No queries yet");
+    assert!(ui.settings().history.get(PROD).is_none_or(|h| h.is_empty()));
+}
+
+#[gpui_kit::test]
+fn nothing_is_written_while_history_is_off(cx: &mut TestAppContext) {
+    let mut s = with_database(PROD, "commerce-main", "orders");
+    s.keep_history = false;
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    write(&mut ui, "SELECT 1 AS one");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "1 row");
+    assert!(ui.settings().history.is_empty());
+    ui.press("cmd-y");
+    ui.until_text("History is switched off");
+}
+
+#[gpui_kit::test]
+fn a_query_is_saved_found_renamed_and_deleted(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 1 AS one");
+    ui.press("cmd-s");
+    ui.until_text("Save the query");
+    ui.input("Daily check");
+    ui.press("enter");
+    ui.until_text("Saved as “Daily check”");
+    assert_eq!(active_tab(&mut ui), "Daily check in orders");
+    // Saving again does not ask again.
+    ui.input(" ");
+    ui.press("cmd-s");
+    ui.settle();
+    assert_eq!(ui.settings().saved_queries[PROD][0].sql, "SELECT 1 AS one ");
+    ui.press("cmd-w");
+    ui.press("alt-cmd-s");
+    ui.until_text("Daily check, SELECT 1 AS one");
+    ui.click_label("Rename Daily check");
+    ui.until_text("Rename the saved query");
+    ui.input("Weekly check");
+    ui.press("enter");
+    ui.until_text("Weekly check, SELECT 1 AS one");
+    ui.input("week");
+    ui.press("down");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(active_tab(&mut ui), "Weekly check in orders");
+    ui.press("alt-cmd-s");
+    ui.click_label("Delete Weekly check");
+    ui.until_text("No saved queries");
+    ui.click_label("Undo");
+    ui.until_text("Weekly check, SELECT 1 AS one");
+}
