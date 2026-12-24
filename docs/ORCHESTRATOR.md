@@ -26,3 +26,7 @@ Review round 1 is thorough and honest. But `docs/tools.json` still marks as pass
 F024 is proven only for one placeholder list. Prove it again with real Spanner state (open tabs, query text, selection) before closing Spanner.
 
 Done: all four set to `false`, then back to `true` only with a test that reproduces the finding, and each test seen to fail when its fix is taken out (`scripts/mutants/foundation.toml`). F045 is now tested with the longest name at 1000x700 at every size from 100% to 150%; that found one more fault (the name shrank to six letters). F024 is `false` until real Spanner state proves it. The same reset happens after every later review.
+
+## 5. 2026-12-24: use GPUI Kit's Editor for SQL (from the user)
+
+The SQL editor is GPUI Kit's own `Editor` with `EditorState` (https://gpui-kit.com/component/editor.md), not a custom text editor or a plain `Textarea`. Use its completion, hover, decorations and search for S054, S055 and S063. Its SQL grammar is a general one, so check how it colours GoogleSQL (`@{...}` hints, `STRUCT<...>`, `ARRAY<...>`, backtick names, `THEN RETURN`, `@param`). `ShowCompletions` and `ShowHover` have no default shortcut, so bind them. If the Editor can't do something, record it in `docs/decisions` before working around it.
