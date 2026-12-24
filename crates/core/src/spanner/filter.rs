@@ -254,7 +254,7 @@ fn split_list(text: &str) -> Vec<String> {
                 was_quoted = true;
             }
             ',' if !quoted => {
-                let p = if was_quoted { part.trim() } else { part.trim() }.to_string();
+                let p = part.trim().to_string();
                 if !p.is_empty() || was_quoted {
                     out.push(p);
                 }

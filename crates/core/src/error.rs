@@ -29,6 +29,10 @@ pub enum ErrorKind {
     Invalid,
     /// Something else changed the same thing at the same time.
     Conflict,
+    /// A transaction ended by itself. Nothing of it was saved.
+    Aborted,
+    /// The name is taken.
+    Exists,
     /// Google Cloud failed on its side.
     Server {
         status: u16,
@@ -132,9 +136,10 @@ impl CloudError {
                     .map(str::to_string),
             },
             404 => ErrorKind::NotFound,
+            409 if rpc_status == "ABORTED" => ErrorKind::Aborted,
+            409 if rpc_status == "ALREADY_EXISTS" => ErrorKind::Exists,
             409 | 412 => ErrorKind::Conflict,
             408 | 504 => ErrorKind::Timeout,
-            400 if rpc_status == "FAILED_PRECONDITION" => ErrorKind::Conflict,
             400..=499 => ErrorKind::Invalid,
             _ => ErrorKind::Server { status },
         };
@@ -155,6 +160,8 @@ impl CloudError {
             ErrorKind::NotFound => "This no longer exists".into(),
             ErrorKind::Invalid => "Google Cloud refused the request".into(),
             ErrorKind::Conflict => "This changed in the meantime".into(),
+            ErrorKind::Aborted => "The transaction ended without saving".into(),
+            ErrorKind::Exists => "This already exists".into(),
             ErrorKind::Server { .. } => "Google Cloud had a problem".into(),
             ErrorKind::Unexpected => "Something unexpected happened".into(),
         }
@@ -191,6 +198,10 @@ impl CloudError {
             ErrorKind::Timeout => "It may be busy. Try again, or ask for less at once.".into(),
             ErrorKind::NotFound => "It may have been deleted or renamed. Refresh to see what is there now.".into(),
             ErrorKind::Invalid => self.detail.clone(),
+            ErrorKind::Aborted => {
+                "Another change got in the way, or it was open for too long. Nothing was saved.".into()
+            }
+            ErrorKind::Exists => self.detail.clone(),
             ErrorKind::Conflict => "Refresh to see the current state, then try again.".into(),
             ErrorKind::Server { status } => format!("It answered with status {status}. Trying again usually helps."),
             ErrorKind::Unexpected => self.detail.clone(),
@@ -211,7 +222,7 @@ impl CloudError {
                     format!("https://console.cloud.google.com/apis/library/{service}{project}")
                 }))
             }
-            ErrorKind::Invalid => Remedy::None,
+            ErrorKind::Invalid | ErrorKind::Exists => Remedy::None,
             _ => Remedy::Retry,
         }
     }
@@ -227,7 +238,7 @@ impl CloudError {
     /// The server's own words, when they add something to the explanation.
     pub fn extra_detail(&self) -> Option<&str> {
         let shown = match &self.kind {
-            ErrorKind::Invalid | ErrorKind::Unexpected => true,
+            ErrorKind::Invalid | ErrorKind::Unexpected | ErrorKind::Exists => true,
             // These say it in their own words.
             ErrorKind::PermissionDenied { permission, .. } => permission.is_some(),
             // "Connection refused (os error 61)" helps nobody.
