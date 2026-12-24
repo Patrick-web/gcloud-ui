@@ -48,3 +48,9 @@ pub fn list_height(wanted: f32, note: bool, window: &Window) -> gpui_kit::Rems {
     let beside = 9. + if note { 4. } else { 0. };
     gpui_kit::rems(wanted.min(window_height * 0.9 - beside).max(6.))
 }
+
+/// The time of day, for "read at".
+pub fn clock(at: time::OffsetDateTime, offset: time::UtcOffset) -> String {
+    let t = at.to_offset(offset);
+    format!("{:02}:{:02}", t.hour(), t.minute())
+}

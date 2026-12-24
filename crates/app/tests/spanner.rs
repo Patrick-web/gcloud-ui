@@ -358,3 +358,141 @@ fn the_explorer_keeps_the_width_it_was_given(cx: &mut TestAppContext) {
     let mut again = Ui::start(settings, None, FakeCloud::start(), ui.cx);
     assert!((width(&mut again) - after).abs() < gpui_kit::px(3.));
 }
+
+// The rows of a table
+
+fn open_table(ui: &mut Ui, name: &str) {
+    ui.click(&format!("table-{name}"));
+    ui.until("rows", |w, _| {
+        w.find_all_by_role(Role::GridCell).iter().any(|c| c.visible())
+    });
+}
+
+/// The visible cells under a column header, from top to bottom.
+fn column(ui: &mut Ui, header: &str) -> Vec<String> {
+    ui.with(|w, _| {
+        let heads = w.find_all_by_role(Role::ColumnHeader);
+        let head = heads.iter().find(|h| h.label() == Some(header) && h.visible());
+        let x = head.unwrap_or_else(|| panic!("no column {header}")).bounds().center().x;
+        let all = w.find_all_by_role(Role::GridCell);
+        let mut cells: Vec<_> = all
+            .iter()
+            .filter(|c| c.visible() && c.bounds().left() <= x && x < c.bounds().right())
+            .map(|c| (c.bounds().top(), c.label().unwrap_or_default().to_string()))
+            .collect();
+        cells.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        cells.into_iter().map(|c| c.1).collect()
+    })
+}
+
+fn status(ui: &mut Ui) -> String {
+    ui.find("grid-status")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn shown_sql(ui: &mut Ui) -> String {
+    ui.find("shown-sql")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn header(ui: &mut Ui, name: &str) {
+    let id = format!("header-{name}");
+    ui.click(&id);
+}
+
+#[gpui_kit::test]
+fn rows_come_in_the_order_of_the_key_and_nothing_looks_like_null_but_null(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    let ids = column(&mut ui, "OrderId");
+    assert_eq!(ids[..3], ["ORD-1000000", "ORD-1000001", "ORD-1000002"]);
+    assert!(
+        status(&mut ui).starts_with("100 rows loaded, more below"),
+        "{}",
+        status(&mut ui)
+    );
+    assert!(
+        shown_sql(&mut ui).contains("ORDER BY OrderId LIMIT 100"),
+        "{}",
+        shown_sql(&mut ui)
+    );
+    ui.press("cmd-t");
+    open_table(&mut ui, "SensorReadings");
+    assert_eq!(column(&mut ui, "Region")[0], "NULL");
+    header(&mut ui, "Region");
+    header(&mut ui, "Region");
+    ui.until("sorted", |w, _| support::shows(w, "south"));
+}
+
+#[gpui_kit::test]
+fn every_page_follows_the_last_row(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "SensorReadings");
+    ui.click_label("NULL");
+    ui.until("the last page", |w, cx| {
+        w.press("cmd-down", cx);
+        support::shows(w, "360 rows, all loaded")
+    });
+    ui.press("cmd-down");
+    ui.until("the last row", |w, _| support::shows(w, "Row 360"));
+    let read = ui.fake.requests().iter().filter(|r| r.contains(SQL)).count();
+    assert!(read >= 4, "{read}");
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_header_sorts_and_keeps_the_tab(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    header(&mut ui, "Order");
+    ui.until("ascending", |w, _| support::shows(w, "Sorted by Order, ascending"));
+    ui.until_text("ORDER BY `Order`, GroupId LIMIT");
+    ui.until("rows", |w, _| support::shows(w, "12 rows, all loaded"));
+    assert_eq!(column(&mut ui, "Order")[..3], ["1", "2", "3"]);
+    header(&mut ui, "Order");
+    ui.until("descending", |w, _| support::shows(w, "Sorted by Order, descending"));
+    ui.until_text("ORDER BY `Order` DESC, GroupId LIMIT");
+    ui.until("rows", |w, _| support::shows(w, "12 rows, all loaded"));
+    assert_eq!(column(&mut ui, "Order")[..2], ["12", "11"]);
+    ui.click("table-Orders");
+    assert_eq!(tabs(&mut ui), ["Group in orders", "Orders in orders"]);
+}
+
+#[gpui_kit::test]
+fn the_statement_of_a_table_opens_as_a_new_query(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    ui.click("open-as-query");
+    assert_eq!(active_tab(&mut ui), "Query 1 in orders");
+    let text = sql(&mut ui);
+    assert!(
+        text.contains("FROM `Group`") && text.contains("ORDER BY GroupId"),
+        "{text}"
+    );
+}
+
+#[gpui_kit::test]
+fn the_page_size_is_chosen_and_remembered(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click("page-size");
+    ui.click_label("500 at a time");
+    ui.until_text("500 rows loaded, more below");
+    assert!(shown_sql(&mut ui).contains("LIMIT 500"));
+    let state = ui.settings();
+    let state = state.tool_state(PROD, "spanner").unwrap();
+    assert_eq!(state["prefs"]["page_size"], 500);
+}
+
+#[gpui_kit::test]
+fn a_table_that_does_not_load_says_why_and_can_be_repeated(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.fake.fault(Fault::new(SQL, FaultKind::Forbidden));
+    ui.click("table-Orders");
+    ui.until("the error", |w, _| w.try_find("rows-error-action").is_some());
+    assert!(!ui.shows("No rows"));
+    ui.fake.clear_faults();
+    ui.click("rows-error-action");
+    ui.until_text("100 rows loaded");
+}

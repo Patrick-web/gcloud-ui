@@ -224,6 +224,7 @@ impl SpannerView {
     fn make_page(&mut self, tab: &DocTab, window: &mut Window, cx: &mut Context<Self>) -> (Page, Subscription) {
         let common = self.common.clone();
         let id = tab.id;
+        let (filters, sort) = (tab.filters.clone(), tab.sort.clone());
         match tab.doc.clone() {
             Doc::Query { database, sql } => {
                 let doc = cx.new(|cx| QueryDoc::new(common, database, sql, window, cx));
@@ -233,14 +234,14 @@ impl SpannerView {
                 (Page::Query(doc), events)
             }
             Doc::Table { database, table } => {
-                let doc = cx.new(|cx| TableDoc::new(common, database, table, window, cx));
+                let doc = cx.new(|cx| TableDoc::new(common, database, table, filters, sort, window, cx));
                 let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
                     this.on_page(id, e, window, cx)
                 });
                 (Page::Table(doc), events)
             }
             Doc::Database { database } | Doc::Instance { instance: database } => {
-                let doc = cx.new(|cx| TableDoc::new(common, database, String::new(), window, cx));
+                let doc = cx.new(|cx| TableDoc::new(common, database, String::new(), vec![], None, window, cx));
                 let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
                     this.on_page(id, e, window, cx)
                 });
@@ -266,6 +267,11 @@ impl SpannerView {
                         sql: doc.sql(cx),
                     };
                 }
+                if let (Some((Page::Table(doc), _)), Some(tab)) = (self.pages.get(&id), self.memory.tabs.get_mut(id)) {
+                    let doc = doc.read(cx);
+                    tab.filters = doc.filters().to_vec();
+                    tab.sort = doc.sort().cloned();
+                }
                 self.save(cx);
                 cx.notify();
             }
@@ -277,6 +283,15 @@ impl SpannerView {
                     Doc::Query { .. } => "Query".into(),
                 };
                 self.memory.tabs.open(doc.clone(), name, true);
+                self.settle(window, cx);
+                self.focus_page(window, cx);
+            }
+            DocEvent::Beside { doc, filters } => {
+                let name = match doc {
+                    Doc::Table { table, .. } => table.clone(),
+                    _ => String::new(),
+                };
+                self.memory.tabs.open_beside(doc.clone(), name, filters.clone());
                 self.settle(window, cx);
                 self.focus_page(window, cx);
             }
@@ -381,7 +396,16 @@ impl SpannerView {
 
     // For the shell
 
+    fn page(&self) -> Option<&Page> {
+        let tab = self.memory.tabs.active()?;
+        self.pages.get(&tab.id).map(|(p, _)| p)
+    }
+
+    /// Reads again what is looked at: the rows of the table in front, and the lists.
     pub fn refresh(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Page::Table(doc)) = self.page() {
+            doc.clone().update(cx, |d, cx| d.reload(cx));
+        }
         let database = self.memory.database.clone();
         self.common.catalog.update(cx, |c, cx| {
             c.load_instances(cx);
@@ -393,7 +417,11 @@ impl SpannerView {
     }
 
     pub fn busy(&self, cx: &App) -> bool {
-        self.common.catalog.read(cx).is_busy()
+        let page = match self.page() {
+            Some(Page::Table(doc)) => doc.read(cx).is_busy(),
+            _ => false,
+        };
+        page || self.common.catalog.read(cx).is_busy()
     }
 
     pub fn has_data(&self, cx: &App) -> bool {
@@ -403,6 +431,9 @@ impl SpannerView {
     }
 
     pub fn cancel(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Page::Table(doc)) = self.page() {
+            doc.clone().update(cx, |d, cx| d.cancel(cx));
+        }
         self.common.catalog.update(cx, |c, cx| c.cancel(cx));
     }
 

@@ -1,8 +1,10 @@
 mod actions;
 mod catalog;
 mod explorer;
+mod grid;
 mod picker;
 mod query_doc;
+mod row_panel;
 mod state;
 mod table_doc;
 mod view;
@@ -77,6 +79,11 @@ pub enum DocEvent {
     /// What it shows changed, and has to be remembered.
     Changed,
     Open(state::Doc),
+    /// Another look at a table, in a tab of its own.
+    Beside {
+        doc: state::Doc,
+        filters: Vec<cloud_core::spanner::filter::Filter>,
+    },
     Query {
         database: String,
         sql: String,

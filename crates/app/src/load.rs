@@ -52,6 +52,17 @@ pub fn start<V: 'static, T: Send + 'static>(
     place: impl Fn(&mut V) -> &mut Load<T> + 'static,
     work: impl Future<Output = Result<T, CloudError>> + Send + 'static,
 ) {
+    start_with(view, cx, place, work, |_, v, _| v);
+}
+
+/// The same, for an answer whose parts live elsewhere: `keep` puts them there and returns the rest.
+pub fn start_with<V: 'static, T: Send + 'static, U: 'static>(
+    view: &mut V,
+    cx: &mut Context<V>,
+    place: impl Fn(&mut V) -> &mut Load<U> + 'static,
+    work: impl Future<Output = Result<T, CloudError>> + Send + 'static,
+    keep: impl FnOnce(&mut V, T, &mut Context<V>) -> U + 'static,
+) {
     let call = AppState::cloud(cx).runtime.run(work);
     let load = place(view);
     load.value.begin();
@@ -59,14 +70,15 @@ pub fn start<V: 'static, T: Send + 'static>(
     load.task = Some(cx.spawn(async move |this, cx| {
         let result = call.await;
         this.update(cx, |view, cx| {
-            let load = place(view);
-            if !load.tickets.is_current(ticket) {
+            if !place(view).tickets.is_current(ticket) {
                 return;
             }
+            let health = result.as_ref().map(|_| ()).map_err(Clone::clone);
+            let result = result.map(|v| keep(view, v, cx));
+            let load = place(view);
             if result.is_ok() {
                 load.at = OffsetDateTime::now_utc();
             }
-            let health = result.as_ref().map(|_| ()).map_err(Clone::clone);
             load.value.finish(result);
             AppState::report(cx, &health);
             cx.notify();
