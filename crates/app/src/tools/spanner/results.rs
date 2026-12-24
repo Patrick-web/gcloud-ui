@@ -109,7 +109,7 @@ impl QueryDoc {
             v_flex()
                 .size_full()
                 .children(head)
-                .child(div().flex_1().min_h_0().child(body))
+                .child(div().flex_1().min_h_0().overflow_hidden().child(body))
                 .child(self.render_status(window, cx))
                 .into_any_element(),
         )

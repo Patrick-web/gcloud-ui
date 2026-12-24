@@ -28,7 +28,7 @@ click id:sign-in
 # At work
 !login in
 !restart
-!until 10 label:"Commerce main"
+!until 10 label:"orders in Commerce main"
 !photo foundation/ready
 key cmd-p
 !until 5 label:"Search projects"

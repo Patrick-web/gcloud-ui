@@ -11,7 +11,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, EventEmitter, Role, Subscription, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{
+    App, Context, Entity, EventEmitter, Focusable as _, Role, Subscription, TestSupportExt as _, Window, div, rems,
+};
 use serde_json::Value;
 
 const TYPES: [&str; 13] = [
@@ -64,6 +66,10 @@ impl ParamForm {
             rows: vec![],
             away: known,
         }
+    }
+
+    pub fn has_keyboard(&self, window: &Window, cx: &App) -> bool {
+        self.rows.iter().any(|r| r.input.focus_handle(cx).is_focused(window))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -160,12 +166,11 @@ impl ParamForm {
     ) -> Option<Vec<(String, Type, Value)>> {
         let mut out = vec![];
         let mut wrong = None;
-        let mut empty = None;
         for row in self.rows.iter_mut().filter(|r| names.contains(&r.param.name)) {
             let nothing = row.kind == Type::String && row.param.text.is_empty() && !row.param.null;
             if nothing && !std::mem::replace(&mut row.asked, true) {
                 row.problem = Some("Type a value, choose NULL, or run again for empty text".into());
-                empty.get_or_insert(row.input.clone());
+                wrong.get_or_insert(row.input.clone());
                 continue;
             }
             row.problem = None;
@@ -178,8 +183,7 @@ impl ParamForm {
             }
         }
         cx.notify();
-        // A mistake first, then what only needs a second look.
-        match wrong.or(empty) {
+        match wrong {
             Some(input) => {
                 input.update(cx, |i, cx| i.focus(window, cx));
                 None

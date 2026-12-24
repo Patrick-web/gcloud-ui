@@ -3,6 +3,7 @@
 use crate::shell::actions::Shortcut;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
+use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::{App, KeyBinding, actions};
 
 actions!(
@@ -92,7 +93,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("alt-cmd-1", "In a table tab: its rows"),
     s("alt-cmd-2", "In a table tab: its schema"),
     s("alt-cmd-3", "In a table tab: its DDL"),
-    s("shift-f10", "The menu of the selected cell"),
+    s("shift-f10", "The menu of the selected cell or value"),
     s("cmd-c", "Copy the cell, or the selected rows"),
     s("alt-cmd-c", "Copy the row as JSON"),
 ];
@@ -174,6 +175,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", CursorDown, Some("RowPanel > Input")),
         KeyBinding::new("left", FoldCursor, Some("RowPanel && !Input")),
         KeyBinding::new("right", UnfoldCursor, Some("RowPanel && !Input")),
+        KeyBinding::new("shift-f10", ShowContextMenu, Some("RowPanel && !Input")),
         KeyBinding::new("alt-down", NextRow, Some("RowPanel")),
         KeyBinding::new("alt-up", PreviousRow, Some("RowPanel")),
         KeyBinding::new("cmd-c", CopyValue, Some("RowPanel && !Input")),

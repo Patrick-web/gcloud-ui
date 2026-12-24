@@ -102,3 +102,29 @@ key cmd-enter
 !until 5 id:param-problem-id
 wait 300
 !photo spanner/param-empty
+type "00000"
+key cmd-enter
+!until 10 label:"No rows"
+key cmd-t
+wait 300
+type "SELECT 9007199254740993123 AS id, 1234567890123456 AS small, 1111111111111111111 AS ones, COUNT(*) FROM Orders"
+key escape
+key cmd-enter
+!until 10 label:"9007199254740993123"
+wait 300
+!photo spanner/long-numbers
+key cmd-o
+!until 10 label:"Search databases"
+type warehouse
+wait 300
+key enter
+wait 800
+key cmd-f
+wait 200
+type QualityMeasurementWide
+wait 300
+key enter
+wait 1200
+key space
+wait 500
+!photo spanner/wide-row

@@ -210,11 +210,11 @@
     {
      "id": "F024",
      "text": "Switching project returns to the state each tool had in that project",
-     "passes": false,
+     "passes": true,
      "evidence": [
-      "test:going_back_to_a_project_does_not_load_it_again"
-     ],
-     "reason": "Proven only with a placeholder list; to be proven with real Spanner state (open tabs, query text, selection)"
+      "test:another_project_and_back_keeps_everything",
+      "test:an_open_transaction_stays_in_sight_in_every_project"
+     ]
     },
     {
      "id": "F025",
@@ -230,8 +230,10 @@
     {
      "id": "F026",
      "text": "The palette lists resources offered by the open tools and opens them",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_palette_opens_tables_databases_tabs_and_saved_queries"
+     ]
     },
     {
      "id": "F027",
@@ -411,7 +413,7 @@
      "passes": true,
      "evidence": [
       "test:the_interface_uses_its_own_font_in_light_and_dark",
-      "screen:docs/screens/foundation/font.png"
+      "screen:docs/screens/foundation/ready-light-1440.png"
      ]
     }
    ]
@@ -1519,6 +1521,56 @@
      "passes": true,
      "evidence": [
       "test:the_menu_key_works_without_a_selected_cell"
+     ]
+    },
+    {
+     "id": "S130",
+     "text": "The question before a repeated change also comes when the list was formatted or its first change was edited",
+     "passes": true,
+     "evidence": [
+      "test:a_formatted_or_changed_list_asks_as_well"
+     ]
+    },
+    {
+     "id": "S131",
+     "text": "Whole numbers of 19 digits are shown in full, and a column without a name says so",
+     "passes": true,
+     "evidence": [
+      "screen:docs/screens/spanner/long-numbers-light-1440.png",
+      "test:long_numbers_and_columns_without_a_name_are_shown_in_full"
+     ]
+    },
+    {
+     "id": "S132",
+     "text": "Refreshing a table keeps the selected cell, the place and the rows that were loaded",
+     "passes": true,
+     "evidence": [
+      "test:a_refresh_keeps_the_place_and_the_rows"
+     ]
+    },
+    {
+     "id": "S133",
+     "text": "The row panel starts at the selected column, shows long names in full, and its menu opens with a key",
+     "passes": true,
+     "evidence": [
+      "test:the_row_panel_starts_at_the_selected_column_and_has_a_menu_by_key",
+      "screen:docs/screens/spanner/wide-row-light-1440.png"
+     ]
+    },
+    {
+     "id": "S134",
+     "text": "Cmd+K offers the actions of the selected backup or operation",
+     "passes": true,
+     "evidence": [
+      "test:cmd_k_finds_what_can_be_done_with_a_backup"
+     ]
+    },
+    {
+     "id": "S135",
+     "text": "A tab whose changes are not saved says \"not saved\" while another tab is in front",
+     "passes": true,
+     "evidence": [
+      "test:small_things_of_the_fourth_review"
      ]
     }
    ]

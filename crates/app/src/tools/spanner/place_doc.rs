@@ -859,6 +859,40 @@ impl PlaceDoc {
         }
     }
 
+    /// What can be done now, for Cmd+K: the action, its name and the line it is about.
+    pub fn offers(&self, cx: &App) -> Vec<(&'static str, String, Option<String>)> {
+        if self.asking.is_some() {
+            return vec![];
+        }
+        let mut out = vec![];
+        if matches!(self.part, Part::Databases | Part::Backups) {
+            out.push(("back-up", "Back up…".to_string(), None));
+        }
+        if let Some((row, acts)) = self.listing().read(cx).selected_acts(cx) {
+            let name = short_name(&row).to_string();
+            for a in acts {
+                let verb = match a.id {
+                    "restore" => "Restore",
+                    "delete" => "Delete",
+                    "cancel" => "Cancel",
+                    _ => continue,
+                };
+                out.push((a.id, format!("{verb} {name}…"), Some(row.clone())));
+            }
+        }
+        out
+    }
+
+    pub fn act(&mut self, id: &'static str, row: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        match row {
+            Some(row) => {
+                let listing = self.listing().clone();
+                self.on_listing(&listing, &ListingEvent::Act { row, act: id }, window, cx);
+            }
+            None => self.ask_backup(None, window, cx),
+        }
+    }
+
     fn listing(&self) -> &Entity<Listing> {
         match self.part {
             Part::Types => &self.types,

@@ -2,7 +2,7 @@
 
 use super::session::Job;
 use cloud_core::format::plural;
-use cloud_core::spanner::sql::{Kind, Reach, Verb};
+use cloud_core::spanner::sql::{Kind, Reach, TokenKind, Verb, tokens};
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::spanner::Transaction;
 use std::time::{Duration, Instant};
@@ -87,7 +87,7 @@ impl Open {
         rest.retain(|j| {
             let same = kept
                 .iter()
-                .position(|k| k.sql.trim() == j.sql.trim() && k.params == j.params);
+                .position(|k| words(&k.sql) == words(&j.sql) && k.params == j.params);
             same.map(|i| kept.remove(i)).is_none()
         });
         rest
@@ -158,6 +158,16 @@ impl Open {
             }
         }
     }
+}
+
+/// A statement without its spacing and comments, with keywords in one case, to compare it.
+fn words(sql: &str) -> Vec<String> {
+    let all = tokens(sql).into_iter().filter(|t| t.kind != TokenKind::Comment);
+    all.map(|t| match t.kind {
+        TokenKind::Word => t.text(sql).to_uppercase(),
+        _ => t.text(sql).to_string(),
+    })
+    .collect()
 }
 
 pub fn reaches_all(verb: Verb, table: &str) -> String {

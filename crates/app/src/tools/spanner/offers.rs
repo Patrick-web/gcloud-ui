@@ -151,7 +151,15 @@ impl SpannerView {
                         });
                     }
                 }
-                Some(Page::Place(_)) | None => {}
+                Some(Page::Place(doc)) => {
+                    for (id, label, row) in doc.read(cx).offers(cx) {
+                        let place = doc.downgrade();
+                        out.add(label, "", IconName::Archive, None, move |_, window, cx| {
+                            place.update(cx, |d, cx| d.act(id, row.clone(), window, cx)).ok();
+                        });
+                    }
+                }
+                None => {}
             }
             if let Some(tab) = self.memory.tabs.active() {
                 let id = tab.id;

@@ -189,7 +189,8 @@ impl Cells {
                     .source
                     .as_ref()
                     .is_some_and(|s| s.table.key.iter().any(|k| k.column == f.name));
-                let name = plain(&f.name) + 2.75 + if key { 1.1 } else { 0. };
+                let shown = if f.name.is_empty() { "no name" } else { &f.name };
+                let name = plain(shown) + 2.75 + if key { 1.1 } else { 0. };
                 let widest = self
                     .rows
                     .iter()
@@ -199,6 +200,10 @@ impl Cells {
                         let shown = f.show(v, &self.types, self.zone);
                         1.25 + if is_code(f) {
                             code(shown.text())
+                        } else if f.kind.is_number() {
+                            // Digits are drawn with one width, that of the widest.
+                            let zeros = |c: char| if c.is_ascii_digit() { '0' } else { c };
+                            plain(&shown.text().chars().map(zeros).collect::<String>()) * 1.04
                         } else {
                             plain(shown.text())
                         }
@@ -663,7 +668,11 @@ impl TableDelegate for Cells {
                         .text_color(theme.muted_foreground),
                 )
             })
-            .child(div().min_w_0().truncate().child(name))
+            .child(match name.is_empty() {
+                // Such as COUNT(*) without AS.
+                true => div().text_color(theme.muted_foreground).child("no name"),
+                false => div().min_w_0().truncate().child(name),
+            })
             .when(sorts, |h| {
                 h.cursor_pointer()
                     .on_click(move |_, window, cx| ask(Ask::Out(GridEvent::Sort(next.clone())), window, cx))
@@ -1163,6 +1172,14 @@ impl Grid {
     fn open_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel_open = true;
         self.update_panel(cx);
+        let place = self
+            .table
+            .read(cx)
+            .selected_cell()
+            .and_then(|(_, col)| Some(self.cells(cx).field(col)?.0));
+        if let Some(place) = place {
+            self.panel.update(cx, |p, cx| p.reveal(place, cx));
+        }
         if let Some((_, col)) = self.table.read(cx).selected_cell() {
             // Once the grid has its new, smaller width.
             let table = self.table.downgrade();
@@ -1307,6 +1324,12 @@ impl Grid {
         if self.current(cx).is_none() && self.len(cx) > 0 {
             self.table.update(cx, |t, cx| t.set_selected_cell(0, 1, cx));
         }
+    }
+
+    /// How far down the work is: the selected row or the last one in view.
+    pub fn reach(&self, cx: &App) -> usize {
+        let seen = self.table.read(cx).visible_range().rows().end;
+        self.current(cx).map_or(seen, |r| seen.max(r + 1))
     }
 
     fn select_row(&mut self, cx: &mut Context<Self>) {

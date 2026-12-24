@@ -226,13 +226,30 @@ impl TableDoc {
         page::query(self.table.as_ref()?, &self.view(cx), None).ok()
     }
 
+    /// Reads the same again, as far as the place that is looked at.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        /// So many rows are read again whatever the place is.
+        const FEW: usize = 2000;
+        let grid = self.grid.read(cx);
+        let held = grid.len(cx);
+        let page = self.common.prefs.read(cx).page_size;
+        let rows = held.min(FEW.max(grid.reach(cx) + page));
+        self.read_first(rows.max(page), cx);
+    }
+
     pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let page = self.common.prefs.read(cx).page_size;
+        self.read_first(page, cx);
+    }
+
+    fn read_first(&mut self, rows: usize, cx: &mut Context<Self>) {
         let Some(table) = self.table.clone() else { return };
         self.next.cancel();
         self.next.value = Remote::Idle;
         self.total.cancel();
         self.total.value = Remote::Idle;
-        let view = self.view(cx);
+        let mut view = self.view(cx);
+        view.page_size = rows;
         let Ok(bound) = page::query(&table, &view, None) else {
             cx.notify();
             return;

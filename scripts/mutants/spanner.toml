@@ -657,3 +657,48 @@ view.update(cx, |this, cx| this.keyboard_menu(window, cx)).ok();'''
 replace = '''
 let _ = (&view, &window, &cx);'''
 tests = ['the_menu_key_works_without_a_selected_cell']
+
+# The fourth review
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/transaction.rs"
+find = '''
+words(&k.sql) == words(&j.sql)'''
+replace = '''
+k.sql.trim() == j.sql.trim()'''
+tests = ['a_formatted_or_changed_list_asks_as_well']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+open.is_some_and(|o| stopped ||'''
+replace = '''
+open.is_some_and(|o| (stopped && false) ||'''
+tests = ['a_formatted_or_changed_list_asks_as_well']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''
+        self.read_first(rows.max(page), cx);'''
+replace = '''
+        let _ = rows;
+        self.read_first(page, cx);'''
+tests = ['a_refresh_keeps_the_place_and_the_rows']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/row_panel.rs"
+find = '''
+        self.cursor = at;'''
+replace = '''
+        let _ = at;'''
+tests = ['the_row_panel_starts_at_the_selected_column_and_has_a_menu_by_key']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/explorer.rs"
+find = '''
+                if this.search.read(cx).value().is_empty() {
+                    cx.propagate();'''
+replace = '''
+                if true {
+                    cx.propagate();'''
+tests = ['small_things_of_the_fourth_review']

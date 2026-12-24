@@ -1532,14 +1532,14 @@ fn parameters_are_asked_with_their_type_and_kept_for_the_tab(cx: &mut TestAppCon
     ui.press("cmd-enter");
     ui.until_text("Type a value, or choose NULL");
     assert!(ui.find("result-status").is_none(), "nothing ran");
-    // The keyboard is already in the field that needs a value.
+    // The keyboard is already in the first field that needs a value.
+    ui.input("nothing");
+    ui.click("param-least");
     ui.input("two");
     ui.press("cmd-enter");
     ui.until_text("whole number");
     ui.press("cmd-a");
     ui.input("2");
-    ui.click("param-sku");
-    ui.input("nothing");
     ui.press("cmd-enter");
     until_result(&mut ui, "1 row");
     ui.click_label("@sku is NULL");
@@ -3860,4 +3860,155 @@ fn the_menu_key_works_without_a_selected_cell(cx: &mut TestAppContext) {
         ui.with(|w, cx| w.simulate_next_frame(cx));
     }
     ui.until_text("Show every value of the row");
+}
+
+// Findings of the fourth review
+
+#[gpui_kit::test]
+fn a_formatted_or_changed_list_asks_as_well(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(&mut ui, &format!("{REFUND}; SELECT Nope FROM Orders"));
+    ui.press("cmd-shift-enter");
+    ui.until("why", |w, _| w.try_find("query-mistake").is_some());
+    ui.press("cmd-shift-f");
+    assert!(sql(&mut ui).contains('\n'), "it is written differently now");
+    ui.press("cmd-shift-enter");
+    ui.until_text("Some of this is in the open transaction already");
+    ui.click("confirm-cancel");
+    ui.until_gone("Some of this is in the open");
+    replace_sql(&mut ui, &format!("{}; {TOTAL}", REFUND.replace("+ 1", "+ 2")));
+    ui.press("cmd-shift-enter");
+    ui.until_text("It holds 1 row in Orders. These statements would come on top of them.");
+    ui.click("confirm-other");
+    assert_eq!(first_value(&mut ui), "69.22", "67.22 and once 2");
+}
+
+#[gpui_kit::test]
+fn long_numbers_and_columns_without_a_name_are_shown_in_full(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let mut wide = |number: &str| {
+        write(&mut ui, &format!("SELECT {number} AS id"));
+        ui.press("cmd-enter");
+        until_result(&mut ui, "1 row");
+        let head = ui.find("header-id").unwrap().bounds();
+        f32::from(head.size.width)
+    };
+    let (ones, eights) = (wide("1111111111111111111"), wide("8888888888888888888"));
+    assert_eq!(ones, eights, "a 1 takes as much room as an 8");
+    write(&mut ui, "SELECT COUNT(*) FROM Orders");
+    ui.press("cmd-enter");
+    ui.until("the header", |w, _| w.try_find("header-").is_some());
+}
+
+#[gpui_kit::test]
+fn a_refresh_keeps_the_place_and_the_rows(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Events");
+    ui.press("cmd-f");
+    ui.input("Events");
+    ui.press("enter");
+    ui.settle();
+    let held = |ui: &mut Ui| -> usize {
+        let status = status(ui).replace(',', "");
+        status.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+    };
+    for _ in 0..200 {
+        if held(&mut ui) >= 400 {
+            break;
+        }
+        ui.press("cmd-down");
+        ui.settle();
+    }
+    ui.settle();
+    let rows = held(&mut ui);
+    assert!(rows >= 400, "{rows}");
+    ui.press("cmd-c");
+    let before = clipboard(&mut ui);
+    assert!(before.parse::<usize>().unwrap() > 200, "{before}");
+    let asked = ui.fake.count(SQL);
+    ui.press("cmd-r");
+    ui.until("the answer", |w, _| support::shows(w, "rows loaded"));
+    ui.settle();
+    assert!(ui.fake.count(SQL) > asked, "it was read again");
+    assert_eq!(held(&mut ui), rows);
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), before, "the same cell is selected");
+    let labels = cell_labels(&mut ui);
+    assert!(labels.contains(&before), "{before} is in view: {labels:?}");
+}
+
+#[gpui_kit::test]
+fn the_row_panel_starts_at_the_selected_column_and_has_a_menu_by_key(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("cmd-f");
+    ui.input("Orders");
+    ui.press("enter");
+    ui.settle();
+    for _ in 0..3 {
+        ui.press("right");
+    }
+    ui.press("space");
+    ui.until("the row", |w, _| w.try_find("row-panel").is_some());
+    let chosen = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::TreeItem);
+            let mut mine = all.iter().filter(|l| l.selected() == Some(true));
+            mine.find_map(|l| l.label().filter(|l| l.contains(": ")).map(str::to_string))
+        })
+    };
+    assert_eq!(chosen(&mut ui).as_deref(), Some("Status: PAID"));
+    ui.click("row-search");
+    ui.press("down");
+    ui.press("shift-f10");
+    ui.until_text("Copy the value");
+    ui.press("escape");
+    ui.until_gone("Copy the value");
+}
+
+#[gpui_kit::test]
+fn small_things_of_the_fourth_review(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    // Esc clears the search of the table list.
+    ui.press("cmd-f");
+    ui.input("Order");
+    ui.press("escape");
+    ui.until("every table", |w, _| w.try_find("table-Customers").is_some());
+    // From a value to the rows, and the first missing value gets the keyboard.
+    write(
+        &mut ui,
+        "SELECT Status FROM Orders WHERE OrderId = @id AND Total > @min",
+    );
+    ui.press("cmd-enter");
+    ui.until("why", |w, _| w.try_find("param-problem-id").is_some());
+    ui.input("ORD-1000001");
+    ui.click("param-min");
+    ui.input("1");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "1 row");
+    ui.press("cmd-j");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "DELIVERED");
+    // A tab with changes says so.
+    write(&mut ui, ONE_ORDER);
+    ui.press("cmd-enter");
+    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    open_table(&mut ui, "Customers");
+    assert!(ui.labels_of(Role::Label).iter().any(|l| l == "not saved"));
+}
+
+#[gpui_kit::test]
+fn cmd_k_finds_what_can_be_done_with_a_backup(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    page(&mut ui, "Backups of orders");
+    ui.settle();
+    ui.press("down");
+    ui.press("down");
+    find_anything(&mut ui, "restore");
+    ui.press("enter");
+    ui.until("the question", |w, _| {
+        w.elements()
+            .iter()
+            .any(|e| e.label().is_some_and(|l| l.starts_with("Restore ")))
+    });
 }

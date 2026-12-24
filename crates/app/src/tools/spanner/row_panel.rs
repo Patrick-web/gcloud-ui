@@ -9,13 +9,14 @@ use cloud_core::spanner::value::{Shown, Type, Zone, literal, plain};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, Role,
-    SharedString, Subscription, TestSupportExt as _, Window, div, list, px, relative, rems,
+    App, ClickEvent, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
+    ListState, Pixels, Point, Role, SharedString, Subscription, TestSupportExt as _, Window, anchored, deferred, div,
+    list, px, relative, rems,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -50,6 +51,8 @@ pub struct RowPanel {
     cursor: Option<usize>,
     scroll: ListState,
     focus: FocusHandle,
+    /// Opened from the keyboard, at this place.
+    open_menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -61,6 +64,7 @@ impl RowPanel {
         let subscriptions = vec![cx.subscribe(&search, |this: &mut Self, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
                 this.folded_in_search.clear();
+                this.cursor = None;
                 this.arrange(cx);
                 this.scroll.scroll_to_reveal_item(0);
             }
@@ -74,6 +78,7 @@ impl RowPanel {
             cursor: None,
             scroll: ListState::new(0, ListAlignment::Top, px(300.)),
             focus: cx.focus_handle(),
+            open_menu: None,
             _subscriptions: subscriptions,
         }
     }
@@ -98,6 +103,39 @@ impl RowPanel {
         self.scroll.reset(self.lines.len());
         // The next row opens at the same place.
         self.scroll.scroll_to(top);
+        cx.notify();
+    }
+
+    /// Starts at the line of this column.
+    pub fn reveal(&mut self, column: usize, cx: &mut Context<Self>) {
+        let at = self.lines.iter().position(|l| l.column == column && l.path.is_empty());
+        self.cursor = at;
+        // The first columns are in view anyway, with what is around them.
+        let top = at.filter(|i| *i > 6).unwrap_or(0);
+        self.scroll.scroll_to(ListOffset {
+            item_ix: top,
+            offset_in_item: px(0.),
+        });
+        cx.notify();
+    }
+
+    /// The menu of the line at the cursor, from the keyboard.
+    fn keyboard_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.cursor else { return };
+        let Some(b) = self.scroll.bounds_for_item(index) else {
+            return;
+        };
+        let (view, back) = (cx.entity(), self.focus.clone());
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            self.menu(index, menu.action_context(back.clone()), &view)
+        });
+        let closed = cx.subscribe_in(&menu, window, move |this, _, _: &DismissEvent, window, cx| {
+            this.open_menu = None;
+            back.focus(window, cx);
+            cx.notify();
+        });
+        menu.focus_handle(cx).focus(window, cx);
+        self.open_menu = Some((menu, Point::new(b.left() + px(24.), b.bottom()), closed));
         cx.notify();
     }
 
@@ -307,7 +345,6 @@ impl RowPanel {
                             .flex_1()
                             .child(
                                 div()
-                                    .truncate()
                                     .text_sm()
                                     .when(line.path.is_empty(), |n| n.font_weight(gpui_kit::FontWeight::MEDIUM))
                                     .when(!line.path.is_empty(), |n| n.text_color(theme.muted_foreground))
@@ -414,6 +451,7 @@ impl Render for RowPanel {
             }))
             .on_action(cx.listener(|_, _: &NextRow, _, cx| cx.emit(PanelEvent::Step(1))))
             .on_action(cx.listener(|_, _: &PreviousRow, _, cx| cx.emit(PanelEvent::Step(-1))))
+            .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| this.keyboard_menu(window, cx)))
             .on_action(cx.listener(|_, _: &Stop, _, cx| cx.emit(PanelEvent::Close)))
             .on_action(cx.listener(|this, _: &CopyValue, _, cx| {
                 let text = this.cursor.and_then(|i| this.text_of(this.lines.get(i)?));
@@ -478,6 +516,15 @@ impl Render for RowPanel {
                     .size_full(),
                 )
                 .child(Scrollbar::vertical(&self.scroll))
+            }))
+            .children(self.open_menu.as_ref().map(|(menu, at, _)| {
+                deferred(
+                    anchored()
+                        .position(*at)
+                        .snap_to_window_with_margin(px(8.))
+                        .child(menu.clone()),
+                )
+                .with_priority(1)
             }))
     }
 }

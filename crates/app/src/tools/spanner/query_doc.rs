@@ -323,8 +323,11 @@ impl QueryDoc {
 
     /// Some of these changes are in the open transaction already.
     fn repeats(&self, jobs: &[Job], cx: &App) -> bool {
-        let open = &self.session.read(cx).open;
-        open.as_ref().is_some_and(|o| o.not_yet(jobs).len() < jobs.len())
+        let session = self.session.read(cx);
+        let changes = jobs.iter().any(|j| j.kind.is_change());
+        let stopped = changes && session.holds_changes() && session.stopped_at().is_some();
+        let open = session.open.as_ref();
+        open.is_some_and(|o| stopped || o.not_yet(jobs).len() < jobs.len())
     }
 
     /// A list that is run again would make its first changes twice. One statement on its own is
@@ -335,9 +338,16 @@ impl QueryDoc {
         };
         let rest = open.not_yet(&jobs);
         let twice = plural((jobs.len() - rest.len()) as i128, "change", "changes");
-        let ask = Confirm::new("Some of this is in the open transaction already", "").text(format!(
-            "{twice} of this list worked before and would be made a second time."
-        ));
+        let fresh = rest.len() == jobs.len();
+        let ask = match fresh {
+            false => Confirm::new("Some of this is in the open transaction already", "").text(format!(
+                "{twice} of this list worked before and would be made a second time."
+            )),
+            true => Confirm::new("The open transaction holds changes of the list that stopped", "").text(format!(
+                "It holds {}. These statements would come on top of them.",
+                open.summary()
+            )),
+        };
         let (view, all) = (cx.entity(), jobs);
         let anew = {
             let view = view.clone();
@@ -353,7 +363,12 @@ impl QueryDoc {
         if rest.is_empty() {
             ask.action(every).ask(anew, window, cx);
         } else {
-            ask.action("Run only the rest").or(every, anew).ask(
+            let on = if fresh {
+                "Run on top of them"
+            } else {
+                "Run only the rest"
+            };
+            ask.action(on).or(every, anew).ask(
                 move |window, cx| view.update(cx, |this, cx| this.start(rest.clone(), window, cx)),
                 window,
                 cx,
@@ -505,7 +520,7 @@ impl QueryDoc {
         let session = self.session.clone();
         Confirm::new(format!("Delete from {deleted} in production?"), "Commit")
             .text(format!(
-                "The transaction changes {}. After the commit they cannot be brought back.",
+                "The transaction changes {}. After the commit this cannot be undone.",
                 open.summary()
             ))
             .typed(deleted)
@@ -585,7 +600,8 @@ impl QueryDoc {
 
     /// From the SQL to the rows, and back.
     fn swap_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let writing = self.editor.focus_handle(cx).contains_focused(window, cx);
+        let writing =
+            self.editor.focus_handle(cx).contains_focused(window, cx) || self.params.read(cx).has_keyboard(window, cx);
         match self.session.read(cx).grid().cloned().filter(|_| writing) {
             Some(grid) => grid.update(cx, |g, cx| g.enter(window, cx)),
             None => self.write_on(window, cx),

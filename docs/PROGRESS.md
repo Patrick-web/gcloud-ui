@@ -1,20 +1,20 @@
 # Progress
 
-**Now:** stage 1, Spanner, step 6 "Independent review", round 4.
+**Now:** stage 1, Cloud Storage, step 1 "Think".
 
-**Just finished:** round 3 (`docs/reviews/spanner-3.md`) scored Keyboard 3 and the rest 4. Its nine findings are fixed test-first, and every fix was broken on purpose to see its test fail.
+**Just finished:** Spanner is closed. Round 4 (`docs/reviews/spanner-4.md`) scored 4 on everything, its medium findings are fixed test-first, 135 of 135 behaviours pass, and the client agrees with Google's own emulator.
 
-**Next action:** read `docs/reviews/spanner-4.md` when it is there. It is the last round: fix what it finds, write down what stays open, close Spanner (step 7), then start Cloud Storage with step 1.
+**Next action:** write `docs/tools/storage.md`, then list its behaviours in `docs/tools.json`.
 
-The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
+`scripts/check.sh` still ends in CHECK FAIL, only because foundation F027 (switching between two tools) needs a second tool.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | 6 of 7, review passed in round 3 |
-| spanner | 6 of 7, round 4 under way |
-| storage | not started |
+| foundation | 6 of 7, review passed in round 3, F027 waits for Cloud Storage |
+| spanner | closed, review passed in round 4 |
+| storage | 1 of 7 |
 
 ## Decisions for the user to check
 
@@ -27,4 +27,7 @@ The foundation closes together with Spanner and Cloud Storage: F024, F026 and F0
 
 ## Open problems
 
-None yet.
+Small leftovers of Spanner's last review, none of them loses data:
+
+1. At 1000x700 with the text at 150%, a tab with unsaved changes has little room: its name and "not saved" are cut.
+2. An export that is broken off can leave a file ending in `.part` next to the chosen name.

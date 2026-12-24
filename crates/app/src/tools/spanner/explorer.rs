@@ -531,6 +531,16 @@ impl Render for Explorer {
             .bg(cx.theme().sidebar)
             .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &Stop, window, cx| {
+                // First the search, then what is running.
+                if this.search.read(cx).value().is_empty() {
+                    cx.propagate();
+                } else {
+                    this.search.update(cx, |s, cx| s.set_value("", window, cx));
+                    this.arrange(cx);
+                    cx.notify();
+                }
+            }))
             .on_action(cx.listener(|this, _: &OpenCursor, _, cx| this.at_cursor(true, true, cx)))
             .on_action(cx.listener(|this, _: &LookAtCursor, _, cx| this.at_cursor(false, false, cx)))
             .on_action(cx.listener(|this, _: &FoldCursor, _, cx| this.fold_at_cursor(true, cx)))

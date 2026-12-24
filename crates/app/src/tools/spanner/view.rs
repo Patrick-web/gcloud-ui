@@ -21,7 +21,7 @@ use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, Role, ScrollHandle, Subscription,
@@ -561,7 +561,7 @@ impl SpannerView {
     /// Reads again what is looked at: the rows of the table in front, and the lists.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Page::Table(doc)) = self.page() {
-            doc.clone().update(cx, |d, cx| d.reload(cx));
+            doc.clone().update(cx, |d, cx| d.refresh(cx));
         }
         if let Some(Page::Place(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.reload(cx));
@@ -695,6 +695,18 @@ impl SpannerView {
                     h_flex()
                         .pr_1()
                         .gap_1()
+                        .when(unsaved, |s| {
+                            s.child(
+                                div()
+                                    .id(ui::id(format!("tab-unsaved-{id}")))
+                                    .test_support()
+                                    .role(Role::Label)
+                                    .aria_label("not saved")
+                                    .text_xs()
+                                    .text_color(cx.theme().warning)
+                                    .child("not saved"),
+                            )
+                        })
                         .when(!t.keep, |s| {
                             // The font has no italics, so a word says it.
                             s.child(
