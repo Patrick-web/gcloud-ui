@@ -30,3 +30,8 @@ Done: all four set to `false`, then back to `true` only with a test that reprodu
 ## 5. 2026-12-24: use GPUI Kit's Editor for SQL (from the user)
 
 The SQL editor is GPUI Kit's own `Editor` with `EditorState` (https://gpui-kit.com/component/editor.md), not a custom text editor or a plain `Textarea`. Use its completion, hover, decorations and search for S054, S055 and S063. Its SQL grammar is a general one, so check how it colours GoogleSQL (`@{...}` hints, `STRUCT<...>`, `ARRAY<...>`, backtick names, `THEN RETURN`, `@param`). `ShowCompletions` and `ShowHover` have no default shortcut, so bind them. If the Editor can't do something, record it in `docs/decisions` before working around it.
+
+## 6. 2026-12-24 09:28: review round 3 before closing the foundation
+
+Round 2 scored States and Safety 3, so the brief asks for round 3 by another fresh subagent, after the photos are retaken. Ask it to try findings 1 to 4 and 8 again in the running app at 1000x700 and at 150%: the test for 8 checks only the cutting function, not the title bar. You can continue Spanner's core meanwhile, but no Spanner screen before the foundation passes.
+The Spanner core arrived as one commit of 3,763 lines. Commit per group (filters, paging, plans), as in note 1.

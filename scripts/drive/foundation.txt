@@ -22,6 +22,8 @@ click id:sign-in
 !restart
 !until 5 id:checking
 !snap foundation/checking-login
+!until 10 id:slow-check
+!photo foundation/checking-login-slow
 
 # At work
 !login in
@@ -77,6 +79,17 @@ key escape
 key cmd-r
 !until 5 id:trouble
 !photo foundation/session-expired
+key cmd-p
+type northwind staging
+key enter
+!until 5 id:sign-in
+!photo foundation/session-expired-elsewhere
+key cmd-k
+!snap foundation/palette-session-expired
+key escape
+key cmd-p
+key enter
+!until 5 id:trouble-action
 !faults clear
 click id:trouble-action
 !gone 10 id:trouble
