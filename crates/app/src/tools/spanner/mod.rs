@@ -1,13 +1,18 @@
 mod actions;
+mod assist;
 mod catalog;
 mod explorer;
 mod export;
 mod filters;
 mod grid;
+mod params;
 mod picker;
+mod plan_view;
 mod query_doc;
 mod read_as;
+mod results;
 mod row_panel;
+mod session;
 mod state;
 mod table_doc;
 mod view;
@@ -91,4 +96,6 @@ pub enum DocEvent {
         database: String,
         sql: String,
     },
+    /// A query was kept under this name.
+    Saved(String),
 }

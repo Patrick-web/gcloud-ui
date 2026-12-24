@@ -1,0 +1,284 @@
+//! The form for `@name` in a query: a type, a value or NULL for each.
+
+use super::Common;
+use crate::ui;
+use cloud_core::spanner::request::Param;
+use cloud_core::spanner::sql::params;
+use cloud_core::spanner::value::Type;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{Context, Entity, EventEmitter, Role, Subscription, TestSupportExt as _, Window, div, rems};
+use serde_json::Value;
+
+const TYPES: [&str; 13] = [
+    "STRING",
+    "INT64",
+    "BOOL",
+    "FLOAT64",
+    "NUMERIC",
+    "DATE",
+    "TIMESTAMP",
+    "JSON",
+    "BYTES",
+    "UUID",
+    "ARRAY<STRING>",
+    "ARRAY<INT64>",
+    "ARRAY<DATE>",
+];
+
+struct Row {
+    param: Param,
+    /// From the query, or chosen.
+    kind: Type,
+    input: Entity<InputState>,
+    problem: Option<String>,
+    _events: Subscription,
+}
+
+/// A value was changed.
+pub struct ParamsChanged;
+
+pub struct ParamForm {
+    common: Common,
+    sql: String,
+    database: String,
+    rows: Vec<Row>,
+    /// Values of names that are not in the text now, in case they come back.
+    away: Vec<Param>,
+}
+
+impl EventEmitter<ParamsChanged> for ParamForm {}
+
+impl ParamForm {
+    pub fn new(common: Common, known: Vec<Param>) -> Self {
+        Self {
+            common,
+            sql: String::new(),
+            database: String::new(),
+            rows: vec![],
+            away: known,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// Everything that was filled in, also for names that are gone from the text.
+    pub fn filled(&self) -> Vec<Param> {
+        let here = self.rows.iter().map(|r| r.param.clone());
+        here.chain(self.away.iter().cloned())
+            .filter(|p| !p.text.is_empty() || p.null || !p.kind.is_empty())
+            .collect()
+    }
+
+    /// Follows the text, its database and the schema.
+    pub fn follow(&mut self, sql: &str, database: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.sql = sql.to_string();
+        self.database = database.to_string();
+        let names = params(sql);
+        let same = names.len() == self.rows.len() && names.iter().zip(&self.rows).all(|(n, r)| *n == r.param.name);
+        if !same {
+            let mut old: Vec<Row> = std::mem::take(&mut self.rows);
+            for name in names {
+                let row = match old.iter().position(|r| r.param.name == name) {
+                    Some(i) => old.remove(i),
+                    None => self.new_row(name, window, cx),
+                };
+                self.rows.push(row);
+            }
+            self.away.extend(old.into_iter().map(|r| r.param));
+            cx.notify();
+        }
+        self.read_types(window, cx);
+    }
+
+    fn new_row(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) -> Row {
+        let param = match self.away.iter().position(|p| p.name == name) {
+            Some(i) => self.away.remove(i),
+            None => Param {
+                name: name.clone(),
+                ..Default::default()
+            },
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(param.text.clone()));
+        let events = cx.subscribe(&input, move |this: &mut Self, input, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Change)
+                && let Some(row) = this.rows.iter_mut().find(|r| r.param.name == name)
+            {
+                row.param.text = input.read(cx).value().to_string();
+                row.problem = None;
+                cx.emit(ParamsChanged);
+                cx.notify();
+            }
+        });
+        Row {
+            param,
+            kind: Type::String,
+            input,
+            problem: None,
+            _events: events,
+        }
+    }
+
+    fn read_types(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let schema = self.common.catalog.read(cx).ready_schema(&self.database);
+        for row in &mut self.rows {
+            let kind = row.param.kind(&self.sql, schema.as_deref());
+            if kind != row.kind {
+                let hint = hint(&kind);
+                row.input.update(cx, |i, cx| i.set_placeholder(hint, window, cx));
+                row.kind = kind;
+                cx.notify();
+            }
+        }
+    }
+
+    fn edit(&mut self, name: &str, cx: &mut Context<Self>, edit: impl FnOnce(&mut Param)) {
+        if let Some(row) = self.rows.iter_mut().find(|r| r.param.name == name) {
+            edit(&mut row.param);
+            row.problem = None;
+            cx.emit(ParamsChanged);
+            cx.notify();
+        }
+    }
+
+    /// The typed values for these names. The first wrong one is pointed out and gets the keyboard.
+    pub fn values(
+        &mut self,
+        names: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<(String, Type, Value)>> {
+        let mut out = vec![];
+        let mut wrong = None;
+        for row in self.rows.iter_mut().filter(|r| names.contains(&r.param.name)) {
+            match row.param.value(&row.kind) {
+                Ok(v) => out.push((row.param.name.clone(), row.kind.clone(), v)),
+                Err(e) => {
+                    row.problem = Some(e);
+                    wrong.get_or_insert(row.input.clone());
+                }
+            }
+        }
+        cx.notify();
+        match wrong {
+            Some(input) => {
+                input.update(cx, |i, cx| i.focus(window, cx));
+                None
+            }
+            None => Some(out),
+        }
+    }
+}
+
+fn hint(kind: &Type) -> &'static str {
+    match kind {
+        Type::String => "text",
+        Type::Int64 => "123",
+        Type::Bool => "true or false",
+        Type::Float64 | Type::Float32 | Type::Numeric => "12.5",
+        Type::Date => "2024-05-31",
+        Type::Timestamp => "2024-05-31T08:00:00Z",
+        Type::Json => "{\"name\": 1}",
+        Type::Bytes => "base64",
+        Type::Array(_) => "[\"one\", \"two\"]",
+        _ => "value",
+    }
+}
+
+impl Render for ParamForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity();
+        let rows = self.rows.iter().map(|row| {
+            let name = row.param.name.clone();
+            let kind = row.kind.name();
+            let (chosen, null) = (!row.param.kind.is_empty(), row.param.null);
+            let (menu_view, null_view, null_name) = (view.clone(), view.clone(), name.clone());
+            let menu_name = name.clone();
+            let shown = kind.clone();
+            h_flex()
+                .gap_2()
+                .flex_wrap()
+                .child(
+                    div()
+                        .w(rems(9.))
+                        .truncate()
+                        .text_xs()
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .child(format!("@{name}")),
+                )
+                .child(
+                    Button::new(ui::id(format!("param-type-{name}")))
+                        .small()
+                        .outline()
+                        .label(kind.clone())
+                        .accessibility_label(format!("Type of @{name}, {kind}"))
+                        .dropdown_caret(true)
+                        .dropdown_menu(move |menu, _, _| {
+                            let item = |label: String, value: String, on: bool| {
+                                let (view, name) = (menu_view.clone(), menu_name.clone());
+                                PopupMenuItem::new(label).checked(on).on_click(move |_, window, cx| {
+                                    view.update(cx, |this, cx| {
+                                        this.edit(&name, cx, |p| p.kind = value.clone());
+                                        this.read_types(window, cx);
+                                    })
+                                })
+                            };
+                            let menu = menu
+                                .item(item("As the query needs".into(), String::new(), !chosen))
+                                .separator();
+                            TYPES.iter().fold(menu, |menu, t| {
+                                menu.item(item(t.to_string(), t.to_string(), chosen && *t == shown))
+                            })
+                        }),
+                )
+                .child(
+                    div().w(rems(18.)).child(
+                        Input::new(&row.input)
+                            .id(ui::id(format!("param-{name}")))
+                            .small()
+                            .disabled(null)
+                            .aria_label(format!("Value of @{name}")),
+                    ),
+                )
+                .child(
+                    Checkbox::new(ui::id(format!("param-null-{name}")))
+                        .label("NULL")
+                        .accessibility_label(format!("@{name} is NULL"))
+                        .checked(null)
+                        .on_click(move |on, _, cx| {
+                            let on = *on;
+                            null_view.update(cx, |this, cx| this.edit(&null_name, cx, |p| p.null = on))
+                        }),
+                )
+                .children(row.problem.clone().map(|p| {
+                    div()
+                        .id(ui::id(format!("param-problem-{name}")))
+                        .test_support()
+                        .role(Role::Status)
+                        .aria_label(p.clone())
+                        .text_sm()
+                        .text_color(cx.theme().danger)
+                        .child(p)
+                }))
+        });
+        v_flex()
+            .id("params")
+            .test_support()
+            .role(Role::Group)
+            .aria_label("Parameters")
+            .px_3()
+            .py_2()
+            .gap_1()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .max_h(rems(12.))
+            .overflow_y_scroll()
+            .children(rows.collect::<Vec<_>>())
+    }
+}

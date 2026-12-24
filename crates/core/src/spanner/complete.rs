@@ -157,6 +157,142 @@ pub fn offers(sql: &str, cursor: usize, schema: Option<&Schema>) -> (Range<usize
     (range, rank(out, word))
 }
 
+/// What a part of the text is, for its colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paint {
+    Keyword,
+    Type,
+    Function,
+    Name,
+    Param,
+    Hint,
+    String,
+    Number,
+    Comment,
+}
+
+const TYPES: &[&str] = &[
+    "ARRAY",
+    "BOOL",
+    "BYTES",
+    "DATE",
+    "FLOAT32",
+    "FLOAT64",
+    "INT64",
+    "INTERVAL",
+    "JSON",
+    "NUMERIC",
+    "STRING",
+    "STRUCT",
+    "TIMESTAMP",
+    "TOKENLIST",
+    "UUID",
+];
+
+/// The parts of GoogleSQL text that have a colour, from start to end.
+pub fn paint(sql: &str) -> Vec<(Range<usize>, Paint)> {
+    let all = tokens(sql);
+    let mut hint = 0;
+    let mut out = vec![];
+    for (i, t) in all.iter().enumerate() {
+        let text = t.text(sql);
+        let next = all.get(i + 1).map(|n| n.text(sql)).unwrap_or_default();
+        let before = i.checked_sub(1).map(|b| all[b].text(sql)).unwrap_or_default();
+        if hint > 0 || (text == "@" && next == "{") || text == "@{" {
+            hint += usize::from(text.ends_with('{'));
+            hint = match text {
+                "@" => 1,
+                "{" if before == "@" => 1,
+                "}" => 0,
+                _ => hint,
+            };
+            out.push((t.range.clone(), Paint::Hint));
+            continue;
+        }
+        let paint = match t.kind {
+            TokenKind::Comment => Paint::Comment,
+            TokenKind::String => Paint::String,
+            TokenKind::Number => Paint::Number,
+            TokenKind::Param => Paint::Param,
+            TokenKind::QuotedName => Paint::Name,
+            TokenKind::Word => {
+                let up = text.to_ascii_uppercase();
+                let word = keywords().any(|k| k == up);
+                if before == "." {
+                    Paint::Name
+                } else if TYPES.contains(&up.as_str()) && next != "(" {
+                    Paint::Type
+                } else if next == "(" && (!word || matches!(up.as_str(), "IF" | "CAST" | "EXTRACT")) {
+                    Paint::Function
+                } else if word {
+                    Paint::Keyword
+                } else {
+                    Paint::Name
+                }
+            }
+            _ => continue,
+        };
+        out.push((t.range.clone(), paint));
+    }
+    out
+}
+
+/// What the name at this place is: the part of the text, a title and lines about it.
+pub fn about(sql: &str, at: usize, schema: Option<&Schema>) -> Option<(Range<usize>, String, Vec<String>)> {
+    let all = tokens(sql);
+    let i = all
+        .iter()
+        .position(|t| t.range.contains(&at))
+        .or_else(|| all.iter().position(|t| t.range.end == at))?;
+    let t = &all[i];
+    if !matches!(t.kind, TokenKind::Word | TokenKind::QuotedName) {
+        return None;
+    }
+    let name = t.name(sql);
+    let next = all.get(i + 1).map(|n| n.text(sql)).unwrap_or_default();
+    if next == "(" {
+        let (f, d) = FUNCTIONS.iter().find(|(f, _)| f.eq_ignore_ascii_case(&name))?;
+        return Some((t.range.clone(), f.to_string(), vec![d.to_string()]));
+    }
+    let schema = schema?;
+    let before = |back: usize| i.checked_sub(back).map(|b| all[b].name(sql)).unwrap_or_default();
+    let owner = if i >= 2 && all[i - 1].text(sql) == "." {
+        before(2)
+    } else {
+        String::new()
+    };
+    let full = if owner.is_empty() {
+        name.clone()
+    } else {
+        format!("{owner}.{name}")
+    };
+    if let Some(t2) = schema.table(&full) {
+        let mut lines = vec![match t2.kind {
+            TableKind::View => format!("View with {} columns", t2.columns.len()),
+            _ => format!("Table with {} columns", t2.columns.len()),
+        }];
+        let key: Vec<&str> = t2.key.iter().map(|k| k.column.as_str()).collect();
+        if !key.is_empty() {
+            lines.push(format!("Key: {}", key.join(", ")));
+        }
+        return Some((t.range.clone(), t2.name.clone(), lines));
+    }
+    let statement = statement_at(sql, at).map(|r| &sql[r]).unwrap_or(sql);
+    let used = tables_used(statement);
+    let (table, c) = used
+        .iter()
+        .filter(|(table, alias)| {
+            owner.is_empty() || alias.eq_ignore_ascii_case(&owner) || table.eq_ignore_ascii_case(&owner)
+        })
+        .filter_map(|(table, _)| schema.table(table))
+        .find_map(|t| Some((t, t.column(&name)?)))?;
+    let mut lines = vec![format!("{}{}", c.written, if c.nullable { "" } else { " NOT NULL" })];
+    if table.is_key(&c.name) {
+        lines.push("Part of the key".into());
+    }
+    Some((t.range.clone(), format!("{}.{}", table.name, c.name), lines))
+}
+
 fn table_offer(label: &str, insert: String, kind: TableKind) -> Offer {
     Offer {
         label: label.to_string(),
@@ -199,6 +335,38 @@ fn rank(mut offers: Vec<Offer>, word: &str) -> Vec<Offer> {
 mod tests {
     use super::super::schema::tests::shop;
     use super::*;
+
+    #[test]
+    fn google_sql_has_its_own_colours() {
+        let sql = "SELECT @{x=1} a.Order, CAST(@p AS STRUCT<n STRING>), `Group`, COUNT(*) FROM T -- end";
+        let seen: Vec<_> = paint(sql).into_iter().map(|(r, p)| (&sql[r], p)).collect();
+        let is = |text: &str| seen.iter().find(|(t, _)| *t == text).map(|(_, p)| *p);
+        assert_eq!(is("SELECT"), Some(Paint::Keyword));
+        assert_eq!(is("x"), Some(Paint::Hint));
+        assert_eq!(is("}"), Some(Paint::Hint));
+        assert_eq!(is("a"), Some(Paint::Name), "the hint has ended");
+        assert_eq!(is("Order"), Some(Paint::Name), "after a dot it is a column");
+        assert_eq!(is("CAST"), Some(Paint::Function));
+        assert_eq!(is("COUNT"), Some(Paint::Function));
+        assert_eq!(is("@p"), Some(Paint::Param));
+        assert_eq!((is("STRUCT"), is("STRING")), (Some(Paint::Type), Some(Paint::Type)));
+        assert_eq!(is("`Group`"), Some(Paint::Name));
+        assert_eq!(is("-- end"), Some(Paint::Comment));
+    }
+
+    #[test]
+    fn a_name_is_explained() {
+        let s = shop();
+        let sql = "SELECT o.Id, COUNT(*) FROM Orders AS o";
+        let (_, title, lines) = about(sql, sql.find("Orders").unwrap(), Some(&s)).unwrap();
+        assert_eq!(title, "Orders");
+        assert!(lines[1].starts_with("Key: "), "{lines:?}");
+        let (range, title, lines) = about(sql, sql.find("Id").unwrap(), Some(&s)).unwrap();
+        assert_eq!((&sql[range], title.as_str()), ("Id", "Orders.Id"));
+        assert!(lines[0].contains("INT64"), "{lines:?}");
+        assert_eq!(about(sql, sql.find("COUNT").unwrap(), None).unwrap().1, "COUNT");
+        assert!(about(sql, 0, Some(&s)).is_none());
+    }
 
     /// `|` marks the cursor.
     fn at(text: &str) -> (String, Vec<String>) {

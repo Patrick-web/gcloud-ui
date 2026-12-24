@@ -3,7 +3,7 @@
 pub mod actions;
 mod commands;
 mod palette;
-mod questions;
+pub mod questions;
 mod settings_view;
 mod setup;
 mod shortcuts;

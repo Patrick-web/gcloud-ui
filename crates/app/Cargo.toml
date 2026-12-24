@@ -18,6 +18,8 @@ cloud-core.workspace = true
 cloud-gcp.workspace = true
 futures.workspace = true
 gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
+# The types that the kit's editor takes for completion and hover.
+lsp-types = "0.97"
 serde.workspace = true
 serde_json.workspace = true
 time = { version = "0.3", features = ["local-offset", "formatting"] }

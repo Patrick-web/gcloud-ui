@@ -2,6 +2,7 @@
 
 use cloud_core::spanner::filter::Filter;
 use cloud_core::spanner::page::Sort;
+use cloud_core::spanner::request::Param;
 use cloud_core::spanner::schema::{Schema, TableKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -39,6 +40,9 @@ pub struct Tab {
     /// The saved query it came from.
     #[serde(default)]
     pub saved_as: Option<String>,
+    /// What was filled in for the `@names` of a query.
+    #[serde(default)]
+    pub params: Vec<Param>,
 }
 
 /// The open tabs, in order.
@@ -103,6 +107,7 @@ impl Tabs {
             filters: vec![],
             sort: None,
             saved_as: None,
+            params: vec![],
         };
         let at = at.min(self.list.len());
         self.list.insert(at, tab);

@@ -1243,3 +1243,200 @@ fn a_nested_table_is_found_with_its_parents(cx: &mut TestAppContext) {
         ]
     );
 }
+
+// Queries
+
+/// A new query tab on the database in front, with this text.
+fn write(ui: &mut Ui, text: &str) {
+    ui.press("cmd-t");
+    ui.input(text);
+    assert_eq!(sql(ui), text);
+}
+
+/// What the footer says about the result.
+fn result(ui: &mut Ui) -> String {
+    ui.find("result-status")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn a_query_shows_its_rows_the_time_and_where_they_came_from(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-enter");
+    ui.until("the rows", |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().unwrap().starts_with("7 rows"))
+    });
+    let said = result(&mut ui);
+    assert!(
+        said.contains(" ms") && said.contains("from orders") && said.contains("read "),
+        "{said}"
+    );
+    assert!(ui.shows("Name"));
+}
+
+#[gpui_kit::test]
+fn the_statement_at_the_cursor_or_the_selection_runs(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 1 AS first; SELECT 2 AS second; SELECT 3 AS third");
+    ui.press("cmd-enter");
+    ui.until_label("Ran SELECT 3 AS third");
+    ui.press("cmd-up");
+    ui.press("cmd-enter");
+    ui.until_label("Ran SELECT 1 AS first");
+    assert_eq!(
+        ui.labels_of(Role::Tab)
+            .iter()
+            .filter(|l| l.starts_with("Result"))
+            .count(),
+        0
+    );
+    ui.press("cmd-a");
+    ui.press("cmd-enter");
+    ui.until_text("Result 3");
+}
+
+#[gpui_kit::test]
+fn several_statements_give_a_result_each_and_stop_at_a_failure(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 1 AS a; SELECT * FROM Nowhere; SELECT 3 AS c");
+    ui.press("cmd-shift-enter");
+    ui.until_text("Result 2, failed");
+    let seen: Vec<String> = ui
+        .labels_of(Role::Tab)
+        .into_iter()
+        .filter(|l| l.starts_with("Result"))
+        .collect();
+    assert_eq!(seen, ["Result 1, 1 row", "Result 2, failed", "Result 3, not run"]);
+    ui.until_text("Table not found: Nowhere");
+    ui.click_role(Role::Tab, "Result 3, not run");
+    ui.until_text("A statement before it failed");
+    ui.click_role(Role::Tab, "Result 1, 1 row");
+    ui.until("the first", |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().unwrap().starts_with("1 row "))
+    });
+}
+
+#[gpui_kit::test]
+fn a_running_query_keeps_the_old_rows_and_can_be_stopped(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Name FROM Customers LIMIT 7");
+    ui.press("cmd-enter");
+    ui.until("the rows", |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().unwrap().starts_with("7 rows"))
+    });
+    ui.fake.fault(Fault::new(SQL, FaultKind::Slow(60_000)));
+    let gone = ui.fake.abandoned().len();
+    ui.press("cmd-enter");
+    ui.until_text("Running");
+    assert!(ui.shows("Rows"), "the old rows are still there");
+    ui.press("escape");
+    ui.until_text("Stopped");
+    assert!(ui.shows("Rows"));
+    let started = std::time::Instant::now();
+    while ui.fake.abandoned().len() == gone {
+        assert!(started.elapsed().as_secs() < 5, "the server was not told");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    ui.fake.clear_faults();
+    ui.click_label("Run again");
+    ui.until("the rows", |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().unwrap().starts_with("7 rows"))
+    });
+}
+
+#[gpui_kit::test]
+fn rows_appear_while_others_still_come(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM Orders");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Drip(300)));
+    ui.press("cmd-enter");
+    ui.until("some rows", |w, _| {
+        w.try_find("result-status")
+            .is_some_and(|e| e.label().unwrap().starts_with("Running") && e.label().unwrap().contains("rows so far"))
+    });
+    ui.press("escape");
+    ui.until_text("Stopped");
+}
+
+#[gpui_kit::test]
+fn a_long_result_stops_at_ten_thousand_rows_and_goes_on_when_asked(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM Events");
+    ui.press("cmd-enter");
+    ui.until_text("First 10,000 rows");
+    ui.click_label("Load more");
+    ui.until_text("First 20,000 rows");
+}
+
+#[gpui_kit::test]
+fn a_lost_connection_keeps_the_rows_and_says_that_some_are_missing(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM Orders");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Cut));
+    ui.press("cmd-enter");
+    ui.until_text("Not all rows came");
+    assert!(ui.shows("Rows"));
+    assert!(result(&mut ui).contains("incomplete"), "{}", result(&mut ui));
+}
+
+#[gpui_kit::test]
+fn a_mistake_in_the_sql_is_told_once_and_its_place_can_be_reached(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 1;\nSELECT *\nFROM Ordrs");
+    ui.press("cmd-enter");
+    ui.until_text("Table not found: Ordrs");
+    let said = ui.labels().iter().filter(|l| l.contains("Table not found")).count();
+    assert_eq!(said, 1);
+    assert!(!ui.shows("[at"), "the place is shown in words");
+    ui.click_label("Line 3, column 6");
+    ui.input("Orders");
+    assert_eq!(
+        sql(&mut ui),
+        "SELECT 1;\nSELECT *\nFROM Orders",
+        "the wrong name was selected"
+    );
+}
+
+#[gpui_kit::test]
+fn queries_run_while_the_schema_is_not_there(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("orders/ddl", FaultKind::Forbidden));
+    let mut ui = Ui::start(with_database(PROD, "commerce-main", "orders"), None, fake, cx);
+    ui.press("cmd-t");
+    ui.input("SELECT 5 AS five");
+    ui.press("cmd-enter");
+    ui.until_text("from orders");
+}
+
+#[gpui_kit::test]
+fn each_query_tab_runs_on_its_own_database(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 1 AS a");
+    ui.press("cmd-o");
+    ui.until_text("warehouse in Commerce main");
+    ui.input("scratch");
+    ui.press("enter");
+    ui.until_text("Database scratch in Commerce main");
+    write(&mut ui, "SELECT 2 AS b");
+    ui.press("cmd-enter");
+    ui.until_text("from scratch");
+    ui.press("ctrl-shift-tab");
+    ui.until_text("Runs in orders");
+    ui.press("cmd-enter");
+    ui.until_text("from orders");
+    // Another choice in this tab leaves the other one alone, and says where the rows came from.
+    ui.click("query-database");
+    ui.until_text("warehouse in Commerce main");
+    ui.input("warehouse");
+    ui.press("enter");
+    ui.until_text("Runs in warehouse");
+    assert!(ui.shows("from orders"), "the rows are still those of orders");
+    ui.press("ctrl-tab");
+    ui.until_text("Runs in scratch");
+}

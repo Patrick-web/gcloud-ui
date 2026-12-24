@@ -1,0 +1,338 @@
+//! What a query tab shows under its editor.
+
+use super::export::{self, Rows};
+use super::grid::zone;
+use super::query_doc::QueryDoc;
+use super::session::{Outcome, Phase};
+use super::table_doc::zone_button;
+use super::{plan_view, session};
+use crate::ui::{self, handler, on_click, states};
+use cloud_core::ErrorKind;
+use cloud_core::format::{duration_ms, plural, short_name};
+use cloud_core::spanner::request::{explain, line_and_column};
+use cloud_gcp::spanner::{Mode, Query};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, Role, TestSupportExt as _, Window, div, rems};
+
+/// The statement on one line.
+fn line(sql: &str) -> String {
+    sql.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn status(o: &Outcome, clock: String) -> String {
+    let rows = plural(o.held as i128, "row", "rows");
+    let time = duration_ms(o.elapsed_ms());
+    let from = short_name(&o.database);
+    match &o.phase {
+        Phase::Waiting => "Waiting".into(),
+        Phase::Running if o.held > 0 => format!("Running · {rows} so far · {time}"),
+        Phase::Running => format!("Running · {time}"),
+        Phase::Held => format!("First {rows} · {time} · from {from} · read {clock}"),
+        Phase::Done if o.job.mode == Mode::Plan => format!("Plan, nothing ran · {time} · from {from}"),
+        Phase::Done => format!("{rows} · {time} · from {from} · read {clock}"),
+        Phase::Failed(_) | Phase::Stopped if o.held > 0 => {
+            format!("{rows}, incomplete · {time} · from {from} · read {clock}")
+        }
+        Phase::Failed(_) => format!("Failed · {time} · in {from}"),
+        Phase::Stopped => format!("Stopped · {time} · in {from}"),
+        Phase::NotRun => "Not run".into(),
+    }
+}
+
+impl QueryDoc {
+    pub(super) fn render_results(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let session = self.session.read(cx);
+        let o = session.current()?;
+        let both = o.plan.is_some() && o.grid.is_some();
+        let several = session.outcomes.len() > 1;
+        let names: Vec<String> = session.outcomes.iter().map(Outcome::words).collect();
+        let shown = session.shown;
+        let (tabs, pages) = (self.session.clone(), cx.entity());
+        let plan_shown = self.plan_shown;
+        let head = (several || both).then(|| {
+            h_flex()
+                .px_3()
+                .pt_1()
+                .gap_2()
+                .when(several, |h| {
+                    h.child(
+                        TabBar::new("results")
+                            .underline()
+                            .small()
+                            .selected_index(shown)
+                            .children(names.iter().enumerate().map(|(i, words)| {
+                                Tab::new()
+                                    .label(format!("{} · {words}", i + 1))
+                                    .aria_label(format!("Result {}, {words}", i + 1))
+                            }))
+                            .on_click(move |i, _, cx| tabs.update(cx, |s, cx| s.show(*i, cx))),
+                    )
+                })
+                .child(div().flex_1())
+                .when(both, |h| {
+                    h.child(
+                        TabBar::new("result-pages")
+                            .segmented()
+                            .small()
+                            .selected_index(usize::from(plan_shown))
+                            .children(["Rows", "Plan"].map(|name| Tab::new().label(name).aria_label(name)))
+                            .on_click(move |i, _, cx| {
+                                let plan = *i == 1;
+                                pages.update(cx, |this, cx| {
+                                    this.plan_shown = plan;
+                                    cx.notify();
+                                })
+                            }),
+                    )
+                })
+        });
+        let body = self.render_outcome(window, cx);
+        Some(
+            v_flex()
+                .size_full()
+                .children(head)
+                .child(div().flex_1().min_h_0().child(body))
+                .child(self.render_status(window, cx))
+                .into_any_element(),
+        )
+    }
+
+    fn render_outcome(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let session = self.session.read(cx);
+        let Some(o) = session.current() else {
+            return div().into_any_element();
+        };
+        let again = handler(cx, |this: &mut Self, window, cx| this.run_again(window, cx));
+        if let Some(plan) = o.plan.as_ref().filter(|_| self.plan_shown || o.grid.is_none()) {
+            return plan_view::draw(plan, cx).into_any_element();
+        }
+        let grid = session.grid().cloned();
+        if grid.is_none() && o.is_running() {
+            let stop = handler(cx, |this: &mut Self, _, cx| this.cancel(cx));
+            return states::loading("Running", 6, stop, window, cx).into_any_element();
+        }
+        let run_again = |id: &'static str| {
+            Button::new(id)
+                .small()
+                .icon(IconName::RotateCw)
+                .label("Run again")
+                .on_click(on_click(&again))
+        };
+        match (&o.phase, grid) {
+            (Phase::Failed(e), Some(grid)) if o.is_incomplete() => bar(
+                "Not all rows came",
+                format!(
+                    "{}. These are the {} that did.",
+                    e.title(),
+                    plural(o.held as i128, "row", "rows")
+                ),
+                run_again("run-again"),
+                cx,
+            )
+            .child(div().flex_1().min_h_0().child(grid))
+            .into_any_element(),
+            (Phase::Failed(e), _) if e.kind == ErrorKind::Invalid => self.render_mistake(o, cx),
+            (Phase::Failed(e), _) => states::error("query-error", e, again, cx).into_any_element(),
+            (Phase::Stopped, Some(grid)) => {
+                let what = match o.grid.is_some() {
+                    true => "These are the rows that came before you stopped it.",
+                    false => "These rows are from the run before.",
+                };
+                bar("Stopped", what.into(), run_again("run-again"), cx)
+                    .child(div().flex_1().min_h_0().child(grid))
+                    .into_any_element()
+            }
+            (Phase::Stopped, None) => states::empty("Stopped", "Nothing was read.", cx)
+                .child(run_again("run-again"))
+                .into_any_element(),
+            (Phase::NotRun, _) => {
+                states::empty("Not run", "A statement before it failed or was stopped.", cx).into_any_element()
+            }
+            (Phase::Done, Some(grid)) if o.held == 0 => {
+                let names: Vec<String> = grid.read(cx).cells(cx).fields.iter().map(|f| f.name.clone()).collect();
+                states::empty(
+                    "No rows",
+                    &format!("The query ran. Its columns are {}.", names.join(", ")),
+                    cx,
+                )
+                .into_any_element()
+            }
+            (Phase::Done, None) => states::empty("Done", "The statement returned no rows.", cx).into_any_element(),
+            (_, Some(grid)) => div()
+                .size_full()
+                // Rows of the run before stay readable, but look old.
+                .when(o.grid.is_none(), |d| d.opacity(0.55))
+                .child(grid)
+                .into_any_element(),
+            (_, None) => div().into_any_element(),
+        }
+    }
+
+    /// Google's words about the SQL, once, and the way to the place.
+    fn render_mistake(&self, o: &Outcome, cx: &Context<Self>) -> AnyElement {
+        let Phase::Failed(e) = &o.phase else {
+            return div().into_any_element();
+        };
+        let (text, at) = explain(&e.detail, &o.job.sql);
+        let all = self.sql(cx);
+        // Lines are counted in the whole text, as the editor does. It may have changed since.
+        let here = all.get(o.job.range.clone()) == Some(o.job.sql.as_str());
+        let place = at
+            .filter(|_| here)
+            .map(|at| line_and_column(&all, o.job.range.start + at));
+        v_flex()
+            .size_full()
+            .p_4()
+            .gap_2()
+            .items_start()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(Icon::new(IconName::CircleX).small().text_color(cx.theme().danger))
+                    .child("Spanner could not run this"),
+            )
+            .child(
+                div()
+                    .id("query-mistake")
+                    .test_support()
+                    .role(Role::Alert)
+                    .aria_label(text.clone())
+                    .max_w(rems(60.))
+                    .text_sm()
+                    .child(text),
+            )
+            .children(place.map(|(line, column)| {
+                Button::new("go-to-mistake")
+                    .small()
+                    .outline()
+                    .icon(IconName::Crosshair)
+                    .label(format!("Line {line}, column {column}"))
+                    .on_click(cx.listener(|this, _, window, cx| this.go_to_mistake(window, cx)))
+            }))
+            .into_any_element()
+    }
+
+    fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let session = self.session.read(cx);
+        let narrow = window.viewport_size().width / window.rem_size() < 76.;
+        let o = session.current();
+        let text = o
+            .map(|o| status(o, ui::clock(o.at, zone(&self.common, cx).0)))
+            .unwrap_or_default();
+        let ran = o.map(|o| line(&o.job.sql)).unwrap_or_default();
+        let held = o.is_some_and(|o| matches!(o.phase, Phase::Held));
+        let has_rows = o.is_some_and(|o| o.held > 0 && !o.is_running());
+        let tip = ran.clone();
+        let utc = self.common.prefs.read(cx).utc;
+        h_flex()
+            .px_3()
+            .py_1()
+            .gap_2()
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .border_t_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .id("result-status")
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(text.clone())
+                    .flex_none()
+                    .font_features(ui::tabular())
+                    .child(text),
+            )
+            .when(held, |f| {
+                f.child(
+                    Button::new("load-more")
+                        .xsmall()
+                        .outline()
+                        .label("Load more")
+                        .tooltip(format!(
+                            "Reads another {} rows",
+                            cloud_core::format::count(session::ROWS_AT_ONCE as i128)
+                        ))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.session.update(cx, |s, cx| s.load_more(window, cx))),
+                        ),
+                )
+            })
+            .child(self.exporter.clone())
+            .child(
+                div()
+                    .id("ran")
+                    .test_support()
+                    .role(Role::Label)
+                    .aria_label(format!("Ran {ran}"))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_xs()
+                    .font_family(theme.mono_font_family.clone())
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .when(!narrow, |d| d.child(ran)),
+            )
+            .child(
+                Button::new("export")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Download)
+                    .label("Export")
+                    .disabled(!has_rows || self.exporter.read(cx).is_busy())
+                    .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+            )
+            .child(zone_button(&self.common, utc))
+    }
+
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let Some(o) = session.current() else { return };
+        let Some(grid) = o.grid.as_ref() else { return };
+        let cells = grid.read(cx).cells(cx);
+        let rows = Rows {
+            name: "query".into(),
+            database: o.database.clone(),
+            fields: cells.fields.clone(),
+            loaded: cells.rows.clone(),
+            every: matches!(o.phase, Phase::Held).then(|| Query {
+                sql: o.job.sql.clone(),
+                params: o.job.params.clone(),
+                ..Default::default()
+            }),
+            every_label: "Every row of the query, which runs again".into(),
+            types: cells.types.clone(),
+        };
+        export::ask(&self.exporter, rows, window, cx);
+    }
+}
+
+/// A line above rows that are not the whole answer.
+fn bar(title: &'static str, text: String, button: Button, cx: &App) -> gpui_kit::Div {
+    v_flex().size_full().child(
+        h_flex()
+            .id("result-bar")
+            .test_support()
+            .role(Role::Status)
+            .aria_label(format!("{title}. {text}"))
+            .w_full()
+            .px_3()
+            .py_1()
+            .gap_2()
+            .text_sm()
+            .bg(cx.theme().warning.opacity(0.12))
+            .child(
+                Icon::new(IconName::TriangleAlert)
+                    .small()
+                    .text_color(cx.theme().warning),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(format!("{title}. {text}")))
+            .child(button),
+    )
+}

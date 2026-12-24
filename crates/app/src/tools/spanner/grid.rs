@@ -13,7 +13,7 @@ use cloud_core::spanner::page::{Sort, key_condition};
 use cloud_core::spanner::proto::Types;
 use cloud_core::spanner::schema::{Schema, Table};
 use cloud_core::spanner::sql::{quote_name, quote_part};
-use cloud_core::spanner::value::{Shown, Type, Zone, literal, plain};
+use cloud_core::spanner::value::{Shown, Type, Zone, compare, literal, plain};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
@@ -87,6 +87,10 @@ pub struct Cells {
     pub zone: Zone,
     pub sort: Option<Sort>,
     sortable: bool,
+    /// Sorted here, not by the server.
+    sort_held: bool,
+    /// In which place each row arrived, to undo that.
+    arrived: Vec<usize>,
     pub more: bool,
     source: Option<Source>,
     /// Widths in rems: what the user chose, else what fits the first rows.
@@ -126,6 +130,29 @@ impl Cells {
     fn value(&self, row: usize, col: usize) -> Option<(&Field, &Value)> {
         let (place, f) = self.field(col)?;
         Some((f, self.rows.get(row)?.get(place)?))
+    }
+
+    fn order_held(&mut self) {
+        self.sort_held = true;
+        let by = self.sort.as_ref().and_then(|s| {
+            let place = self.fields.iter().position(|f| f.name == s.column)?;
+            Some((place, self.fields[place].kind.clone(), s.descending))
+        });
+        let mut all: Vec<(usize, Vec<Value>)> = std::mem::take(&mut self.arrived)
+            .into_iter()
+            .zip(std::mem::take(&mut self.rows))
+            .collect();
+        match by {
+            None => all.sort_by_key(|r| r.0),
+            Some((place, kind, descending)) => all.sort_by(|(i, a), (j, b)| {
+                let (x, y) = (&a[place], &b[place]);
+                let order = compare(&kind, x, y);
+                // Nothing stays at the end, whichever way it goes.
+                let flip = descending && !x.is_null() && !y.is_null();
+                (if flip { order.reverse() } else { order }).then(i.cmp(j))
+            }),
+        }
+        (self.arrived, self.rows) = all.into_iter().unzip();
     }
 
     /// Wide enough for the name and the first rows, measured in the font they are drawn in.
@@ -771,6 +798,8 @@ impl Grid {
             zone: zone(&common, cx),
             sort: None,
             sortable,
+            sort_held: false,
+            arrived: vec![],
             more: false,
             source: None,
             chosen: HashMap::new(),
@@ -872,6 +901,7 @@ impl Grid {
             let d = t.delegate_mut();
             let same = d.fields.len() == fields.len() && d.fields.iter().zip(&fields).all(|(a, b)| a.name == b.0);
             d.fields = fields.into_iter().map(|(n, k)| Field::new(n, k)).collect();
+            d.arrived = (0..rows.len()).collect();
             d.rows = rows;
             d.more = more;
             if !same || d.fitting.is_empty() {
@@ -885,14 +915,31 @@ impl Grid {
         self.table.update(cx, |t, cx| {
             let d = t.delegate_mut();
             let first = d.rows.is_empty();
+            let start = d.arrived.len();
+            d.arrived.extend(start..start + rows.len());
             d.rows.extend(rows);
             d.more = more;
+            if !more && d.sort_held {
+                d.order_held();
+            }
             if first {
                 d.fit(cx);
                 t.refresh(cx);
             }
             cx.notify();
         });
+        cx.notify();
+    }
+
+    /// Orders the rows that are held, for results that cannot be read again in another order.
+    pub fn sort_held(&mut self, sort: Option<Sort>, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| {
+            let d = t.delegate_mut();
+            d.sort = sort;
+            d.order_held();
+            t.refresh(cx);
+        });
+        self.update_panel(cx);
         cx.notify();
     }
 

@@ -3,6 +3,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Map, Value, json};
+use std::cmp::Ordering;
 use time::UtcOffset;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -254,6 +255,57 @@ pub fn readable(t: &Type, v: &Value) -> Value {
     }
 }
 
+/// The order of two values of one type. Nothing comes after everything.
+pub fn compare(t: &Type, a: &Value, b: &Value) -> Ordering {
+    match (a.is_null(), b.is_null()) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Greater,
+        (false, true) => return Ordering::Less,
+        _ => {}
+    }
+    let text = |v: &Value| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+    match t {
+        Type::Int64 | Type::Numeric => decimal(&text(a), &text(b)),
+        Type::Float64 | Type::Float32 => {
+            let n = |v: &Value| v.as_f64().or_else(|| v.as_str()?.parse().ok()).unwrap_or(f64::NAN);
+            n(a).total_cmp(&n(b))
+        }
+        Type::Timestamp => match (crate::format::parse_time(&text(a)), crate::format::parse_time(&text(b))) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            _ => text(a).cmp(&text(b)),
+        },
+        _ => text(a).cmp(&text(b)),
+    }
+}
+
+/// Compares written numbers digit by digit, because NUMERIC holds more digits than a float.
+fn decimal(a: &str, b: &str) -> Ordering {
+    let split = |s: &str| {
+        let (negative, digits) = match s.strip_prefix('-') {
+            Some(rest) => (true, rest),
+            None => (false, s),
+        };
+        let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
+        let (whole, part) = (whole.trim_start_matches('0'), part.trim_end_matches('0'));
+        (negative, whole.to_string(), part.to_string())
+    };
+    let (na, wa, pa) = split(a);
+    let (nb, wb, pb) = split(b);
+    let zero = |w: &str, p: &str| w.is_empty() && p.is_empty();
+    let sign = |n: bool, z: bool| {
+        if z {
+            0
+        } else if n {
+            -1
+        } else {
+            1
+        }
+    };
+    let (sa, sb) = (sign(na, zero(&wa, &pa)), sign(nb, zero(&wb, &pb)));
+    let size = (wa.len(), wa, pa).cmp(&(wb.len(), wb, pb));
+    sa.cmp(&sb).then(if sa < 0 { size.reverse() } else { size })
+}
+
 /// The exact text of a value, for copying one cell.
 pub fn plain(t: &Type, v: &Value) -> String {
     match (t, v) {
@@ -427,6 +479,34 @@ pub fn parse_input(t: &Type, text: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_are_ordered_as_numbers_and_nothing_comes_last() {
+        let sorted = |t: Type, list: &[Value]| {
+            let mut v = list.to_vec();
+            v.sort_by(|a, b| compare(&t, a, b));
+            v
+        };
+        let s = |t: &str| json!(t);
+        assert_eq!(
+            sorted(Type::Int64, &[s("10"), Value::Null, s("9"), s("-10"), s("-9"), s("0")]),
+            [s("-10"), s("-9"), s("0"), s("9"), s("10"), Value::Null]
+        );
+        assert_eq!(
+            sorted(
+                Type::Numeric,
+                &[s("1.5"), s("1.25"), s("-0.5"), s("12345678901234567890.1"), s("1")]
+            ),
+            [s("-0.5"), s("1"), s("1.25"), s("1.5"), s("12345678901234567890.1")]
+        );
+        assert_eq!(compare(&Type::Numeric, &s("-0"), &s("0.00")), Ordering::Equal);
+        assert_eq!(
+            sorted(Type::Float64, &[json!(2.5), json!(-1), s("Infinity")])[2],
+            s("Infinity")
+        );
+        let times = [s("2024-05-01T10:00:00.5Z"), s("2024-05-01T10:00:00Z")];
+        assert_eq!(sorted(Type::Timestamp, &times)[0], times[1]);
+    }
 
     #[test]
     fn null_empty_and_the_text_null_look_different() {

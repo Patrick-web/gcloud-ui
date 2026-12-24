@@ -231,7 +231,8 @@ impl SpannerView {
         let (filters, sort) = (tab.filters.clone(), tab.sort.clone());
         match tab.doc.clone() {
             Doc::Query { database, sql } => {
-                let doc = cx.new(|cx| QueryDoc::new(common, database, sql, window, cx));
+                let (params, saved_as) = (tab.params.clone(), tab.saved_as.clone());
+                let doc = cx.new(|cx| QueryDoc::new(common, database, sql, params, saved_as, window, cx));
                 let events = cx.subscribe_in(&doc, window, move |this, _, e: &DocEvent, window, cx| {
                     this.on_page(id, e, window, cx)
                 });
@@ -270,6 +271,7 @@ impl SpannerView {
                         database: doc.database().to_string(),
                         sql: doc.sql(cx),
                     };
+                    tab.params = doc.params(cx);
                 }
                 if let (Some((Page::Table(doc), _)), Some(tab)) = (self.pages.get(&id), self.memory.tabs.get_mut(id)) {
                     let doc = doc.read(cx);
@@ -298,6 +300,14 @@ impl SpannerView {
                 self.memory.tabs.open_beside(doc.clone(), name, filters.clone());
                 self.settle(window, cx);
                 self.focus_page(window, cx);
+            }
+            DocEvent::Saved(name) => {
+                if let Some(t) = self.memory.tabs.get_mut(id) {
+                    t.saved_as = Some(name.clone());
+                    t.name = name.clone();
+                }
+                self.save(cx);
+                cx.notify();
             }
             DocEvent::Query { database, sql } => self.open_query(database.clone(), sql.clone(), window, cx),
         }
@@ -423,7 +433,8 @@ impl SpannerView {
     pub fn busy(&self, cx: &App) -> bool {
         let page = match self.page() {
             Some(Page::Table(doc)) => doc.read(cx).is_busy(),
-            _ => false,
+            Some(Page::Query(doc)) => doc.read(cx).is_busy(cx),
+            None => false,
         };
         page || self.common.catalog.read(cx).is_busy()
     }
@@ -435,8 +446,10 @@ impl SpannerView {
     }
 
     pub fn cancel(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Page::Table(doc)) = self.page() {
-            doc.clone().update(cx, |d, cx| d.cancel(cx));
+        match self.page() {
+            Some(Page::Table(doc)) => doc.clone().update(cx, |d, cx| d.cancel(cx)),
+            Some(Page::Query(doc)) => doc.clone().update(cx, |d, cx| d.cancel(cx)),
+            None => {}
         }
         self.common.catalog.update(cx, |c, cx| c.cancel(cx));
     }

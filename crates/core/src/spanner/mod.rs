@@ -7,6 +7,7 @@ pub mod filter;
 pub mod page;
 pub mod plan;
 pub mod proto;
+pub mod request;
 pub mod schema;
 pub mod sql;
 pub mod value;

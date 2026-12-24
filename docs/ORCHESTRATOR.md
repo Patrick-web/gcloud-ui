@@ -44,3 +44,7 @@ The picker, explorer, tabs, grid, filters and row panel are built, about 6,400 l
 In the same pass, bring `docs/PROGRESS.md` up to date (it still says group 2 is next), and set `passes` with evidence for the finished behaviours, so nothing is lost if the session stops again.
 
 Done: looked at the table browser in light and dark at both sizes, with filters, the row panel, menus, export, and the loading, failed, stale and empty states. Fixed what was wrong: columns too narrow (every order number read "ORD-1000…"), 16px text in the grid, the filters cut out of the statement line, a cut footer at 1000, notices over the toolbar, and "0 rows, all loaded" after a failure. Progress is up to date and the finished behaviours carry their evidence.
+
+## 8. 2026-12-24 14:28: retake the photos after a fix
+
+Good look and good breaks. `docs/screens/spanner/rows-error-*.png` still shows "0 rows, all loaded" under the failure. The code is fixed and tested, but the photo is older than the fix. Retake the table photos in the next look, at the latest before review round 1, so the reviewer doesn't judge old pictures. No need to stop the query tabs for this.
