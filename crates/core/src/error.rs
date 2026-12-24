@@ -184,7 +184,7 @@ impl CloudError {
                 None => format!("{service} has to be enabled for this project."),
             },
             ErrorKind::Quota {
-                retry_after_secs: Some(s),
+                retry_after_secs: Some(s @ 1..),
             } => format!("Too many requests{in_project}. Try again in {s} seconds."),
             ErrorKind::Quota { .. } => format!("Too many requests{in_project}. Wait a moment, then try again."),
             ErrorKind::Offline => "Check your internet connection or VPN, then try again.".into(),
@@ -230,7 +230,8 @@ impl CloudError {
             ErrorKind::Invalid | ErrorKind::Unexpected => true,
             // These say it in their own words.
             ErrorKind::PermissionDenied { permission, .. } => permission.is_some(),
-            ErrorKind::ApiDisabled { .. } => true,
+            // "Connection refused (os error 61)" helps nobody.
+            ErrorKind::ApiDisabled { .. } | ErrorKind::Offline => true,
             _ => false,
         };
         (!shown && !self.detail.is_empty()).then_some(self.detail.as_str())

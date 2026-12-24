@@ -2,7 +2,7 @@
 
 use cloud_core::projects::{Listed, Project, arrange, is_valid_id};
 use cloud_core::settings::Settings;
-use cloud_core::{CloudError, Remote, Ticket, Tickets};
+use cloud_core::{CloudError, ErrorKind, Remote, Ticket, Tickets};
 use cloud_gcp::Account;
 
 #[derive(Default)]
@@ -44,6 +44,8 @@ impl ShellState {
     /// `opened` says whether a tool already shows data. Then a lost login must not take the screen away.
     pub fn screen(&self, opened: bool) -> Screen {
         match &self.account {
+            // Waiting for the browser can take minutes; the setup page explains it.
+            _ if self.signing_in && !opened => Screen::Setup(CloudError::new(ErrorKind::SignedOut, "")),
             Remote::Failed(e, None) if e.is_login() && !opened => Screen::Setup(e.clone()),
             Remote::Idle | Remote::Loading if !opened => Screen::Checking,
             _ if self.project.is_none() => Screen::ChooseProject,
@@ -74,7 +76,7 @@ impl ShellState {
         self.signing_in = false;
         self.account.cancel();
         if self.account.is_idle() {
-            self.account = Remote::Failed(CloudError::new(cloud_core::ErrorKind::SignedOut, ""), None);
+            self.account = Remote::Failed(CloudError::new(ErrorKind::SignedOut, ""), None);
         }
     }
 
@@ -89,21 +91,27 @@ impl ShellState {
         }
     }
 
-    pub fn project_name(&self) -> Option<&str> {
+    pub fn project_name<'a>(&'a self, settings: &'a Settings) -> Option<&'a str> {
         let id = self.project.as_deref()?;
-        Some(
-            self.projects
-                .value()
-                .and_then(|all| all.iter().find(|p| p.id == id))
-                .map_or(id, |p| p.name.as_str()),
-        )
+        let listed = self.projects.value().and_then(|all| all.iter().find(|p| p.id == id));
+        Some(listed.map(|p| p.name.as_str()).or(settings.name_of(id)).unwrap_or(id))
     }
 
     /// The switcher's rows, and the typed text when it could be the id of a project that is not listed.
     pub fn switcher(&self, settings: &Settings, query: &str) -> (Vec<Listed>, Option<String>) {
-        let empty = vec![];
-        let all = self.projects.value().unwrap_or(&empty);
-        let rows = arrange(all, &settings.favourites, &settings.recents, query);
+        let mut all = self.projects.value().cloned().unwrap_or_default();
+        for id in settings.recents.iter().chain(&settings.favourites) {
+            if let (Some(name), false) = (settings.name_of(id), all.iter().any(|p| &p.id == id)) {
+                all.push(Project {
+                    id: id.clone(),
+                    name: name.into(),
+                });
+            }
+        }
+        let mut rows = arrange(&all, &settings.favourites, &settings.recents, query);
+        // The project that is open already is the least likely wish.
+        let current = |r: &Listed| Some(&r.project.id) == self.project.as_ref();
+        rows.sort_by_key(|r| (r.section as u8, current(r)));
         let typed = query.trim();
         let direct = is_valid_id(typed) && !rows.iter().any(|r| r.project.id == typed);
         (rows, direct.then(|| typed.to_string()))
@@ -113,7 +121,6 @@ impl ShellState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cloud_core::ErrorKind;
 
     fn account() -> Account {
         Account {

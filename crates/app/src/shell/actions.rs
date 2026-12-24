@@ -51,7 +51,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-=", "Larger"),
     s("Everywhere", "cmd--", "Smaller"),
     s("Everywhere", "cmd-0", "Normal size"),
-    s("Everywhere", "escape", "Close the top layer"),
+    s("Everywhere", "escape", "Clear the search, then close the top layer"),
 ];
 
 pub fn bind_keys(cx: &mut App) {

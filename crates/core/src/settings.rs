@@ -27,6 +27,8 @@ pub struct WindowPlace {
 #[serde(default)]
 pub struct ProjectSettings {
     pub production: bool,
+    /// The last known name, for when the project list is slow or missing.
+    pub name: Option<String>,
     /// Opaque state that a tool keeps for this project, by tool id.
     pub tools: BTreeMap<String, serde_json::Value>,
 }
@@ -102,6 +104,25 @@ impl Settings {
             self.favourites.push(project.to_string());
             true
         }
+    }
+
+    /// Keeps the names of the projects that the switcher shows first. Says whether anything changed.
+    pub fn remember_names(&mut self, all: &[crate::projects::Project]) -> bool {
+        let mut changed = false;
+        for id in self.recents.iter().chain(&self.favourites) {
+            if let Some(p) = all.iter().find(|p| &p.id == id) {
+                let known = &mut self.projects.entry(id.clone()).or_default().name;
+                if known.as_ref() != Some(&p.name) {
+                    *known = Some(p.name.clone());
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    pub fn name_of(&self, project: &str) -> Option<&str> {
+        self.projects.get(project)?.name.as_deref()
     }
 
     pub fn is_production(&self, project: &str) -> bool {

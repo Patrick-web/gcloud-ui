@@ -31,13 +31,21 @@ pub fn open(window: &mut Window, cx: &mut App) {
                         v_flex()
                             .gap_2()
                             .child(div().text_sm().text_color(muted).child(section))
-                            .children(SHORTCUTS.iter().filter(|s| s.section == section).map(|s| {
-                                h_flex()
-                                    .justify_between()
-                                    .child(s.what)
-                                    .children(Keystroke::parse(s.keys).ok().map(Kbd::new))
-                            }))
+                            .children(
+                                SHORTCUTS
+                                    .iter()
+                                    .filter(|s| s.section == section)
+                                    .map(|s| h_flex().justify_between().child(s.what).children(keys(s.keys))),
+                            )
                     })),
             )
     });
+}
+
+fn keys(keys: &'static str) -> Option<Kbd> {
+    if keys == "escape" {
+        // Its symbol is one that few people know.
+        return Some(Kbd::label("esc"));
+    }
+    Keystroke::parse(keys).ok().map(Kbd::new)
 }

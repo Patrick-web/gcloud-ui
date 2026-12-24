@@ -2,20 +2,16 @@ use super::actions::*;
 use super::palette::Palette;
 use super::state::{Screen, ShellState};
 use super::switcher::Switcher;
-use super::{settings_view, setup, shortcuts};
+use super::{questions, settings_view, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
 use crate::ui::{self, notice, states};
 use cloud_core::{CloudError, console};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable, Role, SharedString, Subscription, Task, TestSupportExt as _, Window,
@@ -23,19 +19,11 @@ use gpui_kit::{
 };
 use std::collections::HashMap;
 
-/// The palette group of the shell's own commands.
-pub(super) const ACTIONS: &str = "Actions";
-
-/// The shortcuts of the tools, in the order of the rail.
-const TOOL_KEYS: &[&str] = &[
-    "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
-];
-
 pub struct Shell {
     pub(super) state: ShellState,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     /// Every tool that was opened, by project and tool. Kept, so nothing is lost by switching.
-    tools: HashMap<(String, usize), Box<dyn Tool>>,
+    pub(super) tools: HashMap<(String, usize), Box<dyn Tool>>,
     login: Option<Task<()>>,
     listing: Option<Task<()>>,
     switcher: Option<Entity<Switcher>>,
@@ -132,7 +120,7 @@ impl Shell {
         self.tools.get(&self.current_key()?).map(Box::as_ref)
     }
 
-    fn screen(&self) -> Screen {
+    pub(super) fn screen(&self) -> Screen {
         self.state.screen(self.current().is_some())
     }
 
@@ -210,6 +198,7 @@ impl Shell {
             this.update(cx, |this, cx| {
                 AppState::report(cx, &result);
                 this.state.finish_projects(ticket, result);
+                this.remember_names(cx);
                 cx.notify();
             })
             .ok();
@@ -217,15 +206,26 @@ impl Shell {
         cx.notify();
     }
 
+    fn remember_names(&self, cx: &mut App) {
+        if let Some(all) = self.state.projects.value()
+            && AppState::settings(cx).clone().remember_names(all)
+        {
+            AppState::edit_settings(cx, |s| {
+                s.remember_names(all);
+            });
+        }
+    }
+
     pub fn open_project(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.state.project = Some(project.to_string());
         AppState::edit_settings(cx, |s| s.visit(project));
+        self.remember_names(cx);
         self.open_tool(window, cx);
         self.focus_tool(window, cx);
         cx.notify();
     }
 
-    fn select_tool(&mut self, tool: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn select_tool(&mut self, tool: usize, window: &mut Window, cx: &mut Context<Self>) {
         if tool >= TOOLS.len() {
             return;
         }
@@ -276,177 +276,36 @@ impl Shell {
         Switcher::open(switcher, window, cx);
     }
 
-    fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shell = cx.entity();
-        let entries = self.palette_entries(&shell, cx);
-        let palette = cx.new(|cx| Palette::new(entries, window, cx));
+        let palette = cx.new(|cx| Palette::new(shell, window, cx));
         Palette::open(palette, window, cx);
     }
 
-    fn palette_entries(&self, shell: &Entity<Self>, cx: &App) -> Vec<(&'static str, crate::state::PaletteEntry)> {
-        use crate::state::PaletteEntry;
-        use std::rc::Rc;
-        let mut out = vec![];
-        if self.screen() == Screen::Tool
-            && let Some(project) = &self.state.project
-        {
-            // The current tool first, then the others that are open in this project.
-            let mut open: Vec<_> = self.tools.iter().filter(|((p, _), _)| p == project).collect();
-            open.sort_by_key(|((_, t), _)| (*t != self.state.tool, *t));
-            for ((_, index), tool) in open {
-                for mut entry in tool.palette(cx) {
-                    let (shell, index, run) = (shell.clone(), *index, entry.run.clone());
-                    entry.run = Rc::new(move |window, cx| {
-                        shell.update(cx, |s, cx| {
-                            if s.state.tool != index {
-                                s.select_tool(index, window, cx)
-                            }
-                        });
-                        run(window, cx);
-                    });
-                    out.push((TOOLS[index].name, entry));
-                }
-            }
-        }
-        let command = |label: &'static str,
-                       detail: &str,
-                       keys: Option<&'static str>,
-                       icon: IconName,
-                       action: Box<dyn gpui_kit::Action>| {
-            let action = Rc::new(action);
-            (
-                ACTIONS,
-                PaletteEntry {
-                    label: label.into(),
-                    detail: detail.to_string().into(),
-                    icon,
-                    keys,
-                    run: Rc::new(move |window, cx| window.dispatch_action(action.boxed_clone(), cx)),
-                },
-            )
-        };
-        let project = self.state.project.clone().unwrap_or_default();
-        for (i, t) in TOOLS.iter().enumerate() {
-            let mut entry = command(t.name, "", TOOL_KEYS.get(i).copied(), t.icon, Box::new(SelectTool(i)));
-            entry.0 = "Tools";
-            out.push(entry);
-        }
-        if !project.is_empty() {
-            let editing = AppState::can_edit(cx, &project);
-            let production = AppState::settings(cx).is_production(&project);
-            out.push(command(
-                if editing {
-                    "Switch editing off"
-                } else {
-                    "Switch editing on…"
-                },
-                &project,
-                Some("cmd-shift-e"),
-                IconName::PencilLine,
-                Box::new(ToggleEditing),
-            ));
-            out.push(command(
-                if production {
-                    "Remove the production mark"
-                } else {
-                    "Mark as production"
-                },
-                &project,
-                None,
-                IconName::ShieldAlert,
-                Box::new(ToggleProduction),
-            ));
-            out.push(command(
-                "Open in the web console",
-                &project,
-                Some("cmd-shift-o"),
-                IconName::ExternalLink,
-                Box::new(OpenInConsole),
-            ));
-        }
-        out.push(command(
-            "Refresh",
-            "",
-            Some("cmd-r"),
-            IconName::RotateCw,
-            Box::new(Refresh),
-        ));
-        out.push(command(
-            "Switch project…",
-            "",
-            Some("cmd-p"),
-            IconName::FolderKanban,
-            Box::new(SwitchProject),
-        ));
-        out.push(command(
-            "Settings…",
-            "",
-            Some("cmd-,"),
-            IconName::Settings,
-            Box::new(OpenSettings),
-        ));
-        out.push(command(
-            "Shortcuts",
-            "",
-            Some("cmd-/"),
-            IconName::Keyboard,
-            Box::new(ShowShortcuts),
-        ));
-        for listed in self.state.switcher(AppState::settings(cx), "").0 {
-            let (shell, id) = (shell.clone(), listed.project.id.clone());
-            out.push((
-                "Projects",
-                PaletteEntry {
-                    label: listed.project.name.into(),
-                    detail: listed.project.id.into(),
-                    icon: IconName::FolderKanban,
-                    keys: None,
-                    run: Rc::new(move |window, cx| shell.update(cx, |s, cx| s.open_project(&id, window, cx))),
-                },
-            ));
-        }
-        out
-    }
-
-    fn toggle_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.state.project.clone() else {
             return;
         };
         if AppState::can_edit(cx, &project) {
             AppState::set_editing(cx, &project, false);
-            return;
+        } else if !window.has_active_dialog(cx) {
+            let name = self
+                .state
+                .project_name(AppState::settings(cx))
+                .unwrap_or_default()
+                .to_string();
+            questions::switch_editing_on(project, name, window, cx);
         }
-        if window.has_active_dialog(cx) {
-            return;
-        }
-        let production = AppState::settings(cx).is_production(&project);
-        window.open_alert_dialog(cx, move |dialog, _, cx| {
-            let target = project.clone();
-            let text = if production {
-                "This is a production project. Every change still shows what it will do first, and deleting asks you to type the name. Editing switches off when you quit."
-            } else {
-                "Every change still shows what it will do first. Editing switches off when you quit."
-            };
-            dialog
-                .confirm()
-                .title(format!("Switch editing on for {project}?"))
-                .description(text)
-                .ok_text("Switch editing on")
-                .when(production, |d| d.ok_variant(gpui_kit::component::button::ButtonVariant::Danger))
-                .on_ok(move |_, _, cx| {
-                    AppState::set_editing(cx, &target, true);
-                    true
-                })
-                .border_color(cx.theme().border)
-        });
     }
 
-    fn toggle_production(&mut self, cx: &mut Context<Self>) {
-        if let Some(project) = self.state.project.clone() {
-            AppState::edit_settings(cx, |s| {
-                let next = !s.is_production(&project);
-                s.set_production(&project, next);
-            });
+    fn toggle_production(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.state.project.clone() else {
+            return;
+        };
+        if !AppState::settings(cx).is_production(&project) {
+            AppState::edit_settings(cx, |s| s.set_production(&project, true));
+        } else if !window.has_active_dialog(cx) {
+            questions::remove_production_mark(project, window, cx);
         }
     }
 
@@ -470,141 +329,6 @@ impl Shell {
     }
 
     // Drawing
-
-    fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let project = self.state.project.clone();
-        let production = project
-            .as_deref()
-            .is_some_and(|p| AppState::settings(cx).is_production(p));
-        let editing = project.as_deref().is_some_and(|p| AppState::can_edit(cx, p));
-        let signed_in = self.state.account.value().is_some();
-        let name = self.state.project_name().map(str::to_string);
-        let shows_id = name.as_ref() != project.as_ref();
-
-        TitleBar::new()
-            .h_11()
-            .when(production, |bar| {
-                bar.bg(theme.background.blend(theme.danger.opacity(0.14)))
-                    .border_color(theme.danger)
-            })
-            .child(
-                h_flex()
-                    .gap_2()
-                    .min_w_0()
-                    .child(
-                        Button::new("project")
-                            .ghost()
-                            .small()
-                            .disabled(!signed_in)
-                            .accessibility_label(match &project {
-                                Some(p) => format!("Project {p}"),
-                                None => "Choose a project".into(),
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .child(Icon::new(IconName::FolderKanban).small())
-                                    .child(
-                                        div()
-                                            .max_w_80()
-                                            .truncate()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child(name.unwrap_or_else(|| "Choose a project".into())),
-                                    )
-                                    .when(shows_id, |row| {
-                                        row.child(
-                                            div()
-                                                .max_w_64()
-                                                .truncate()
-                                                .text_color(theme.muted_foreground)
-                                                .child(project.clone().unwrap_or_default()),
-                                        )
-                                    })
-                                    .child(Icon::new(IconName::ChevronsUpDown).xsmall()),
-                            )
-                            .on_click(cx.listener(|this, _, window, cx| this.open_switcher(window, cx))),
-                    )
-                    .when(production, |row| {
-                        row.child(
-                            div()
-                                .id("production-mark")
-                                .test_support()
-                                .role(Role::Status)
-                                .aria_label("Production project")
-                                .child(Tag::danger().small().child("PRODUCTION")),
-                        )
-                    }),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .pr_2()
-                    .when(project.is_some() && signed_in, |row| {
-                        row.child(
-                            Button::new("editing")
-                                .small()
-                                .icon(if editing { IconName::PencilLine } else { IconName::Lock })
-                                .label(if editing { "Editing on" } else { "Read-only" })
-                                .map(|b| if editing { b.warning() } else { b.ghost() })
-                                .tooltip_with_action(
-                                    if editing {
-                                        "Switch editing off"
-                                    } else {
-                                        "Switch editing on for this project"
-                                    },
-                                    &ToggleEditing,
-                                    None,
-                                )
-                                .on_click(cx.listener(|this, _, window, cx| this.toggle_editing(window, cx))),
-                        )
-                    })
-                    .child(
-                        Button::new("palette")
-                            .small()
-                            .outline()
-                            .icon(IconName::Search)
-                            .accessibility_label("Find anything")
-                            .child(
-                                h_flex()
-                                    .gap_6()
-                                    .text_color(theme.muted_foreground)
-                                    .child("Find anything")
-                                    .children(
-                                        gpui_kit::Keystroke::parse("cmd-k")
-                                            .ok()
-                                            .map(gpui_kit::component::kbd::Kbd::new),
-                                    ),
-                            )
-                            .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
-                    )
-                    .child(
-                        Button::new("more")
-                            .ghost()
-                            .small()
-                            .icon(IconName::Ellipsis)
-                            .accessibility_label("Project and app menu")
-                            .dropdown_menu({
-                                let focus = self.focus.clone();
-                                move |menu, _, _| {
-                                    menu.action_context(focus.clone())
-                                        .when(project.is_some(), |menu| {
-                                            menu.menu_with_check(
-                                                "Production project",
-                                                production,
-                                                Box::new(ToggleProduction),
-                                            )
-                                            .menu("Open in the web console", Box::new(OpenInConsole))
-                                            .separator()
-                                        })
-                                        .menu("Refresh", Box::new(Refresh))
-                                        .menu("Shortcuts", Box::new(ShowShortcuts))
-                                        .menu("Settings…", Box::new(OpenSettings))
-                                }
-                            }),
-                    ),
-            )
-    }
 
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -641,6 +365,10 @@ impl Shell {
 
     /// Shown above a tool that still has its data when the login or the connection is gone.
     fn render_trouble(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        // Without data, the tool's own page tells the same.
+        if !self.current().is_some_and(|t| t.has_data(cx)) {
+            return None;
+        }
         let error: CloudError = AppState::trouble(cx)?.clone();
         let theme = cx.theme();
         let retry = ui::handler(cx, |this: &mut Self, window, cx| {
@@ -692,6 +420,7 @@ impl Shell {
             None => "Not signed in".into(),
         };
         let muted = cx.theme().muted_foreground;
+        let refreshing = self.current().is_some_and(|t| t.busy(cx) && t.has_data(cx));
         StatusBar::new()
             .text_color(muted)
             .left(
@@ -704,21 +433,44 @@ impl Shell {
                     .child(Icon::new(IconName::CircleUser).xsmall())
                     .child(account),
             )
-            .right(h_flex().gap_4().children(AppState::activities(cx).iter().map(|a| {
+            .right(
                 h_flex()
-                    .id(("activity", a.id))
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(a.title.clone())
-                    .gap_2()
-                    .child(a.title.clone())
-                    .map(|row| match a.progress {
-                        Some(p) => row
-                            .child(Progress::new(("activity-bar", a.id)).w_20().value(p * 100.0))
-                            .child(format!("{:.0}%", p * 100.0)),
-                        None => row.child(gpui_kit::component::spinner::Spinner::new().xsmall()),
+                    .gap_4()
+                    .when(refreshing, |row| {
+                        row.child(
+                            h_flex()
+                                .id("refreshing")
+                                .test_support()
+                                .role(Role::Status)
+                                .aria_label("Refreshing")
+                                .gap_2()
+                                .child(gpui_kit::component::spinner::Spinner::new().xsmall())
+                                .child("Refreshing")
+                                .child(Button::new("cancel-refresh").xsmall().ghost().label("Cancel").on_click(
+                                    cx.listener(|this, _, window, cx| {
+                                        if let Some(tool) = this.current() {
+                                            tool.cancel(window, cx);
+                                        }
+                                    }),
+                                )),
+                        )
                     })
-            })))
+                    .children(AppState::activities(cx).iter().map(|a| {
+                        h_flex()
+                            .id(("activity", a.id))
+                            .test_support()
+                            .role(Role::Status)
+                            .aria_label(a.title.clone())
+                            .gap_2()
+                            .child(a.title.clone())
+                            .map(|row| match a.progress {
+                                Some(p) => row
+                                    .child(Progress::new(("activity-bar", a.id)).w_20().value(p * 100.0))
+                                    .child(format!("{:.0}%", p * 100.0)),
+                                None => row.child(gpui_kit::component::spinner::Spinner::new().xsmall()),
+                            })
+                    })),
+            )
     }
 
     fn render_work_area(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
@@ -795,12 +547,12 @@ impl Render for Shell {
             .text_color(cx.theme().foreground)
             .on_action(cx.listener(|this, _: &Refresh, window, cx| this.refresh(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleEditing, window, cx| this.toggle_editing(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleProduction, _, cx| this.toggle_production(cx)))
+            .on_action(cx.listener(|this, _: &ToggleProduction, window, cx| this.toggle_production(window, cx)))
             .on_action(cx.listener(|this, a: &SelectTool, window, cx| this.select_tool(a.0, window, cx)))
             .on_action(cx.listener(|this, _: &SignIn, window, cx| this.sign_in(window, cx)))
             .on_action(cx.listener(|this, _: &OpenInConsole, _, cx| this.open_in_console(cx)))
             .on_action(|_: &InstallGcloudHelp, _, cx| cx.open_url(setup::INSTALL_URL))
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(window, cx))
             .child(
                 h_flex()
                     .flex_1()

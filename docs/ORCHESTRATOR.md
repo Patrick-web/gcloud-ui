@@ -19,3 +19,8 @@ Done: `scripts/mutate.py` breaks the code behind each shell behaviour in a copy 
 `docs/tools/foundation.md` uses `sample-prod` in its sketch. Use made-up names, as in the seeded data, in every document, fixture and screenshot.
 
 Done: renamed in the sketch and in one test.
+
+## 4. 2026-12-24 08:58: a behaviour the review disproved is not passing
+
+Review round 1 is thorough and honest. But `docs/tools.json` still marks as passing behaviours it disproved: F022 (production word can leave the screen, finding 4), F029 (failed refresh says nothing, finding 2), F037 (keyboard stuck, finding 5) and F045 (title bar cut at 1000x700, finding 4). Set these to `false` now, and back to `true` only with a test that reproduces the finding. Do the same after every later review. F045 has only screenshots as evidence: add a test with the longest project name, at 1000x700 and at 150% zoom.
+F024 is proven only for one placeholder list. Prove it again with real Spanner state (open tabs, query text, selection) before closing Spanner.

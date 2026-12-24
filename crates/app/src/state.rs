@@ -192,6 +192,8 @@ pub struct PaletteEntry {
     pub label: SharedString,
     pub detail: SharedString,
     pub icon: gpui_kit::assets::IconName,
+    /// A project marked as production.
+    pub production: bool,
     /// The shortcut that does the same, such as `cmd-r`.
     pub keys: Option<&'static str>,
     pub run: PaletteAction,

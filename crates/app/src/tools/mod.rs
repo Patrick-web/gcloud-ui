@@ -21,6 +21,12 @@ pub trait Tool {
     fn focus(&self, window: &mut Window, cx: &mut App);
     /// Loads again what is on screen.
     fn refresh(&self, window: &mut Window, cx: &mut App);
+    /// True while something on screen is being loaded.
+    fn busy(&self, cx: &App) -> bool;
+    /// True when there is data on screen that must survive a failure.
+    fn has_data(&self, cx: &App) -> bool;
+    /// Stops loading and keeps what is there.
+    fn cancel(&self, window: &mut Window, cx: &mut App);
     /// Resources and actions for the palette.
     fn palette(&self, cx: &App) -> Vec<PaletteEntry>;
     /// The page of the web console that shows the same thing.

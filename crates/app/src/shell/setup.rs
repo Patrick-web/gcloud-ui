@@ -20,8 +20,15 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
     let theme = cx.theme();
     let text = if signing_in {
         "Finish signing in in your browser. This page moves on by itself.".to_string()
+    } else if error.kind == ErrorKind::SessionExpired {
+        "Sign in again with your browser, or run the command in a terminal.".into()
     } else {
         error.explanation()
+    };
+    let title = if signing_in {
+        "Waiting for your browser".into()
+    } else {
+        error.title()
     };
     let check = ui::handler(cx, |shell: &mut Shell, window, cx| shell.check_login(window, cx));
     v_flex().size_full().items_center().justify_center().p_8().child(
@@ -29,7 +36,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
             .id("setup")
             .test_support()
             .role(Role::Group)
-            .aria_label(error.title())
+            .aria_label(title.clone())
             .w_full()
             .max_w(rems(30.))
             .gap_4()
@@ -45,16 +52,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
             .child(
                 v_flex()
                     .gap_1()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(if signing_in {
-                                "Waiting for your browser".into()
-                            } else {
-                                error.title()
-                            }),
-                    )
+                    .child(div().text_xl().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(title))
                     .child(div().text_color(theme.muted_foreground).child(text)),
             )
             .when(!signing_in, |col| {
@@ -81,6 +79,12 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                         Button::new("cancel-sign-in")
                             .label("Cancel")
                             .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
+                    )
+                    .child(
+                        Button::new("sign-in-again")
+                            .ghost()
+                            .label("Open the browser again")
+                            .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
                     )
                 } else if missing {
                     row.child(

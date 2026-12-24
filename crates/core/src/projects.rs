@@ -78,6 +78,28 @@ pub fn is_valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// Why a typed text cannot be a project id, when it looks like an attempt at one.
+pub fn id_problem(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.len() < 6 || text.contains(char::is_whitespace) || is_valid_id(text) {
+        return None;
+    }
+    let length = text.rsplit(':').next().unwrap_or(text).chars().count();
+    Some(if length > 30 {
+        format!("A project id has at most 30 characters. This one has {length}.")
+    } else {
+        "A project id has only lowercase letters, digits and hyphens, and starts with a letter.".into()
+    })
+}
+
+/// True for names such as "Shop Production" or `shop-prod-1`.
+pub fn looks_like_production(name: &str, id: &str) -> bool {
+    [name, id]
+        .iter()
+        .flat_map(|t| t.split(|c: char| !c.is_alphanumeric()))
+        .any(|w| matches!(w.to_lowercase().as_str(), "prod" | "prd" | "production"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +157,25 @@ mod tests {
         ] {
             assert!(!is_valid_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_production_name_is_recognised_as_a_word() {
+        assert!(looks_like_production("Shop Production", "shop-1"));
+        assert!(looks_like_production("Shop", "shop-prod-77"));
+        assert!(!looks_like_production("Product catalogue", "products-dev"));
+    }
+
+    #[test]
+    fn a_wrong_id_says_what_is_wrong() {
+        assert!(
+            id_problem("this-project-id-is-far-too-long-for-it")
+                .unwrap()
+                .contains("30 characters")
+        );
+        assert!(id_problem("My_Project").unwrap().contains("lowercase"));
+        assert_eq!(id_problem("my-project"), None);
+        assert_eq!(id_problem("shop"), None);
+        assert_eq!(id_problem("zebra crossing"), None);
     }
 }

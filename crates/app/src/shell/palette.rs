@@ -1,35 +1,42 @@
 //! Cmd+K: everything by name.
 
+use super::commands::ACTIONS;
+use super::switcher::projects_note;
+use super::view::Shell;
 use crate::state::PaletteEntry;
 use crate::ui::states;
 use cloud_core::fuzzy;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::component::tag::Tag;
+use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, Keystroke, Window, div, rems};
+use gpui_kit::{App, Context, Entity, Keystroke, Subscription, Window, div, rems};
 
 /// More rows than this are slower to read than another letter is to type.
 const LIMIT: usize = 60;
 
 pub struct Palette {
     command: Entity<CommandState>,
-    entries: Vec<(&'static str, PaletteEntry)>,
+    shell: Entity<Shell>,
     query: String,
     rows: Vec<Vec<PaletteEntry>>,
+    _shell: Subscription,
 }
 
 impl Palette {
-    pub fn new(entries: Vec<(&'static str, PaletteEntry)>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(shell: Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             command: cx.new(|cx| CommandState::new(window, cx)),
-            entries,
             query: String::new(),
             rows: vec![],
+            // Projects can arrive while the palette is open.
+            _shell: cx.observe(&shell, |_, _, cx| cx.notify()),
+            shell,
         }
     }
 
-    pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut gpui_kit::App) {
+    pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut App) {
         let first = std::cell::Cell::new(true);
         crate::state::open_layer(window, cx, move |dialog, window, cx| {
             if first.replace(false) {
@@ -55,10 +62,11 @@ impl Palette {
     }
 
     /// Groups in the order of their best match.
-    fn arrange(&self) -> Vec<(&'static str, Vec<PaletteEntry>)> {
-        let best = fuzzy::rank(&self.entries, &self.query, LIMIT, |(group, e)| match *group {
+    fn arrange(&self, cx: &App) -> Vec<(&'static str, Vec<PaletteEntry>)> {
+        let entries = self.shell.read(cx).palette_entries(&self.shell, cx);
+        let best = fuzzy::rank(&entries, &self.query, LIMIT, |(group, e)| match *group {
             // Otherwise a search for a project would offer to change it before offering to open it.
-            super::view::ACTIONS => e.label.to_string(),
+            ACTIONS => e.label.to_string(),
             _ => format!("{} {}", e.label, e.detail),
         });
         let mut groups: Vec<(&'static str, Vec<PaletteEntry>)> = vec![];
@@ -68,18 +76,31 @@ impl Palette {
                 None => groups.push((group, vec![entry.clone()])),
             }
         }
+        // One Enter must not change the project when the search was for something to open.
+        let query = self.query.trim().to_lowercase();
+        let named =
+            |(_, list): &(&str, Vec<PaletteEntry>)| list.iter().any(|e| e.label.to_lowercase().starts_with(&query));
+        if let Some(at) = groups.iter().position(|g| g.0 == ACTIONS)
+            && !query.is_empty()
+            && !named(&groups[at])
+        {
+            let actions = groups.remove(at);
+            groups.push(actions);
+        }
         groups
     }
 }
 
 impl Render for Palette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let groups = self.arrange();
+        let groups = self.arrange(cx);
+        let note = projects_note(&self.shell, cx);
+        let incomplete = note.is_some();
         self.rows = groups.iter().map(|(_, g)| g.clone()).collect();
         let view = cx.entity().downgrade();
         let on_query = {
             let view = view.clone();
-            move |query: &str, _: &mut Window, cx: &mut gpui_kit::App| {
+            move |query: &str, _: &mut Window, cx: &mut App| {
                 view.update(cx, |this, cx| {
                     this.query = query.to_string();
                     cx.notify();
@@ -94,19 +115,27 @@ impl Render for Palette {
             .placeholder("Find a table, bucket, project or action")
             .aria_label("Find anything")
             .max_h(rems(27.5))
-            .empty(|_, _, cx| states::empty("Nothing matches", "Try fewer letters.", cx))
+            .empty(move |_, _, cx| match incomplete {
+                true => states::empty(
+                    "Nothing matches yet",
+                    "The projects are not here, so this may be incomplete.",
+                    cx,
+                ),
+                false => states::empty("Nothing matches", "Try fewer letters.", cx),
+            })
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {
                 view.update(cx, |this, cx| this.run(index, window, cx)).ok();
             });
         for (name, entries) in groups {
             command = command.group(CommandGroup::new().label(name).items(entries.into_iter().map(|e| {
-                CommandItem::new().label(e.label.clone()).child(move |_, cx| {
+                CommandItem::new().label(described(&e)).child(move |_, cx| {
                     h_flex()
                         .w_full()
                         .gap_3()
                         .child(Icon::new(e.icon).small().text_color(cx.theme().muted_foreground))
                         .child(div().flex_1().min_w_0().truncate().child(e.label.clone()))
+                        .when(e.production, |r| r.child(Tag::danger().xsmall().child("PRODUCTION")))
                         .child(
                             div()
                                 .max_w_72()
@@ -119,6 +148,11 @@ impl Render for Palette {
                 })
             })));
         }
-        command
+        v_flex().w_full().children(note).child(command)
     }
+}
+
+fn described(e: &PaletteEntry) -> String {
+    let production = if e.production { ", production" } else { "" };
+    format!("{} {}{production}", e.label, e.detail).trim_end().to_string()
 }

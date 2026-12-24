@@ -31,6 +31,18 @@ impl Tool for Spanner {
         self.0.update(cx, |v, cx| v.load(cx));
     }
 
+    fn busy(&self, cx: &App) -> bool {
+        self.0.read(cx).busy()
+    }
+
+    fn has_data(&self, cx: &App) -> bool {
+        self.0.read(cx).has_data()
+    }
+
+    fn cancel(&self, _: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.cancel(cx));
+    }
+
     fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
         self.0.read(cx).palette()
     }

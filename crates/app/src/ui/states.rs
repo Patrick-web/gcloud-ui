@@ -9,7 +9,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, SharedString, TestSupportExt as _, div, relative};
+use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, relative};
 
 /// Placeholder rows in the shape of what is coming.
 pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
@@ -30,6 +30,70 @@ pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
         }))
 }
 
+struct Patience {
+    over: bool,
+    _task: gpui_kit::Task<()>,
+}
+
+/// Placeholder rows. After a few seconds they say that it takes long, and offer to stop.
+pub fn loading(
+    label: &'static str,
+    rows: usize,
+    cancel: Handler,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let patience = window.use_keyed_state(SharedString::from(label), cx, |_, cx| Patience {
+        over: false,
+        _task: cx.spawn(async move |this: gpui_kit::WeakEntity<Patience>, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
+            this.update(cx, |p, cx| {
+                p.over = true;
+                cx.notify();
+            })
+            .ok();
+        }),
+    });
+    let over = patience.read(cx).over;
+    let text = "This is taking longer than usual.";
+    v_flex()
+        .size_full()
+        .when(over, |col| {
+            col.child(
+                h_flex()
+                    .id("slow")
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(text)
+                    .px_3()
+                    .pt_3()
+                    .gap_3()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text)
+                    .child(
+                        Button::new("cancel-loading")
+                            .small()
+                            .outline()
+                            .label("Cancel")
+                            .on_click(on_click(&cancel)),
+                    ),
+            )
+        })
+        .child(loading_rows(label, rows))
+}
+
+/// Nothing here because the user stopped it.
+pub fn cancelled(again: Handler, cx: &App) -> impl IntoElement + use<> {
+    empty("Loading was cancelled", "Nothing was changed.", cx).child(
+        Button::new("load-again")
+            .small()
+            .label("Load again")
+            .icon(IconName::RotateCw)
+            .on_click(on_click(&again)),
+    )
+}
+
 fn block(
     id: impl Into<SharedString>,
     title: &str,
@@ -48,15 +112,7 @@ fn block(
 }
 
 /// Nothing here, and that is fine. Says what would be here.
-pub fn empty(title: &str, text: &str, cx: &App) -> impl IntoElement + use<> {
-    empty_with(title, text, cx)
-}
-
-pub fn empty_with(
-    title: &str,
-    text: &str,
-    cx: &App,
-) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
+pub fn empty(title: &str, text: &str, cx: &App) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
     block(title.to_string(), title)
         .child(
             div()
@@ -65,6 +121,10 @@ pub fn empty_with(
         )
         .child(
             div()
+                .id("explanation")
+                .test_support()
+                .role(Role::Label)
+                .aria_label(text.to_string())
                 .max_w_96()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
@@ -150,20 +210,26 @@ pub fn error(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> 
 }
 
 /// A failed refresh above data that is still readable.
-pub fn stale_bar(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> impl IntoElement + use<> {
+pub fn stale_bar(id: &'static str, error: &CloudError, retry: Handler, cx: &App) -> Option<impl IntoElement + use<>> {
+    if error.is_login() || error.kind == ErrorKind::Offline {
+        // The shell tells this once, for every tool.
+        return None;
+    }
     let text = format!("{}. Showing what was loaded before.", error.title());
-    h_flex()
-        .id(id)
-        .test_support()
-        .role(Role::Status)
-        .aria_label(text.clone())
-        .w_full()
-        .px_3()
-        .py_1()
-        .gap_2()
-        .text_sm()
-        .bg(cx.theme().warning.opacity(0.12))
-        .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning))
-        .child(div().flex_1().min_w_0().truncate().child(text))
-        .children(remedy_button(format!("{id}-action"), error, &retry))
+    Some(
+        h_flex()
+            .id(id)
+            .test_support()
+            .role(Role::Status)
+            .aria_label(text.clone())
+            .w_full()
+            .px_3()
+            .py_1()
+            .gap_2()
+            .text_sm()
+            .bg(cx.theme().warning.opacity(0.12))
+            .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning))
+            .child(div().flex_1().min_w_0().truncate().child(text))
+            .children(remedy_button(format!("{id}-action"), error, &retry)),
+    )
 }

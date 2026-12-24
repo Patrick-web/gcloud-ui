@@ -37,6 +37,21 @@ impl SpannerView {
         vec![]
     }
 
+    pub fn busy(&self) -> bool {
+        self.instances.is_busy()
+    }
+
+    pub fn has_data(&self) -> bool {
+        self.instances.value().is_some()
+    }
+
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.task = None;
+        self.tickets.revoke();
+        self.instances.cancel();
+        cx.notify();
+    }
+
     pub fn load(&mut self, cx: &mut Context<Self>) {
         self.instances.begin();
         let ticket = self.tickets.issue();
@@ -66,10 +81,14 @@ impl Focusable for SpannerView {
 }
 
 impl Render for SpannerView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
         let body = match &self.instances {
-            Remote::Idle | Remote::Loading => states::loading_rows("Loading instances", 6).into_any_element(),
+            Remote::Idle => states::cancelled(retry, cx).into_any_element(),
+            Remote::Loading => {
+                let cancel = ui::handler(cx, |this: &mut Self, _, cx| this.cancel(cx));
+                states::loading("Loading instances", 6, cancel, window, cx).into_any_element()
+            }
             Remote::Failed(e, None) => states::error("instances-error", e, retry, cx).into_any_element(),
             other => {
                 let list = other.value().cloned().unwrap_or_default();
@@ -99,6 +118,17 @@ impl Render for SpannerView {
                 }
             }
         };
-        v_flex().size_full().track_focus(&self.focus).child(body)
+        let stale = match &self.instances {
+            Remote::Failed(e, Some(_)) => {
+                let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
+                states::stale_bar("instances-stale", e, retry, cx)
+            }
+            _ => None,
+        };
+        v_flex()
+            .size_full()
+            .track_focus(&self.focus)
+            .children(stale)
+            .child(body)
     }
 }

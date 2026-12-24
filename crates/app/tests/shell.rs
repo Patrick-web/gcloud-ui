@@ -104,7 +104,7 @@ fn cmd_p_finds_a_project_by_part_of_its_name_or_id(cx: &mut TestAppContext) {
     ui.input("staging-22");
     ui.press("enter");
     assert_eq!(ui.project().as_deref(), Some(STAGING));
-    assert!(ui.shows(&format!("Project {STAGING}")));
+    assert!(ui.shows(&format!("Project Northwind Staging, {STAGING}")));
 }
 
 #[gpui_kit::test]
@@ -182,22 +182,22 @@ fn a_production_project_is_marked_with_a_word(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn editing_is_off_until_it_is_confirmed_for_this_project(cx: &mut TestAppContext) {
-    let mut ui = Ui::open(PROD, cx);
+    let mut ui = Ui::open(STAGING, cx);
     ui.until_label("Commerce main");
-    assert!(!ui.can_edit(PROD));
+    assert!(!ui.can_edit(STAGING));
     ui.press("cmd-shift-e");
-    assert!(!ui.can_edit(PROD), "opening the question changes nothing");
+    assert!(!ui.can_edit(STAGING), "opening the question changes nothing");
     ui.press("escape");
-    assert!(!ui.can_edit(PROD));
+    assert!(!ui.can_edit(STAGING));
     ui.press("cmd-shift-e");
     ui.until_label("Switch editing on");
     // Enter alone lands on Cancel; saying yes takes a deliberate second key.
     ui.press("tab");
     ui.press("enter");
-    assert!(ui.can_edit(PROD));
-    assert!(!ui.can_edit(STAGING));
+    assert!(ui.can_edit(STAGING));
+    assert!(!ui.can_edit(PROD));
     ui.press("cmd-shift-e");
-    assert!(!ui.can_edit(PROD), "switching off needs no question");
+    assert!(!ui.can_edit(STAGING), "switching off needs no question");
 }
 
 #[gpui_kit::test]
@@ -398,7 +398,7 @@ fn the_shell_works_without_a_mouse(cx: &mut TestAppContext) {
         seen.extend(focused);
     }
     for label in [
-        "Project northwind-prod-4481",
+        "Project Northwind Production, northwind-prod-4481",
         "Read-only",
         "Find anything",
         "Project and app menu",
@@ -436,4 +436,277 @@ fn the_driver_is_off_by_default_and_never_in_a_release() {
     assert!(!features.contains("default"), "{features}");
     assert!(!features.contains("driver-in-release"), "{features}");
     assert!(features.contains("driver = [\"gpui-kit/driver\"]"));
+}
+
+// Findings of the first review.
+
+#[gpui_kit::test]
+fn taking_the_production_mark_away_asks_first_and_ends_editing(cx: &mut TestAppContext) {
+    let mut s = settings_for(PROD);
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-shift-e");
+    ui.press("tab");
+    ui.press("enter");
+    assert!(ui.can_edit(PROD));
+    ui.press("cmd-k");
+    ui.input("remove the production mark");
+    ui.press("enter");
+    assert!(ui.settings().is_production(PROD), "nothing happens before the answer");
+    assert!(ui.shows(&format!("Remove the production mark from {PROD}?")));
+    ui.press("tab");
+    ui.press("enter");
+    assert!(!ui.settings().is_production(PROD));
+    assert!(!ui.can_edit(PROD), "editing has to be switched on again");
+}
+
+#[gpui_kit::test]
+fn a_search_that_fits_projects_selects_a_project_and_not_an_action(cx: &mut TestAppContext) {
+    let mut s = settings_for(STAGING);
+    s.set_production(STAGING, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-k");
+    ui.input("production");
+    ui.press("enter");
+    assert!(ui.settings().is_production(STAGING));
+    assert!(ui.project().unwrap().contains("prod"), "a project was opened");
+}
+
+#[gpui_kit::test]
+fn a_failed_refresh_says_so_beside_the_old_data(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    for fault in [FaultKind::Forbidden, FaultKind::Unavailable, FaultKind::BadGateway] {
+        ui.fake.fault(Fault::new("spanner", fault));
+        ui.press("cmd-r");
+        ui.until_text("Showing what was loaded before");
+        assert!(ui.shows("Commerce main"));
+        ui.fake.clear_faults();
+        ui.click("instances-stale-action");
+        ui.until_gone("Showing what was loaded before");
+    }
+}
+
+#[gpui_kit::test]
+fn the_palette_tells_a_loading_and_a_failed_project_list_from_no_match(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("projects:search", FaultKind::Slow(700)));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-k");
+    ui.input("ember");
+    assert!(ui.shows("Projects are still loading"));
+    // They appear by themselves, without typing again.
+    ui.until_text("ember-services-prod");
+}
+
+#[gpui_kit::test]
+fn the_palette_says_that_the_project_list_failed(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("projects:search", FaultKind::Forbidden));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-k");
+    ui.input("atlas");
+    ui.until_text("The project list did not load");
+    ui.fake.clear_faults();
+    ui.click("projects-retry");
+    ui.until_text("atlas-services-prod");
+}
+
+#[gpui_kit::test]
+fn the_safety_signs_stay_visible_when_space_is_short(cx: &mut TestAppContext) {
+    let long = "harbour-booking-widget-integration-eu-w1";
+    let mut s = settings_for(long);
+    s.set_production(long, true);
+    s.window = Some(cloud_core::settings::WindowPlace {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 700.,
+    });
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    for zoom in 0..9 {
+        for id in ["production-mark", "editing", "palette", "more"] {
+            let e = ui.find(id).unwrap_or_else(|| panic!("{id} at zoom {zoom}"));
+            let (left, right) = (f32::from(e.bounds().left()), f32::from(e.bounds().right()));
+            assert!(left >= 0. && right <= 1000., "{id} at zoom {zoom}: {left} to {right}");
+        }
+        let mark = ui.find("production-mark").unwrap().bounds();
+        let project = ui.find("project").unwrap().bounds();
+        let editing = ui.find("editing").unwrap().bounds();
+        assert!(
+            project.right() <= mark.left() && mark.right() <= editing.left(),
+            "zoom {zoom}: they overlap"
+        );
+        ui.press("cmd-=");
+    }
+}
+
+#[gpui_kit::test]
+fn a_question_keeps_the_keyboard_whatever_is_pressed(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    for keys in ["cmd-p", "cmd-k", "cmd-,", "cmd-/", "cmd-r"] {
+        ui.press("cmd-shift-e");
+        ui.press(keys);
+        assert!(ui.shows("Switch editing on for"), "{keys}");
+        ui.press("escape");
+        assert!(!ui.shows("Switch editing on for"), "Escape still works after {keys}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_palette_marks_production_projects(cx: &mut TestAppContext) {
+    let mut s = settings_for(STAGING);
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-k");
+    ui.input("northwind");
+    ui.until_text("Northwind Production northwind-prod-4481, production");
+}
+
+#[gpui_kit::test]
+fn a_running_refresh_is_visible_and_can_be_cancelled(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.fake.fault(Fault::new("spanner", FaultKind::Slow(60_000)));
+    ui.press("cmd-r");
+    assert!(ui.shows("Refreshing"));
+    ui.click("cancel-refresh");
+    assert!(!ui.shows("Refreshing"));
+    assert!(ui.shows("Commerce main"));
+}
+
+#[gpui_kit::test]
+fn a_slow_first_load_says_so_and_can_be_cancelled(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("spanner", FaultKind::Slow(60_000)));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until_label("Loading instances");
+    assert!(ui.find("cancel-loading").is_none());
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(5));
+    ui.until_text("taking longer than usual");
+    ui.click("cancel-loading");
+    ui.until_text("Loading was cancelled");
+    ui.fake.clear_faults();
+    ui.click("load-again");
+    ui.until_label("Commerce main");
+}
+
+#[gpui_kit::test]
+fn waiting_for_the_browser_is_explained_and_can_be_cancelled(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = tools.path().join("gcloud");
+    std::fs::write(
+        &path,
+        "#!/bin/sh\ncase \"$*\" in *login*) exec sleep 60;; esac\necho 'You do not currently have an active account selected.' >&2; exit 1\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_label("Sign in with your browser");
+    ui.click("sign-in");
+    assert!(ui.shows("Waiting for your browser"));
+    assert!(ui.find("sign-in-again").is_some());
+    ui.click("cancel-sign-in");
+    assert!(ui.shows("Sign in with your browser"));
+}
+
+#[gpui_kit::test]
+fn signed_out_the_palette_offers_only_what_works(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "out");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until_label("Sign in with your browser");
+    ui.press("cmd-k");
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(offered.iter().any(|l| l.starts_with("Sign in")), "{offered:?}");
+    assert!(
+        !offered.iter().any(|l| l.contains("project") || l.contains("Spanner")),
+        "{offered:?}"
+    );
+    ui.input("sign in");
+    ui.press("enter");
+    ui.until_label("Commerce main");
+}
+
+#[gpui_kit::test]
+fn a_project_that_looks_like_production_offers_the_mark_before_editing(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-shift-e");
+    assert!(ui.shows("looks like a production project"));
+    ui.click("mark-first");
+    assert!(ui.settings().is_production(PROD));
+    assert!(!ui.can_edit(PROD));
+    assert!(!ui.shows("looks like a production project"));
+    ui.press("escape");
+    ui.press("cmd-p");
+    ui.input("staging-22");
+    ui.press("enter");
+    ui.press("cmd-shift-e");
+    assert!(!ui.shows("looks like a production project"));
+}
+
+#[gpui_kit::test]
+fn cmd_p_and_enter_go_back_to_the_previous_project(cx: &mut TestAppContext) {
+    let mut s = settings_for(STAGING);
+    s.visit(PROD);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Commerce main");
+    for expect in [STAGING, PROD, STAGING] {
+        ui.press("cmd-p");
+        ui.press("enter");
+        assert_eq!(ui.project().as_deref(), Some(expect));
+    }
+}
+
+#[gpui_kit::test]
+fn a_star_sets_a_favourite_with_the_mouse(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("Commerce main");
+    ui.press("cmd-p");
+    ui.input("staging-22");
+    let star = format!("star-{STAGING}");
+    ui.click(&star);
+    assert_eq!(ui.settings().favourites, [STAGING]);
+    assert_eq!(ui.project().as_deref(), Some(PROD), "a star does not open the project");
+}
+
+#[gpui_kit::test]
+fn a_wrong_project_id_is_explained(cx: &mut TestAppContext) {
+    let mut ui = Ui::start(Settings::default(), None, FakeCloud::start(), cx);
+    ui.until_text("atlas-services-prod");
+    ui.input("this-project-id-is-far-too-long-for-it");
+    ui.until_text("30 characters");
+}
+
+#[gpui_kit::test]
+fn names_are_remembered_for_when_the_list_is_missing(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Northwind Production");
+    ui.press("cmd-0");
+    let settings = ui.settings();
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("projects:search", FaultKind::Forbidden));
+    let mut ui = Ui::start(settings, None, fake, ui.cx);
+    ui.until_label("Commerce main");
+    assert!(ui.shows("Project Northwind Production, northwind-prod-4481"));
+}
+
+#[gpui_kit::test]
+fn one_problem_is_told_once(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("spanner", FaultKind::DropAfter));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until("the error", |w, _| {
+        use gpui_kit::test::TestWindowExt;
+        w.try_find("instances-error").is_some()
+    });
+    assert!(ui.find("trouble").is_none(), "the page says it already");
 }

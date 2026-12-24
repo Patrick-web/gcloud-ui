@@ -102,6 +102,21 @@ pub fn short_name(resource: &str) -> &str {
     resource.rsplit('/').next().unwrap_or(resource)
 }
 
+/// Shortens in the middle, where names that belong together are most alike.
+pub fn shorten_middle(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max || max < 3 {
+        return text.to_string();
+    }
+    let head = (max - 1).div_ceil(2);
+    let tail = max - 1 - head;
+    chars[..head]
+        .iter()
+        .chain(&['…'])
+        .chain(&chars[chars.len() - tail..])
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +160,12 @@ mod tests {
         assert_eq!(duration_ms(840), "840 ms");
         assert_eq!(duration_ms(3210), "3.2 s");
         assert_eq!(duration_ms(125_000), "2 min 5 s");
+    }
+
+    #[test]
+    fn long_names_lose_their_middle() {
+        assert_eq!(shorten_middle("harbour-booking-widget-eu-w1", 15), "harbour…t-eu-w1");
+        assert_eq!(shorten_middle("short", 15), "short");
+        assert_eq!(shorten_middle("ééééééé", 5), "éé…éé");
     }
 }
