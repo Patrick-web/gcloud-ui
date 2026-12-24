@@ -9,6 +9,15 @@
 !restart
 !until 10 id:sign-in
 !photo foundation/setup-signed-out
+key cmd-k
+!snap foundation/palette-signed-out
+key escape
+!slowlogin 600
+!restart
+!until 10 id:sign-in
+click id:sign-in
+!photo foundation/setup-waiting
+!slowlogin 0
 !login slow
 !restart
 !until 5 id:checking
@@ -72,6 +81,40 @@ key cmd-r
 click id:trouble-action
 !gone 10 id:trouble
 
+!fault spanner unavailable
+key cmd-r
+!until 15 id:instances-stale
+!photo foundation/failed-refresh
+!faults clear
+click id:instances-stale-action
+!gone 10 id:instances-stale
+!fault spanner slow=5000
+key cmd-r
+!snap foundation/refreshing
+!faults clear
+key cmd-k
+type remove the
+key enter
+!snap foundation/remove-mark-question
+key escape
+
+# A long name in a small window, large
+key cmd-p
+type harbour-booking-widget-integr
+key enter
+key cmd-k
+type mark as production
+key enter
+!photo foundation/long-name
+key cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-= cmd-=
+!photo foundation/long-name-large
+key cmd-0
+key cmd-k
+type remove the production mark
+key enter
+key tab
+key enter
+
 # Projects that answer differently
 key cmd-p
 type locked-analytics
@@ -88,11 +131,13 @@ type empty-sandbox
 key enter
 !until 5 label:"No Spanner instances"
 !photo foundation/nothing-there
-!fault spanner slow=6000
+!fault spanner slow=12000
 key cmd-p
 type atlas-services-ci
 key enter
 !photo foundation/loading
+!until 8 id:slow
+!photo foundation/loading-slow
 !faults clear
 
 # The project list fails
@@ -102,3 +147,6 @@ key cmd-p
 !until 10 id:projects-retry
 !photo foundation/switcher-failed
 key escape
+key cmd-k
+type atlas
+!snap foundation/palette-list-failed

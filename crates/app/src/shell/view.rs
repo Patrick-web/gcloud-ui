@@ -416,6 +416,7 @@ impl Shell {
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let account = match self.state.account.value() {
             Some(a) => a.email.clone(),
+            None if self.state.signing_in => "Waiting for your browser".into(),
             None if self.state.account.is_busy() => "Checking your login".into(),
             None => "Not signed in".into(),
         };

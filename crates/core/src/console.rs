@@ -86,6 +86,10 @@ mod tests {
     #[test]
     fn links_point_at_the_same_resource_and_escape_names() {
         assert_eq!(
+            project_home("shop-prod-1"),
+            "https://console.cloud.google.com/home/dashboard?project=shop-prod-1"
+        );
+        assert_eq!(
             spanner("p-1", Some("main"), Some("orders db"), Some("Orders")),
             "https://console.cloud.google.com/spanner/instances/main/databases/orders%20db/details/tables/Orders/details?project=p-1"
         );

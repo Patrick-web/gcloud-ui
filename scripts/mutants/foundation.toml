@@ -92,8 +92,8 @@ tests = ['no_projects_and_no_match_read_differently']
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
-find = '''let next = !s.is_production(&project);'''
-replace = '''let next = s.is_production(&project);'''
+find = '''if !AppState::settings(cx).is_production(&project) {'''
+replace = '''if false {'''
 tests = ['a_production_project_is_marked_with_a_word']
 
 [[mutant]]
@@ -116,7 +116,7 @@ tests = ['the_palette_finds_tools_projects_and_actions', 'every_shortcut_is_list
 
 [[mutant]]
 file = "crates/app/src/shell/palette.rs"
-find = '''super::view::ACTIONS => e.label.to_string(),'''
+find = '''ACTIONS => e.label.to_string(),'''
 replace = '''"" => e.label.to_string(),'''
 tests = ['searching_a_project_in_the_palette_offers_the_project_first']
 
@@ -164,8 +164,8 @@ tests = ['one_layer_takes_the_place_of_another_but_never_of_a_question']
 
 [[mutant]]
 file = "crates/core/src/console.rs"
-find = '''home/dashboard?project='''
-replace = '''home/dashboard?p='''
+find = '''home/dashboard?project={}'''
+replace = '''home/dashboard?p={}'''
 tests = ['links_point_at_the_same_resource_and_escape_names']
 
 [[mutant]]
@@ -173,3 +173,84 @@ file = "crates/app/src/config.rs"
 find = '''None => Login::MadeUp,'''
 replace = '''None => Login::Gcloud,'''
 tests = ['the_test_endpoint_never_runs_the_real_gcloud']
+
+[[mutant]]
+file = "crates/app/src/shell/title_bar.rs"
+find = '''.max_w(rems(name_width))'''
+replace = '''.flex_none()'''
+tests = ['the_safety_signs_stay_visible_when_space_is_short']
+
+[[mutant]]
+file = "crates/app/src/shell/title_bar.rs"
+find = '''let search_text = room > 66.;'''
+replace = '''let search_text = true;'''
+tests = ['the_safety_signs_stay_visible_when_space_is_short']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''            .children(stale)
+'''
+replace = '''            .children(stale.filter(|_| false))
+'''
+tests = ['a_failed_refresh_says_so_beside_the_old_data']
+
+[[mutant]]
+file = "crates/app/src/shell/switcher.rs"
+find = '''if !in_dialog {'''
+replace = '''if in_dialog || !in_dialog {'''
+tests = ['a_question_keeps_the_keyboard_whatever_is_pressed']
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''                AppState::set_editing(cx, &target, false);
+'''
+replace = ''''''
+tests = ['taking_the_production_mark_away_asks_first_and_ends_editing']
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''!production && looks_like_production(&name, &project)'''
+replace = '''false'''
+tests = ['a_project_that_looks_like_production_offers_the_mark_before_editing']
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''groups.push(actions);'''
+replace = '''groups.insert(0, actions);'''
+tests = ['a_search_that_fits_projects_selects_a_project_and_not_an_action']
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''if e.production { ", production" } else { "" }'''
+replace = '''if e.production { "" } else { "" }'''
+tests = ['the_palette_marks_production_projects']
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''v_flex().w_full().children(note)'''
+replace = '''v_flex().w_full().children(note.filter(|_| false))'''
+tests = ['the_palette_tells_a_loading_and_a_failed_project_list_from_no_match', 'the_palette_says_that_the_project_list_failed']
+
+[[mutant]]
+file = "crates/app/src/shell/commands.rs"
+find = '''if self.state.account.value().is_none() {'''
+replace = '''if false {'''
+tests = ['signed_out_the_palette_offers_only_what_works']
+
+[[mutant]]
+file = "crates/app/src/shell/state.rs"
+find = '''_ if self.signing_in && !opened =>'''
+replace = '''_ if false && !opened =>'''
+tests = ['waiting_for_the_browser_is_explained_and_can_be_cancelled']
+
+[[mutant]]
+file = "crates/app/src/shell/state.rs"
+find = '''rows.sort_by_key(|r| (r.section as u8, current(r)));'''
+replace = '''let _ = current;'''
+tests = ['cmd_p_and_enter_go_back_to_the_previous_project']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''self.instances.cancel();'''
+replace = ''''''
+tests = ['a_running_refresh_is_visible_and_can_be_cancelled', 'a_slow_first_load_says_so_and_can_be_cancelled']

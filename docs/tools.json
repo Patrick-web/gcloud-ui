@@ -191,7 +191,9 @@
      "passes": true,
      "evidence": [
       "test:a_production_project_is_marked_with_a_word",
-      "screen:docs/screens/foundation/production-dark-1440.png"
+      "test:the_safety_signs_stay_visible_when_space_is_short",
+      "test:taking_the_production_mark_away_asks_first_and_ends_editing",
+      "screen:docs/screens/foundation/long-name-large-dark-1000.png"
      ]
     },
     {
@@ -206,10 +208,11 @@
     {
      "id": "F024",
      "text": "Switching project returns to the state each tool had in that project",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:going_back_to_a_project_does_not_load_it_again"
-     ]
+     ],
+     "reason": "Proven only with a placeholder list; to be proven with real Spanner state (open tabs, query text, selection)"
     },
     {
      "id": "F025",
@@ -247,6 +250,7 @@
      "passes": true,
      "evidence": [
       "test:refresh_keeps_the_previous_value",
+      "test:a_failed_refresh_says_so_beside_the_old_data",
       "test:an_expired_session_keeps_the_data_and_offers_the_way_back"
      ]
     },
@@ -320,7 +324,7 @@
      "passes": true,
      "evidence": [
       "test:the_shell_works_without_a_mouse",
-      "screen:docs/screens/foundation/editing-question-light-1440.png"
+      "test:a_question_keeps_the_keyboard_whatever_is_pressed"
      ]
     },
     {
@@ -388,9 +392,9 @@
      "text": "The window works at 1000 by 700 with nothing cut off",
      "passes": true,
      "evidence": [
-      "screen:docs/screens/foundation/ready-light-1000.png",
-      "screen:docs/screens/foundation/palette-dark-1000.png",
-      "screen:docs/screens/foundation/production-editing-dark-1000.png"
+      "test:the_safety_signs_stay_visible_when_space_is_short",
+      "screen:docs/screens/foundation/long-name-dark-1000.png",
+      "screen:docs/screens/foundation/long-name-large-light-1000.png"
      ]
     }
    ]

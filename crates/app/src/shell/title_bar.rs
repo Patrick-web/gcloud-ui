@@ -28,7 +28,7 @@ impl Shell {
         let search_text = room > 66.;
         // The name gets what is left over after everything that must stay visible.
         let window_buttons = gpui_kit::px(80.) / window.rem_size();
-        let taken = window_buttons + 13. + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
+        let taken = window_buttons + 9.5 + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
         let left = (room - taken).max(4.);
         let shows_id = shows_name && left > 22.;
         let (name_width, id_width) = if shows_id {

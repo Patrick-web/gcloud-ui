@@ -417,6 +417,11 @@ fn searching_a_project_in_the_palette_offers_the_project_first(cx: &mut TestAppC
     ui.until_label("Commerce main");
     ui.press("cmd-k");
     ui.input("staging-22");
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(
+        !offered.iter().any(|l| l.contains("editing")),
+        "an action about it is not what was searched: {offered:?}"
+    );
     ui.press("enter");
     assert!(!ui.shows("Switch editing on for"));
     assert_eq!(ui.project().as_deref(), Some(STAGING));
@@ -538,6 +543,11 @@ fn the_safety_signs_stay_visible_when_space_is_short(cx: &mut TestAppContext) {
         let mark = ui.find("production-mark").unwrap().bounds();
         let project = ui.find("project").unwrap().bounds();
         let editing = ui.find("editing").unwrap().bounds();
+        let letters = f32::from(project.size.width) / ui.settings().font_size;
+        assert!(
+            letters >= 12.,
+            "zoom {zoom}: the project is no longer readable, {letters} wide"
+        );
         assert!(
             project.right() <= mark.left() && mark.right() <= editing.left(),
             "zoom {zoom}: they overlap"
@@ -613,6 +623,7 @@ fn waiting_for_the_browser_is_explained_and_can_be_cancelled(cx: &mut TestAppCon
     ui.click("sign-in");
     assert!(ui.shows("Waiting for your browser"));
     assert!(ui.find("sign-in-again").is_some());
+    assert!(!ui.shows("Checking your login"), "the status bar tells the same story");
     ui.click("cancel-sign-in");
     assert!(ui.shows("Sign in with your browser"));
 }

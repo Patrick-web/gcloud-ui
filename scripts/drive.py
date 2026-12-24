@@ -15,6 +15,7 @@ Lines are driver commands (https://gpui-kit.com/docs/driver.md), or one of these
   !fault <matches> <kind> [times]   misbehave, e.g. !fault spanner forbidden   !fault projects slow=3000
   !faults clear              behave again
   !login in|out|expired|missing     state of the made-up gcloud; before the app starts, or while it runs
+  !slowlogin <seconds>       how long the made-up browser login takes, from the next start
   !project <id>              open this project at the start (only before the first other line)
   !production <id>           mark it as production from the start
   !restart                   quit the app and start it again with the same settings
@@ -53,6 +54,7 @@ class Run:
                    GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="1440x900")
         if self.gcloud:
             env["GCLOUD_UI_GCLOUD"] = str(self.gcloud)
+            env["FAKE_GCLOUD_LOGIN_SECONDS"] = str(self.login_seconds)
             env["FAKE_GCLOUD_STATE"] = str(self.dir / "login")
         self.app = subprocess.Popen([ROOT / "target/drive/gcloud-ui"], env=env, text=True,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -97,6 +99,7 @@ class Run:
         subprocess.run(["sips", "--resampleWidth", width, str(path)], capture_output=True)
 
     width = 1440
+    login_seconds = 1
 
     def photo(self, name, sizes=SIZES, modes=("light", "dark")):
         path = ROOT / "docs/screens" / name
@@ -161,6 +164,8 @@ class Run:
         elif word == "login":
             self.gcloud = ROOT / "scripts/fake-gcloud/gcloud" if rest != "missing" else self.dir / "no-such-gcloud"
             (self.dir / "login").write_text(rest)
+        elif word == "slowlogin":
+            self.login_seconds = int(rest)
         elif word == "project":
             self.settings["last_project"] = rest
             self.settings.setdefault("recents", []).insert(0, rest)

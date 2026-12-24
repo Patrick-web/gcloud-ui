@@ -24,3 +24,5 @@ Done: renamed in the sketch and in one test.
 
 Review round 1 is thorough and honest. But `docs/tools.json` still marks as passing behaviours it disproved: F022 (production word can leave the screen, finding 4), F029 (failed refresh says nothing, finding 2), F037 (keyboard stuck, finding 5) and F045 (title bar cut at 1000x700, finding 4). Set these to `false` now, and back to `true` only with a test that reproduces the finding. Do the same after every later review. F045 has only screenshots as evidence: add a test with the longest project name, at 1000x700 and at 150% zoom.
 F024 is proven only for one placeholder list. Prove it again with real Spanner state (open tabs, query text, selection) before closing Spanner.
+
+Done: all four set to `false`, then back to `true` only with a test that reproduces the finding, and each test seen to fail when its fix is taken out (`scripts/mutants/foundation.toml`). F045 is now tested with the longest name at 1000x700 at every size from 100% to 150%; that found one more fault (the name shrank to six letters). F024 is `false` until real Spanner state proves it. The same reset happens after every later review.
