@@ -21,6 +21,16 @@ impl Types {
         Ok(Types { pool: Some(pool) })
     }
 
+    /// These types and those of another set. A type that both have stays as it is here.
+    pub fn with(&self, set: &[u8]) -> Result<Types, String> {
+        let mut pool = self.pool.clone().unwrap_or_else(DescriptorPool::global);
+        match pool.decode_file_descriptor_set(set) {
+            Ok(()) => Ok(Types { pool: Some(pool) }),
+            // The same file in another version: the picked one is what the user means.
+            Err(_) => Types::read(set),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.pool.is_none()
     }

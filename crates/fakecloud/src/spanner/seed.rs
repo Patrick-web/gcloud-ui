@@ -605,5 +605,19 @@ pub fn events(db: &mut Database) -> Result<(), String> {
             ]
         })
         .collect();
-    db.insert("PageViews", &rows)
+    db.insert("PageViews", &rows)?;
+    // Messages in a database that does not bring their types.
+    db.apply_ddl(
+        "CREATE TABLE BeaconFrames (\n  FrameId INT64 NOT NULL,\n  Frame BYTES(MAX),\n) PRIMARY KEY(FrameId)",
+    )?;
+    let frames: Vec<Vec<Value>> = (0..20u64)
+        .map(|i| {
+            let money = json!({"currency": "SEK", "units": i.to_string(), "nanos": 0});
+            vec![
+                json!(i.to_string()),
+                Value::String(super::store::base64(&encode("shop.v1.Money", money))),
+            ]
+        })
+        .collect();
+    db.insert("BeaconFrames", &frames)
 }

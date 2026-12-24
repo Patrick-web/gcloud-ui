@@ -5,6 +5,7 @@ mod faults;
 mod http;
 mod projects;
 mod spanner;
+pub use spanner::descriptors;
 
 pub use faults::{Fault, FaultKind};
 

@@ -928,3 +928,169 @@ fn a_row_becomes_a_statement_in_a_new_tab(cx: &mut TestAppContext) {
         "UPDATE `Group`\nSET `Order` = 11,\n    Name = 'Group 1'\nWHERE GroupId = 1"
     );
 }
+
+// Protobuf types that the user picks
+
+#[gpui_kit::test]
+fn bytes_are_read_as_a_type_that_is_picked_and_remembered(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "RawMessages");
+    let raw = column(&mut ui, "Body");
+    assert!(raw[0].starts_with("5 B"), "{raw:?}");
+    cell_menu(&mut ui, &raw[1]);
+    ui.press("escape");
+    ui.with(|w, cx| w.right_click("header-Body", cx));
+    pick(&mut ui, "Read as a protobuf type…");
+    ui.until_text("Read Body as");
+    choose(&mut ui, "message-type", "shop.v1.Money");
+    ui.click("read-as-ok");
+    ui.until("decoded", |w, _| support::shows(w, "\"currency\":\"EUR\""));
+    ui.until("no question on screen", |w, _| w.try_find("read-as-ok").is_none());
+    let read = column(&mut ui, "Body");
+    assert_eq!(read[0], raw[0], "bytes that are no such message stay bytes");
+    ui.click_role(Role::GridCell, &raw[0]);
+    ui.press("space");
+    ui.until_text("These bytes are not a shop.v1.Money");
+    let state = ui.settings();
+    let state = state.tool_state(PROD, "spanner").unwrap();
+    let key = format!("{}#RawMessages", database(PROD, "commerce-main", "orders"));
+    assert_eq!(state["prefs"]["columns"][key]["read_as"]["Body"], "shop.v1.Money");
+}
+
+#[gpui_kit::test]
+fn types_can_come_from_a_descriptor_file(cx: &mut TestAppContext) {
+    let mut ui = Ui::start(
+        with_database(PROD, "analytics-replica", "web-events"),
+        None,
+        FakeCloud::start(),
+        cx,
+    );
+    ui.until("the tables", |w, _| w.try_find("table-BeaconFrames").is_some());
+    let file = ui.dir.path().join("shop.binpb");
+    std::fs::write(&file, fakecloud::descriptors()).unwrap();
+    let broken = ui.dir.path().join("notes.txt");
+    std::fs::write(&broken, "not descriptors").unwrap();
+    open_table(&mut ui, "BeaconFrames");
+    ui.with(|w, cx| w.right_click("header-Frame", cx));
+    pick(&mut ui, "Read as a protobuf type…");
+    ui.until_text("This database brings no protobuf types");
+    ui.click("descriptor-file");
+    ui.cx.simulate_path_prompt_response(|_| Some(vec![broken]));
+    ui.until_text("notes.txt is not a descriptor set");
+    ui.click("descriptor-file");
+    ui.cx.simulate_path_prompt_response(|_| Some(vec![file]));
+    ui.until_text("shop.binpb");
+    choose(&mut ui, "message-type", "shop.v1.Money");
+    ui.click("read-as-ok");
+    ui.until("decoded", |w, _| support::shows(w, "\"currency\":\"SEK\""));
+}
+
+// Widths
+
+#[gpui_kit::test]
+fn a_column_is_made_wider_and_stays_so(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    let edge = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let heads = w.find_all_by_role(Role::ColumnHeader);
+            let b = heads.iter().find(|h| h.label() == Some("Order")).unwrap().bounds();
+            (b.right(), b.center().y)
+        })
+    };
+    let (right, y) = edge(&mut ui);
+    let from = gpui_kit::point(right - gpui_kit::px(2.), y);
+    ui.with(|w, cx| w.drag(from, from + gpui_kit::point(gpui_kit::px(90.), gpui_kit::px(0.)), cx));
+    assert!(edge(&mut ui).0 > right + gpui_kit::px(70.));
+    let state = ui.settings();
+    let state = state.tool_state(PROD, "spanner").unwrap();
+    let key = format!("{}#Group", database(PROD, "commerce-main", "orders"));
+    assert!(state["prefs"]["columns"][key]["widths"]["Order"].as_f64().unwrap() > 8.);
+}
+
+// Export
+
+#[gpui_kit::test]
+fn a_notice_covers_no_command(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    export(&mut ui, "The 100 loaded rows", "CSV");
+    ui.click("export-start");
+    ui.until_text("Exported 100 rows to Orders");
+    // The outer one of the two, with its edge, takes the clicks. It slides in first.
+    let mut last = None;
+    ui.until("the notice at rest", |w, _| {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let all = w.find_all_by_role(Role::Alert);
+        let now = all.iter().map(|a| a.bounds()).max_by_key(|b| b.size.height);
+        now.is_some() && std::mem::replace(&mut last, now) == now
+    });
+    let notice = last.unwrap();
+    ui.with(|w, _| {
+        for id in ["export", "columns", "page-size", "zone", "account"] {
+            let at = w.find(id).bounds();
+            assert!(!at.intersects(&notice), "{id} at {at:?} is covered by {notice:?}");
+        }
+    });
+}
+
+fn export(ui: &mut Ui, what: &str, format: &str) {
+    ui.until("no question on screen", |w, _| w.try_find("export-start").is_none());
+    ui.click("export");
+    ui.until_text("Export Orders");
+    ui.click_label(format);
+    ui.click_label(what);
+    let folder = ui.dir.path().to_string_lossy().to_string();
+    ui.click("export-folder");
+    ui.press("cmd-a");
+    ui.input(&folder);
+}
+
+#[gpui_kit::test]
+fn loaded_rows_and_whole_tables_are_exported(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    export(&mut ui, "The 100 loaded rows", "CSV");
+    ui.click("export-start");
+    ui.until_text("Exported 100 rows to Orders");
+    export(&mut ui, "Every row of Orders", "JSON Lines");
+    ui.click("export-start");
+    ui.until_text("Exported 5,000 rows to Orders");
+    let mut files: Vec<_> = std::fs::read_dir(ui.dir.path())
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .collect();
+    files.sort();
+    let find = |end: &str| {
+        files
+            .iter()
+            .find(|f| f.to_string_lossy().ends_with(end))
+            .cloned()
+            .unwrap()
+    };
+    let csv = std::fs::read_to_string(find(".csv")).unwrap();
+    assert_eq!(csv.lines().next().unwrap().split(',').next(), Some("\"OrderId\""));
+    assert!(csv.contains("\"'=SUM(A1:A9)\""), "no formulas");
+    let lines = std::fs::read_to_string(find(".jsonl")).unwrap();
+    assert_eq!(lines.lines().count(), 5000);
+    let first: serde_json::Value = serde_json::from_str(lines.lines().next().unwrap()).unwrap();
+    assert_eq!(first["OrderId"], "ORD-1000000");
+    assert!(!files.iter().any(|f| f.to_string_lossy().ends_with(".part")));
+}
+
+#[gpui_kit::test]
+fn an_export_can_be_stopped_and_leaves_nothing_behind(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    export(&mut ui, "Every row of Orders", "CSV");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Drip(200)));
+    ui.click("export-start");
+    ui.until_text("Exporting");
+    ui.click("export-stop");
+    ui.until_gone("Exporting");
+    let left = std::fs::read_dir(ui.dir.path())
+        .unwrap()
+        .filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().starts_with("Orders"))
+        .count();
+    assert_eq!(left, 0);
+}

@@ -72,7 +72,11 @@ impl SpannerView {
             .unwrap_or_default();
         let common = Common {
             project: project.as_str().into(),
-            catalog: cx.new(|cx| Catalog::new(&project, cx)),
+            catalog: cx.new(|cx| {
+                let files = memory.prefs.descriptors.iter();
+                let files = files.map(|(d, f)| (d.clone(), f.into())).collect();
+                Catalog::new(&project, files, cx)
+            }),
             prefs: cx.new(|_| memory.prefs.clone()),
         };
         let subscriptions = vec![

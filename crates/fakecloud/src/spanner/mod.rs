@@ -8,6 +8,7 @@ mod model;
 mod plan;
 mod rewrite;
 mod seed;
+pub use seed::descriptors;
 mod store;
 
 use crate::State;

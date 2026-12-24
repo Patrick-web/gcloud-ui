@@ -8,6 +8,7 @@ use cloud_gcp::SpannerApi;
 use cloud_gcp::spanner::{Database, Instance};
 use gpui_kit::{App, Context};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The statements of a database and the protobuf types it brings.
@@ -15,6 +16,8 @@ use std::sync::Arc;
 pub struct Described {
     pub statements: Vec<String>,
     pub types: Types,
+    /// Why the descriptor file that the user picked is not used.
+    pub file_problem: Option<String>,
 }
 
 #[derive(Default)]
@@ -24,6 +27,8 @@ pub struct Catalog {
     databases: HashMap<String, Load<Vec<Database>>>,
     schemas: HashMap<String, Load<Arc<Schema>>>,
     described: HashMap<String, Load<Arc<Described>>>,
+    /// Descriptor files that the user picked, by database.
+    files: HashMap<String, PathBuf>,
 }
 
 pub fn api(cx: &App) -> Arc<dyn SpannerApi> {
@@ -31,9 +36,10 @@ pub fn api(cx: &App) -> Arc<dyn SpannerApi> {
 }
 
 impl Catalog {
-    pub fn new(project: &str, cx: &mut Context<Self>) -> Self {
+    pub fn new(project: &str, files: HashMap<String, PathBuf>, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             project: project.to_string(),
+            files,
             ..Default::default()
         };
         this.load_instances(cx);
@@ -100,6 +106,17 @@ impl Catalog {
         let (client, key, name) = (api(cx), database.to_string(), database.to_string());
         let place = load::place(move |v: &mut Self| v.schemas.entry(key.clone()).or_default());
         load::start(self, cx, place, async move { client.schema(&name).await.map(Arc::new) });
+        self.load_described(database, cx);
+    }
+
+    /// Reads types from a file too.
+    pub fn set_descriptors(&mut self, database: &str, file: PathBuf, cx: &mut Context<Self>) {
+        self.files.insert(database.to_string(), file);
+        self.load_described(database, cx);
+    }
+
+    fn load_described(&mut self, database: &str, cx: &mut Context<Self>) {
+        let file = self.files.get(database).cloned();
         let (client, key, name) = (api(cx), database.to_string(), database.to_string());
         let place = load::place(move |v: &mut Self| v.described.entry(key.clone()).or_default());
         load::start(self, cx, place, async move {
@@ -110,10 +127,22 @@ impl Catalog {
                 .as_deref()
                 .and_then(|p| Types::read(p).ok())
                 .unwrap_or_default();
-            Ok(Arc::new(Described {
+            let mut described = Described {
                 statements: ddl.statements,
                 types,
-            }))
+                file_problem: None,
+            };
+            if let Some(file) = file {
+                let short = file.file_name().unwrap_or_default().to_string_lossy().to_string();
+                match std::fs::read(&file).map_err(|e| e.to_string()) {
+                    Ok(set) => match described.types.with(&set) {
+                        Ok(types) => described.types = types,
+                        Err(_) => described.file_problem = Some(format!("{short} is not a descriptor set")),
+                    },
+                    Err(e) => described.file_problem = Some(format!("{short} could not be read: {e}")),
+                }
+            }
+            Ok(Arc::new(described))
         });
     }
 

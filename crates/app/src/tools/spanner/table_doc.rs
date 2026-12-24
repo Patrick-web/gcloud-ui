@@ -1,9 +1,11 @@
 //! One table: its rows, how they are filtered and sorted, and the statement that reads them.
 
 use super::actions::{AddFilter, Stop};
-use super::catalog::api;
+use super::catalog::{Described, api};
+use super::export::{self, Exporter, Rows};
 use super::filters::{ColumnPicker, FilterEditor, FilterEvent, label};
 use super::grid::{Grid, GridEvent, Source, zone};
+use super::read_as;
 use super::state::Doc;
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
@@ -39,6 +41,8 @@ pub struct TableDoc {
     filters: Vec<Filter>,
     sort: Option<Sort>,
     grid: Entity<Grid>,
+    described: Option<Arc<Described>>,
+    exporter: Entity<Exporter>,
     /// The filter that is being filled in, and which one it replaces.
     editor: Option<(Option<usize>, Entity<FilterEditor>, Subscription)>,
     picker: Entity<ColumnPicker>,
@@ -66,8 +70,10 @@ impl TableDoc {
         let remembered = Some(format!("{database}#{name}"));
         let grid = cx.new(|cx| Grid::new(common.clone(), remembered, true, window, cx));
         let page_size = common.prefs.read(cx).page_size;
+        let exporter = cx.new(|_| Exporter::default());
         let subscriptions = vec![
             cx.subscribe_in(&grid, window, Self::on_grid),
+            cx.observe(&exporter, |_, _, cx| cx.notify()),
             cx.observe_in(&common.catalog, window, |this, _, _, cx| this.on_schema(cx)),
             cx.observe(&common.prefs, {
                 let mut old = page_size;
@@ -82,6 +88,8 @@ impl TableDoc {
         ];
         let picker = cx.new(|cx| ColumnPicker::new(grid.clone(), window, cx));
         let mut this = Self {
+            described: None,
+            exporter,
             editor: None,
             picker,
             picking: false,
@@ -117,21 +125,15 @@ impl TableDoc {
         self.first.value.is_busy() || self.next.value.is_busy() || self.total.value.is_busy()
     }
 
-    pub fn has_data(&self) -> bool {
-        self.first.get().is_some()
-    }
-
     fn on_schema(&mut self, cx: &mut Context<Self>) {
         let catalog = self.common.catalog.read(cx);
-        let types = catalog
-            .described(&self.database)
-            .and_then(|d| d.get())
-            .map(|d| d.types.clone())
-            .unwrap_or_default();
-        let known = !self.grid.read(cx).cells(cx).types.is_empty();
+        let described = catalog.described(&self.database).and_then(|d| d.get().cloned());
         let schema = catalog.ready_schema(&self.database);
-        if !types.is_empty() && !known {
-            self.grid.update(cx, |g, cx| g.set_types(types, cx));
+        if let Some(d) = described
+            && self.described.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &d))
+        {
+            self.grid.update(cx, |g, cx| g.set_types(d.types.clone(), cx));
+            self.described = Some(d);
         }
         if let Some(schema) = schema {
             let found = schema.table(&self.name).cloned().map(Arc::new);
@@ -324,7 +326,7 @@ impl TableDoc {
                 };
                 self.edit_filter(None, Some(start), window, cx);
             }
-            GridEvent::ReadAs(_) => {}
+            GridEvent::ReadAs(column) => read_as::ask(&self.common, &self.database, column, &self.grid, window, cx),
             GridEvent::Query(sql) => cx.emit(DocEvent::Query {
                 database: self.database.clone(),
                 sql: sql.clone(),
@@ -352,6 +354,31 @@ impl TableDoc {
         } else if !self.grid.update(cx, |g, cx| g.close_panel(window, cx)) {
             cx.propagate();
         }
+    }
+
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(table) = self.table.clone() else { return };
+        let every = page::every(&table, &self.view(cx)).ok().map(|b| Query {
+            sql: b.sql,
+            params: b.params,
+            ..Default::default()
+        });
+        let grid = self.grid.read(cx);
+        let cells = grid.cells(cx);
+        let filtered = self.filters.iter().any(|f| f.on);
+        let rows = Rows {
+            name: self.name.clone(),
+            database: self.database.clone(),
+            fields: cells.fields.clone(),
+            loaded: cells.rows.clone(),
+            every: every.filter(|_| cells.more),
+            every_label: match filtered {
+                true => format!("Every row of {} that fits the filters", self.name),
+                false => format!("Every row of {}", self.name),
+            },
+            types: cells.types.clone(),
+        };
+        export::ask(&self.exporter, rows, window, cx);
     }
 
     fn open_as_query(&mut self, cx: &mut Context<Self>) {
@@ -549,6 +576,15 @@ impl TableDoc {
                     )
                     .content(move |_, _, _| picker.clone()),
             )
+            .child(
+                Button::new("export")
+                    .small()
+                    .outline()
+                    .icon(IconName::Download)
+                    .label("Export")
+                    .disabled(self.table.is_none() || self.exporter.read(cx).is_busy())
+                    .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+            )
     }
 
     fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -615,6 +651,7 @@ impl TableDoc {
                     .aria_label(t.clone())
                     .child(t)
             }))
+            .child(self.exporter.clone())
             .child(div().flex_1())
             .child(match self.total.value.is_busy() {
                 true => Button::new("stop-count")

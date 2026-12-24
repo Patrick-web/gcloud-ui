@@ -284,7 +284,7 @@ impl Cells {
                         let (on, ask) = (on.clone(), ask.clone());
                         m.item(
                             PopupMenuItem::new(label.clone())
-                                .icon(icon.clone())
+                                .icon(*icon)
                                 .on_click(move |_, w, cx| on(ask.clone(), w, cx)),
                         )
                     }
@@ -860,13 +860,6 @@ impl Grid {
             cx.notify();
         });
         cx.notify();
-    }
-
-    pub fn set_more(&mut self, more: bool, cx: &mut Context<Self>) {
-        self.table.update(cx, |t, cx| {
-            t.delegate_mut().more = more;
-            cx.notify();
-        });
     }
 
     /// Applies the user's choice of columns, and the types they are read as.

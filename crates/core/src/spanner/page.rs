@@ -108,6 +108,15 @@ pub fn query(table: &Table, view: &View, after: Option<&[Value]>) -> Result<Boun
     Ok(b)
 }
 
+/// The query for every row, in the same order.
+pub fn every(table: &Table, view: &View) -> Result<Bound, Vec<(usize, String)>> {
+    let mut b = query(table, view, None)?;
+    if let Some(at) = b.sql.rfind("\nLIMIT ") {
+        b.sql.truncate(at);
+    }
+    Ok(b)
+}
+
 /// Everything that comes after a row in this order. In Spanner NULL comes first, or last when descending.
 fn after_row(table: &Table, order: &[Part], columns: &[String], row: &[Value], b: &mut Bound) -> String {
     let mut ways = vec![];
