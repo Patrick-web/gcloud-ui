@@ -7,7 +7,6 @@ use super::query_doc::QueryDoc;
 use super::transaction::{Ended, Open, TOO_LONG, Why};
 use crate::state::AppState;
 use crate::ui;
-use cloud_core::format::short_name;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
@@ -82,13 +81,7 @@ impl QueryDoc {
         let production = AppState::settings(cx).is_production(&self.common.project);
         let mut lines: Vec<SharedString> = vec![match open.changes.is_empty() {
             true => "Nothing is changed yet".into(),
-            false => format!(
-                "{} in {}, open for {}",
-                open.summary(),
-                short_name(&open.database),
-                age(since)
-            )
-            .into(),
+            false => format!("{}, open for {}", open.summary(), age(since)).into(),
         }];
         lines.extend(open.reaches_everything().into_iter().map(SharedString::from));
         if since >= TOO_LONG {
@@ -130,7 +123,7 @@ impl QueryDoc {
                     .on_click(cx.listener(|this, _, _, cx| this.roll_back(cx))),
                 Button::new("commit")
                     .small()
-                    .map(|b| if production { b.danger() } else { b.primary() })
+                    .primary()
                     .label("Commit")
                     .loading(open.committing)
                     .disabled(busy)
@@ -208,7 +201,7 @@ impl QueryDoc {
                 theme.warning,
                 "It is not known whether this was saved".into(),
                 vec![format!(
-                    "{} before the answer came. Look at the rows before you run it again",
+                    "The answer to the commit never came: {}. Look at the rows before you run it again",
                     error.title()
                 )],
                 vec![

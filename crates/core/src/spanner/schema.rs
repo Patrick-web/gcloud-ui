@@ -305,16 +305,22 @@ pub fn fits(name: &str, query: &str) -> bool {
     if words.split_whitespace().all(|w| lower.contains(w)) {
         return true;
     }
-    let short = name.rsplit('.').next().unwrap_or(name);
-    let mut initials = String::new();
+    let initials: String = initials(name).into_iter().flat_map(|(_, c)| c.to_lowercase()).collect();
+    query.len() > 1 && initials.starts_with(&words)
+}
+
+/// The first letter of every word in the last part of a name, with its place.
+pub(super) fn initials(name: &str) -> Vec<(usize, char)> {
+    let start = name.rfind('.').map_or(0, |dot| dot + 1);
     let mut before = '_';
-    for c in short.chars() {
+    let mut out = vec![];
+    for (i, c) in name[start..].char_indices() {
         if c.is_alphanumeric() && (before == '_' || (c.is_uppercase() && !before.is_uppercase())) {
-            initials.extend(c.to_lowercase());
+            out.push((start + i, c));
         }
         before = c;
     }
-    query.len() > 1 && initials.starts_with(&words)
+    out
 }
 
 /// Every child directly after its parent.

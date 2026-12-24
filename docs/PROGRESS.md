@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Spanner, step 4 "Build test-first".
 
-**Just finished:** group 3, the query tabs: the kit's Editor with completion and hover, typed parameters, several statements, streaming, stop, plans, history, saved queries, export (77 interaction tests).
+**Just finished:** group 4, changes: transactions with a preview, commit and roll back, partitioned runs, schema changes (S074 to S085), with four fixes after looking at the photos.
 
-**Next action:** changes and transactions (S074 to S085), then schema views and the database page (S049 to S053), backups and operations (S087 to S093), the rest (S094 to S102). Then `scripts/emulator-test.sh` on its own ports, and the reviews.
+**Next action:** schema views and the database page (S049 to S053), backups and operations (S087 to S093), the rest (S094 to S102). Then `scripts/emulator-test.sh` on its own ports, and the reviews.
 
 The foundation closes together with Spanner and Cloud Storage: F024, F026 and F027 need real tools.
 

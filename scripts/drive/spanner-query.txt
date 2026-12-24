@@ -53,6 +53,9 @@ type "SELECT o.OrderId, c.Name FROM Orders AS o JOIN Customers AS c USING (Custo
 key ctrl-space
 wait 500
 !photo spanner/completion
+type cu
+wait 500
+!snap spanner/completion-typed
 key escape
 key cmd-a
 type "SELECT * FROM Orders"

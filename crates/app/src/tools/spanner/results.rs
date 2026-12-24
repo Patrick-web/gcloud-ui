@@ -212,7 +212,7 @@ impl QueryDoc {
             (_, Some(grid)) => div()
                 .size_full()
                 // Rows of the run before stay readable, but look old.
-                .when(o.grid.is_none(), |d| d.opacity(0.55))
+                .when(o.grid.is_none() || o.undone, |d| d.opacity(0.55))
                 .child(grid)
                 .into_any_element(),
             (_, None) => div().into_any_element(),

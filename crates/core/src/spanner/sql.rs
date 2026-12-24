@@ -445,6 +445,31 @@ pub fn with_returned_rows(sql: &str) -> String {
     }
 }
 
+/// The columns that an UPDATE sets.
+pub fn columns_set(sql: &str) -> Vec<String> {
+    let all: Vec<Token> = tokens(sql)
+        .into_iter()
+        .filter(|t| t.kind != TokenKind::Comment)
+        .collect();
+    let t = without_hints(sql, &all);
+    if !t.first().is_some_and(|w| w.is(sql, "UPDATE")) {
+        return vec![];
+    }
+    let top: Vec<&Token> = top_level(sql, &t).map(|(_, t)| t).collect();
+    let from = top.iter().position(|w| w.is(sql, "SET")).map_or(top.len(), |i| i + 1);
+    let to = top.iter().position(|w| w.is(sql, "WHERE")).unwrap_or(top.len());
+    let mut out = vec![];
+    // A name stands right before its `=`, at the start or after a comma.
+    let mut starts = true;
+    for i in from..to {
+        if starts && let Some(at) = (i..to).find(|j| top[*j].is_punct(sql, "=")).filter(|at| *at > i) {
+            out.push(top[at - 1].name(sql));
+        }
+        starts = top[i].is_punct(sql, ",");
+    }
+    out
+}
+
 /// The tables a statement reads or writes, with the name each goes by in it.
 pub fn tables_used(sql: &str) -> Vec<(String, String)> {
     let all: Vec<Token> = tokens(sql)
@@ -901,6 +926,15 @@ mod tests {
         let own = "UPDATE T SET a = 1 WHERE b = 2 THEN RETURN a";
         assert_eq!(with_returned_rows(own), own);
         assert_eq!(with_returned_rows("SELECT 1"), "SELECT 1");
+    }
+
+    #[test]
+    fn the_columns_that_are_set_are_found() {
+        assert_eq!(
+            columns_set("UPDATE Orders AS o SET o.Note = IF(a = 1, 'x', 'y'), `Order` = 3 WHERE Total = 1"),
+            ["Note", "Order"]
+        );
+        assert!(columns_set("DELETE FROM Orders WHERE Note = 'x'").is_empty());
     }
 
     #[test]

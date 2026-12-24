@@ -11,7 +11,7 @@ use cloud_core::settings::HistoryEntry;
 use cloud_core::spanner::page::key_condition;
 use cloud_core::spanner::plan::{self, Plan};
 use cloud_core::spanner::request::explain;
-use cloud_core::spanner::sql::{Kind, quote_name, statements, with_returned_rows};
+use cloud_core::spanner::sql::{Kind, columns_set, quote_name, statements, with_returned_rows};
 use cloud_core::spanner::value::Type;
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::Call;
@@ -83,6 +83,8 @@ pub struct Outcome {
     pub total: usize,
     /// A schema change on the server.
     pub work: Option<Operation>,
+    /// Its transaction ended without saving.
+    pub undone: bool,
 }
 
 type Reader = (Receiver<Part>, Call<Value>);
@@ -105,6 +107,7 @@ impl Outcome {
             changed: None,
             total: 0,
             work: None,
+            undone: false,
         }
     }
 
@@ -140,6 +143,7 @@ impl Outcome {
             Phase::Done if self.is_schema() => "schema changed".into(),
             Phase::Done => match self.changed {
                 Some(n) if self.job.how == How::Pieces => format!("at least {} changed", some_rows(n)),
+                Some(n) if self.undone => format!("{}, undone", some_rows(n)),
                 Some(n) => format!("{} changed", some_rows(n)),
                 None if self.total > self.held => format!("first {rows}"),
                 None => rows,
@@ -380,8 +384,9 @@ impl Session {
             return false;
         };
         match result {
-            Ok(answer) => {
+            Ok(mut answer) => {
                 let changed = answer.changed();
+                self.changed_first(index, &kind, &mut answer, cx);
                 self.remember_check(&kind, &answer, cx);
                 if let Some(o) = self.outcomes.get_mut(index) {
                     o.changed = changed;
@@ -406,6 +411,30 @@ impl Session {
                 self.finish(index, Err(e), cx);
                 false
             }
+        }
+    }
+
+    /// Puts the key and what an UPDATE sets in front, so that the change is in view.
+    fn changed_first(&self, index: usize, kind: &Kind, answer: &mut Answer, cx: &Context<Self>) {
+        let (Kind::Dml { table, returns, .. }, Some(o)) = (kind, self.outcomes.get(index)) else {
+            return;
+        };
+        let set = columns_set(&o.job.sql);
+        if *returns || set.is_empty() {
+            return;
+        }
+        let schema = self.common.catalog.read(cx).ready_schema(&o.database);
+        let table = schema.as_ref().and_then(|s| s.table(table));
+        let place = |name: &str| match table.is_some_and(|t| t.is_key(name)) {
+            true => 0,
+            false if set.iter().any(|s| s.eq_ignore_ascii_case(name)) => 1,
+            false => 2,
+        };
+        let mut order: Vec<usize> = (0..answer.fields.len()).collect();
+        order.sort_by_key(|i| place(&answer.fields[*i].0));
+        answer.fields = order.iter().map(|i| answer.fields[*i].clone()).collect();
+        for row in &mut answer.rows {
+            *row = order.iter().map(|i| std::mem::take(&mut row[*i])).collect();
         }
     }
 
@@ -475,6 +504,7 @@ impl Session {
         self.ping = None;
         self.keeper = None;
         let open = self.open.take()?;
+        self.mark_undone();
         if !open.committing {
             let (api, handle) = (api(cx), open.handle.clone());
             AppState::cloud(cx).runtime.run_detached(async move {
@@ -483,6 +513,12 @@ impl Session {
             });
         }
         Some(open)
+    }
+
+    fn mark_undone(&mut self) {
+        for o in self.outcomes.iter_mut().filter(|o| o.job.how == How::Normal) {
+            o.undone = o.changed.is_some_and(|n| n > 0);
+        }
     }
 
     pub fn roll_back(&mut self, why: Why, cx: &mut Context<Self>) {
@@ -549,6 +585,7 @@ impl Session {
                 AppState::cloud(cx).runtime.run_detached(async move {
                     api.rollback(&handle).await.ok();
                 });
+                self.mark_undone();
                 Ended::Lost { error, jobs: open.jobs }
             }
         });

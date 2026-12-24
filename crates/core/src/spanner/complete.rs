@@ -1,6 +1,6 @@
 //! What the editor offers while SQL is being written.
 
-use super::schema::{Schema, TableKind, fits};
+use super::schema::{Schema, TableKind, fits, initials};
 use super::sql::{TokenKind, keywords, quote_name, quote_part, statement_at, tables_used, tokens};
 use std::ops::Range;
 
@@ -312,9 +312,48 @@ fn columns_of(t: &super::schema::Table, word: &str, out: &mut Vec<Offer>) {
         out.push(Offer {
             label: c.name.clone(),
             insert: quote_part(&c.name),
-            detail: format!("{} · {}{key}", c.written, quote_name(&t.name)),
+            detail: format!("{} · {}{key}", short_type(&c.written), quote_name(&t.name)),
             about: About::Column,
         });
+    }
+}
+
+/// `PROTO<shop.v1.Order>` as `PROTO<Order>`, so that a list has room for it.
+fn short_type(written: &str) -> String {
+    let mut out = String::new();
+    for part in written.split_inclusive(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')) {
+        out.push_str(part.rsplit('.').next().unwrap_or(part));
+    }
+    out
+}
+
+/// The letters of an offer that were typed. `query` may hold what stands before the word, such as `o.`.
+pub fn letters_typed(query: &str, label: &str) -> Vec<Range<usize>> {
+    let start = query
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| c.is_alphanumeric() || *c == '_')
+        .last()
+        .map_or(query.len(), |(i, _)| i);
+    let word = query[start..].to_ascii_lowercase();
+    if word.is_empty() {
+        return vec![];
+    }
+    if let Some(at) = label.to_ascii_lowercase().find(&word) {
+        return std::iter::once(at..at + word.len()).collect();
+    }
+    let first = initials(label);
+    let same = first
+        .iter()
+        .zip(word.chars())
+        .all(|((_, a), b)| a.to_ascii_lowercase() == b);
+    match same && word.chars().count() <= first.len() {
+        true => first
+            .iter()
+            .take(word.chars().count())
+            .map(|(i, c)| *i..i + c.len_utf8())
+            .collect(),
+        false => vec![],
     }
 }
 
@@ -366,6 +405,30 @@ mod tests {
         assert!(lines[0].contains("INT64"), "{lines:?}");
         assert_eq!(about(sql, sql.find("COUNT").unwrap(), None).unwrap().1, "COUNT");
         assert!(about(sql, 0, Some(&s)).is_none());
+    }
+
+    #[test]
+    fn only_typed_letters_are_marked() {
+        let marked = |query: &str, label: &str| -> Vec<String> {
+            let ranges = letters_typed(query, label);
+            ranges.into_iter().map(|r| label[r].to_string()).collect()
+        };
+        assert!(marked("o.", "OrderId").is_empty(), "nothing is typed after the dot");
+        assert!(marked("", "OrderId").is_empty());
+        assert_eq!(marked("o.cu", "CustomerId"), ["Cu"]);
+        assert_eq!(marked("total", "GrandTotal"), ["Total"], "in the middle too");
+        assert_eq!(marked("cph", "CustomerPriceHistory"), ["C", "P", "H"]);
+    }
+
+    #[test]
+    fn a_long_type_leaves_room_for_the_table() {
+        let sql = "SELECT o.Det FROM Orders o";
+        let (_, found) = offers(sql, 12, Some(&shop()));
+        assert_eq!(found[0].detail, "PROTO<Order> · Orders");
+        assert_eq!(
+            short_type("ARRAY<STRUCT<a.b.X, STRING(MAX)>>"),
+            "ARRAY<STRUCT<X, STRING(MAX)>>"
+        );
     }
 
     /// `|` marks the cursor.

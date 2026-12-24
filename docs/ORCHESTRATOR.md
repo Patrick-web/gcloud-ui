@@ -56,3 +56,5 @@ Done: the table photos are taken again after the fixes, together with those of t
 ## 9. 2026-12-24 14:58: the completion menu marks letters nobody typed
 
 `docs/screens/spanner/completion-light-1440.png`: after `o.` with nothing typed, the first two letters of every column are blue ("Or", "Cu", "St"), as if `o.` were part of the match. Mark only what was typed after the dot, with a test. In the same menu, long types are cut without a sign (`PROTO<shop.v1.OrderDetail> ·`): shorten the type, so the table name stays readable. If the kit draws this and offers no way, record it in `docs/decisions`. Small: do it with the next look at the screen.
+
+Done: only what was typed after the dot is marked, also in the middle of a name and as initials (test `only_typed_letters_are_marked`), through the kit's own highlighter setting. Types lose their package (`PROTO<OrderDetail>`), so the table name stays readable (test `a_long_type_leaves_room_for_the_table`). Photos taken again.

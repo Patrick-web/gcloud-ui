@@ -263,3 +263,9 @@ file = "crates/app/src/ui/prompt.rs"
 find = '''            let dialog = dialog.on_ok(|_, _, _| false);'''
 replace = ''''''
 tests = ['a_drop_in_production_asks_for_the_name']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''o.undone = o.changed.is_some_and(|n| n > 0);'''
+replace = '''o.undone = false;'''
+tests = ['rolling_back_changes_nothing']

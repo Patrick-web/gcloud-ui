@@ -1,7 +1,7 @@
 //! What the editor knows about SQL: names to offer, what a name is, and colours.
 
 use super::catalog::Catalog;
-use cloud_core::spanner::complete::{About, Paint, about, offers, paint};
+use cloud_core::spanner::complete::{About, Paint, about, letters_typed, offers, paint};
 use cloud_core::spanner::schema::Schema;
 use gpui_kit::component::input::{
     CompletionProvider, DocumentRangeSemanticTokensProvider, EditorState, HoverProvider, Rope, RopeExt as _,
@@ -32,6 +32,7 @@ impl Assist {
         });
         let lsp = editor.lsp_mut();
         lsp.completion_provider = Some(this.clone());
+        lsp.set_completion_highlighter(Rc::new(|typed, item| letters_typed(typed, &item.label)));
         lsp.hover_provider = Some(this.clone());
         lsp.semantic_tokens_provider = Some(this.clone());
         this

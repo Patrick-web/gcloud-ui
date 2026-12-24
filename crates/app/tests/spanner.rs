@@ -1831,9 +1831,15 @@ fn a_change_waits_with_its_rows_until_it_is_committed(cx: &mut TestAppContext) {
     ui.press("cmd-t");
     run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
     assert!(ui.shows("ORD-1000001"), "the changed row is shown");
+    let heads = ui.labels_of(Role::ColumnHeader);
+    let place = |name: &str| heads.iter().position(|h| h.starts_with(name));
+    assert!(
+        place("OrderId") < place("Note") && place("Note") < place("CustomerId"),
+        "{heads:?}"
+    );
     assert!(ui.shows("checked"));
     let said = bar(&mut ui, "transaction");
-    assert!(said.starts_with("Not saved yet. 1 row in Orders in orders"), "{said}");
+    assert!(said.starts_with("Not saved yet. 1 row in Orders, open for"), "{said}");
     assert!(active_tab(&mut ui).ends_with("not saved yet"));
     assert_eq!(ui.fake.open_transactions(), 1);
     assert_eq!(checked(&mut ui), "0", "nobody else sees it");
@@ -1852,6 +1858,7 @@ fn rolling_back_changes_nothing(cx: &mut TestAppContext) {
     run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
     ui.press("ctrl-cmd-backspace");
     ui.until_text("Rolled back. Nothing was changed");
+    assert!(result(&mut ui).starts_with("1 row, undone"), "{}", result(&mut ui));
     end_waits(&mut ui);
     assert_eq!(ui.fake.count(":commit"), 0);
     assert_eq!(checked(&mut ui), "0");
