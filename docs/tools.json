@@ -1574,6 +1574,641 @@
      ]
     }
    ]
+  },
+  "storage": {
+   "title": "Cloud Storage",
+   "behaviours": [
+    {
+     "id": "C001",
+     "text": "The buckets of the project are listed, every page of them, with their location and class",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C002",
+     "text": "The bucket list can be filtered, and Enter opens the best match",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C003",
+     "text": "A project without buckets says so and links to the console",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C004",
+     "text": "A bucket list that failed shows the error and Try again, never an empty list",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C005",
+     "text": "Without permission the screen names the missing permission and the project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C006",
+     "text": "An API that is switched off is named, with the link that enables it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C007",
+     "text": "Opening a bucket shows its folders first, then its files, with size, type and date",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C008",
+     "text": "Enter and a double click open a folder; the line above shows where you are",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C009",
+     "text": "Every part of the path can be clicked to go there",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C010",
+     "text": "Cmd+Up and Backspace go to the folder above, and select the folder you came from",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C011",
+     "text": "Back and Forward go through the places that were visited, with their selection",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C012",
+     "text": "Each folder shows every item: further pages load while scrolling",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C013",
+     "text": "A page that fails keeps the loaded rows and offers Try again at the end of them",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C014",
+     "text": "A slow answer for a folder that was left never replaces the folder on screen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C015",
+     "text": "An empty folder and a search without a result have different messages",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C016",
+     "text": "Searching finds names in the folder that start with the text, on the server",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C017",
+     "text": "Searching in subfolders finds text anywhere in a name below the folder, and shows the path",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C018",
+     "text": "A search says how many it found, can be stopped with Esc and cleared",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C019",
+     "text": "A gs:// address or a web address pasted into the search box goes to that place",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C020",
+     "text": "Sorting by size or date loads the rest of the names first, says so, and can be stopped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C021",
+     "text": "Folders stay above files however the table is sorted, and empty values stay last",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C022",
+     "text": "A folder with 100,000 files loads, scrolls and sorts without the interface waiting",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C023",
+     "text": "Columns can be resized, and rows copied as text",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C024",
+     "text": "Several rows can be chosen with Cmd, Shift and Cmd+A, and the line below says how many and how large",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C025",
+     "text": "Names with spaces, unicode, a leading slash, double slashes, # ? and % open and download correctly",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C026",
+     "text": "A marker file of a folder is not shown as a nameless file",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C027",
+     "text": "Refresh keeps the rows, the selection and the place while it loads",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C028",
+     "text": "A refresh that failed keeps the rows and says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C029",
+     "text": "Loading can be cancelled, and says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C030",
+     "text": "Space opens the details of a file, and Up and Down go to the next one",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C031",
+     "text": "The details show every field with units, and each can be copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C032",
+     "text": "Times are shown in local time, with the exact time on pointing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C033",
+     "text": "Images are shown in the preview, fitted and with their size in pixels",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C034",
+     "text": "Text is shown in the preview, the first part of a large file with Load more",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C035",
+     "text": "JSON is indented in the preview, and can be shown as it is",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C036",
+     "text": "CSV is shown as a table in the preview",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C037",
+     "text": "PDF files are shown page by page",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C038",
+     "text": "Audio and video play in the preview, with play, pause and a position",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C039",
+     "text": "A file that is not shown says what it is and offers Download and another app",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C040",
+     "text": "A file that is too large for a preview is not loaded, and says why",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C041",
+     "text": "The kind of a file with a meaningless type is found by its name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C042",
+     "text": "Text that is not text does not fill the preview with signs",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C043",
+     "text": "A preview can fill the window and Esc closes it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C044",
+     "text": "Changing the file quickly shows the preview of the last one only",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C045",
+     "text": "A preview that failed shows the error and Try again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C046",
+     "text": "A file is downloaded with progress into a folder that can be chosen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C047",
+     "text": "Several files and whole folders are downloaded with their folders kept",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C048",
+     "text": "A download is checked against its checksum, and gets its name only when it is complete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C049",
+     "text": "A download that is cut off goes on where it stopped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C050",
+     "text": "A file that exists on the Mac is not replaced without asking",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C051",
+     "text": "Names from the bucket cannot leave the chosen folder",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C052",
+     "text": "A transfer can be cancelled, and leaves no half files with the final name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C053",
+     "text": "Files and folders are uploaded with progress, keeping their folders",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C054",
+     "text": "Files dropped on the folder are uploaded there, after the same question",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C055",
+     "text": "An upload shows what goes where before it starts",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C056",
+     "text": "An upload that is cut off goes on where the server says it stopped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C057",
+     "text": "An upload never replaces a file silently; the names are listed, with Replace and Skip",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C058",
+     "text": "The type of an uploaded file is set from its name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C059",
+     "text": "The new files appear in the folder without a refresh by hand",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C060",
+     "text": "Files and folders can be copied to another folder or bucket",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C061",
+     "text": "Copying to the same place asks for another name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C062",
+     "text": "A large copy that needs several steps shows its progress",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C063",
+     "text": "A move removes a file only after its copy is complete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C064",
+     "text": "A move keeps a file that changed after it was copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C065",
+     "text": "A file and a folder can be renamed",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C066",
+     "text": "Deleting counts the files and their size first, folders included",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C067",
+     "text": "Deleting says whether the files can come back, from versioning and soft delete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C068",
+     "text": "In a production project the name has to be typed before a delete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C069",
+     "text": "Only what was counted is deleted; a file that arrived later stays",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C070",
+     "text": "When some files of a job fail, it says how many and why, and can try only those again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C071",
+     "text": "Every action that changes something needs editing to be on, and says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C072",
+     "text": "Transfers go on while another folder, project or tool is on screen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C073",
+     "text": "Closing the app with running transfers asks first",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C074",
+     "text": "The strip shows speed or count and the time left, and finished jobs can be cleared",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C075",
+     "text": "Metadata can be edited: type, caching, disposition, encoding, language and own fields",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C076",
+     "text": "Saving metadata shows old and new values first",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C077",
+     "text": "Metadata that changed meanwhile is not overwritten, and the new values are shown",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C078",
+     "text": "The storage class of a file can be changed, with what that means for its price",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C079",
+     "text": "A signed link is made for a chosen time and service account, and copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C080",
+     "text": "A signed link shows until when it works, and is not written to the settings or the log",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C081",
+     "text": "When signing is not allowed, the missing permission and the account are named",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C082",
+     "text": "A public file or bucket is marked",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C083",
+     "text": "The gs:// address and the public address can be copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C084",
+     "text": "Every version of a file is listed with date and size, and the live one is marked",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C085",
+     "text": "An older version can be previewed, downloaded and restored",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C086",
+     "text": "A version can be deleted for good, after a question that says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C087",
+     "text": "Deleted files of a folder can be shown and restored",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C088",
+     "text": "The settings of a bucket are shown in words, with units",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C089",
+     "text": "Lifecycle rules are written as sentences",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C090",
+     "text": "Versioning can be switched on and off, after a question with the consequence",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C091",
+     "text": "The default class, soft delete time, public access prevention and labels can be edited, with old and new shown",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C092",
+     "text": "A lifecycle rule can be added and removed, after a question that says what it will delete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C093",
+     "text": "Settings that changed meanwhile are not overwritten",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C094",
+     "text": "Access lists who has which role, grouped by role, and marks public access",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C095",
+     "text": "Missing permission for settings, access or versions is told in that place only",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C096",
+     "text": "The size of a folder can be counted, with progress",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C097",
+     "text": "Cmd+K finds every bucket, recent folders and every action of this screen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C098",
+     "text": "Every action can be reached with the keyboard, and focus is always visible",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C099",
+     "text": "Every action on a row is in its menu, by mouse and by key",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C100",
+     "text": "Going to another tool or project and back keeps the folder, the selection and the search",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C101",
+     "text": "The place is remembered when the app is started again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C102",
+     "text": "The console link opens the same bucket, folder or file",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C103",
+     "text": "Everything fits at 1000x700 and with large text",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C104",
+     "text": "Long names are shortened in the middle, so that the end can be read, and shown in full in the details",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C105",
+     "text": "Buckets that charge the requester work, and say who pays",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }
