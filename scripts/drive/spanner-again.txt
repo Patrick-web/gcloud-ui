@@ -83,6 +83,15 @@ key cmd-shift-enter
 !until 10 id:changes-in-place
 wait 300
 !photo spanner/list-stopped
+key cmd-a
+type "UPDATE Orders SET Note = 'x' WHERE OrderId = 'ORD-1000001'; SELECT Note FROM Orders"
+key escape
+key cmd-shift-enter
+!until 10 id:confirm-other
+wait 500
+!photo spanner/list-again
+key escape
+wait 300
 key ctrl-cmd-backspace
 wait 300
 key cmd-a
@@ -92,4 +101,4 @@ wait 300
 key cmd-enter
 !until 5 id:param-problem-id
 wait 300
-!snap spanner/param-empty
+!photo spanner/param-empty

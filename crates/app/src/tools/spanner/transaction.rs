@@ -50,6 +50,8 @@ pub struct Open {
     pub changes: Vec<Change>,
     /// Everything that ran in it, to run it again.
     pub jobs: Vec<Job>,
+    /// The changes that worked, as they were written.
+    pub kept: Vec<Job>,
     pub committing: bool,
 }
 
@@ -73,8 +75,22 @@ impl Open {
             number: 0,
             changes: vec![],
             jobs: vec![],
+            kept: vec![],
             committing: false,
         }
+    }
+
+    /// These statements without the changes that are in it already.
+    pub fn not_yet(&self, jobs: &[Job]) -> Vec<Job> {
+        let mut kept: Vec<&Job> = self.kept.iter().collect();
+        let mut rest = jobs.to_vec();
+        rest.retain(|j| {
+            let same = kept
+                .iter()
+                .position(|k| k.sql.trim() == j.sql.trim() && k.params == j.params);
+            same.map(|i| kept.remove(i)).is_none()
+        });
+        rest
     }
 
     /// The number of the next statement. Spanner wants it to grow.
@@ -120,16 +136,27 @@ impl Open {
 
     /// Statements without a condition that means something.
     pub fn reaches_everything(&self) -> Vec<String> {
-        let all = self.changes.iter().filter(|c| c.everything);
-        all.filter_map(|c| c.what.as_ref())
-            .map(|(verb, table)| reaches_all(*verb, table))
-            // The same statement twice says it once.
-            .fold(vec![], |mut out, line| {
-                if !out.contains(&line) {
-                    out.push(line);
-                }
-                out
-            })
+        // The same statement twice says it once.
+        let mut all: Vec<&(Verb, String)> = vec![];
+        for what in self
+            .changes
+            .iter()
+            .filter(|c| c.everything)
+            .filter_map(|c| c.what.as_ref())
+        {
+            if !all.contains(&what) {
+                all.push(what);
+            }
+        }
+        match &all[..] {
+            [] => vec![],
+            [(verb, table)] => vec![reaches_all(*verb, table)],
+            many => {
+                let mut tables: Vec<&str> = many.iter().map(|w| w.1.as_str()).collect();
+                tables.dedup();
+                vec![format!("These changes reach every row of {}", tables.join(", "))]
+            }
+        }
     }
 }
 

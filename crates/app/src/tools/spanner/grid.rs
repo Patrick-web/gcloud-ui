@@ -1227,7 +1227,19 @@ impl Grid {
 
     fn keyboard_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let cell = self.table.read(cx).selected_cell();
-        let Some(row) = self.current(cx) else { return };
+        let Some(row) = self.current(cx) else {
+            if self.len(cx) > 0 {
+                // The menu of the first cell, once its place is known.
+                self.table.update(cx, |t, cx| t.set_selected_cell(0, 1, cx));
+                let view = cx.weak_entity();
+                window.on_next_frame(move |window, _| {
+                    window.on_next_frame(move |window, cx| {
+                        view.update(cx, |this, cx| this.keyboard_menu(window, cx)).ok();
+                    });
+                });
+            }
+            return;
+        };
         let b = self.cells(cx).selected_at.get();
         let at = match cell {
             Some(_) => Point::new(b.left(), b.bottom()),

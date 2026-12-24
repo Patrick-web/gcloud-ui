@@ -1894,7 +1894,9 @@ fn changes_and_reads_join_one_transaction(cx: &mut TestAppContext) {
         "",
     );
     ui.press("cmd-shift-enter");
-    // The run of all of them, not the run of one just before.
+    // The UPDATE of just before is not made twice.
+    ui.until_text("Some of this is in the open transaction already");
+    ui.click("confirm-ok");
     ui.until_text("rows in LateRefunds");
     let said = bar(&mut ui, "transaction");
     assert!(said.contains("1 row in Orders"), "{said}");
@@ -3510,7 +3512,7 @@ fn a_mistake_after_a_change_says_what_is_in_place(cx: &mut TestAppContext) {
     write(&mut ui, &format!("{REFUND}; SELECT Nope FROM Orders"));
     ui.press("cmd-shift-enter");
     ui.until("why", |w, _| w.try_find("query-mistake").is_some());
-    assert!(ui.shows("The changes before it are in the open transaction"));
+    assert!(ui.shows("The changes before it are in the open transaction. Run the list again"));
 }
 
 #[gpui_kit::test]
@@ -3665,4 +3667,197 @@ fn a_transaction_lost_with_the_login_says_that_you_are_back(cx: &mut TestAppCont
     ui.click("trouble-action");
     ui.until_text("The login ended before it was saved. You are signed in again");
     assert!(!ui.shows("session has expired"));
+}
+
+// Findings of the third review
+
+#[gpui_kit::test]
+fn a_corrected_list_asks_before_it_repeats_a_change(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    write(&mut ui, &format!("{REFUND}; SELECT Nope FROM Orders"));
+    ui.press("cmd-shift-enter");
+    ui.until("why", |w, _| w.try_find("query-mistake").is_some());
+    replace_sql(&mut ui, &format!("{REFUND}; {TOTAL}"));
+    ui.press("cmd-shift-enter");
+    ui.until_text("Some of this is in the open transaction already");
+    assert!(ui.shows("1 change of this list worked before"));
+    ui.click("confirm-ok");
+    ui.until_gone("Some of this is in the open");
+    assert_eq!(first_value(&mut ui), "68.22", "67.22 and once 1");
+    // From the start: what was there is undone first.
+    ui.press("cmd-shift-enter");
+    ui.until("the question", |w, _| w.try_find("confirm-other").is_some());
+    ui.click("confirm-other");
+    ui.until("both results", |w, _| {
+        w.elements()
+            .iter()
+            .any(|e| e.label().is_some_and(|l| l.starts_with("Result 2, 1 row")))
+    });
+    assert!(bar(&mut ui, "transaction").contains("1 row in Orders"));
+    ui.click_label("Result 2, 1 row");
+    assert_eq!(first_value(&mut ui), "68.22");
+    // One statement on its own is clearly meant.
+    replace_sql(&mut ui, REFUND);
+    ui.press("cmd-enter");
+    ui.until_text("2 rows in Orders");
+}
+
+#[gpui_kit::test]
+fn enter_exports(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    let folder = tempfile::tempdir().unwrap();
+    find_anything(&mut ui, "export");
+    ui.press("enter");
+    ui.until("the question", |w, _| w.try_find("export-folder").is_some());
+    ui.click("export-folder");
+    ui.press("cmd-a");
+    ui.input("/no/such/folder");
+    ui.press("enter");
+    ui.until_text("There is no folder /no/such/folder");
+    ui.press("cmd-a");
+    ui.input(folder.path().to_str().unwrap());
+    ui.press("enter");
+    ui.until_text("Exported 100 rows");
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+}
+
+#[gpui_kit::test]
+fn a_filter_without_a_value_asks_once(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Customers");
+    ui.press("alt-cmd-f");
+    ui.until("the filter", |w, _| w.try_find("filter-line").is_some());
+    for key in ["a", "d", "d"] {
+        ui.press(key);
+        ui.with(|w, cx| w.simulate_next_frame(cx));
+    }
+    ui.press("enter");
+    ui.settle();
+    typed(&mut ui, "city");
+    let before = shown_sql(&mut ui);
+    ui.press("enter");
+    ui.until_text("Type a value, or press Enter again for empty text");
+    assert_eq!(shown_sql(&mut ui), before);
+    // The keyboard is in the value.
+    typed(&mut ui, "Bergen");
+    ui.press("enter");
+    ui.until("the filter", |w, _| w.try_find("filter-line").is_none());
+    assert_ne!(shown_sql(&mut ui), before);
+}
+
+#[gpui_kit::test]
+fn shortcuts_work_from_the_title_bar(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    tab_to(&mut ui, "Project and app menu");
+    ui.press("cmd-t");
+    ui.settle();
+    assert_eq!(active_tab(&mut ui), "Query 1 in orders");
+    ui.input("SELECT 1");
+    assert_eq!(sql(&mut ui), "SELECT 1");
+}
+
+#[gpui_kit::test]
+fn a_large_answer_proves_that_the_connection_works(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let mut fault = Fault::new(SQL, FaultKind::Cut);
+    fault.times = Some(9);
+    ui.fake.fault(fault);
+    write(&mut ui, "SELECT * FROM Events");
+    ui.press("cmd-enter");
+    ui.until_text("Can't reach Google Cloud");
+    ui.fake.clear_faults();
+    ui.press("cmd-enter");
+    until_result(&mut ui, "First 10,000 rows");
+    ui.until_gone("Can't reach Google Cloud");
+}
+
+#[gpui_kit::test]
+fn values_and_pages_fit_a_small_window_with_large_text(cx: &mut TestAppContext) {
+    let mut s = with_database(PROD, "commerce-main", "orders");
+    s.window = Some(cloud_core::settings::WindowPlace {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 700.,
+    });
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    for _ in 0..8 {
+        ui.press("cmd-=");
+    }
+    write(&mut ui, "SELECT * FROM Orders WHERE OrderId = @id");
+    ui.press("cmd-enter");
+    ui.until("why", |w, _| w.try_find("param-problem-id").is_some());
+    ui.input("ORD-1000001");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "1 row");
+    let place = |ui: &mut Ui, id: &str| {
+        let b = ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+        [b.left(), b.top(), b.right(), b.bottom()].map(f32::from)
+    };
+    let form = place(&mut ui, "params");
+    let editor = ui.with(|w, _| {
+        let all = w.find_all_by_label("SQL");
+        let b = all.iter().find(|e| e.visible()).unwrap().bounds();
+        [b.left(), b.top(), b.right(), b.bottom()].map(f32::from)
+    });
+    assert!(form[3] <= editor[1] || form[1] >= editor[3], "{form:?} {editor:?}");
+    let null = place(&mut ui, "param-null-id");
+    assert!(null[2] <= 1000. && null[3] <= form[3] + 1., "{null:?} {form:?}");
+    // Changes in several tables, each with a warning.
+    write(
+        &mut ui,
+        "DELETE FROM Payments; DELETE FROM LateRefunds; UPDATE Customers SET Name = 'x' WHERE true; UPDATE `Group` SET Name = 'x' WHERE true",
+    );
+    ui.press("cmd-shift-enter");
+    ui.until_text("These changes reach every row of Payments, LateRefunds, Customers, Group");
+    let (save, status) = (place(&mut ui, "transaction"), place(&mut ui, "result-status"));
+    assert!(save[1] >= status[3], "{save:?} {status:?}");
+    assert!(place(&mut ui, "commit")[3] <= 700., "the buttons stay");
+    ui.click("roll-back");
+    ui.settle();
+    page(&mut ui, "Operations on orders");
+    ui.settle();
+    for name in ["Backups", "Operations"] {
+        let right = ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::Tab);
+            let one = all.iter().find(|t| t.label() == Some(name)).unwrap();
+            f32::from(one.bounds().right())
+        });
+        assert!(right <= 1000., "{name} ends at {right}");
+    }
+    assert!(place(&mut ui, "place")[2] <= 1000.);
+}
+
+#[gpui_kit::test]
+fn rows_under_a_failure_say_which_query_they_come_from(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "7 rows");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Unavailable));
+    ui.press("cmd-enter");
+    ui.until_text("These rows are from the run before");
+    replace_sql(&mut ui, "SELECT COUNT(*) FROM Orders");
+    ui.press("cmd-enter");
+    ui.until_text("These rows are from the run before: SELECT Name FROM Customers ORDER BY Name LIMIT 7");
+}
+
+#[gpui_kit::test]
+fn the_menu_key_works_without_a_selected_cell(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("cmd-f");
+    ui.input("Orders");
+    ui.press("enter");
+    ui.settle();
+    ui.press("shift-f10");
+    for _ in 0..3 {
+        ui.with(|w, cx| w.simulate_next_frame(cx));
+    }
+    ui.until_text("Show every value of the row");
 }

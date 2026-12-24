@@ -24,6 +24,8 @@ use std::rc::Rc;
 pub struct Shell {
     pub(super) state: ShellState,
     pub(super) focus: FocusHandle,
+    /// Around the tool.
+    work_area: FocusHandle,
     /// The last key moved the keyboard on (false) or back (true).
     tabbed: Option<bool>,
     /// Every tool that was opened, by project and tool. Kept, so nothing is lost by switching.
@@ -41,8 +43,19 @@ impl Shell {
         let subscriptions = vec![
             cx.observe_global_in::<AppState>(window, |_, _, cx| cx.notify()),
             // What the keyboard was on is gone, such as a button that did its work.
-            cx.observe_keystrokes(|this, e, _, _| {
+            cx.observe_keystrokes(|this, e, window, cx| {
                 let key = &e.keystroke;
+                let command = key.modifiers.platform || (key.modifiers.control && key.key == "tab");
+                if command && e.action.is_none() && this.outside_the_tool(window, cx) {
+                    // The shortcuts of the tool work from the title bar as well.
+                    let key = key.clone();
+                    cx.defer_in(window, move |this, window, cx| {
+                        this.focus_tool(window, cx);
+                        window.defer(cx, move |window, cx| {
+                            window.dispatch_keystroke(key, cx);
+                        });
+                    });
+                }
                 this.tabbed = (key.key == "tab" && !key.modifiers.control).then_some(key.modifiers.shift);
             }),
             cx.on_focus_lost(window, |_, window, cx| {
@@ -91,6 +104,7 @@ impl Shell {
         let mut this = Self {
             state,
             focus,
+            work_area: cx.focus_handle(),
             tabbed: None,
             tools: HashMap::new(),
             login: None,
@@ -358,6 +372,11 @@ impl Shell {
             let tool = (TOOLS[key.1].open)(&key.0, window, cx);
             self.tools.insert(key, tool.into());
         }
+    }
+
+    /// The keyboard is in the title bar, the tool rail or the status bar.
+    fn outside_the_tool(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.screen() == Screen::Tool && !self.work_area.contains_focused(window, cx) && !window.has_active_dialog(cx)
     }
 
     fn focus_tool(&self, window: &mut Window, cx: &mut App) {
@@ -726,7 +745,7 @@ impl Render for Shell {
                             .when(self.screen() == Screen::Tool, |col| {
                                 col.children(self.render_trouble(cx))
                             })
-                            .child(div().flex_1().min_h_0().child(work_area)),
+                            .child(div().flex_1().min_h_0().track_focus(&self.work_area).child(work_area)),
                     ),
             )
             .child(self.render_status_bar(cx))

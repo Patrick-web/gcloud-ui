@@ -251,7 +251,7 @@ impl Render for ParamForm {
                         }),
                 )
                 .child(
-                    div().w(rems(18.)).child(
+                    div().flex_1().min_w(rems(9.)).max_w(rems(18.)).child(
                         Input::new(&row.input)
                             .id(ui::id(format!("param-{name}")))
                             .small()
@@ -275,6 +275,7 @@ impl Render for ParamForm {
                         .test_support()
                         .role(Role::Status)
                         .aria_label(p.clone())
+                        .max_w_full()
                         .text_sm()
                         .text_color(cx.theme().danger)
                         .child(p)
@@ -288,7 +289,8 @@ impl Render for ParamForm {
             .px_3()
             .py_2()
             .gap_1()
-            .border_t_1()
+            .flex_none()
+            .border_b_1()
             .border_color(cx.theme().border)
             .max_h(rems(12.))
             .overflow_y_scroll()

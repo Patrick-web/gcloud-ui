@@ -1456,6 +1456,70 @@
      "evidence": [
       "test:a_row_becomes_a_statement_in_a_new_tab"
      ]
+    },
+    {
+     "id": "S122",
+     "text": "A corrected list that is run again asks before it repeats a change of the open transaction, and offers only the rest or everything from the start",
+     "passes": true,
+     "evidence": [
+      "test:a_corrected_list_asks_before_it_repeats_a_change"
+     ]
+    },
+    {
+     "id": "S123",
+     "text": "Enter in the export window exports, or says what is wrong",
+     "passes": true,
+     "evidence": [
+      "test:enter_exports"
+     ]
+    },
+    {
+     "id": "S124",
+     "text": "A filter without a value asks once before it looks for empty text",
+     "passes": true,
+     "evidence": [
+      "test:a_filter_without_a_value_asks_once"
+     ]
+    },
+    {
+     "id": "S125",
+     "text": "The shortcuts of the tool work while the keyboard is in the title bar or the tool rail",
+     "passes": true,
+     "evidence": [
+      "test:shortcuts_work_from_the_title_bar"
+     ]
+    },
+    {
+     "id": "S126",
+     "text": "A large answer that stops at the first rows clears an earlier message about the connection",
+     "passes": true,
+     "evidence": [
+      "test:a_large_answer_proves_that_the_connection_works"
+     ]
+    },
+    {
+     "id": "S127",
+     "text": "Query values, the database page and a long save bar fit a small window with 150% text",
+     "passes": true,
+     "evidence": [
+      "test:values_and_pages_fit_a_small_window_with_large_text"
+     ]
+    },
+    {
+     "id": "S128",
+     "text": "Rows that stay under a failure say which query they come from",
+     "passes": true,
+     "evidence": [
+      "test:rows_under_a_failure_say_which_query_they_come_from"
+     ]
+    },
+    {
+     "id": "S129",
+     "text": "The menu key opens the menu of the first cell when no cell is selected",
+     "passes": true,
+     "evidence": [
+      "test:the_menu_key_works_without_a_selected_cell"
+     ]
     }
    ]
   }

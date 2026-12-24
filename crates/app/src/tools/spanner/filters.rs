@@ -54,6 +54,8 @@ pub struct FilterEditor {
     op_box: FocusHandle,
     /// The offered field that the arrow keys chose.
     at: Option<usize>,
+    /// It was pointed out that there is no value, so going on means empty text.
+    asked: bool,
     path: Entity<InputState>,
     op: Entity<Choices>,
     ops: Vec<Op>,
@@ -106,13 +108,16 @@ impl FilterEditor {
             cx,
         );
         let enter =
-            |this: &mut Self, _: &Entity<InputState>, e: &InputEvent, _: &mut Window, cx: &mut Context<Self>| match e {
-                InputEvent::PressEnter { .. } => this.apply(cx),
-                InputEvent::Change => {
-                    this.wrong = None;
-                    cx.notify();
+            |this: &mut Self, _: &Entity<InputState>, e: &InputEvent, window: &mut Window, cx: &mut Context<Self>| {
+                match e {
+                    InputEvent::PressEnter { .. } => this.apply(window, cx),
+                    InputEvent::Change => {
+                        this.wrong = None;
+                        this.asked = false;
+                        cx.notify();
+                    }
+                    _ => {}
                 }
-                _ => {}
             };
         let subscriptions = vec![
             cx.subscribe_in(&column, window, |this, _, _: &SelectEvent<_>, window, cx| {
@@ -147,6 +152,7 @@ impl FilterEditor {
             column_box: column.focus_handle(cx),
             op_box: op.focus_handle(cx),
             at: None,
+            asked: start.is_some(),
             column,
             path,
             op,
@@ -362,7 +368,7 @@ impl FilterEditor {
         parts.collect::<Vec<_>>().join(", ")
     }
 
-    fn apply(&mut self, cx: &mut Context<Self>) {
+    fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some((column, kind)), Some(op)) = (self.chosen(cx), self.op(cx)) else {
             return;
         };
@@ -394,6 +400,11 @@ impl FilterEditor {
             on: self.on,
         };
         match condition(&self.table, &filter, &mut Bound::default()) {
+            Ok(_) if op.needs_value() && filter.value.is_empty() && !std::mem::replace(&mut self.asked, true) => {
+                self.wrong = Some("Type a value, or press Enter again for empty text".into());
+                self.value.update(cx, |s, cx| s.focus(window, cx));
+                cx.notify();
+            }
             Ok(_) => cx.emit(FilterEvent::Apply(filter)),
             Err(why) => {
                 self.wrong = Some(why);
@@ -470,7 +481,7 @@ impl Render for FilterEditor {
                     .small()
                     .primary()
                     .label("Filter")
-                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.apply(window, cx))),
             )
             .child(
                 Button::new("filter-cancel")

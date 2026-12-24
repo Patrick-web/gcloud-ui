@@ -82,6 +82,8 @@ pub fn name(
     });
 }
 
+type Then = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// A line of a question that is not known yet when it opens. The work stops when the question closes.
 pub struct Later {
     pub line: Entity<SharedString>,
@@ -100,6 +102,7 @@ pub struct Confirm {
     action: SharedString,
     cancel: SharedString,
     danger: bool,
+    other: Option<(SharedString, Then)>,
 }
 
 impl Confirm {
@@ -114,7 +117,13 @@ impl Confirm {
             action: action.into(),
             cancel: "Cancel".into(),
             danger: false,
+            other: None,
         }
+    }
+
+    pub fn action(mut self, label: impl Into<SharedString>) -> Self {
+        self.action = label.into();
+        self
     }
 
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
@@ -148,6 +157,12 @@ impl Confirm {
 
     pub fn cancel(mut self, label: impl Into<SharedString>) -> Self {
         self.cancel = label.into();
+        self
+    }
+
+    /// A second way to go on.
+    pub fn or(mut self, label: impl Into<SharedString>, done: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.other = Some((label.into(), Rc::new(done)));
         self
     }
 
@@ -281,6 +296,15 @@ impl Confirm {
                                     .track_focus(&handle)
                                     .on_click(|_, window, cx| window.close_dialog(cx)),
                             )
+                            .children(self.other.clone().map(|(label, done)| {
+                                Button::new("confirm-other")
+                                    .label(label)
+                                    .on_click(move |_, window, cx| {
+                                        window.close_dialog(cx);
+                                        let done = done.clone();
+                                        window.defer(cx, move |window, cx| done(window, cx));
+                                    })
+                            }))
                             .child(
                                 Button::new("confirm-ok")
                                     .map(|b| if self.danger { b.danger() } else { b.primary() })

@@ -326,8 +326,15 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
         rows,
     });
     window.open_dialog(cx, move |dialog, window, _| {
+        let enter = question.clone();
         dialog
             .title(title.clone())
+            .on_ok(move |_, window, cx| {
+                let question = enter.clone();
+                window.defer(cx, move |window, cx| question.update(cx, |q, cx| q.start(window, cx)));
+                // It closes itself, unless something is wrong.
+                false
+            })
             .w(rems(32.).to_pixels(window.rem_size()))
             .child(question.clone())
     });

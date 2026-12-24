@@ -314,8 +314,50 @@ impl QueryDoc {
             self.ask_schema(jobs, window, cx);
         } else if alone {
             self.ask_pieces(jobs, window, cx);
+        } else if !planning && jobs.len() > 1 && self.repeats(&jobs, cx) {
+            self.ask_repeat(jobs, window, cx);
         } else {
             self.start(jobs, window, cx);
+        }
+    }
+
+    /// Some of these changes are in the open transaction already.
+    fn repeats(&self, jobs: &[Job], cx: &App) -> bool {
+        let open = &self.session.read(cx).open;
+        open.as_ref().is_some_and(|o| o.not_yet(jobs).len() < jobs.len())
+    }
+
+    /// A list that is run again would make its first changes twice. One statement on its own is
+    /// repeated without a question: then it is clearly meant.
+    fn ask_repeat(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.session.read(cx).open else {
+            return;
+        };
+        let rest = open.not_yet(&jobs);
+        let twice = plural((jobs.len() - rest.len()) as i128, "change", "changes");
+        let ask = Confirm::new("Some of this is in the open transaction already", "").text(format!(
+            "{twice} of this list worked before and would be made a second time."
+        ));
+        let (view, all) = (cx.entity(), jobs);
+        let anew = {
+            let view = view.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let jobs = all.clone();
+                view.update(cx, |this, cx| {
+                    this.session.update(cx, |s, cx| s.roll_back(Why::Asked, cx));
+                    this.start(jobs, window, cx);
+                });
+            }
+        };
+        let every = "Roll back and run everything";
+        if rest.is_empty() {
+            ask.action(every).ask(anew, window, cx);
+        } else {
+            ask.action("Run only the rest").or(every, anew).ask(
+                move |window, cx| view.update(cx, |this, cx| this.start(rest.clone(), window, cx)),
+                window,
+                cx,
+            );
         }
     }
 
@@ -818,17 +860,14 @@ impl Render for QueryDoc {
         };
         let results = self.render_results(window, cx);
         let form = (!self.params.read(cx).is_empty()).then(|| self.params.clone());
-        let editor = v_flex()
-            .size_full()
-            .child(
-                div().id(ui::id("editor")).flex_1().min_h_0().child(
-                    Editor::new(&self.editor)
-                        .appearance(false)
-                        .aria_label("SQL")
-                        .h(relative(1.)),
-                ),
-            )
-            .children(form);
+        let editor = v_flex().size_full().child(
+            div().id(ui::id("editor")).flex_1().min_h_0().child(
+                Editor::new(&self.editor)
+                    .appearance(false)
+                    .aria_label("SQL")
+                    .h(relative(1.)),
+            ),
+        );
         v_flex()
             .key_context("Query")
             .size_full()
@@ -844,6 +883,8 @@ impl Render for QueryDoc {
             .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
             .on_action(cx.listener(|this, _: &SwapPane, window, cx| this.swap_pane(window, cx)))
             .child(self.render_toolbar(narrow, cx))
+            // The values have their own place: the SQL may be only a few lines high.
+            .children(form)
             .child(div().flex_1().min_h_0().overflow_hidden().map(|area| {
                 match results {
                     None => area.child(editor),

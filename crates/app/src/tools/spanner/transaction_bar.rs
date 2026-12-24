@@ -7,11 +7,14 @@ use super::query_doc::QueryDoc;
 use super::transaction::{Ended, Open, TOO_LONG, Why};
 use crate::state::AppState;
 use crate::ui;
+use cloud_core::ErrorKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div, rems,
+};
 use std::time::Duration;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -36,7 +39,8 @@ struct Bar {
 impl Bar {
     fn draw(self, id: &'static str, window: &Window, cx: &App) -> AnyElement {
         // Without room beside the text, the buttons go below it.
-        let tight = window.viewport_size().width / window.rem_size() < 76.;
+        let low = window.viewport_size().height / window.rem_size() < 40.;
+        let tight = window.viewport_size().width / window.rem_size() < 76. && self.buttons.len() > 1;
         let all = std::iter::once(&self.title).chain(&self.lines);
         let label = all.map(|l| l.to_string()).collect::<Vec<_>>().join(". ");
         let colour = self.colour;
@@ -49,8 +53,11 @@ impl Bar {
                 .child(text)
         };
         let text = v_flex()
+            .id("transaction-text")
             .flex_1()
             .min_w_0()
+            // Many changes in a low window: the text scrolls, and the buttons stay.
+            .when(low, |t| t.max_h(rems(6.5)).overflow_y_scroll())
             .child(line(0, self.title).font_weight(FontWeight::SEMIBOLD))
             .children(self.lines.into_iter().enumerate().map(|(i, l)| line(i + 1, l)));
         let words = h_flex()
@@ -218,6 +225,7 @@ impl QueryDoc {
                 "Nothing was saved".into(),
                 vec![match error.is_login() && self.session.read(cx).signed_in {
                     true => "The login ended before it was saved. You are signed in again".into(),
+                    false if error.kind == ErrorKind::Aborted => error.explanation().replace(" Nothing was saved.", ""),
                     false => format!("{}. {}", error.title(), error.explanation()),
                 }],
                 vec![

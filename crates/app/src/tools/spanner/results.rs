@@ -8,7 +8,7 @@ use super::table_doc::zone_button;
 use super::{plan_view, session};
 use crate::ui::{self, handler, on_click, states};
 use cloud_core::ErrorKind;
-use cloud_core::format::{duration_ms, plural, short_name};
+use cloud_core::format::{duration_ms, plural, short_name, shorten_middle};
 use cloud_core::spanner::request::{explain, line_and_column};
 use cloud_gcp::spanner::{Mode, Query};
 use gpui_kit::assets::IconName;
@@ -155,6 +155,10 @@ impl QueryDoc {
                 .child(run_again("run-after-login"))
                 .into_any_element();
         }
+        let old_rows = || {
+            let sql = session.old_sql.split_whitespace().collect::<Vec<_>>().join(" ");
+            format!("These rows are from the run before: {}", shorten_middle(&sql, 80))
+        };
         match (&o.phase, grid) {
             (Phase::Failed(e), Some(grid)) if o.is_incomplete() => bar(
                 "Not all rows came",
@@ -171,7 +175,7 @@ impl QueryDoc {
             (Phase::Failed(e), _) if e.kind == ErrorKind::Invalid => self.render_mistake(o, cx),
             (Phase::Failed(e), Some(grid)) => bar(
                 "It did not run",
-                format!("{}. These rows are from the run before.", e.title()),
+                format!("{}. {}", e.title(), old_rows()),
                 run_again("run-again"),
                 cx,
             )
@@ -198,10 +202,10 @@ impl QueryDoc {
             }
             (Phase::Stopped, Some(grid)) => {
                 let what = match o.grid.is_some() {
-                    true => "These are the rows that came before you stopped it.",
-                    false => "These rows are from the run before.",
+                    true => "These are the rows that came before you stopped it.".into(),
+                    false => old_rows(),
                 };
-                bar("Stopped", what.into(), run_again("run-again"), cx)
+                bar("Stopped", what, run_again("run-again"), cx)
                     .child(div().flex_1().min_h_0().child(grid))
                     .into_any_element()
             }
@@ -284,7 +288,7 @@ impl QueryDoc {
                     .child(text),
             )
             .when(self.session.read(cx).holds_changes(), |d| {
-                let text = "The changes before it are in the open transaction. Run only the rest, or roll back first.";
+                let text = "The changes before it are in the open transaction. Run the list again to choose: only the rest, or everything from the start.";
                 d.child(
                     div()
                         .id("changes-in-place")

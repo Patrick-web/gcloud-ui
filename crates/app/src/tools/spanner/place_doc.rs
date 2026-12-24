@@ -755,13 +755,14 @@ impl PlaceDoc {
                         }))
                     }))
             }))
-            .child(div().text_sm().text_color(muted).child(text))
+            .child(div().max_w_full().text_sm().text_color(muted).child(text))
     }
 
-    fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let at = self.parts().iter().position(|p| p.0 == self.part).unwrap_or(0);
         let muted = cx.theme().muted_foreground;
         let parts = self.parts();
+        let tight = window.viewport_size().width / window.rem_size() < 56.;
         h_flex()
             .px_3()
             .py_2()
@@ -773,11 +774,14 @@ impl PlaceDoc {
                         .segmented()
                         .small()
                         .selected_index(at)
-                        .children(
-                            parts
-                                .iter()
-                                .map(|(_, name)| Tab::new().px_3().label(*name).aria_label(*name)),
-                        )
+                        .children(parts.iter().map(|(part, name)| {
+                            let label = match part {
+                                Part::Types if tight => "Types",
+                                _ => name,
+                            };
+                            let tab = Tab::new().label(label).aria_label(*name);
+                            if tight { tab.px_1() } else { tab.px_3() }
+                        }))
                         .on_click(cx.listener(|this, i: &usize, window, cx| this.show_at(*i, window, cx))),
                 ),
             )
@@ -1022,7 +1026,7 @@ impl Render for PlaceDoc {
             .track_focus(&self.focus)
             .size_full()
             .child(self.render_facts(cx))
-            .child(self.render_bar(cx))
+            .child(self.render_bar(window, cx))
             .child(div().flex_1().min_h_0().child(self.render_body(window, cx)))
     }
 }

@@ -71,3 +71,8 @@ Done: `docs/PROGRESS.md` is current and changes with each group. Six breaks are 
 The Spanner reviewer was cut off by the usage limit at 16:42, after six minutes, without writing its report. No review counts until `docs/reviews/spanner-1.md` exists. Continue that same reviewer if you can, because it still knows what it tried; otherwise start a fresh one with the same brief. Its app and stand-in cloud from `target/review-build` are still running: close them first if the reviewer does not go on with them. Ask it to write findings into the report as it goes, so another cut-off loses little.
 
 Done: the same reviewer goes on, writes its findings into the report as it confirms them, and was given the ids of its two programs.
+
+## 12. 2026-12-24 20:58: run the full check before closing Spanner
+
+`scripts/check.sh` last ran at 08:44, before any of Spanner was built (the logs in `target/check-*.log`). It is the only thing that runs clippy with warnings as errors, the whole workspace's tests and a release build. Run it before the build for review round 4 if that has not started, otherwise directly after the review, and fix what it reports. Spanner closes only on "CHECK PASS". Commit the round 3 fixes first.
+If round 4 still scores something below 4, write what stays open under "Open problems" in `docs/PROGRESS.md`, in plain words for the user.

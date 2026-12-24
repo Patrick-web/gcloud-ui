@@ -194,6 +194,8 @@ pub struct Session {
     pub shown: usize,
     /// The rows of the run before, until the new ones are there.
     pub old: Option<Entity<Grid>>,
+    /// The statement that these rows came from.
+    pub old_sql: String,
     task: Option<Task<()>>,
     more: Option<Task<()>>,
     clock: Option<Task<()>>,
@@ -224,6 +226,7 @@ impl Session {
             outcomes: vec![],
             shown: 0,
             old: None,
+            old_sql: String::new(),
             task: None,
             more: None,
             clock: None,
@@ -273,6 +276,10 @@ impl Session {
         self.task = None;
         self.more = None;
         self.old = self.grid().cloned();
+        // Rows that stay through a second failure still belong to the statement they came from.
+        if let Some(o) = self.current().filter(|o| o.grid.is_some()) {
+            self.old_sql = o.job.sql.clone();
+        }
         self.outcomes = jobs
             .into_iter()
             .map(|j| Outcome::new(j, database.to_string()))
@@ -448,6 +455,7 @@ impl Session {
                 );
                 if let Some(open) = self.open.as_mut().filter(|_| kind.is_change()) {
                     open.changes.push(Change::new(&kind, changed.unwrap_or(0)));
+                    open.kept.extend(self.outcomes.get(index).map(|o| o.job.clone()));
                 }
                 self.finish(index, Ok(answer.stats), cx);
                 true
@@ -763,6 +771,7 @@ impl Session {
             o.took = o.started.elapsed();
             o.at = OffsetDateTime::now_utc();
         }
+        AppState::report(cx, &Ok(()));
         self.remember(index, cx);
         cx.notify();
     }

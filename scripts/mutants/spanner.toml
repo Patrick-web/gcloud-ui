@@ -370,9 +370,9 @@ tests = ['the_palette_says_when_something_of_the_tool_is_missing']
 [[mutant]]
 file = "crates/app/src/tools/spanner/transaction_bar.rs"
 find = '''
-window.rem_size() < 76.;'''
+window.rem_size() < 76. && self.buttons.len() > 1;'''
 replace = '''
-window.rem_size() < 0.;'''
+window.rem_size() < 0. && self.buttons.len() > 1;'''
 tests = ['a_small_window_with_large_text_cuts_nothing_off']
 
 [[mutant]]
@@ -599,3 +599,61 @@ find = '''
 replace = '''
         self.signed_in = false;'''
 tests = ['a_transaction_lost_with_the_login_says_that_you_are_back']
+
+# The third review
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''
+jobs.len() > 1 && self.repeats(&jobs, cx)'''
+replace = '''
+jobs.len() > 99 && self.repeats(&jobs, cx)'''
+tests = ['a_corrected_list_asks_before_it_repeats_a_change']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/export.rs"
+find = '''
+question.update(cx, |q, cx| q.start(window, cx)));'''
+replace = '''
+question.update(cx, |_, cx| { let _ = &window; cx.notify(); }));'''
+tests = ['enter_exports']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/filters.rs"
+find = '''
+&& !std::mem::replace(&mut self.asked, true) =>'''
+replace = '''
+&& std::mem::replace(&mut self.asked, false) =>'''
+tests = ['a_filter_without_a_value_asks_once']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''
+let command = key.modifiers.platform ||'''
+replace = '''
+let command = false &&'''
+tests = ['shortcuts_work_from_the_title_bar']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/session.rs"
+find = '''
+        AppState::report(cx, &Ok(()));'''
+replace = '''
+        let _ = &cx;'''
+tests = ['a_large_answer_proves_that_the_connection_works']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/transaction_bar.rs"
+find = '''
+.when(low, |t| t.max_h(rems(6.5)).overflow_y_scroll())'''
+replace = '''
+.when(low, |t| t)'''
+tests = ['values_and_pages_fit_a_small_window_with_large_text']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''
+view.update(cx, |this, cx| this.keyboard_menu(window, cx)).ok();'''
+replace = '''
+let _ = (&view, &window, &cx);'''
+tests = ['the_menu_key_works_without_a_selected_cell']
