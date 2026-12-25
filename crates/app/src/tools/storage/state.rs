@@ -212,6 +212,8 @@ pub struct Rows {
     files: Vec<File>,
     pub next: Option<String>,
     pub pages: usize,
+    /// Whether anything was deleted in the folders is not known.
+    pub unsure: bool,
     pub sort: Option<(By, bool)>,
     /// Places in `files`, in the order of the screen.
     order: Vec<u32>,
@@ -312,6 +314,11 @@ impl Rows {
         }
         let what = parts.join(" and ");
         let what = match (spot.deleted, spot.is_search()) {
+            (true, _) if self.unsure => {
+                let folders = plural(self.folders.len() as i128, "folder", "folders");
+                let files = plural(self.files.len() as i128, "file", "files");
+                format!("{files} deleted here, and {folders} that may hold deleted files")
+            }
             (true, _) => format!("{what} deleted here"),
             (_, true) => format!("Found {what}"),
             _ => what,

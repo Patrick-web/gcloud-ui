@@ -95,7 +95,8 @@ pub trait StorageApi: Send + Sync {
     async fn patch(&self, at: &At, o: &Object, changes: Value) -> Result<Object, CloudError>;
     /// Removes this version only. Without old versions in the bucket, that is the file.
     async fn delete(&self, at: &At, name: &str, generation: u64, live: bool) -> Result<(), CloudError>;
-    async fn restore(&self, at: &At, name: &str, generation: u64) -> Result<Object, CloudError>;
+    /// Of a softly deleted file. `over` is the live file that it may take the place of.
+    async fn restore(&self, at: &At, name: &str, generation: u64, over: Option<u64>) -> Result<Object, CloudError>;
 
     /// The bytes as they are stored, from `from` on, at most `most`.
     async fn read(
@@ -314,10 +315,10 @@ impl StorageApi for RestStorage {
         }
     }
 
-    async fn restore(&self, at: &At, name: &str, generation: u64) -> Result<Object, CloudError> {
+    async fn restore(&self, at: &At, name: &str, generation: u64, over: Option<u64>) -> Result<Object, CloudError> {
         let r = Request::new(Method::POST, HOST, path(at, &format!("{}/restore", for_object(name))))
             .query("generation", generation.to_string())
-            .query("ifGenerationMatch", "0");
+            .query("ifGenerationMatch", over.unwrap_or(0).to_string());
         self.0.json(&r.at(at)).await
     }
 

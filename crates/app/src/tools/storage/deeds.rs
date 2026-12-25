@@ -19,6 +19,9 @@ pub enum Deed {
     Rename,
     ChangeClass,
     EditDetails,
+    Restore,
+    /// Of an older version, for good.
+    DeleteVersion,
     Delete,
 }
 
@@ -178,6 +181,9 @@ pub const DEEDS: &[About] = &[
         None,
         Picked::is_live,
     ),
+    a(Deed::Restore, "Restore…", IconName::ArchiveRestore, None, |p| {
+        p.deleted && !p.is_empty()
+    }),
     new_part(a(
         Deed::Delete,
         "Delete",

@@ -590,7 +590,7 @@ impl Files {
             |v| &mut v.load,
             async move {
                 match spot.deleted {
-                    true => reads::deleted(api, at, spot, bucket).await,
+                    true => reads::deleted(api, at, spot.listing(), bucket).await,
                     false => reads::pages(api, at, spot.listing(), None, most).await,
                 }
             },
@@ -620,6 +620,7 @@ impl Files {
             let d = t.delegate_mut();
             let mut rows = Rows::new(&base, d.rows.sort);
             rows.add(read.page, read.pages);
+            rows.unsure = read.unsure;
             (d.rows, d.deleted, d.waiting) = (rows, deleted, false);
             t.refresh(cx);
         });

@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Cloud Storage, step 4 "Build test-first".
 
-**Just finished:** copy, move, rename, delete and storage class (`ask.rs`), editing metadata (`edit.rs`), signed links and the public mark (`link.rs`, `details.rs`). All committed, with all app tests and the lint passing.
+**Just finished:** older versions (`versions.rs`), restoring and deleting them, and bringing back deleted files and folders (`restore.rs`). All committed, with all app tests and the lint passing.
 
-**Next action:** step 4 of "Next steps for Cloud Storage" in `docs/HANDOVER.md`: older versions and deleted files.
+**Next action:** step 5 of "Next steps for Cloud Storage" in `docs/HANDOVER.md`: bucket settings and access.
 
 `scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 
@@ -26,6 +26,8 @@
 6. An open transaction does not stop you from opening another project. The title bar then says "Not saved" and leads back to it.
 7. A signed link works for one hour unless another time is chosen, and is signed by the first service account of the project unless another is chosen.
 8. The public address of a file can be copied also when the file is not public. The app then says that it opens only for people with access.
+9. Restoring an older version never overwrites a live file that changed after you were asked: it stops and says so.
+10. In a folder with more than 5,000 versions below it, the list of deleted files says that folders "may hold deleted files", because looking into all of them would take too long.
 
 ## Open problems
 

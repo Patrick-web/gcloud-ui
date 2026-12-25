@@ -12,9 +12,11 @@ mod link;
 mod offers;
 pub mod preview;
 mod reads;
+mod restore;
 mod state;
 mod transfers;
 mod upload;
+mod versions;
 mod view;
 
 use super::{Tool, ToolInfo};

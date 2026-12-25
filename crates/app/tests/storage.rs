@@ -871,6 +871,12 @@ fn add(ui: &mut Ui, name: &str) {
             click_count,
         };
         w.dispatch_event(PlatformInput::MouseUp(up), cx);
+        // The key is let go as well.
+        let none = gpui_kit::ModifiersChangedEvent {
+            modifiers: Modifiers::default(),
+            capslock: Default::default(),
+        };
+        w.dispatch_event(PlatformInput::ModifiersChanged(none), cx);
     });
 }
 
@@ -1271,6 +1277,7 @@ fn a_large_copy_shows_progress_and_a_move_keeps_a_changed_file(cx: &mut TestAppC
     ui.fake.put(MEDIA, "404.html", "text/html", "edited by a colleague");
     submit(&mut ui);
     ui.until_text("1 failed");
+    ui.until_text("404.html: It was copied, but the original changed meanwhile and was kept.");
     assert_eq!(ui.fake.content(MEDIA, "404.html").unwrap(), b"edited by a colleague");
 }
 
@@ -1654,4 +1661,190 @@ fn access_that_cannot_be_read_is_not_called_private(cx: &mut TestAppContext) {
     ui.press("space");
     ui.click_label("Details");
     ui.until_text("Public: Not known. Your account needs the permission");
+}
+
+// Versions and deleted files
+
+const DAWN: &str = "photos/harbour-dawn.png";
+
+fn versions(ui: &mut Ui) -> Vec<String> {
+    ui.until("the versions", |w, _| w.try_find("versions-list").is_some());
+    let mut all = ui.labels_of(Role::ListItem);
+    all.retain(|l| l.ends_with(", Live") || l.contains(", Until ") || l.contains(", Deleted, kept until "));
+    all
+}
+
+/// The file with its versions on screen.
+fn with_versions<'a>(name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = looking(MEDIA, name, cx);
+    ui.click_label("Versions");
+    versions(&mut ui);
+    ui
+}
+
+#[gpui_kit::test]
+fn versions_are_listed_newest_first_and_can_be_looked_at_and_downloaded(cx: &mut TestAppContext) {
+    let mut ui = with_versions(DAWN, cx);
+    let all = versions(&mut ui);
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(all[0].ends_with(", Live") && all[0].contains(" KB, "), "{all:?}");
+    assert!(all[1..].iter().all(|v| v.contains(", Until ")), "{all:?}");
+    // The live one can't be restored or removed here.
+    let off = |ui: &mut Ui, id: &str| ui.find(id).and_then(|e| e.disabled()) == Some(true);
+    assert!(off(&mut ui, "version-restore") && off(&mut ui, "version-delete"));
+    // The keyboard went to the list with the click on the tab.
+    ui.press("down");
+    assert!(!off(&mut ui, "version-restore") && !off(&mut ui, "version-delete"));
+    ui.press("enter");
+    let when = all[1].split(", ").take(2).collect::<Vec<_>>().join(", ");
+    ui.until_label(&format!("The version from {when}"));
+    ui.click_label("Details");
+    ui.until_text(&format!("Changed: {when}"));
+    ui.click("back-to-live");
+    ui.until("the live file", |w, _| w.try_find("older-version").is_none());
+
+    ui.click_label("Versions");
+    ui.click_label(&all[1]);
+    ui.click("version-download");
+    ui.until_text("Downloaded harbour-dawn.png");
+    let old = std::fs::read(downloads(&mut ui).join("harbour-dawn.png")).unwrap();
+    assert!(
+        !old.is_empty() && Some(old) != ui.fake.content(MEDIA, DAWN),
+        "it is the older one"
+    );
+}
+
+#[gpui_kit::test]
+fn an_older_version_comes_back_and_the_live_one_stays_as_a_version(cx: &mut TestAppContext) {
+    let mut ui = with_versions(DAWN, cx);
+    let live = ui.fake.content(MEDIA, DAWN);
+    let all = versions(&mut ui);
+    edit(&mut ui);
+    ui.click_label(&all[1]);
+    ui.click("version-restore");
+    ui.until_text("Restore harbour-dawn.png?");
+    let when = all[1].split(", ").take(2).collect::<Vec<_>>().join(", ");
+    ui.until_text(&format!("The version from {when} comes back."));
+    ui.until_text("The one that is live now stays as an older version.");
+    assert_eq!(ui.fake.content(MEDIA, DAWN), live, "nothing before the answer");
+    ui.click("confirm-ok");
+    ui.until_text("Restored harbour-dawn.png");
+    assert_ne!(ui.fake.content(MEDIA, DAWN), live);
+    // Waits for the list to be read again.
+    ui.until("the old one as an older version", |w, _| {
+        let all = w.find_all_by_role(Role::ListItem);
+        let old = all.iter().filter(|e| e.label().is_some_and(|l| l.contains(", Until ")));
+        old.count() == 3
+    });
+}
+
+#[gpui_kit::test]
+fn a_newer_live_file_is_not_lost_by_restoring(cx: &mut TestAppContext) {
+    let mut ui = with_versions(DAWN, cx);
+    let all = versions(&mut ui);
+    edit(&mut ui);
+    ui.click_label(&all[1]);
+    ui.click("version-restore");
+    ui.until_text("Restore harbour-dawn.png?");
+    ui.fake.put(MEDIA, DAWN, "image/png", "written meanwhile");
+    ui.click("confirm-ok");
+    ui.until_text("harbour-dawn.png: 1 failed");
+    ui.until_text("The live file changed meanwhile, so it was kept.");
+    assert_eq!(ui.fake.content(MEDIA, DAWN).unwrap(), b"written meanwhile");
+}
+
+#[gpui_kit::test]
+fn a_version_is_deleted_for_good_after_a_question(cx: &mut TestAppContext) {
+    let mut s = settings(PROD, json!({"place": {"bucket": MEDIA, "folder": "photos/"}}));
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    loaded(&mut ui);
+    select(&mut ui, "harbour-dawn.png");
+    ui.press("space");
+    ui.click_label("Versions");
+    let all = versions(&mut ui);
+    ui.click_label(&all[1]);
+    ui.click("version-delete");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    ui.click_label("Switch editing on");
+    ui.click("version-delete");
+    ui.until_text("Delete an older version of harbour-dawn.png?");
+    ui.until_text("After that it is gone for good.");
+    assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
+    ui.input("harbour-dawn.png");
+    ui.click("confirm-ok");
+    ui.until_text("Deleted the version of harbour-dawn.png");
+    ui.until_text(", Deleted, kept until ");
+    let now = versions(&mut ui);
+    assert!(now[0].ends_with(", Live"), "the live one stays: {now:?}");
+    assert_eq!(now.iter().filter(|v| v.contains(", Until ")).count(), all.len() - 2);
+}
+
+#[gpui_kit::test]
+fn deleted_files_and_folders_are_restored(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    edit(&mut ui);
+    let before = ui.fake.names(INVOICES, "2026/01/");
+    select(&mut ui, "01/");
+    add(&mut ui, "summary.csv");
+    ui.press("cmd-backspace");
+    ui.until_text("25 files, ");
+    ready(&mut ui, "ready to delete");
+    submit(&mut ui);
+    ui.until_text("Deleted 1 folder and 1 file");
+    assert!(ui.fake.names(INVOICES, "2026/01/").is_empty());
+
+    ui.click("deleted");
+    ui.until("the deleted folder", |w, _| {
+        w.find_all_by_role(Role::Row).iter().any(|r| r.label() == Some("01/"))
+    });
+    // The other eleven months are still there, and nothing in them was deleted.
+    ui.until_text("1 folder and 1 file deleted here, all loaded");
+    select(&mut ui, "01/");
+    ui.click("more-actions");
+    ui.click_label("Restore…");
+    ui.until_text("Restore the folder 01?");
+    ui.until_text("24 files come back");
+    let names = ui
+        .find("confirm-code")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap();
+    assert!(
+        names.starts_with("2026/01/invoice-") && names.ends_with("and 16 more"),
+        "{names}"
+    );
+    ui.click("confirm-ok");
+    ui.until_text("Restored 01");
+    ui.until("the question to go", |w, _| w.try_find("confirm-ok").is_none());
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/"), before);
+    assert!(
+        ui.fake.content(INVOICES, "2026/summary.csv").is_none(),
+        "only what was chosen"
+    );
+
+    select(&mut ui, "summary.csv");
+    ui.click("more-actions");
+    ui.click_label("Restore…");
+    ui.until_text("Nothing is replaced: there is no live file with this name.");
+    ui.click("confirm-ok");
+    ui.until_text("Restored summary.csv");
+    assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_some());
+}
+
+#[gpui_kit::test]
+fn a_large_folder_says_when_it_does_not_know_what_was_deleted(cx: &mut TestAppContext) {
+    let mut ui = folder(LOGS, "", cx);
+    ui.click("deleted");
+    ui.until_text("that may hold deleted files");
+}
+
+#[gpui_kit::test]
+fn versions_that_cannot_be_read_say_why(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, DAWN, cx);
+    ui.fake
+        .fault(Fault::new("versions=true", FaultKind::Forbidden).times(1));
+    ui.click_label("Versions");
+    ui.until("the reason", |w, _| w.try_find("versions-error").is_some());
+    ui.click_label("Try again");
+    assert_eq!(versions(&mut ui).len(), 3);
 }

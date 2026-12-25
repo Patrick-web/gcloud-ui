@@ -49,6 +49,8 @@ pub enum Work {
     Restore {
         at: At,
         object: Object,
+        /// The live file that it may take the place of.
+        over: Option<u64>,
     },
 }
 
@@ -193,7 +195,7 @@ async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>
             if !copy(api, at, object, &to, count).await.map_err(|e| match e.kind {
                 ErrorKind::Conflict if to.over.is_some() => CloudError::new(
                     ErrorKind::Conflict,
-                    "The file changed meanwhile, so its storage class was left as it was.",
+                    "The file changed meanwhile, so it was left as it was.",
                 ),
                 _ => e,
             })? {
@@ -215,24 +217,42 @@ async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>
         }
         Work::Delete { at, object } => {
             let live = object.is_live();
-            api.delete(at, &object.name, object.generation, live)
-                .await
-                .map(|()| true)
-        }
-        Work::Restore { at, object } => match object.soft_delete_time.is_empty() {
-            false => exists(api.restore(at, &object.name, object.generation).await),
-            // An older version comes back as a copy on top of the live one.
-            true => {
-                let to = Target {
-                    bucket: at.bucket.clone(),
-                    name: object.name.clone(),
-                    class: None,
-                    only_new: false,
-                    over: None,
-                };
-                copy(api, at, object, &to, count).await
+            match api.delete(at, &object.name, object.generation, live).await {
+                Ok(()) => Ok(true),
+                Err(e) if e.kind == ErrorKind::Conflict => Err(CloudError::new(
+                    ErrorKind::Conflict,
+                    "It changed after it was counted, so it was kept.",
+                )),
+                Err(e) => Err(e),
             }
-        },
+        }
+        Work::Restore { at, object, over } => {
+            let over = match (over, replace) {
+                // Asked and answered: the one that is live now may go.
+                (None, true) => api.object(at, &object.name, None).await.ok().map(|o| o.generation),
+                (over, _) => *over,
+            };
+            let back = match object.soft_delete_time.is_empty() {
+                false => exists(api.restore(at, &object.name, object.generation, over).await),
+                // An older version comes back as a copy on top of the live one.
+                true => {
+                    let to = Target {
+                        bucket: at.bucket.clone(),
+                        name: object.name.clone(),
+                        class: None,
+                        only_new: over.is_none(),
+                        over,
+                    };
+                    copy(api, at, object, &to, count).await
+                }
+            };
+            let changed = || CloudError::new(ErrorKind::Conflict, "The live file changed meanwhile, so it was kept.");
+            match (back, over) {
+                (Ok(false), Some(_)) => Err(changed()),
+                (Err(e), Some(_)) if e.kind == ErrorKind::Conflict => Err(changed()),
+                (back, _) => back,
+            }
+        }
     }
 }
 

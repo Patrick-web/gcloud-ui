@@ -22,6 +22,7 @@ pub enum Verb {
     Rename,
     Delete,
     Class,
+    Restore,
 }
 
 impl Verb {
@@ -35,6 +36,7 @@ impl Verb {
             Verb::Rename => "Renaming",
             Verb::Delete => "Deleting",
             Verb::Class => "Changing class of",
+            Verb::Restore => "Restoring",
         }
     }
 
@@ -48,6 +50,7 @@ impl Verb {
             Verb::Rename => "Renamed",
             Verb::Delete => "Deleted",
             Verb::Class => "Changed class of",
+            Verb::Restore => "Restored",
         }
     }
 
@@ -237,10 +240,12 @@ impl Outcome {
             .existing
             .iter()
             .map(|w| (w.goes_to(), "exists already".to_string()));
-        let failed = self
-            .failed
-            .iter()
-            .map(|(w, e)| (w.name().to_string(), format!("{}. {}", e.title(), e.explanation())));
+        let why = |e: &CloudError| match e.kind {
+            // Said about this very file, by the job or by this Mac.
+            ErrorKind::Conflict | ErrorKind::Invalid if !e.detail.is_empty() => e.detail.clone(),
+            _ => format!("{}. {}", e.title(), e.explanation()),
+        };
+        let failed = self.failed.iter().map(|(w, e)| (w.name().to_string(), why(e)));
         existing.chain(failed).collect()
     }
 }

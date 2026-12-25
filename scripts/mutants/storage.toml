@@ -150,3 +150,38 @@ file = "crates/app/src/tools/storage/reads.rs"
 find = '''ask(At { pays: true, ..at }).await'''
 replace = '''Err(e)'''
 tests = ["a_file_that_is_public_by_itself_is_marked"]
+
+# Versions and deleted files.
+[[mutant]]
+file = "crates/app/src/tools/storage/restore.rs"
+find = '''            Ok(live) => Some(live.generation),'''
+replace = '''            Ok(_) => None,'''
+tests = ["an_older_version_comes_back_and_the_live_one_stays_as_a_version"]
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''            let over = match (over, replace) {'''
+replace = '''            let live = api.object(at, &object.name, None).await.ok().map(|o| o.generation);
+            let over = &over.and(live);
+            let over = match (over, replace) {'''
+package = "gcloud-ui"
+tests = ["a_newer_live_file_is_not_lost_by_restoring"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/restore.rs"
+find = '''        if AppState::settings(cx).is_production(&self.project) {'''
+replace = '''        if false {'''
+tests = ["a_version_is_deleted_for_good_after_a_question"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/restore.rs"
+find = '''                deep: true,'''
+replace = '''                deep: false,
+                glob: Some("nothing".into()),'''
+tests = ["deleted_files_and_folders_are_restored"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/reads.rs"
+find = '''    all.unsure = !all.page.folders.is_empty();'''
+replace = ''''''
+tests = ["a_large_folder_says_when_it_does_not_know_what_was_deleted"]

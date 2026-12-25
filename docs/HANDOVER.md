@@ -3,7 +3,7 @@
 ## TL;DR
 
 - The app shell and the Spanner tool are finished and passed their independent reviews.
-- Cloud Storage is about half done: finding, looking at, downloading and uploading files work. Copying, moving, renaming, deleting, links, older versions and bucket settings are not built yet.
+- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back. Bucket settings and who has access are not built yet, and it had no independent review.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
@@ -25,9 +25,7 @@
 
 The design is `docs/tools/storage.md`. The keys below are already bound in `actions.rs`, but the ones for the parts that are not built do nothing yet.
 
-Done: 1 (copy, move, rename, delete, class), 2 (metadata) and 3 (links and public marks). C071 stays open until every changing action exists.
-
-### 4. Versions and deleted files (C084 to C087)
+Done: 1 (copy, move, rename, delete, class), 2 (metadata), 3 (links and public marks) and 4 (versions and deleted files). C071 stays open until every changing action exists.
 
 ### 5. Bucket settings and access (C088 to C095), and the size of a folder (C096)
 
@@ -73,7 +71,7 @@ Nothing open.
 
 Nothing open.
 
-### Cloud Storage: 80 of 105 recorded as passing
+### Cloud Storage: 84 of 105 recorded as passing
 
 - C023 Columns can be resized, and rows copied as text
 - C039 A file that is not shown says what it is and offers Download and another app
@@ -81,10 +79,6 @@ Nothing open.
 - C071 Every action that changes something needs editing to be on, and says so
 - C072 Transfers go on while another folder, project or tool is on screen
 - C074 The strip shows speed or count and the time left, and finished jobs can be cleared
-- C084 Every version of a file is listed with date and size, and the live one is marked
-- C085 An older version can be previewed, downloaded and restored
-- C086 A version can be deleted for good, after a question that says so
-- C087 Deleted files of a folder can be shown and restored
 - C088 The settings of a bucket are shown in words, with units
 - C089 Lifecycle rules are written as sentences
 - C090 Versioning can be switched on and off, after a question with the consequence

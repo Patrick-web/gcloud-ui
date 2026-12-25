@@ -445,6 +445,7 @@ fn deleted_files_come_back_from_versions_and_from_soft_delete() {
             vec![Work::Restore {
                 at: at(bucket),
                 object: old[0].clone(),
+                over: None,
             }],
             false,
         );

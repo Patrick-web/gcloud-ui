@@ -7,9 +7,10 @@ use super::facts::Facts;
 use super::files::icon;
 use super::preview::{Preview, PreviewEvent};
 use super::state::picked;
+use super::versions::{Versions, VersionsEvent, written};
 use crate::load::{self, Load};
-use crate::ui::states;
 use crate::ui::text::{measure, middle};
+use crate::ui::{self, states};
 use cloud_core::storage::kind::kind;
 use cloud_core::storage::place::leaf;
 use cloud_core::storage::{Object, Policy};
@@ -30,29 +31,38 @@ pub enum DetailsEvent {
     /// To the next file, or the one before.
     Step(isize),
     Whole,
-    Do(Deed),
+    /// With one version, or with the selected rows.
+    Do(Deed, Option<Box<Object>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Preview,
     Facts,
+    Versions,
 }
 
-const PAGES: [(Page, &str); 2] = [(Page::Preview, "Preview"), (Page::Facts, "Details")];
+const PAGES: [(Page, &str); 3] = [
+    (Page::Preview, "Preview"),
+    (Page::Facts, "Details"),
+    (Page::Versions, "Versions"),
+];
 
 pub struct Details {
     catalog: Entity<Catalog>,
     picked: Picked,
+    /// Looked at instead of the selected file.
+    version: Option<Object>,
     /// Whether the file has a public address of its own.
     open: Load<bool>,
     page: Page,
     pub whole: bool,
     preview: Entity<Preview>,
     facts: Entity<Facts>,
+    versions: Entity<Versions>,
     focus: FocusHandle,
     width: Rc<Cell<Pixels>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<DetailsEvent> for Details {}
@@ -66,33 +76,58 @@ impl Details {
             let catalog = catalog.clone();
             cx.new(|cx| Preview::new(catalog, window, cx))
         };
-        let subscription = cx.subscribe(&preview, |_, _, e: &PreviewEvent, cx| {
-            cx.emit(DetailsEvent::Do(match e {
+        let subscription = cx.subscribe(&preview, |this, _, e: &PreviewEvent, cx| {
+            let deed = match e {
                 PreviewEvent::Download => Deed::Download,
                 PreviewEvent::OpenElsewhere => Deed::OpenElsewhere,
-            }))
+            };
+            cx.emit(DetailsEvent::Do(deed, this.version.clone().map(Box::new)))
+        });
+        let versions = {
+            let catalog = catalog.clone();
+            cx.new(|cx| Versions::new(catalog, cx))
+        };
+        let looked = cx.subscribe_in(&versions, window, |this, _, e: &VersionsEvent, window, cx| match e {
+            VersionsEvent::Look(o) => {
+                this.version = Some(o.clone()).filter(|o| !o.is_live());
+                this.set_page(Page::Preview, window, cx);
+                this.enter(window, cx);
+            }
+            VersionsEvent::Do(deed, o) => cx.emit(DetailsEvent::Do(*deed, Some(Box::new(o.clone())))),
         });
         Self {
             catalog,
             open: Load::default(),
             picked: Picked::default(),
+            version: None,
             page: Page::Preview,
             whole: false,
             preview,
             facts: cx.new(Facts::new),
+            versions,
             focus: cx.focus_handle(),
             width: Rc::default(),
-            _subscriptions: [subscription, observed, filled],
+            _subscriptions: [subscription, observed, filled, looked],
         }
     }
 
     fn object(&self) -> Option<&Object> {
-        self.picked.one_file()
+        self.version.as_ref().or_else(|| self.picked.one_file())
+    }
+
+    pub fn reload_versions(&mut self, cx: &mut Context<Self>) {
+        if self.page == Page::Versions {
+            self.versions.update(cx, |v, cx| v.reload(cx));
+        } else {
+            // Read again when they are looked at.
+            self.versions.update(cx, |v, cx| v.show(None, cx));
+        }
     }
 
     pub fn show(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.object().map(|o| (o.name.clone(), o.generation, o.metageneration));
         self.picked = picked;
+        self.version = None;
         if before != self.object().map(|o| (o.name.clone(), o.generation, o.metageneration)) {
             self.load_open(cx);
         }
@@ -150,6 +185,10 @@ impl Details {
         let object = self.object().cloned();
         self.fill_facts(cx);
         // What nobody looks at is not loaded.
+        if self.page == Page::Versions {
+            let file = self.picked.one_file().cloned();
+            self.versions.update(cx, |v, cx| v.show(file, cx));
+        }
         let shown = object.filter(|_| self.page == Page::Preview);
         self.preview.update(cx, |p, cx| match shown {
             Some(o) => p.show(Some(o), window, cx),
@@ -169,11 +208,12 @@ impl Details {
     }
 
     pub fn is_busy(&self, cx: &App) -> bool {
-        self.preview.read(cx).is_busy()
+        self.preview.read(cx).is_busy() || self.versions.read(cx).is_busy()
     }
 
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.preview.update(cx, |p, cx| p.start(window, cx));
+        self.reload_versions(cx);
     }
 
     /// Moves the keyboard to what is shown.
@@ -181,6 +221,7 @@ impl Details {
         match self.page {
             Page::Preview => self.preview.focus_handle(cx),
             Page::Facts => self.facts.focus_handle(cx),
+            Page::Versions => self.versions.focus_handle(cx),
         }
         .focus(window, cx);
     }
@@ -253,6 +294,42 @@ impl Details {
             )
     }
 
+    /// Says that it is not the live file, and leads back.
+    fn render_version(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let o = self.version.as_ref().filter(|_| self.page != Page::Versions)?;
+        let text = format!("The version from {}", written(o, ui::local_offset()));
+        let theme = cx.theme();
+        Some(
+            h_flex()
+                .id("older-version")
+                .test_support()
+                .role(Role::Note)
+                .aria_label(text.clone())
+                .flex_none()
+                .mx_3()
+                .mb_1()
+                .pl_2p5()
+                .pr_1()
+                .py_1()
+                .gap_2()
+                .rounded(theme.radius)
+                .bg(theme.muted)
+                .text_sm()
+                .child(div().flex_1().min_w_0().truncate().child(text))
+                .child(
+                    Button::new("back-to-live")
+                        .xsmall()
+                        .outline()
+                        .label("Back")
+                        .accessibility_label("Back to the selected file")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.version = None;
+                            this.fill(window, cx);
+                        })),
+                ),
+        )
+    }
+
     fn render_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let at = PAGES.iter().position(|(p, _)| *p == self.page).unwrap_or(0);
         let can_edit = self.page == Page::Facts && self.object().is_some_and(Object::is_live);
@@ -268,7 +345,13 @@ impl Details {
                         .small()
                         .selected_index(at)
                         .children(PAGES.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
-                        .on_click(cx.listener(|this, i: &usize, window, cx| this.set_page(PAGES[*i].0, window, cx))),
+                        .on_click(cx.listener(|this, i: &usize, window, cx| {
+                            this.set_page(PAGES[*i].0, window, cx);
+                            // By key one goes on to the next tab, by mouse to what is on it.
+                            if !window.last_input_was_keyboard() {
+                                this.enter(window, cx);
+                            }
+                        })),
                 ),
             )
             .child(div().flex_1())
@@ -295,7 +378,7 @@ impl Details {
                         .label("Edit")
                         .accessibility_label("Edit metadata")
                         .tooltip("Edit metadata (⌘I)")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Do(Deed::EditDetails)))),
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Do(Deed::EditDetails, None)))),
                 )
             })
     }
@@ -345,9 +428,11 @@ impl Render for Details {
                     return col.child(states::empty("Nothing to show", text, cx));
                 }
                 col.child(self.render_pages(cx))
+                    .children(self.render_version(cx))
                     .child(div().flex_1().min_h_0().map(|area| match self.page {
                         Page::Preview => area.child(self.preview.clone()),
                         Page::Facts => area.child(self.facts.clone()),
+                        Page::Versions => area.child(self.versions.clone()),
                     }))
             })
     }

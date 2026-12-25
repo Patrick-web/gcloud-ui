@@ -2270,26 +2270,43 @@
     {
      "id": "C084",
      "text": "Every version of a file is listed with date and size, and the live one is marked",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:versions_are_listed_newest_first_and_can_be_looked_at_and_downloaded",
+      "screen:docs/screens/storage/versions-light-1440.png"
+     ]
     },
     {
      "id": "C085",
      "text": "An older version can be previewed, downloaded and restored",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:versions_are_listed_newest_first_and_can_be_looked_at_and_downloaded",
+      "test:an_older_version_comes_back_and_the_live_one_stays_as_a_version",
+      "test:a_newer_live_file_is_not_lost_by_restoring",
+      "screen:docs/screens/storage/version-preview-light-1440.png",
+      "screen:docs/screens/storage/version-restore-light-1440.png"
+     ]
     },
     {
      "id": "C086",
      "text": "A version can be deleted for good, after a question that says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_is_deleted_for_good_after_a_question",
+      "screen:docs/screens/storage/version-delete-light-1440.png"
+     ]
     },
     {
      "id": "C087",
      "text": "Deleted files of a folder can be shown and restored",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:deleted_files_and_folders_are_restored",
+      "test:a_large_folder_says_when_it_does_not_know_what_was_deleted",
+      "screen:docs/screens/storage/deleted-files-light-1440.png",
+      "screen:docs/screens/storage/restore-folder-light-1440.png"
+     ]
     },
     {
      "id": "C088",

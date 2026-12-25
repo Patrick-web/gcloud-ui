@@ -5,7 +5,7 @@ use super::actions::*;
 use super::ask::{self, Ask};
 use super::buckets::{Buckets, BucketsEvent};
 use super::catalog::Catalog;
-use super::deeds::{DEEDS, Deed};
+use super::deeds::{DEEDS, Deed, Picked};
 use super::details::{Details, DetailsEvent};
 use super::edit::Edit;
 use super::files::{Files, FilesEvent};
@@ -41,6 +41,8 @@ pub struct StorageView {
     pub(super) details: Entity<Details>,
     pub(super) transfers: Entity<Transfers>,
     search: Entity<InputState>,
+    /// Looks for what a question is about.
+    pub(super) planning: Option<Task<()>>,
     /// Waits until the typing pauses.
     typing: Option<Task<()>>,
     panes: Entity<ResizableState>,
@@ -110,6 +112,7 @@ impl StorageView {
             details,
             transfers,
             search,
+            planning: None,
             typing: None,
             panes: cx.new(|_| ResizableState::default()),
             laid_out: (window.rem_size(), true, false),
@@ -280,7 +283,14 @@ impl StorageView {
             DetailsEvent::Close => self.close_details(window, cx),
             DetailsEvent::Step(by) => self.files.update(cx, |f, cx| f.step(*by, cx)),
             DetailsEvent::Whole => self.toggle_whole(window, cx),
-            DetailsEvent::Do(deed) => self.do_it(*deed, window, cx),
+            DetailsEvent::Do(deed, None) => self.do_it(*deed, window, cx),
+            DetailsEvent::Do(deed, Some(version)) => {
+                let picked = Picked {
+                    files: vec![(**version).clone()],
+                    ..Picked::default()
+                };
+                self.do_with(*deed, picked, window, cx);
+            }
         }
     }
 
@@ -304,6 +314,9 @@ impl StorageView {
                 f.reload(cx);
             }
         });
+        if here {
+            self.details.update(cx, |d, cx| d.reload_versions(cx));
+        }
     }
 
     fn fill_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -358,6 +371,10 @@ impl StorageView {
     /// Does something with the selected rows.
     pub fn do_it(&mut self, deed: Deed, window: &mut Window, cx: &mut Context<Self>) {
         let picked = self.files.read(cx).picked(cx);
+        self.do_with(deed, picked, window, cx);
+    }
+
+    fn do_with(&mut self, deed: Deed, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
         match deed {
             Deed::Open => match (&picked.folders[..], picked.one_file()) {
                 ([folder], _) if picked.files.is_empty() => {
@@ -415,10 +432,12 @@ impl StorageView {
             Deed::ChangeClass => self.ask(ask::Kind::Class, picked, window, cx),
             Deed::Delete => self.ask(ask::Kind::Delete, picked, window, cx),
             Deed::EditDetails => self.edit_details(picked, window, cx),
+            Deed::Restore => self.restore(picked, window, cx),
+            Deed::DeleteVersion => self.delete_version(&picked, window, cx),
         }
     }
 
-    fn edit_details(&mut self, picked: super::deeds::Picked, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_details(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
         let Some(object) = picked.one_file().filter(|o| o.is_live()).cloned() else {
             notice::warn("Select one file to edit", window, cx);
             return;
@@ -437,7 +456,7 @@ impl StorageView {
         Edit::open(self.at(cx), object, done, window, cx);
     }
 
-    fn ask(&mut self, kind: ask::Kind, picked: super::deeds::Picked, window: &mut Window, cx: &mut Context<Self>) {
+    fn ask(&mut self, kind: ask::Kind, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
         if picked.is_empty() {
             notice::warn("Select what to change first", window, cx);
             return;
@@ -539,7 +558,10 @@ impl StorageView {
     // For the shell
 
     pub fn busy(&self, cx: &App) -> bool {
-        self.files.read(cx).is_busy() || self.details.read(cx).is_busy(cx) || self.catalog.read(cx).is_busy()
+        self.files.read(cx).is_busy()
+            || self.planning.is_some()
+            || self.details.read(cx).is_busy(cx)
+            || self.catalog.read(cx).is_busy()
     }
 
     pub fn has_data(&self, cx: &App) -> bool {

@@ -1,0 +1,37 @@
+# Deleted files and folders, and bringing them back.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-invoices-eu/2026/01/
+key enter
+!until 10 label:"invoice-001000.pdf"
+key cmd-up
+!until 10 label:"01/"
+wait 200
+click role:Row label:"01/"
+key cmd-backspace
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+key cmd-backspace
+!until 10 id:ask-typed
+wait 300
+type northwind-invoices-eu
+click id:ask-ok
+!until 10 label:"Deleted 01: Deleted 24 files"
+click id:deleted
+!until 10 label:"01/"
+wait 300
+click role:Row label:"01/"
+click id:more-actions
+!until 10 label:"Restore…"
+click label:"Restore…"
+!until 10 id:confirm-ok
+wait 300
+!photo storage/restore-folder
+key escape
+wait 300
+!photo storage/deleted-files

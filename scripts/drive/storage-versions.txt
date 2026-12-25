@@ -1,0 +1,40 @@
+# Older versions of a file.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/harbour-dawn.png
+key enter
+!until 10 label:"harbour-dawn.png"
+wait 300
+key space
+!until 10 id:details-pages
+click label:"Versions"
+!until 10 id:versions-list
+key down
+wait 300
+!photo storage/versions
+key enter
+!until 10 id:older-version
+wait 800
+!photo storage/version-preview
+click label:"Versions"
+wait 200
+click id:version-restore
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+click id:version-restore
+!until 10 id:confirm-ok
+wait 300
+!photo storage/version-restore
+key escape
+wait 400
+click id:version-delete
+!until 10 id:confirm-ok
+wait 300
+!photo storage/version-delete
+key escape
+wait 400
