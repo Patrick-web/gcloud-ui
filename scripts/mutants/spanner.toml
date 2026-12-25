@@ -708,3 +708,10 @@ file = "crates/app/src/tools/spanner/results.rs"
 find = '''                .capture_any_mouse_down(|_, window, _| window.prevent_default())'''
 replace = ''''''
 tests = ["looking_at_another_result_keeps_the_keyboard_in_the_sql"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''            this.feed(window, cx);
+            cx.notify();'''
+replace = '''            cx.notify();'''
+tests = ["the_palette_finds_everything_when_it_opens_before_the_login_is_known"]

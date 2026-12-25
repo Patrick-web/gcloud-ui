@@ -72,7 +72,7 @@ fn deletes(rule: &Value) -> bool {
 
 impl StorageView {
     /// The bucket that is shown, as far as it is known.
-    fn shown_bucket(&self, cx: &App) -> Option<Bucket> {
+    pub(super) fn shown_bucket(&self, cx: &App) -> Option<Bucket> {
         self.catalog.read(cx).bucket(&self.spot(cx).place.bucket).cloned()
     }
 
@@ -231,7 +231,7 @@ impl StorageView {
         self.ask_change(question, b, json!({"lifecycle": {"rule": rules}}), said, window, cx);
     }
 
-    fn remove_rule(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn remove_rule(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(b) = self.bucket_to_change(window, cx) else {
             return;
         };

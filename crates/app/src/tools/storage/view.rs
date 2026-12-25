@@ -14,7 +14,7 @@ use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
-use crate::ui::text::{TEXT, measure};
+use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::{self, notice, states};
 use cloud_core::console;
 use cloud_core::storage::place::Place;
@@ -24,6 +24,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -37,6 +38,12 @@ const SHEETS: [(Sheet, &str); 3] = [
     (Sheet::Settings, "Settings"),
     (Sheet::Access, "Access"),
 ];
+
+#[derive(Default, Clone, Copy)]
+struct Hides {
+    files: bool,
+    buckets: bool,
+}
 
 pub struct StorageView {
     pub(super) project: String,
@@ -57,6 +64,8 @@ pub struct StorageView {
     panes: Entity<ResizableState>,
     /// The text size and the panes that were laid out.
     laid_out: (Pixels, bool, bool),
+    /// What the details hide, for lack of room or because they fill the window.
+    hides: Hides,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -130,6 +139,7 @@ impl StorageView {
             typing: None,
             panes: cx.new(|_| ResizableState::default()),
             laid_out: (window.rem_size(), true, false),
+            hides: Hides::default(),
             _subscriptions: subscriptions,
         };
         if let Some(spot) = this.memory.start() {
@@ -232,7 +242,7 @@ impl StorageView {
         }
     }
 
-    fn folder_above(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn folder_above(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let spot = self.spot(cx);
         let (from, deleted) = (spot.place.folder.clone(), spot.deleted);
         if let Some(place) = spot.place.up() {
@@ -302,7 +312,7 @@ impl StorageView {
         self.land(spot, false, window, cx);
     }
 
-    fn set_deleted(&mut self, deleted: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_deleted(&mut self, deleted: bool, window: &mut Window, cx: &mut Context<Self>) {
         let spot = Spot {
             deleted,
             ..self.spot(cx).clone()
@@ -366,7 +376,8 @@ impl StorageView {
     fn fill_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.memory.details {
             let picked = self.files.read(cx).picked(cx);
-            self.details.update(cx, |d, cx| d.show(picked, window, cx));
+            let here = self.spot(cx).place.clone();
+            self.details.update(cx, |d, cx| d.show(picked, here, window, cx));
         }
     }
 
@@ -385,7 +396,14 @@ impl StorageView {
         cx.notify();
     }
 
-    fn toggle_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts the details away, so that one sees what is below them.
+    fn uncover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.details.update(cx, |d, _| d.whole = false);
+        self.close_details(window, cx);
+        self.hides = Hides::default();
+    }
+
+    pub(super) fn toggle_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.memory.details {
             true => self.close_details(window, cx),
             false => self.open_details(window, cx),
@@ -476,9 +494,22 @@ impl StorageView {
             Deed::ChangeClass => self.ask(ask::Kind::Class, picked, window, cx),
             Deed::Delete => self.ask(ask::Kind::Delete, picked, window, cx),
             Deed::EditDetails => self.edit_details(picked, window, cx),
+            Deed::Measure => self.measure(window, cx),
             Deed::Restore => self.restore(picked, window, cx),
             Deed::DeleteVersion => self.delete_version(&picked, window, cx),
         }
+    }
+
+    fn measure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_details(window, cx);
+        let size = self.details.read(cx).size.clone();
+        size.update(cx, |s, cx| s.start(cx));
+    }
+
+    /// The folder that is shown, whatever is selected in it.
+    pub(super) fn measure_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.files.update(cx, |f, cx| f.select_none(cx));
+        self.measure(window, cx);
     }
 
     fn edit_details(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
@@ -544,6 +575,9 @@ impl StorageView {
     }
 
     pub(super) fn find_bucket(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hides.buckets {
+            self.uncover(window, cx);
+        }
         if !self.memory.buckets {
             self.toggle_buckets(window, cx);
         }
@@ -563,6 +597,9 @@ impl StorageView {
         if !self.has_place(cx) {
             self.find_bucket(window, cx);
             return;
+        }
+        if self.hides.files {
+            self.uncover(window, cx);
         }
         self.show_sheet(Sheet::Files, window, cx);
         if let Some(deep) = deep.filter(|d| *d != self.spot(cx).deep) {
@@ -643,7 +680,7 @@ impl StorageView {
         if place.bucket.is_empty() {
             return console::storage_buckets(&self.project);
         }
-        match self.files.read(cx).picked(cx).one_file() {
+        match self.picked(cx).one_file() {
             Some(o) => console::storage_object(&self.project, &place.bucket, &o.name),
             None => console::storage_folder(&self.project, &place.bucket, &place.folder),
         }
@@ -671,6 +708,22 @@ impl StorageView {
                 total += 2.5;
             }
         }
+        // What is still too much is taken from the longest of the two that stay.
+        let mut fits: Vec<f32> = widths.iter().map(|w| w - 2.).collect();
+        while total > room && (fits[0] > 4. || fits[last] > 4.) {
+            let i = if fits[0] > fits[last] { 0 } else { last };
+            fits[i] -= 0.5;
+            total -= 0.5;
+        }
+        let names: Vec<String> = {
+            let mut wide = measure(&cx.theme().font_family, TEXT, cx);
+            let mut buffer = [0; 4];
+            let mut shorten = |(i, (name, _)): (usize, &(String, Place))| {
+                // A little more than measured, as the last one is bold.
+                middle(name, fits[i] + 0.2, |c| wide(c.encode_utf8(&mut buffer)))
+            };
+            all.iter().enumerate().map(&mut shorten).collect()
+        };
         let muted = cx.theme().muted_foreground;
         let view = cx.entity();
         let between: Vec<_> = all[1..=hidden].to_vec();
@@ -692,7 +745,7 @@ impl StorageView {
                         .truncate()
                         .text_sm()
                         .when(i == last, |d| d.font_weight(gpui_kit::FontWeight::SEMIBOLD))
-                        .child(name.to_string()),
+                        .child(names[i].clone()),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.spot(cx).place != to {
@@ -748,6 +801,19 @@ impl StorageView {
         let public = catalog.is_public(&bucket);
         let pays = catalog.at(&bucket).pays;
         let wide = room > 48.;
+        // A mark loses its words before the way loses its names.
+        let (public_said, pays_said) = (room > 30., room > 70.);
+        let taken = |on: bool, said: bool, width: f32| match (on, said) {
+            (false, _) => 0.,
+            (true, false) => 1.6,
+            (true, true) => width,
+        };
+        let marks = taken(public, public_said, 5.) + taken(pays, pays_said, 22.);
+        let beside = match (files, wide) {
+            (false, _) => 6.,
+            (true, false) => 11.5,
+            (true, true) => 27.,
+        };
         let can_download = picked.is_readable();
         let can_upload = self.can_upload(cx);
         let action = |id: &'static str, icon, label: &'static str, on: bool| {
@@ -768,7 +834,7 @@ impl StorageView {
                 .accessibility_label(label)
                 .disabled(!on)
         };
-        let mark = |id: &'static str, icon, text: String, colour| {
+        let mark = |id: &'static str, icon, text: String, said: bool, colour| {
             h_flex()
                 .id(id)
                 .test_support()
@@ -779,7 +845,10 @@ impl StorageView {
                 .text_sm()
                 .text_color(colour)
                 .child(Icon::new(icon).small())
-                .child(text)
+                .map(|m| match said {
+                    true => m.child(text),
+                    false => m.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx)),
+                })
         };
         h_flex()
             .h_12()
@@ -796,13 +865,13 @@ impl StorageView {
                     .tooltip_with_action("Forward", &Forward, Some("Storage"))
                     .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
             )
-            .child(self.render_way(room - if wide { 27. } else { 18. }, cx))
+            .child(self.render_way(room - marks - beside, cx))
             .when(public, |row| {
-                row.child(mark("public", IconName::Globe, "Public".into(), warning))
+                row.child(mark("public", IconName::Globe, "Public".into(), public_said, warning))
             })
             .when(pays, |row| {
                 let text = format!("{} pays for requests", self.project);
-                row.child(mark("payer", IconName::CreditCard, text, muted))
+                row.child(mark("payer", IconName::CreditCard, text, pays_said, muted))
             })
             .child(div().w_1())
             .when(files, |row| {
@@ -922,6 +991,19 @@ impl StorageView {
                     .on_click(move |_, _, cx| cx.open_url(&url)),
             );
         }
+        if load.value.error().is_some() {
+            return states::empty(
+                "Open a bucket by its address",
+                "The buckets could not be listed, but one you know can still be opened. Type its gs:// address.",
+                cx,
+            )
+            .child(
+                Button::new("type-address")
+                    .small()
+                    .label("Type an address")
+                    .on_click(cx.listener(|this, _, window, cx| this.find_bucket(window, cx))),
+            );
+        }
         states::empty(
             "Choose a bucket",
             "Or paste a gs:// address into Cmd+K to go straight to a file.",
@@ -1017,10 +1099,20 @@ impl StorageView {
         let room = window.viewport_size().width / rem;
         let shown = self.memory.details && self.has_place(cx) && self.spot(cx).sheet == Sheet::Files;
         // Without room for all of it the details cover the files, and with a little more only the buckets go.
-        if shown && (self.details.read(cx).whole || room < 56.) {
+        let covered = shown && (self.details.read(cx).whole || room < 56.);
+        self.hides = Hides {
+            files: covered,
+            buckets: shown && (covered || room < 76.),
+        };
+        if covered {
+            // Keys go nowhere from something that is not on screen.
+            if self.files.focus_handle(cx).is_focused(window) {
+                let details = self.details.clone();
+                window.defer(cx, move |window, cx| details.update(cx, |d, cx| d.enter(window, cx)));
+            }
             return self.details.clone().into_any_element();
         }
-        let buckets = self.memory.buckets && !(shown && room < 76.);
+        let buckets = self.memory.buckets && !self.hides.buckets;
         if !buckets && !shown {
             return self.render_work(room - 5., cx);
         }

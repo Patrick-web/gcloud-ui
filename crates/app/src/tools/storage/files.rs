@@ -474,6 +474,11 @@ impl Files {
         !self.rows(cx).is_empty()
     }
 
+    pub fn select_none(&mut self, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| t.clear_selection(cx));
+        self.on_selection(self.table.clone(), cx);
+    }
+
     pub fn is_busy(&self) -> bool {
         self.load.value.is_busy() || self.more.value.is_busy()
     }

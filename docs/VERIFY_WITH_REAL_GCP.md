@@ -23,3 +23,18 @@ Use a project that is **not** marked as production, and leave it Read-only: then
 8. **An SQL mistake.** Run `SELECT Nmae` in a query tab. The message names `Nmae`, and the wrong word is marked in the text. Google's emulator leaves the message out, so this was only tested against the stand-in.
 
 Only with a change, so not read-only. Do these in a test database when it suits you: the plan of an UPDATE before it runs, a commit, a partitioned run, a new index with its progress, a backup and its restore.
+
+## Cloud Storage
+
+Use a project that is **not** marked as production, and leave it Read-only.
+
+1. **Buckets and folders.** Open Cloud Storage. The buckets match the console. Open a folder with more than 1,000 files and scroll to its end.
+2. **Search below a folder.** Press Cmd+Shift+F and type a part of a name that lies deeper. It is found with its folder.
+3. **Deleted files.** Press "Deleted" in a bucket with versioning or soft delete. The files that were deleted appear with the date.
+4. **Previews.** Look at a picture, a PDF, a CSV and a film. Text that is stored compressed is readable.
+5. **A large download.** Download something over 100 MB and press Cancel half way. Nothing is left in Downloads.
+6. **A link.** Make a link for a file, and open it in a private browser window. This needs a service account that may sign (`iam.serviceAccounts.signBlob`); without it the message names the permission.
+7. **Settings and access.** Compare both pages of one bucket with the console, above all lifecycle rules and who is public.
+8. **A bucket that charges the reader,** if you have one. It opens, and says who pays.
+
+Only with a change, so not read-only. Do these in a test bucket when it suits you: an upload and stopping it half way, copying a file of several GB to another place, editing metadata, restoring an older version and a deleted file, turning versioning on, adding a lifecycle rule and removing it.

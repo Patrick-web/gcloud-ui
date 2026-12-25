@@ -2699,6 +2699,27 @@ fn the_palette_waits_for_instances_that_are_still_loading(cx: &mut TestAppContex
     ui.until("everything", |w, _| w.try_find("palette-gap-0").is_none());
 }
 
+#[gpui_kit::test]
+fn the_palette_finds_everything_when_it_opens_before_the_login_is_known(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = support::gcloud(tools.path(), "in");
+    let script = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, script.replacen('\n', "\nsleep 1\n", 1)).unwrap();
+    let mut ui = Ui::start(
+        with_database(PROD, "commerce-main", "orders"),
+        Some(path),
+        FakeCloud::start(),
+        cx,
+    );
+    ui.press("cmd-k");
+    ui.input("web-events");
+    assert_eq!(ui.fake.requests(), Vec::<String>::new(), "nothing can be asked yet");
+    ui.until("a database of another instance", |w, _| {
+        let all = w.find_all_by_role(Role::ListBoxOption);
+        all.iter().any(|o| o.label().is_some_and(|l| l.contains("web-events")))
+    });
+}
+
 // Links, and what stays
 
 fn console_link(ui: &mut Ui) -> String {

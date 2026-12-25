@@ -1761,8 +1761,12 @@
     {
      "id": "C023",
      "text": "Columns can be resized, and rows copied as text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_column_of_files_is_made_wider_and_stays_so",
+      "test:several_rows_are_chosen_counted_and_copied",
+      "screen:docs/screens/storage/folder-light-1440.png"
+     ]
     },
     {
      "id": "C024",
@@ -1893,8 +1897,12 @@
     {
      "id": "C039",
      "text": "A file that is not shown says what it is and offers Download and another app",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_file_without_a_preview_can_be_downloaded_or_opened_elsewhere",
+      "test:a_file_without_a_preview_says_what_it_is",
+      "screen:docs/screens/storage/preview-none-light-1440.png"
+     ]
     },
     {
      "id": "C040",
@@ -2011,8 +2019,12 @@
     {
      "id": "C053",
      "text": "Files and folders are uploaded with progress, keeping their folders",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_upload_shows_progress_speed_and_the_time_left",
+      "test:uploading_needs_editing_and_says_what_goes_where",
+      "screen:docs/screens/storage/upload-question-light-1440.png"
+     ]
     },
     {
      "id": "C054",
@@ -2165,14 +2177,22 @@
     {
      "id": "C071",
      "text": "Every action that changes something needs editing to be on, and says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_change_asks_to_switch_editing_on_first",
+      "test:settings_are_only_changed_when_editing_is_on",
+      "screen:docs/screens/storage/copy-ready-light-1440.png"
+     ]
     },
     {
      "id": "C072",
      "text": "Transfers go on while another folder, project or tool is on screen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:transfers_go_on_behind_another_folder_and_another_project",
+      "test:transfers_go_on_behind_other_tools_and_quitting_asks",
+      "screen:docs/screens/storage/transfer-running-light-1440.png"
+     ]
     },
     {
      "id": "C073",
@@ -2185,8 +2205,11 @@
     {
      "id": "C074",
      "text": "The strip shows speed or count and the time left, and finished jobs can be cleared",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_upload_shows_progress_speed_and_the_time_left",
+      "screen:docs/screens/storage/transfer-running-light-1440.png"
+     ]
     },
     {
      "id": "C075",
@@ -2387,26 +2410,40 @@
     {
      "id": "C096",
      "text": "The size of a folder can be counted, with progress",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_size_of_a_folder_is_counted_with_progress",
+      "screen:docs/screens/storage/size-counted-light-1440.png"
+     ]
     },
     {
      "id": "C097",
      "text": "Cmd+K finds every bucket, recent folders and every action of this screen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_k_finds_buckets_recent_folders_and_every_action",
+      "screen:docs/screens/storage/start-light-1440.png"
+     ]
     },
     {
      "id": "C098",
      "text": "Every action can be reached with the keyboard, and focus is always visible",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tab_reaches_everything_on_the_screen",
+      "test:keys_go_on_working_when_the_details_cover_the_files",
+      "test:one_walks_through_folders_with_the_keyboard",
+      "screen:docs/screens/storage/folder-light-1440.png"
+     ]
     },
     {
      "id": "C099",
      "text": "Every action on a row is in its menu, by mouse and by key",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_action_on_a_file_is_in_its_menu_by_mouse_and_by_key",
+      "screen:docs/screens/storage/folder-light-1440.png"
+     ]
     },
     {
      "id": "C100",
@@ -2427,20 +2464,30 @@
     {
      "id": "C102",
      "text": "The console link opens the same bucket, folder or file",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_console_link_opens_the_same_bucket_folder_or_file",
+      "screen:docs/screens/storage/bucket-light-1440.png"
+     ]
     },
     {
      "id": "C103",
      "text": "Everything fits at 1000x700 and with large text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:keys_go_on_working_when_the_details_cover_the_files",
+      "screen:docs/screens/storage/small-150-files.png"
+     ]
     },
     {
      "id": "C104",
      "text": "Long names are shortened in the middle, so that the end can be read, and shown in full in the details",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_long_name_keeps_its_start_and_its_end",
+      "test:a_long_name_keeps_its_end_and_is_whole_in_the_details",
+      "screen:docs/screens/storage/odd-names-light-1440.png"
+     ]
     },
     {
      "id": "C105",

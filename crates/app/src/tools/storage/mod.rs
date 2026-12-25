@@ -15,6 +15,7 @@ mod offers;
 pub mod preview;
 mod reads;
 mod restore;
+mod size;
 mod state;
 mod transfers;
 mod upload;

@@ -433,13 +433,19 @@ impl Shell {
         Switcher::open(switcher, window, cx);
     }
 
-    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(project) = self.open_project_id() {
-            // Everything of every tool can be found, also of one that was not looked at yet.
-            for i in 0..TOOLS.len() {
-                self.open_one((project.clone(), i), window, cx);
-            }
+    /// Everything of every tool can be found, also of one that was not looked at yet.
+    /// Says whether there is a project to do it for.
+    pub(super) fn open_every_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(project) = self.open_project_id() else {
+            return false;
+        };
+        for i in 0..TOOLS.len() {
+            self.open_one((project.clone(), i), window, cx);
         }
+        true
+    }
+
+    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shell = cx.entity();
         // The palette asks the tools of the shell, which is in use until this returns.
         window.defer(cx, move |window, cx| {

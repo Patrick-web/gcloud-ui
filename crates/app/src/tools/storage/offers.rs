@@ -97,8 +97,28 @@ impl StorageView {
                 }
             }
             let bucket = self.spot(cx).place.bucket.clone();
+            if self.sheet(cx) == Sheet::Files && !self.spot(cx).deleted {
+                let here = self.spot(cx).place.gs();
+                out.add(
+                    "Count the size of this folder",
+                    here,
+                    IconName::Sigma,
+                    None,
+                    Self::measure_here,
+                );
+            }
+            if self.sheet(cx) == Sheet::Files {
+                self.offer_looks(&mut out, cx);
+            }
             for (label, icon, run) in CHANGES {
                 out.add(label, bucket.clone(), icon, None, run);
+            }
+            let rules = self.shown_bucket(cx).map_or(0, |b| b.lifecycle.rule.len());
+            for i in 0..rules {
+                let label = format!("Remove lifecycle rule {}", i + 1);
+                out.add(label, bucket.clone(), IconName::Trash, None, move |v, window, cx| {
+                    v.remove_rule(i, window, cx)
+                });
             }
             out.add(
                 "Search this folder",
@@ -125,6 +145,34 @@ impl StorageView {
             );
         }
         out.list
+    }
+
+    /// Other ways to look at the folder.
+    fn offer_looks(&self, out: &mut Offers, cx: &App) {
+        let deleted = self.spot(cx).deleted;
+        let (label, icon) = match deleted {
+            true => ("Show the files that are there", IconName::Folder),
+            false => ("Show deleted files", IconName::ArchiveRestore),
+        };
+        out.add(label, "", icon, None, move |v, window, cx| {
+            v.set_deleted(!deleted, window, cx)
+        });
+        out.add(
+            "Show or hide the details",
+            "",
+            IconName::PanelRight,
+            Some("space"),
+            Self::toggle_details,
+        );
+        if !self.spot(cx).place.folder.is_empty() {
+            out.add(
+                "Go to the folder above",
+                "",
+                IconName::ArrowUp,
+                Some("cmd-up"),
+                Self::folder_above,
+            );
+        }
     }
 
     /// What fits the selected rows, and what always does.

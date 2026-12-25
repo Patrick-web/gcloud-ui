@@ -1,0 +1,46 @@
+# Cloud Storage in a small window with large text.
+!project northwind-prod-4481
+!until 10 id:account
+resize 1000 700
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/
+key enter
+!until 10 label:"pier.jpg"
+key cmd-shift-e
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 400
+key down
+key down
+key down
+!snap storage/small-150-files
+key alt-cmd-c
+!until 10 id:ask-ok
+wait 400
+!snap storage/small-150-copy
+key escape
+wait 300
+key cmd-backspace
+!until 10 id:ask-ok
+wait 600
+!snap storage/small-150-delete
+key escape
+wait 300
+key space
+wait 900
+!snap storage/small-150-details
+key alt-cmd-2
+!until 10 id:facts
+wait 400
+!snap storage/small-150-settings
+key alt-cmd-3
+wait 600
+!snap storage/small-150-access

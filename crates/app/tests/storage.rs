@@ -2092,3 +2092,409 @@ fn settings_are_only_changed_when_editing_is_on(cx: &mut TestAppContext) {
         ui.until("the question to go", |w, _| w.try_find("confirm-ok").is_none());
     }
 }
+
+// The size of a folder
+
+#[gpui_kit::test]
+fn the_size_of_a_folder_is_counted_with_progress(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    let size = |ui: &Ui, below: &str| -> (usize, u64) {
+        let all = ui.fake.names(INVOICES, below);
+        let one = |n: &String| {
+            ui.fake.about(INVOICES, n).unwrap()["size"]
+                .as_str()
+                .unwrap()
+                .parse::<u64>()
+                .unwrap()
+        };
+        (all.len(), all.iter().map(one).sum())
+    };
+    let (files, bytes) = size(&ui, "2026/01/");
+    select(&mut ui, "01/");
+    ui.click("more-actions");
+    ui.click_label("Count the size");
+    ui.until_label(&cloud_core::storage::words::amount(files, bytes));
+    // From Cmd+K for the folder on screen.
+    let (files, bytes) = size(&ui, "2026/");
+    ui.press("cmd-k");
+    ui.input("count the size of this");
+    ui.press("enter");
+    ui.until_label(&cloud_core::storage::words::amount(files, bytes));
+
+    let mut ui = folder(LOGS, "", ui.cx);
+    ui.fake.fault(Fault::new("requests", FaultKind::Slow(120)));
+    select(&mut ui, "requests/");
+    ui.click("more-actions");
+    ui.click_label("Count the size");
+    ui.until_text(" files, ");
+    ui.until_text(" so far");
+    ui.click("stop-counting");
+    ui.until("the start", |w, _| w.try_find("count-size").is_some());
+    let asked = |ui: &Ui| ui.fake.requests().iter().filter(|r| r.contains("requests")).count();
+    let before = asked(&ui);
+    ui.cx.executor().allow_parking();
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    ui.settle();
+    assert!(asked(&ui) <= before + 1, "it goes on asking");
+    assert!(before < 100, "it was stopped on the way");
+}
+
+// Small things that were open
+
+#[gpui_kit::test]
+fn a_bucket_can_be_opened_by_its_address_when_the_list_fails(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/v1/b?", FaultKind::Forbidden));
+    let mut ui = buckets(PROD, fake, cx);
+    ui.until_text("Open a bucket by its address");
+    ui.click("type-address");
+    ui.input("gs://northwind-media-assets/photos/");
+    ui.press("enter");
+    loaded(&mut ui);
+    at(&mut ui, "gs://northwind-media-assets/photos/");
+}
+
+#[gpui_kit::test]
+fn the_console_link_opens_the_same_bucket_folder_or_file(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    let link = |ui: &mut Ui| {
+        ui.press("cmd-shift-o");
+        ui.settle();
+        let url = ui.cx.opened_url().unwrap();
+        assert!(url.ends_with("?project=northwind-prod-4481"), "{url}");
+        let path = url
+            .strip_prefix("https://console.cloud.google.com/storage/browser")
+            .unwrap();
+        path.split('?').next().unwrap().to_string()
+    };
+    assert_eq!(link(&mut ui), "/northwind-media-assets/photos");
+    select(&mut ui, "pier.jpg");
+    assert_eq!(link(&mut ui), "/_details/northwind-media-assets/photos/pier.jpg");
+    ui.press("cmd-up");
+    at(&mut ui, "gs://northwind-media-assets/");
+    ui.press("alt-cmd-3");
+    ui.until_label("Public: Everybody on the internet");
+    assert_eq!(link(&mut ui), "/northwind-media-assets");
+}
+
+#[gpui_kit::test]
+fn a_long_name_keeps_its_end_and_is_whole_in_the_details(cx: &mut TestAppContext) {
+    let long = "a-very-long-name-that-goes-on-and-on-because-somebody-put-the-whole-title-of-the-booking-into-it-\
+                2026-12-24T08-15-00Z-final-version-really-final-7.txt";
+    let mut ui = looking(MEDIA, &format!("odd names/{long}"), cx);
+    ui.click_label("Details");
+    ui.until_label(&format!("Name: odd names/{long}"));
+}
+
+#[gpui_kit::test]
+fn a_file_without_a_preview_can_be_downloaded_or_opened_elsewhere(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/no-type", cx);
+    ui.until("the way out", |w, _| w.try_find("preview-download").is_some());
+    ui.until_text("No preview for this kind of file");
+    assert!(ui.find("preview-open").is_some());
+    ui.click("preview-download");
+    ui.until_text("Downloaded no-type");
+    let dir = downloads(&mut ui);
+    assert_eq!(std::fs::read(dir.join("no-type")).unwrap(), [0u8, 1, 2, 3, 250, 251]);
+}
+
+#[gpui_kit::test]
+fn an_upload_shows_progress_speed_and_the_time_left(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    let dir = tempfile::tempdir().unwrap().keep();
+    std::fs::write(dir.join("film.raw"), vec![9u8; 48 * 1024 * 1024]).unwrap();
+    ui.fake.fault(Fault::new("upload_id", FaultKind::Slow(700)));
+    upload(&mut ui, vec![dir.join("film.raw")]);
+    ui.until("progress, speed and time", |w, _| {
+        w.elements().iter().filter_map(|e| e.label()).any(|l| {
+            l.starts_with("Uploading film.raw")
+                && l.contains(" of 48.0 MB")
+                && l.contains(" a second, ")
+                && l.contains(" left")
+        })
+    });
+    // It goes on in another project.
+    ui.fake.clear_faults();
+    ui.until_text("Uploaded film.raw");
+    assert_eq!(
+        ui.fake.content(MEDIA, "photos/film.raw").unwrap().len(),
+        48 * 1024 * 1024
+    );
+    ui.click_label("Clear Uploaded film.raw to gs://northwind-media-assets/photos/");
+    ui.until("the strip to go", |w, _| {
+        let all = w.elements();
+        !all.iter()
+            .filter_map(|e| e.label())
+            .any(|l| l.starts_with("Clear Uploaded"))
+    });
+}
+
+#[gpui_kit::test]
+fn a_column_of_files_is_made_wider_and_stays_so(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/05/", cx);
+    let edge = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let heads = w.find_all_by_role(Role::ColumnHeader);
+            let b = heads.iter().find(|h| h.label() == Some("Size")).unwrap().bounds();
+            (b.size.width, b.right(), b.center().y)
+        })
+    };
+    let (before, right, y) = edge(&mut ui);
+    let from = gpui_kit::point(right - gpui_kit::px(2.), y);
+    ui.with(|w, cx| w.drag(from, from + gpui_kit::point(gpui_kit::px(60.), gpui_kit::px(0.)), cx));
+    ui.settle();
+    let wide = edge(&mut ui).0;
+    assert!(wide > before + gpui_kit::px(40.), "{before:?} {wide:?}");
+    // Also in another folder, and after sorting.
+    ui.press("cmd-up");
+    at(&mut ui, "gs://northwind-invoices-eu/2026/");
+    assert!((edge(&mut ui).0 - wide).abs() < gpui_kit::px(2.));
+}
+
+/// The entries of the open menu.
+fn entries(ui: &mut Ui) -> Vec<String> {
+    ui.until("a menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.labels_of(Role::MenuItem)
+}
+
+#[gpui_kit::test]
+fn every_action_on_a_file_is_in_its_menu_by_mouse_and_by_key(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("shift-f10");
+    let by_key = entries(&mut ui);
+    for what in [
+        "Open",
+        "Open with another app",
+        "Download",
+        "Download to another folder",
+        "Copy the gs:// address",
+        "Copy the public address",
+        "Make a link…",
+        "Copy to…",
+        "Move to…",
+        "Rename",
+        "Edit metadata…",
+        "Delete",
+    ] {
+        assert!(by_key.iter().any(|l| l == what), "{what} is missing in {by_key:?}");
+    }
+    ui.press("escape");
+    ui.until("no menu", |w, _| w.find_all_by_role(Role::MenuItem).is_empty());
+    let at = ui.with(|w, _| {
+        let rows = w.find_all_by_role(Role::Row);
+        rows.iter()
+            .find(|r| r.label() == Some("pier.jpg"))
+            .unwrap()
+            .bounds()
+            .center()
+    });
+    ui.with(|w, cx| {
+        use gpui_kit::test::TestEventExt as _;
+        w.pointer_down(at, gpui_kit::MouseButton::Right, cx);
+        w.pointer_up(at, gpui_kit::MouseButton::Right, cx);
+    });
+    assert_eq!(entries(&mut ui), by_key);
+    // It does what it says.
+    ui.click_label("Copy the gs:// address");
+    assert_eq!(clipboard(&mut ui), "gs://northwind-media-assets/photos/pier.jpg");
+}
+
+#[gpui_kit::test]
+fn every_change_asks_to_switch_editing_on_first(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    let refused = |ui: &mut Ui, what: &str| {
+        ui.until_text("Switch editing on for northwind-prod-4481?");
+        ui.press("escape");
+        ui.until(&format!("the question after {what} to go"), |w, _| {
+            w.try_find("confirm-ok").is_none()
+        });
+        // The dialog takes a moment to go away, and clicks with it.
+        ui.cx.executor().advance_clock(std::time::Duration::from_millis(300));
+    };
+    select(&mut ui, "pier.jpg");
+    for key in ["cmd-u", "alt-cmd-c", "alt-cmd-m", "f2", "cmd-i", "cmd-backspace"] {
+        ui.press(key);
+        refused(&mut ui, key);
+    }
+    ui.press("shift-f10");
+    let class = entries(&mut ui)
+        .into_iter()
+        .find(|l| l.contains("storage class"))
+        .unwrap();
+    ui.click_label(&class);
+    refused(&mut ui, &class);
+    // Older versions.
+    select(&mut ui, "harbour-dawn.png");
+    assert_eq!(chosen(&mut ui), ["harbour-dawn.png"]);
+    ui.press("space");
+    ui.click_label("Versions");
+    let all = versions(&mut ui);
+    ui.click_label(&all[1]);
+    for id in ["version-restore", "version-delete"] {
+        ui.click(id);
+        refused(&mut ui, id);
+    }
+    // Deleted files.
+    ui.press("escape");
+    ui.click("deleted");
+    ui.until_text("1 file deleted here");
+    select(&mut ui, "old-logo.png");
+    ui.click("more-actions");
+    ui.click_label("Restore…");
+    refused(&mut ui, "restore");
+    let changing = |r: &String| ["POST", "PUT", "PATCH", "DELETE"].iter().any(|m| r.starts_with(m));
+    let sent: Vec<String> = ui.fake.requests().into_iter().filter(changing).collect();
+    assert_eq!(sent, Vec::<String>::new());
+}
+
+#[gpui_kit::test]
+fn transfers_go_on_behind_another_folder_and_another_project(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-data-lake-raw", "models/", cx);
+    ui.fake.fault(Fault::new("alt=media", FaultKind::Drip(40)));
+    select(&mut ui, "berth-forecast.bin");
+    ui.press("cmd-d");
+    ui.until_text("of 24.0 MB");
+    ui.press("cmd-up");
+    at(&mut ui, "gs://northwind-data-lake-raw/");
+    ui.until_text("Downloading berth-forecast.bin");
+    ui.press("cmd-p");
+    ui.input(STAGING);
+    ui.press("enter");
+    assert_eq!(ui.project().as_deref(), Some(STAGING));
+    ui.fake.clear_faults();
+    ui.until_text("Downloaded berth-forecast.bin");
+    let dir = downloads(&mut ui);
+    assert_eq!(on_disk(&dir), ["berth-forecast.bin"]);
+    assert_eq!(
+        std::fs::metadata(dir.join("berth-forecast.bin")).unwrap().len(),
+        24 * 1024 * 1024
+    );
+}
+
+#[gpui_kit::test]
+fn cmd_k_finds_buckets_recent_folders_and_every_action(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.until_label("42 buckets");
+    select(&mut ui, "pier.jpg");
+    let find = |ui: &mut Ui, typed: &str, label: &str| {
+        ui.press("cmd-k");
+        ui.input(typed);
+        ui.until(label, |w, _| {
+            w.elements()
+                .iter()
+                .filter_map(|e| e.label())
+                .any(|l| l.starts_with(label))
+        });
+        // Once for the text, once to close.
+        ui.press("escape");
+        ui.press("escape");
+        ui.until("Cmd+K to close", |w, _| {
+            let all = w.find_all_by_role(Role::TextInput);
+            !all.iter().any(|e| e.label() == Some("Find anything"))
+        });
+    };
+    for what in [
+        "Find a bucket",
+        "Show or hide the buckets",
+        "Search this folder",
+        "Search in subfolders too",
+        "Settings of this bucket",
+        "Who has access to this bucket",
+        "Count the size of this folder",
+        "Show deleted files",
+        "Show or hide the details",
+        "Go to the folder above",
+        "Change the settings of this bucket",
+        "Turn versioning on or off",
+        "Add a lifecycle rule",
+        "Remove lifecycle rule 1",
+        "Upload files or folders",
+        "Download to another folder",
+        "Make a link",
+        "Copy to",
+        "Move to",
+        "Rename",
+        "Edit metadata",
+        "Delete",
+    ] {
+        find(&mut ui, what, what);
+    }
+    find(&mut ui, "invoices-eu", INVOICES);
+    // A folder that was left is found again and opened.
+    ui.press("cmd-f");
+    ui.input("gs://northwind-invoices-eu/2026/05/");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-invoices-eu/2026/05/");
+    ui.press("cmd-k");
+    ui.input("media-assets/photos");
+    ui.until_text("Recent folder");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-media-assets/photos/");
+}
+
+#[gpui_kit::test]
+fn tab_reaches_everything_on_the_screen(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.until_label("42 buckets");
+    select(&mut ui, "pier.jpg");
+    ui.press("space");
+    ui.until("the details", |w, _| w.try_find("details").is_some());
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..70 {
+        ui.press("tab");
+        let now = ui.with(|w, _| {
+            let all = w.elements();
+            let on = all.iter().filter(|e| e.try_focused() == Ok(Some(true)));
+            on.filter_map(|e| e.label().map(str::to_string)).collect::<Vec<_>>()
+        });
+        seen.extend(now);
+    }
+    for what in [
+        "Download",
+        "Upload",
+        "More actions",
+        "In subfolders too",
+        "Deleted",
+        "The next file",
+        "Fill the window",
+    ] {
+        assert!(seen.contains(what), "Tab never reaches {what}: {seen:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn keys_go_on_working_when_the_details_cover_the_files(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.until_label("42 buckets");
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    for _ in 0..5 {
+        ui.press("cmd-=");
+    }
+    select(&mut ui, "pier.jpg");
+    ui.press("space");
+    ui.until("only the details", |w, _| {
+        w.try_find("details").is_some() && w.try_find("deep").is_none()
+    });
+    // To another file, to the search box, to the buckets, to the settings.
+    ui.press("alt-down");
+    ui.until("the next file", |w, _| {
+        w.try_find("details-title")
+            .is_some_and(|t| t.label() == Some("pier.webp"))
+    });
+    ui.press("cmd-f");
+    ui.input("harb");
+    ui.until("what was found", |w, _| w.find_all_by_role(Role::Row).len() == 1);
+    ui.press("down");
+    ui.press("space");
+    ui.until("the details again", |w, _| w.try_find("deep").is_none());
+    ui.press("cmd-o");
+    ui.input("invoices");
+    ui.until("one bucket", |w, _| w.find_all_by_role(Role::ListItem).len() == 1);
+    ui.press("escape");
+    ui.press("escape");
+    ui.press("alt-cmd-2");
+    ui.until("the settings", |w, _| w.try_find("facts").is_some());
+}

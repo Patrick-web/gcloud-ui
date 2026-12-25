@@ -6,17 +6,19 @@ use super::deeds::{Deed, Picked};
 use super::facts::Facts;
 use super::files::icon;
 use super::preview::{Preview, PreviewEvent};
+use super::size::{Size, What};
 use super::state::picked;
 use super::versions::{Versions, VersionsEvent, written};
 use crate::load::{self, Load};
 use crate::ui::text::{measure, middle};
 use crate::ui::{self, states};
 use cloud_core::storage::kind::kind;
-use cloud_core::storage::place::leaf;
+use cloud_core::storage::place::{Place, leaf};
 use cloud_core::storage::{Object, Policy};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -60,9 +62,12 @@ pub struct Details {
     preview: Entity<Preview>,
     facts: Entity<Facts>,
     versions: Entity<Versions>,
+    pub(super) size: Entity<Size>,
+    /// The folder on screen.
+    here: Place,
     focus: FocusHandle,
     width: Rc<Cell<Pixels>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl EventEmitter<DetailsEvent> for Details {}
@@ -87,6 +92,11 @@ impl Details {
             let catalog = catalog.clone();
             cx.new(|cx| Versions::new(catalog, cx))
         };
+        let size = {
+            let catalog = catalog.clone();
+            cx.new(|_| Size::new(catalog))
+        };
+        let counted = cx.observe(&size, |_, _, cx| cx.notify());
         let looked = cx.subscribe_in(&versions, window, |this, _, e: &VersionsEvent, window, cx| match e {
             VersionsEvent::Look(o) => {
                 this.version = Some(o.clone()).filter(|o| !o.is_live());
@@ -105,9 +115,11 @@ impl Details {
             preview,
             facts: cx.new(Facts::new),
             versions,
+            size,
+            here: Place::default(),
             focus: cx.focus_handle(),
             width: Rc::default(),
-            _subscriptions: [subscription, observed, filled, looked],
+            _subscriptions: [subscription, observed, filled, looked, counted],
         }
     }
 
@@ -124,10 +136,19 @@ impl Details {
         }
     }
 
-    pub fn show(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show(&mut self, picked: Picked, here: Place, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.object().map(|o| (o.name.clone(), o.generation, o.metageneration));
-        self.picked = picked;
+        (self.picked, self.here) = (picked, here);
         self.version = None;
+        let what = What {
+            bucket: self.here.bucket.clone(),
+            folders: match self.picked.is_empty() {
+                true => vec![self.here.folder.clone()],
+                false => self.picked.folders.clone(),
+            },
+            files: self.picked.files.clone(),
+        };
+        self.size.update(cx, |s, cx| s.show(what, cx));
         if before != self.object().map(|o| (o.name.clone(), o.generation, o.metageneration)) {
             self.load_open(cx);
         }
@@ -208,7 +229,7 @@ impl Details {
     }
 
     pub fn is_busy(&self, cx: &App) -> bool {
-        self.preview.read(cx).is_busy() || self.versions.read(cx).is_busy()
+        self.preview.read(cx).is_busy() || self.versions.read(cx).is_busy() || self.size.read(cx).is_busy()
     }
 
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -218,6 +239,10 @@ impl Details {
 
     /// Moves the keyboard to what is shown.
     pub fn enter(&self, window: &mut Window, cx: &mut App) {
+        if self.object().is_none() {
+            self.focus.focus(window, cx);
+            return;
+        }
         match self.page {
             Page::Preview => self.preview.focus_handle(cx),
             Page::Facts => self.facts.focus_handle(cx),
@@ -240,7 +265,11 @@ impl Details {
         let name = self.object().map_or_else(String::new, |o| leaf(&o.name).to_string());
         let title = match self.object() {
             Some(_) => name.clone(),
-            None if self.picked.is_empty() => "No file selected".to_string(),
+            None if self.picked.is_empty() => match self.here.folder.as_str() {
+                "" => self.here.bucket.clone(),
+                folder => leaf(folder).to_string(),
+            },
+            None if self.picked.len() == 1 => leaf(&self.picked.folders[0]).to_string(),
             None => picked(self.picked.folders.len(), &self.picked.files.iter().collect::<Vec<_>>()),
         };
         let rem = theme.font_size;
@@ -333,6 +362,9 @@ impl Details {
     fn render_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let at = PAGES.iter().position(|(p, _)| *p == self.page).unwrap_or(0);
         let can_edit = self.page == Page::Facts && self.object().is_some_and(Object::is_live);
+        // The words go where there is no room for them, so that the button stays whole.
+        let room = self.width.get() / cx.theme().font_size;
+        let said = room > if can_edit { 30. } else { 25. };
         h_flex()
             .flex_none()
             .px_3()
@@ -365,8 +397,12 @@ impl Details {
                         .gap_1()
                         .text_sm()
                         .text_color(cx.theme().warning)
+                        .flex_none()
                         .child(Icon::new(IconName::Globe).small())
-                        .child("Public"),
+                        .when(said, |m| m.child("Public"))
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Everybody on the internet can open this file").build(window, cx)
+                        }),
                 )
             })
             .when(can_edit, |row| {
@@ -375,7 +411,8 @@ impl Details {
                         .small()
                         .outline()
                         .icon(IconName::Pencil)
-                        .label("Edit")
+                        .flex_none()
+                        .when(said, |b| b.label("Edit"))
                         .accessibility_label("Edit metadata")
                         .tooltip("Edit metadata (⌘I)")
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Do(Deed::EditDetails, None)))),
@@ -421,11 +458,11 @@ impl Render for Details {
             .child(self.render_head(cx))
             .map(|col| {
                 if !one {
-                    let text = match self.picked.is_empty() {
-                        true => "Select a file to see what is in it.",
-                        false => "Select one file to see what is in it.",
-                    };
-                    return col.child(states::empty("Nothing to show", text, cx));
+                    if self.picked.deleted {
+                        let text = "Select one file to see what is known about it.";
+                        return col.child(states::empty("Nothing to show", text, cx));
+                    }
+                    return col.child(self.size.clone());
                 }
                 col.child(self.render_pages(cx))
                     .children(self.render_version(cx))

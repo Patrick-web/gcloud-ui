@@ -1,0 +1,21 @@
+# The size of a folder, long names, and the shape at 1000x700 with large text.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-invoices-eu/2026/
+key enter
+!until 10 label:"01/"
+key down
+key space
+!until 10 id:count-size
+!photo storage/size-question
+click id:count-size
+!until 10 id:folder-size
+!photo storage/size-counted
+key cmd-f
+type gs://northwind-media-assets/odd names/
+key enter
+!until 10 label:"50% off?.txt"
+!photo storage/odd-names

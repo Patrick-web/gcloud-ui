@@ -211,3 +211,33 @@ file = "crates/app/src/tools/storage/manage.rs"
 find = '''        self.may_change(window, cx).then_some(b)'''
 replace = '''        Some(b)'''
 tests = ["settings_are_only_changed_when_editing_is_on"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/size.rs"
+find = '''            for folder in &what.folders {'''
+replace = '''            for folder in what.folders.iter().skip(1) {'''
+tests = ["the_size_of_a_folder_is_counted_with_progress"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''            if self.files.focus_handle(cx).is_focused(window) {'''
+replace = '''            if false && self.files.focus_handle(cx).is_focused(window) {'''
+tests = ["keys_go_on_working_when_the_details_cover_the_files"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''        if self.hides.buckets {'''
+replace = '''        if false && self.hides.buckets {'''
+tests = ["keys_go_on_working_when_the_details_cover_the_files"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/offers.rs"
+find = '''                self.offer_looks(&mut out, cx);'''
+replace = ''''''
+tests = ["cmd_k_finds_buckets_recent_folders_and_every_action"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''            Some(o) => console::storage_object(&self.project, &place.bucket, &o.name),'''
+replace = '''            Some(_) => console::storage_folder(&self.project, &place.bucket, &place.folder),'''
+tests = ["the_console_link_opens_the_same_bucket_folder_or_file"]

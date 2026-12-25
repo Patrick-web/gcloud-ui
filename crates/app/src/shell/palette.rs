@@ -28,25 +28,41 @@ pub struct Palette {
     shell: Entity<Shell>,
     query: String,
     rows: Vec<Vec<PaletteEntry>>,
-    _changes: Vec<Subscription>,
+    /// The tools were asked to load what they offer.
+    fed: bool,
+    changes: Vec<Subscription>,
 }
 
 impl Palette {
     pub fn new(shell: Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // Projects, databases and tables can arrive while the palette is open.
+        let changes = vec![cx.observe_in(&shell, window, |this, _, window, cx| {
+            this.feed(window, cx);
+            cx.notify();
+        })];
+        let mut this = Self {
+            command: cx.new(|cx| CommandState::new(window, cx)),
+            query: String::new(),
+            rows: vec![],
+            fed: false,
+            changes,
+            shell,
+        };
+        this.feed(window, cx);
+        this
+    }
+
+    /// Lets the tools load what they offer, as soon as a project is open: while the login is being
+    /// checked there is none yet. Projects, databases and tables can arrive while the palette is open.
+    fn feed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fed || !self.shell.update(cx, |s, cx| s.open_every_tool(window, cx)) {
+            return;
+        }
+        self.fed = true;
         let view = cx.weak_entity();
         let again = move |cx: &mut App| {
             view.update(cx, |_, cx| cx.notify()).ok();
         };
-        let mut changes = Shell::feed_palette(&shell, again, cx);
-        changes.push(cx.observe(&shell, |_, _, cx| cx.notify()));
-        Self {
-            command: cx.new(|cx| CommandState::new(window, cx)),
-            query: String::new(),
-            rows: vec![],
-            _changes: changes,
-            shell,
-        }
+        self.changes.extend(Shell::feed_palette(&self.shell, again, cx));
     }
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut App) {

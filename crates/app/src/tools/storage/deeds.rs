@@ -19,6 +19,7 @@ pub enum Deed {
     Rename,
     ChangeClass,
     EditDetails,
+    Measure,
     Restore,
     /// Of an older version, for good.
     DeleteVersion,
@@ -181,6 +182,9 @@ pub const DEEDS: &[About] = &[
         None,
         Picked::is_live,
     ),
+    a(Deed::Measure, "Count the size", IconName::Sigma, None, |p| {
+        p.is_live() && !p.folders.is_empty()
+    }),
     a(Deed::Restore, "Restore…", IconName::ArchiveRestore, None, |p| {
         p.deleted && !p.is_empty()
     }),
