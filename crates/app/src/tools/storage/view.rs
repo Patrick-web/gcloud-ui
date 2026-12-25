@@ -2,11 +2,14 @@
 
 use super::ID;
 use super::actions::*;
+use super::ask::{self, Ask};
 use super::buckets::{Buckets, BucketsEvent};
 use super::catalog::Catalog;
 use super::deeds::{DEEDS, Deed};
 use super::details::{Details, DetailsEvent};
+use super::edit::Edit;
 use super::files::{Files, FilesEvent};
+use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
@@ -386,7 +389,76 @@ impl StorageView {
                 ui::copy(all.join("\n"), cx);
                 notice::done(text, window, cx);
             }
+            Deed::CopyPublic => {
+                let Some(o) = picked.one_file() else {
+                    notice::warn("Select one file first", window, cx);
+                    return;
+                };
+                ui::copy(o.public_address(), cx);
+                match self.catalog.read(cx).is_public(&o.bucket) {
+                    true => notice::done("Copied the public address", window, cx),
+                    false => notice::warn(
+                        "Copied the public address. It opens only for people with access, because the bucket is not public. \
+                         Make a link to share the file with others.",
+                        window,
+                        cx,
+                    ),
+                }
+            }
+            Deed::MakeLink => match picked.one_file() {
+                Some(o) if picked.is_readable() => Link::open(self.at(cx), o.clone(), window, cx),
+                _ => notice::warn("Select one file to make a link", window, cx),
+            },
+            Deed::CopyTo => self.ask(ask::Kind::Copy, picked, window, cx),
+            Deed::MoveTo => self.ask(ask::Kind::Move, picked, window, cx),
+            Deed::Rename => self.ask(ask::Kind::Rename, picked, window, cx),
+            Deed::ChangeClass => self.ask(ask::Kind::Class, picked, window, cx),
+            Deed::Delete => self.ask(ask::Kind::Delete, picked, window, cx),
+            Deed::EditDetails => self.edit_details(picked, window, cx),
         }
+    }
+
+    fn edit_details(&mut self, picked: super::deeds::Picked, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(object) = picked.one_file().filter(|o| o.is_live()).cloned() else {
+            notice::warn("Select one file to edit", window, cx);
+            return;
+        };
+        if !self.may_change(window, cx) {
+            return;
+        }
+        let view = cx.weak_entity();
+        let bucket = object.bucket.clone();
+        let done = move |o: cloud_core::storage::Object, window: &mut Window, cx: &mut App| {
+            let name = cloud_core::storage::place::leaf(&o.name);
+            notice::done(format!("Saved {name}"), window, cx);
+            view.update(cx, |this, cx| this.changed(std::slice::from_ref(&bucket), window, cx))
+                .ok();
+        };
+        Edit::open(self.at(cx), object, done, window, cx);
+    }
+
+    fn ask(&mut self, kind: ask::Kind, picked: super::deeds::Picked, window: &mut Window, cx: &mut Context<Self>) {
+        if picked.is_empty() {
+            notice::warn("Select what to change first", window, cx);
+            return;
+        }
+        if !picked.is_live() {
+            notice::warn("Restore deleted files first", window, cx);
+            return;
+        }
+        if !self.may_change(window, cx) {
+            return;
+        }
+        let req = ask::Request {
+            kind,
+            project: self.project.clone(),
+            at: self.at(cx),
+            base: self.spot(cx).place.folder.clone(),
+            picked,
+            catalog: self.catalog.clone(),
+            transfers: self.transfers.clone(),
+        };
+        Ask::open(req, window, cx);
     }
 
     // The keyboard
@@ -816,6 +888,13 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &DownloadTo, window, cx| this.do_it(Deed::DownloadTo, window, cx)))
             .on_action(cx.listener(|this, _: &Upload, window, cx| this.choose_uploads(window, cx)))
             .on_action(cx.listener(|this, _: &CopyAddress, window, cx| this.do_it(Deed::CopyAddress, window, cx)))
+            .on_action(cx.listener(|this, _: &CopyTo, window, cx| this.do_it(Deed::CopyTo, window, cx)))
+            .on_action(cx.listener(|this, _: &MoveTo, window, cx| this.do_it(Deed::MoveTo, window, cx)))
+            .on_action(cx.listener(|this, _: &Rename, window, cx| this.do_it(Deed::Rename, window, cx)))
+            .on_action(cx.listener(|this, _: &ChangeClass, window, cx| this.do_it(Deed::ChangeClass, window, cx)))
+            .on_action(cx.listener(|this, _: &MakeLink, window, cx| this.do_it(Deed::MakeLink, window, cx)))
+            .on_action(cx.listener(|this, _: &EditDetails, window, cx| this.do_it(Deed::EditDetails, window, cx)))
+            .on_action(cx.listener(|this, _: &Delete, window, cx| this.do_it(Deed::Delete, window, cx)))
             // From the search box into what it found.
             .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.focus_files(window, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))

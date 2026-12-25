@@ -12,6 +12,14 @@ pub enum Deed {
     DownloadTo,
     OpenElsewhere,
     CopyAddress,
+    CopyPublic,
+    MakeLink,
+    CopyTo,
+    MoveTo,
+    Rename,
+    ChangeClass,
+    EditDetails,
+    Delete,
 }
 
 /// The rows that something is done with.
@@ -37,6 +45,11 @@ impl Picked {
         !self.is_empty()
             && self.files.iter().all(|o| o.soft_delete_time.is_empty())
             && (!self.deleted || self.folders.is_empty())
+    }
+
+    /// Actions that change files never apply to deleted ones.
+    pub fn is_live(&self) -> bool {
+        !self.is_empty() && !self.deleted && self.files.iter().all(Object::is_live)
     }
 
     /// "invoices/", "a.pdf" or "3 files".
@@ -119,5 +132,57 @@ pub const DEEDS: &[About] = &[
         IconName::Copy,
         Some("cmd-shift-c"),
         |p| !p.is_empty(),
+    )),
+    a(
+        Deed::CopyPublic,
+        "Copy the public address",
+        IconName::Globe,
+        None,
+        |p| p.is_live() && p.one_file().is_some(),
+    ),
+    a(
+        Deed::MakeLink,
+        "Make a link…",
+        IconName::Link,
+        Some("cmd-shift-l"),
+        |p| p.is_readable() && p.one_file().is_some(),
+    ),
+    new_part(a(
+        Deed::CopyTo,
+        "Copy to…",
+        IconName::CopyPlus,
+        Some("alt-cmd-c"),
+        Picked::is_live,
+    )),
+    a(
+        Deed::MoveTo,
+        "Move to…",
+        IconName::ArrowRight,
+        Some("alt-cmd-m"),
+        Picked::is_live,
+    ),
+    a(Deed::Rename, "Rename", IconName::Pencil, Some("f2"), |p| {
+        p.is_live() && p.len() == 1
+    }),
+    a(
+        Deed::EditDetails,
+        "Edit metadata…",
+        IconName::FilePen,
+        Some("cmd-i"),
+        |p| p.is_live() && p.one_file().is_some(),
+    ),
+    a(
+        Deed::ChangeClass,
+        "Change storage class…",
+        IconName::Archive,
+        None,
+        Picked::is_live,
+    ),
+    new_part(a(
+        Deed::Delete,
+        "Delete",
+        IconName::Trash,
+        Some("cmd-backspace"),
+        Picked::is_live,
     )),
 ];

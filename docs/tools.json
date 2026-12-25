@@ -2067,62 +2067,91 @@
     {
      "id": "C060",
      "text": "Files and folders can be copied to another folder or bucket",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:files_and_folders_are_copied_and_the_same_place_is_refused",
+      "screen:docs/screens/storage/copy-ready-light-1440.png"
+     ]
     },
     {
      "id": "C061",
      "text": "Copying to the same place asks for another name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:files_and_folders_are_copied_and_the_same_place_is_refused",
+      "screen:docs/screens/storage/copy-same-place-light-1440.png"
+     ]
     },
     {
      "id": "C062",
      "text": "A large copy that needs several steps shows its progress",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_large_copy_shows_progress_and_a_move_keeps_a_changed_file"
+     ]
     },
     {
      "id": "C063",
      "text": "A move removes a file only after its copy is complete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_move_keeps_a_file_that_changed_meanwhile",
+      "screen:docs/screens/storage/move-question-light-1440.png"
+     ]
     },
     {
      "id": "C064",
      "text": "A move keeps a file that changed after it was copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_large_copy_shows_progress_and_a_move_keeps_a_changed_file",
+      "test:a_move_keeps_a_file_that_changed_meanwhile"
+     ]
     },
     {
      "id": "C065",
      "text": "A file and a folder can be renamed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_file_and_a_folder_can_be_renamed",
+      "screen:docs/screens/storage/rename-question-light-1440.png"
+     ]
     },
     {
      "id": "C066",
      "text": "Deleting counts the files and their size first, folders included",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:deleting_counts_first_warns_properly_and_deletes_only_what_was_counted",
+      "screen:docs/screens/storage/delete-prod-folder-light-1440.png"
+     ]
     },
     {
      "id": "C067",
      "text": "Deleting says whether the files can come back, from versioning and soft delete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:deleting_counts_first_warns_properly_and_deletes_only_what_was_counted",
+      "screen:docs/screens/storage/delete-held-light-1440.png"
+     ]
     },
     {
      "id": "C068",
      "text": "In a production project the name has to be typed before a delete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:deleting_counts_first_warns_properly_and_deletes_only_what_was_counted",
+      "test:staging_delete_does_not_ask_to_type_the_name",
+      "screen:docs/screens/storage/delete-prod-folder-dark-1000.png"
+     ]
     },
     {
      "id": "C069",
      "text": "Only what was counted is deleted; a file that arrived later stays",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"
+     ]
     },
     {
      "id": "C070",
@@ -2162,56 +2191,81 @@
     {
      "id": "C075",
      "text": "Metadata can be edited: type, caching, disposition, encoding, language and own fields",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:metadata_is_edited_with_old_and_new_shown_first",
+      "screen:docs/screens/storage/metadata-unchanged-light-1440.png"
+     ]
     },
     {
      "id": "C076",
      "text": "Saving metadata shows old and new values first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:metadata_is_edited_with_old_and_new_shown_first",
+      "screen:docs/screens/storage/metadata-changes-light-1440.png"
+     ]
     },
     {
      "id": "C077",
      "text": "Metadata that changed meanwhile is not overwritten, and the new values are shown",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:metadata_changed_by_somebody_else_is_shown_and_not_overwritten"
+     ]
     },
     {
      "id": "C078",
      "text": "The storage class of a file can be changed, with what that means for its price",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:storage_class_can_be_changed_with_its_price_explained",
+      "screen:docs/screens/storage/class-question-light-1440.png"
+     ]
     },
     {
      "id": "C079",
      "text": "A signed link is made for a chosen time and service account, and copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_signed_link_is_made_for_a_chosen_time_and_account",
+      "screen:docs/screens/storage/link-question-light-1440.png"
+     ]
     },
     {
      "id": "C080",
      "text": "A signed link shows until when it works, and is not written to the settings or the log",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_signed_link_is_made_for_a_chosen_time_and_account",
+      "screen:docs/screens/storage/link-made-light-1440.png"
+     ]
     },
     {
      "id": "C081",
      "text": "When signing is not allowed, the missing permission and the account are named",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_account_that_may_not_sign_is_named_with_the_permission",
+      "screen:docs/screens/storage/link-refused-light-1440.png"
+     ]
     },
     {
      "id": "C082",
      "text": "A public file or bucket is marked",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_file_that_is_public_by_itself_is_marked",
+      "screen:docs/screens/storage/details-public-light-1440.png"
+     ]
     },
     {
      "id": "C083",
      "text": "The gs:// address and the public address can be copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:addresses_are_copied_and_a_closed_bucket_is_mentioned"
+     ]
     },
     {
      "id": "C084",

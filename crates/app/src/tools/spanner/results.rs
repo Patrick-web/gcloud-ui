@@ -72,6 +72,8 @@ impl QueryDoc {
                 .px_3()
                 .pt_1()
                 .gap_2()
+                // Looking at another result doesn't take the keyboard away from the SQL.
+                .capture_any_mouse_down(|_, window, _| window.prevent_default())
                 .when(several, |h| {
                     h.child(
                         TabBar::new("results")

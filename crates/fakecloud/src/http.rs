@@ -96,7 +96,11 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
             FaultKind::Forbidden => {
                 let permission = match call.host.split('.').next() {
                     Some("cloudresourcemanager") => "resourcemanager.projects.get",
-                    Some("storage") => "storage.objects.list",
+                    Some("storage") => match call.method.as_str() {
+                        "PATCH" => "storage.objects.update",
+                        "DELETE" => "storage.objects.delete",
+                        _ => "storage.objects.list",
+                    },
                     _ => "spanner.databases.select",
                 };
                 return forbidden(call, permission);

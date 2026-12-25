@@ -1,0 +1,30 @@
+# Editing the metadata of a file.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/pier.jpg
+key enter
+!until 10 label:"pier.jpg"
+wait 300
+key cmd-i
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 300
+key cmd-i
+!until 10 id:edit-save
+wait 200
+!photo storage/metadata-unchanged
+click label:"Caching"
+key cmd-a
+type public, max-age=600
+click id:add-field
+type reviewed
+key tab
+type yes, by M. Okafor
+wait 200
+!photo storage/metadata-changes
+key escape
+wait 300

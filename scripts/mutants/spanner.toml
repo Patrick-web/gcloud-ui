@@ -702,3 +702,9 @@ replace = '''
                 if true {
                     cx.propagate();'''
 tests = ['small_things_of_the_fourth_review']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/results.rs"
+find = '''                .capture_any_mouse_down(|_, window, _| window.prevent_default())'''
+replace = ''''''
+tests = ["looking_at_another_result_keeps_the_keyboard_in_the_sql"]

@@ -178,7 +178,13 @@ fn answer(store: &mut Store, call: &Call, bucket: &str, rest: &[&str]) -> Answer
         ["o", name] => match find(&store.buckets[bucket], name, call.param("generation")) {
             None => no_file(bucket, name),
             Some(v) if call.param("alt") == "media" => return Answer::Bytes(v.clone()),
-            Some(v) => ok(v.show(bucket)),
+            Some(v) => {
+                let mut about = v.show(bucket);
+                if call.param("projection") == "full" {
+                    about["acl"] = v.about.get("acl").cloned().unwrap_or_else(|| json!([]));
+                }
+                ok(about)
+            }
         },
         _ => error(404, "notFound", "Unknown storage method"),
     })

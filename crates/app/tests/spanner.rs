@@ -3177,6 +3177,10 @@ fn shortcuts_work_on_when_the_rows_with_the_keyboard_are_gone(cx: &mut TestAppCo
     );
     ui.press("cmd-enter");
     ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    ui.until("its row", |w, _| {
+        let cells = w.find_all_by_role(Role::GridCell);
+        cells.iter().any(|c| c.visible() && c.label() == Some("ORD-1000001"))
+    });
     ui.click_role(Role::GridCell, "ORD-1000001");
     ui.press("cmd-enter");
     ui.until_text("No rows changed");
@@ -3237,6 +3241,7 @@ fn tabs_of_the_same_table_name_their_database(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
     ui.cx
         .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    ui.until_label("Find a table");
     write(&mut ui, "CREATE TABLE Orders (Id STRING(36)) PRIMARY KEY(Id)");
     ui.press("cmd-enter");
     ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
@@ -3688,6 +3693,8 @@ fn a_corrected_list_asks_before_it_repeats_a_change(cx: &mut TestAppContext) {
     ui.press("cmd-shift-enter");
     ui.until("the question", |w, _| w.try_find("confirm-other").is_some());
     ui.click("confirm-other");
+    // While it fades out it still takes the clicks.
+    ui.until("the question to go", |w, _| w.try_find("confirm-other").is_none());
     ui.until("both results", |w, _| {
         w.elements()
             .iter()
@@ -4011,4 +4018,20 @@ fn cmd_k_finds_what_can_be_done_with_a_backup(cx: &mut TestAppContext) {
             .iter()
             .any(|e| e.label().is_some_and(|l| l.starts_with("Restore ")))
     });
+}
+
+#[gpui_kit::test]
+fn looking_at_another_result_keeps_the_keyboard_in_the_sql(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT 1 AS One; SELECT 2 AS Two");
+    ui.press("cmd-shift-enter");
+    ui.until("both results", |w, _| {
+        w.elements()
+            .iter()
+            .any(|e| e.label().is_some_and(|l| l.starts_with("Result 2, 1 row")))
+    });
+    ui.click_label("Result 1, 1 row");
+    assert_eq!(first_value(&mut ui), "1");
+    replace_sql(&mut ui, "SELECT 3 AS Three");
+    assert_eq!(sql(&mut ui), "SELECT 3 AS Three");
 }

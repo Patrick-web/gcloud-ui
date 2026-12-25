@@ -1,0 +1,80 @@
+# Copy, move, rename, delete and storage class dialogs.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/docs/berth-prices.pdf
+key enter
+!until 10 label:"berth-prices.pdf"
+wait 300
+# Switch editing on.
+key alt-cmd-c
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 300
+# Copy dialog (same place refused).
+key alt-cmd-c
+!until 10 id:ask-ok
+wait 200
+!photo storage/copy-same-place
+key cmd-a
+type gs://northwind-new-and-empty/backup/berth-prices.pdf
+wait 200
+!photo storage/copy-ready
+key escape
+wait 300
+# Move dialog.
+key alt-cmd-m
+!until 10 id:ask-ok
+key cmd-a
+type gs://northwind-new-and-empty/archive/
+wait 200
+!photo storage/move-question
+key escape
+wait 300
+# Rename dialog.
+key f2
+!until 10 id:ask-ok
+wait 200
+!photo storage/rename-question
+key escape
+wait 300
+# Storage class dialog.
+click id:more-actions
+!until 10 label:"Change storage class…"
+click label:"Change storage class…"
+!until 10 id:ask-class
+click id:ask-class
+!until 10 label:"Nearline"
+click label:"Nearline"
+wait 200
+!photo storage/class-question
+key escape
+wait 300
+# Delete folder dialog in production (soft delete + typed bucket name).
+key cmd-f
+type gs://northwind-invoices-eu/2026/01/
+key enter
+!until 10 label:"invoice-001000.pdf"
+key cmd-up
+!until 10 label:"01/"
+wait 200
+click role:Row label:"01/"
+key cmd-backspace
+!until 10 id:ask-typed
+wait 200
+!photo storage/delete-prod-folder
+key escape
+wait 300
+# Delete file dialog with retention warning and no recovery.
+key cmd-f
+type gs://northwind-backups-archive/spanner/2026-11-30.avro
+key enter
+!until 10 label:"2026-11-30.avro"
+key cmd-backspace
+!until 10 id:ask-held
+wait 200
+!photo storage/delete-held
+key escape

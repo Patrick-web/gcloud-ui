@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use bytes::Bytes;
 use cloud_core::console::{encode, encode_keeping};
-use cloud_core::storage::{Bucket, Object, Page, Policy};
+use cloud_core::storage::{Bucket, Object, Page, Policy, everybody};
 use cloud_core::{CloudError, ErrorKind};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
@@ -68,6 +68,8 @@ pub struct Target {
     pub class: Option<String>,
     /// Refuse when a file with this name exists.
     pub only_new: bool,
+    /// Refuse when the live file is no longer this version.
+    pub over: Option<u64>,
 }
 
 /// What the server has of an upload.
@@ -88,6 +90,8 @@ pub trait StorageApi: Send + Sync {
 
     async fn page(&self, at: &At, what: &Listing, token: Option<&str>) -> Result<Page, CloudError>;
     async fn object(&self, at: &At, name: &str, generation: Option<u64>) -> Result<Object, CloudError>;
+    /// The file was opened to everybody by itself, in a bucket where each file has its own access.
+    async fn is_public(&self, at: &At, o: &Object) -> Result<bool, CloudError>;
     async fn patch(&self, at: &At, o: &Object, changes: Value) -> Result<Object, CloudError>;
     /// Removes this version only. Without old versions in the bucket, that is the file.
     async fn delete(&self, at: &At, name: &str, generation: u64, live: bool) -> Result<(), CloudError>;
@@ -267,6 +271,24 @@ impl StorageApi for RestStorage {
         self.0.json(&r.at(at)).await
     }
 
+    async fn is_public(&self, at: &At, o: &Object) -> Result<bool, CloudError> {
+        #[derive(Deserialize)]
+        struct Entry {
+            entity: String,
+        }
+        #[derive(Deserialize)]
+        struct Full {
+            #[serde(default)]
+            acl: Vec<Entry>,
+        }
+        let r = Request::get(HOST, path(at, &for_object(&o.name)))
+            .query("generation", o.generation.to_string())
+            .query("projection", "full")
+            .query("fields", "acl(entity)");
+        let full: Full = self.0.json(&r.at(at)).await?;
+        Ok(full.acl.iter().any(|a| everybody(&a.entity)))
+    }
+
     async fn patch(&self, at: &At, o: &Object, changes: Value) -> Result<Object, CloudError> {
         let r = Request::new(Method::PATCH, HOST, path(at, &for_object(&o.name)))
             .json(changes)
@@ -350,7 +372,9 @@ impl StorageApi for RestStorage {
             .query("sourceGeneration", o.generation.to_string())
             .timeout(Duration::from_secs(120))
             .at(at);
-        if to.only_new {
+        if let Some(g) = to.over {
+            r = r.query("ifGenerationMatch", g.to_string());
+        } else if to.only_new {
             r = r.query("ifGenerationMatch", "0");
         }
         if let Some(t) = token {

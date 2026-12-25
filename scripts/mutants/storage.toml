@@ -3,7 +3,7 @@
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
 find = '''
-                only_new: !replace,'''
+                only_new: !replace && to.over.is_none(),'''
 replace = '''
                 only_new: false,'''
 tests = ['a_move_keeps_a_file_that_changed_meanwhile']
@@ -55,3 +55,98 @@ find = '''
 replace = '''
 ;'''
 tests = ['metadata_that_changed_meanwhile_is_not_overwritten']
+
+[[mutant]]
+file = "crates/gcp/src/storage/mod.rs"
+find = '''
+        if let Some(g) = to.over {
+            r = r.query("ifGenerationMatch", g.to_string());
+        } else if to.only_new {'''
+replace = '''
+        if false {
+            r = r;
+        } else if to.only_new {'''
+tests = ['metadata_that_changed_meanwhile_is_not_overwritten']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''
+                if object.bucket == bucket && object.name == name {
+                    return Err("That is the same place. Choose another name or folder.".into());
+                }'''
+replace = '''
+'''
+tests = ['files_and_folders_are_copied_and_the_same_place_is_refused']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''
+                    if path.starts_with(folder.as_str()) {
+                        return Err("A folder cannot go into itself.".into());
+                    }'''
+replace = '''
+'''
+tests = ['files_and_folders_are_copied_and_the_same_place_is_refused']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''
+    if !production {
+        return None;
+    }'''
+replace = '''
+    let _ = production;
+    return None;'''
+tests = ['deleting_counts_first_warns_properly_and_deletes_only_what_was_counted']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''
+        if !self.may_change(window, cx) {
+            return;
+        }
+        let req'''
+replace = '''
+        let req'''
+tests = ['files_and_folders_are_copied_and_the_same_place_is_refused', 'deleting_counts_first_warns_properly_and_deletes_only_what_was_counted']
+
+# Editing metadata.
+[[mutant]]
+file = "crates/app/src/tools/storage/edit.rs"
+find = '''            if input.read(cx).value().trim() == old {'''
+replace = '''            if input.read(cx).value().trim() != "x" {'''
+tests = ["metadata_changed_by_somebody_else_is_shown_and_not_overwritten"]
+
+[[mutant]]
+file = "crates/gcp/src/storage/mod.rs"
+find = '''            .json(changes)
+            .query("ifGenerationMatch", o.generation.to_string())
+            .query("ifMetagenerationMatch", o.metageneration.to_string());'''
+replace = '''            .json(changes);'''
+package = "gcloud-ui"
+tests = ["metadata_changed_by_somebody_else_is_shown_and_not_overwritten"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/edit.rs"
+find = '''        if old != new {'''
+replace = '''        if old != new && *label != "Caching" {'''
+tests = ["metadata_is_edited_with_old_and_new_shown_first"]
+
+# Links and who can open a file.
+[[mutant]]
+file = "crates/app/src/tools/storage/link.rs"
+find = '''        self.made = None;'''
+replace = ''''''
+tests = ["a_signed_link_is_made_for_a_chosen_time_and_account"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/details.rs"
+find = '''        if let Some(e) = failed {'''
+replace = '''        if let Some(e) = failed.filter(|_| false) {'''
+tests = ["access_that_cannot_be_read_is_not_called_private"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/reads.rs"
+find = '''ask(At { pays: true, ..at }).await'''
+replace = '''Err(e)'''
+tests = ["a_file_that_is_public_by_itself_is_marked"]

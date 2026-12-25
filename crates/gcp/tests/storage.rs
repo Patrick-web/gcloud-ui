@@ -480,8 +480,14 @@ fn metadata_that_changed_meanwhile_is_not_overwritten() {
         name: "robots.txt".into(),
         class: Some("NEARLINE".into()),
         only_new: false,
+        over: Some(gone.generation),
     };
     s.wait(s.api().rewrite(&at(MEDIA), &gone, &to, None)).unwrap();
+    // An older generation cannot be overwritten.
+    assert_eq!(
+        s.wait(s.api().rewrite(&at(MEDIA), &gone, &to, None)).unwrap_err().kind,
+        ErrorKind::Conflict
+    );
     let now = s.object(MEDIA, "robots.txt");
     assert_eq!(
         (

@@ -1,0 +1,1064 @@
+//! One dialog for copy, move, rename, delete and changing storage class.
+//! Counts everything first, and changes only what was counted.
+
+use super::catalog::{Catalog, api};
+use super::deeds::Picked;
+use super::jobs::Verb;
+use super::transfers::{Order, Transfers};
+use super::upload::some_names;
+use crate::state::AppState;
+use crate::ui;
+use cloud_core::CloudError;
+use cloud_core::format::count;
+use cloud_core::storage::place::{below, leaf, parent};
+use cloud_core::storage::{Bucket, CLASSES, Object, words};
+use cloud_gcp::StorageApi;
+use cloud_gcp::storage::jobs::{Meter, Work, everything};
+use cloud_gcp::storage::{At, Show, Target};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, Context, Entity, FocusHandle, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, rems,
+};
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Copy,
+    Move,
+    Rename,
+    Delete,
+    Class,
+}
+
+impl Kind {
+    fn verb(self) -> Verb {
+        match self {
+            Kind::Copy => Verb::Copy,
+            Kind::Move => Verb::Move,
+            Kind::Rename => Verb::Rename,
+            Kind::Delete => Verb::Delete,
+            Kind::Class => Verb::Class,
+        }
+    }
+
+    fn action(self) -> &'static str {
+        match self {
+            Kind::Copy => "Copy",
+            Kind::Move => "Move",
+            Kind::Rename => "Rename",
+            Kind::Delete => "Delete",
+            Kind::Class => "Change class",
+        }
+    }
+
+    fn title(self, picked: &Picked) -> String {
+        let what = match picked.len() == 1 && picked.files.is_empty() {
+            true => format!("the folder {}", picked.name()),
+            false => picked.name(),
+        };
+        match self {
+            Kind::Class => format!("Change storage class of {what}?"),
+            _ => format!("{} {what}?", self.action()),
+        }
+    }
+}
+
+/// Where one counted object should end up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Aim {
+    pub object: Object,
+    pub bucket: String,
+    pub name: String,
+}
+
+/// Parses `gs://bucket` or `gs://bucket/path`.
+fn parse_target(text: &str) -> Result<(String, String), String> {
+    let text = text.trim();
+    let Some(rest) = text.strip_prefix("gs://") else {
+        return Err("Start the address with gs://".into());
+    };
+    let (bucket, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let valid = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+    if bucket.is_empty() || !bucket.chars().all(valid) {
+        return Err("Enter a valid bucket name after gs://".into());
+    }
+    Ok((bucket.to_string(), path.to_string()))
+}
+
+/// Pure mapping from counted objects to their destinations.
+pub fn aims(kind: Kind, objects: &[Object], picked: &Picked, base: &str, to: &str) -> Result<Vec<Aim>, String> {
+    match kind {
+        Kind::Copy | Kind::Move => {
+            let (bucket, path) = parse_target(to)?;
+            let many = picked.len() > 1 || !picked.folders.is_empty();
+            let into_folder = path.is_empty() || path.ends_with('/');
+            if many && !into_folder {
+                return Err("End the address with / to put them in a folder.".into());
+            }
+            let same_bucket = objects
+                .first()
+                .is_some_and(|o| o.bucket == bucket || (o.bucket.is_empty() && !bucket.is_empty()));
+            if into_folder && same_bucket {
+                for folder in &picked.folders {
+                    if path.starts_with(folder.as_str()) {
+                        return Err("A folder cannot go into itself.".into());
+                    }
+                }
+            }
+            let mut out = Vec::with_capacity(objects.len());
+            for object in objects {
+                let name = if into_folder {
+                    if picked.one_file().is_some() {
+                        format!("{path}{}", leaf(&object.name))
+                    } else {
+                        format!("{path}{}", below(&object.name, base))
+                    }
+                } else {
+                    path.clone()
+                };
+                if object.bucket == bucket && object.name == name {
+                    return Err("That is the same place. Choose another name or folder.".into());
+                }
+                out.push(Aim {
+                    object: object.clone(),
+                    bucket: bucket.clone(),
+                    name,
+                });
+            }
+            Ok(out)
+        }
+        Kind::Rename => {
+            let name = to.trim();
+            if name.is_empty() {
+                return Err("Enter a new name.".into());
+            }
+            if name.contains('/') {
+                return Err("A name cannot contain /.".into());
+            }
+            if matches!(name, "." | "..") {
+                return Err("Choose another name.".into());
+            }
+            if let Some(file) = picked.one_file() {
+                let new_name = format!("{}{name}", parent(&file.name));
+                if new_name == file.name {
+                    return Err("That is already its name.".into());
+                }
+                let object = objects.first().cloned().unwrap_or_else(|| file.clone());
+                return Ok(vec![Aim {
+                    bucket: object.bucket.clone(),
+                    name: new_name,
+                    object,
+                }]);
+            }
+            let [old_prefix] = &picked.folders[..] else {
+                return Err("Rename one file or folder at a time.".into());
+            };
+            let new_prefix = format!("{}{name}/", parent(old_prefix));
+            if &new_prefix == old_prefix {
+                return Err("That is already its name.".into());
+            }
+            Ok(objects
+                .iter()
+                .map(|o| {
+                    let rel = below(&o.name, old_prefix);
+                    Aim {
+                        object: o.clone(),
+                        bucket: o.bucket.clone(),
+                        name: format!("{new_prefix}{rel}"),
+                    }
+                })
+                .collect())
+        }
+        Kind::Delete => Ok(objects
+            .iter()
+            .map(|o| Aim {
+                object: o.clone(),
+                bucket: o.bucket.clone(),
+                name: o.name.clone(),
+            })
+            .collect()),
+        Kind::Class => {
+            if !CLASSES.contains(&to) {
+                return Err("Choose a storage class.".into());
+            }
+            if !objects.is_empty() && objects.iter().all(|o| o.storage_class == to) {
+                return Err(format!("Already in {}.", words::class(to)));
+            }
+            // One that is there already is not written again.
+            Ok(objects
+                .iter()
+                .filter(|o| o.storage_class != to)
+                .map(|o| Aim {
+                    object: o.clone(),
+                    bucket: o.bucket.clone(),
+                    name: o.name.clone(),
+                })
+                .collect())
+        }
+    }
+}
+
+/// The name that must be typed before deleting in a production project.
+pub fn typed_name(production: bool, bucket: &str, picked: &Picked) -> Option<String> {
+    if !production {
+        return None;
+    }
+    match picked.one_file() {
+        Some(o) => Some(leaf(&o.name).to_string()),
+        None => Some(bucket.to_string()),
+    }
+}
+
+enum Counting {
+    Running { meter: Arc<Meter>, _task: Task<()> },
+    Ready(Vec<Object>),
+    Failed(CloudError),
+}
+
+/// Arguments needed to open the question.
+pub struct Request {
+    pub kind: Kind,
+    pub project: String,
+    pub at: At,
+    pub base: String,
+    pub picked: Picked,
+    pub catalog: Entity<Catalog>,
+    pub transfers: Entity<Transfers>,
+}
+
+/// What will be changed, ready to be shown.
+struct Says {
+    files: usize,
+    size: u64,
+    lines: String,
+}
+
+pub struct Ask {
+    kind: Kind,
+    at: At,
+    base: String,
+    picked: Picked,
+    what: String,
+    api: Arc<dyn StorageApi>,
+    catalog: Entity<Catalog>,
+    transfers: Entity<Transfers>,
+    bucket_names: Vec<String>,
+    bucket: Option<Bucket>,
+    typed: Option<String>,
+    counting: Counting,
+    /// Keeps the progress numbers fresh while counting folders.
+    _tick: Option<Task<()>>,
+    input: Option<Entity<InputState>>,
+    typed_input: Option<Entity<InputState>>,
+    class: String,
+    /// What the answer would do, worked out once for each change of it: there can be 100,000 files.
+    says: Option<Result<Says, String>>,
+    held: Option<String>,
+    /// Of everything that was counted.
+    size: u64,
+    /// The answer was changed. Before that, nothing in it is a mistake.
+    touched: bool,
+    cancel_focus: FocusHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Ask {
+    pub fn open(req: Request, window: &mut Window, cx: &mut App) {
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let entity = cx.new(|cx| Self::new(req, window, cx));
+        let title = entity.read(cx).kind.title(&entity.read(cx).picked);
+        let focus = entity.read(cx).focus_target(cx);
+        let shown = entity.clone();
+        window.open_dialog(cx, move |dialog, window, _| {
+            let rem = window.rem_size();
+            let width = (window.viewport_size().width - rems(2.).to_pixels(rem))
+                .min(rems(36.).to_pixels(rem))
+                .max(rems(20.).to_pixels(rem));
+            dialog
+                .title(title.clone())
+                // Enter must never confirm while counting or when invalid.
+                .on_ok(|_, _, _| false)
+                .w(width)
+                .child(shown.clone())
+        });
+        match focus {
+            FocusTarget::Input(input, select_all) => input.update(cx, |s, cx| {
+                s.focus(window, cx);
+                let end = s.value().len();
+                let range = if select_all { 0..end } else { end..end };
+                s.set_selected_range(range, cx);
+            }),
+            FocusTarget::Handle(handle) => handle.focus(window, cx),
+        }
+    }
+
+    fn new(req: Request, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let what = req.picked.name();
+        let production = AppState::settings(cx).is_production(&req.project);
+        let typed = match req.kind {
+            Kind::Delete => typed_name(production, &req.at.bucket, &req.picked),
+            _ => None,
+        };
+        let bucket = req.catalog.read(cx).bucket(&req.at.bucket).cloned();
+        let bucket_names: Vec<String> = req.catalog.read(cx).list().iter().map(|b| b.name.clone()).collect();
+        let class = req
+            .picked
+            .files
+            .first()
+            .map(|o| o.storage_class.clone())
+            .filter(|c| CLASSES.contains(&c.as_str()))
+            .unwrap_or_else(|| "STANDARD".into());
+        let input = match req.kind {
+            Kind::Copy | Kind::Move => {
+                let start = format!("gs://{}/{}", req.at.bucket, req.base);
+                Some(cx.new(|cx| InputState::new(window, cx).default_value(start)))
+            }
+            Kind::Rename => {
+                let start = what.trim_end_matches('/').to_string();
+                Some(cx.new(|cx| InputState::new(window, cx).default_value(start)))
+            }
+            Kind::Delete | Kind::Class => None,
+        };
+        let typed_input = typed.as_ref().map(|_| cx.new(|cx| InputState::new(window, cx)));
+        let mut subscriptions = vec![];
+        for field in input.iter().chain(typed_input.iter()) {
+            subscriptions.push(
+                cx.subscribe_in(field, window, |this, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { .. } => this.submit(window, cx),
+                    InputEvent::Change => {
+                        this.touched = true;
+                        this.check(cx);
+                    }
+                    _ => {}
+                }),
+            );
+        }
+        let mut this = Self {
+            kind: req.kind,
+            at: req.at,
+            base: req.base,
+            picked: req.picked,
+            what,
+            api: api(cx),
+            catalog: req.catalog,
+            transfers: req.transfers,
+            bucket_names,
+            bucket,
+            typed,
+            counting: Counting::Ready(vec![]),
+            _tick: None,
+            input,
+            typed_input,
+            class,
+            says: None,
+            held: None,
+            size: 0,
+            touched: false,
+            cancel_focus: cx.focus_handle(),
+            _subscriptions: subscriptions,
+        };
+        this.start_count(cx);
+        this
+    }
+
+    fn focus_target(&self, _: &App) -> FocusTarget {
+        if let Some(input) = &self.input {
+            return FocusTarget::Input(input.clone(), self.kind == Kind::Rename);
+        }
+        if let Some(typed) = &self.typed_input {
+            return FocusTarget::Input(typed.clone(), false);
+        }
+        FocusTarget::Handle(self.cancel_focus.clone())
+    }
+
+    fn start_count(&mut self, cx: &mut Context<Self>) {
+        let need_bucket = self.kind == Kind::Delete && self.bucket.is_none();
+        let need_folders = !self.picked.folders.is_empty();
+        if !need_bucket && !need_folders {
+            self._tick = None;
+            self.counted(self.picked.files.clone(), cx);
+            return;
+        }
+        let meter = Arc::new(Meter::default());
+        meter.files.store(self.picked.files.len() as u64, Relaxed);
+        meter
+            .bytes
+            .store(self.picked.files.iter().map(|o| o.size).sum(), Relaxed);
+        let (api, at, files, folders) = (
+            self.api.clone(),
+            self.at.clone(),
+            self.picked.files.clone(),
+            self.picked.folders.clone(),
+        );
+        let counted_meter = meter.clone();
+        let call = AppState::cloud(cx).runtime.run(async move {
+            let bucket = match need_bucket {
+                true => Some(api.bucket(&at).await?),
+                false => None,
+            };
+            let mut all = files;
+            for folder in &folders {
+                all.extend(everything(api.as_ref(), &at, folder, Show::Live, &counted_meter).await?);
+            }
+            Ok::<_, CloudError>((all, bucket))
+        });
+        let task = cx.spawn(async move |this, cx| {
+            let result = call.await;
+            this.update(cx, |this, cx| {
+                this._tick = None;
+                match result {
+                    Ok((objects, bucket)) => {
+                        if let Some(b) = bucket {
+                            this.catalog.update(cx, |c, cx| c.put(b.clone(), cx));
+                            this.bucket = Some(b);
+                        }
+                        this.counted(objects, cx);
+                    }
+                    Err(e) => {
+                        this.counting = Counting::Failed(e);
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+        });
+        self.says = None;
+        self.counting = Counting::Running { meter, _task: task };
+        self._tick = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                let keep = this.update(cx, |this, cx| {
+                    cx.notify();
+                    matches!(this.counting, Counting::Running { .. })
+                });
+                if !keep.unwrap_or(false) {
+                    return;
+                }
+            }
+        }));
+        cx.notify();
+    }
+
+    fn counted(&mut self, objects: Vec<Object>, cx: &mut Context<Self>) {
+        if self.kind == Kind::Delete {
+            let mut held = objects.iter().filter_map(words::held);
+            self.held = held.next().map(|first| match held.count() {
+                0 => first,
+                more => {
+                    let n = count(more as i128 + 1);
+                    format!("{n} files are protected by a hold or a retention policy, and will be refused.")
+                }
+            });
+        }
+        self.size = objects.iter().map(|o| o.size).sum();
+        self.counting = Counting::Ready(objects);
+        self.check(cx);
+    }
+
+    /// Works out what would happen now.
+    fn check(&mut self, cx: &mut Context<Self>) {
+        self.says = self.plan(cx).map(|plan| {
+            plan.map(|aims| {
+                let line = |a: &Aim| match self.kind {
+                    Kind::Rename => format!("{} → {}", below(&a.object.name, &self.base), below(&a.name, &self.base)),
+                    Kind::Copy | Kind::Move => {
+                        format!("{} → gs://{}/{}", below(&a.object.name, &self.base), a.bucket, a.name)
+                    }
+                    Kind::Delete | Kind::Class => below(&a.object.name, &self.base).to_string(),
+                };
+                Says {
+                    files: aims.len(),
+                    size: aims.iter().map(|a| a.object.size).sum(),
+                    lines: some_names(aims.iter().map(line)),
+                }
+            })
+        });
+        cx.notify();
+    }
+
+    fn target_value(&self, cx: &App) -> String {
+        match self.kind {
+            Kind::Class => self.class.clone(),
+            Kind::Copy | Kind::Move | Kind::Rename => self
+                .input
+                .as_ref()
+                .map(|i| i.read(cx).value().to_string())
+                .unwrap_or_default(),
+            Kind::Delete => String::new(),
+        }
+    }
+
+    fn typed_ok(&self, cx: &App) -> bool {
+        self.typed.as_ref().is_none_or(|expected| {
+            self.typed_input
+                .as_ref()
+                .is_some_and(|i| i.read(cx).value().trim() == expected.as_str())
+        })
+    }
+
+    fn plan(&self, cx: &App) -> Option<Result<Vec<Aim>, String>> {
+        let Counting::Ready(objects) = &self.counting else {
+            return None;
+        };
+        if objects.is_empty() {
+            return Some(Err("There are no files in this selection.".into()));
+        }
+        Some(aims(
+            self.kind,
+            objects,
+            &self.picked,
+            &self.base,
+            &self.target_value(cx),
+        ))
+    }
+
+    fn can_submit(&self, cx: &App) -> bool {
+        matches!(self.says, Some(Ok(_))) && self.typed_ok(cx)
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.typed_ok(cx) {
+            return;
+        }
+        let Some(Ok(planned)) = self.plan(cx) else {
+            return;
+        };
+        let mut buckets = vec![self.at.bucket.clone()];
+        let (work, replace) = match self.kind {
+            Kind::Copy | Kind::Move | Kind::Rename => {
+                let and_remove = matches!(self.kind, Kind::Move | Kind::Rename);
+                let mut out = Vec::with_capacity(planned.len());
+                for aim in planned {
+                    if !buckets.contains(&aim.bucket) {
+                        buckets.push(aim.bucket.clone());
+                    }
+                    out.push(Work::Copy {
+                        at: self.at.clone(),
+                        object: aim.object,
+                        to: Target {
+                            bucket: aim.bucket,
+                            name: aim.name,
+                            class: None,
+                            only_new: true,
+                            over: None,
+                        },
+                        and_remove,
+                    });
+                }
+                (out, false)
+            }
+            Kind::Delete => {
+                let out = planned
+                    .into_iter()
+                    .map(|aim| Work::Delete {
+                        at: self.at.clone(),
+                        object: aim.object,
+                    })
+                    .collect();
+                (out, false)
+            }
+            Kind::Class => {
+                let class = self.class.clone();
+                let out = planned
+                    .into_iter()
+                    .map(|aim| {
+                        let generation = aim.object.generation;
+                        Work::Copy {
+                            at: self.at.clone(),
+                            object: aim.object,
+                            to: Target {
+                                bucket: aim.bucket,
+                                name: aim.name,
+                                class: Some(class.clone()),
+                                only_new: false,
+                                over: Some(generation),
+                            },
+                            and_remove: false,
+                        }
+                    })
+                    .collect();
+                (out, true)
+            }
+        };
+        let order = Order {
+            verb: self.kind.verb(),
+            what: self.what.trim_end_matches('/').to_string(),
+            buckets,
+            folder: None,
+            replace,
+            prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
+        };
+        let transfers = self.transfers.clone();
+        window.close_dialog(cx);
+        window.defer(cx, move |_, cx| {
+            transfers.update(cx, |t, cx| t.start(order, cx));
+        });
+    }
+
+    fn pick_bucket(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = &self.input {
+            let value = format!("gs://{name}/");
+            input.update(cx, |s, cx| {
+                s.set_value(value, window, cx);
+                let end = s.value().len();
+                s.set_selected_range(end..end, cx);
+                s.focus(window, cx);
+            });
+        }
+        // A value that is set sends no event.
+        self.check(cx);
+    }
+
+    fn render_count(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let theme = cx.theme();
+        match &self.counting {
+            Counting::Running { meter, .. } => {
+                let files = meter.files.load(Relaxed) as usize;
+                let size = meter.bytes.load(Relaxed);
+                let text = match files {
+                    0 => "Counting files…".to_string(),
+                    _ => format!("{} so far…", words::amount(files, size)),
+                };
+                h_flex()
+                    .id("ask-count")
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(text.clone())
+                    .gap_2()
+                    .text_color(theme.muted_foreground)
+                    .child(Spinner::new().small())
+                    .child(text)
+                    .into_any_element()
+            }
+            Counting::Ready(objects) => {
+                let text = match &self.says {
+                    Some(Ok(s)) if s.files < objects.len() => {
+                        let there = count((objects.len() - s.files) as i128);
+                        format!(
+                            "{}. {there} more are in this class already",
+                            words::amount(s.files, s.size)
+                        )
+                    }
+                    Some(Ok(s)) => words::amount(s.files, s.size),
+                    _ => words::amount(objects.len(), self.size),
+                };
+                div()
+                    .id("ask-count")
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(text.clone())
+                    .font_weight(gpui_kit::FontWeight::MEDIUM)
+                    .font_features(ui::tabular())
+                    .child(text)
+                    .into_any_element()
+            }
+            Counting::Failed(e) => {
+                let text = format!("{}. {}", e.title(), e.explanation());
+                h_flex()
+                    .id("ask-count")
+                    .test_support()
+                    .role(Role::Alert)
+                    .aria_label(text.clone())
+                    .items_start()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().text_color(theme.danger).child(text))
+                    .child(
+                        Button::new("ask-retry")
+                            .small()
+                            .outline()
+                            .label("Try again")
+                            .on_click(cx.listener(|this, _, _, cx| this.start_count(cx))),
+                    )
+                    .into_any_element()
+            }
+        }
+    }
+
+    fn render_controls(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        match self.kind {
+            Kind::Copy | Kind::Move => {
+                let input = self.input.as_ref()?;
+                let names = self.bucket_names.clone();
+                let current_bucket = parse_target(&input.read(cx).value())
+                    .map(|(b, _)| b)
+                    .unwrap_or_else(|_| self.at.bucket.clone());
+                let entity = cx.entity();
+                Some(
+                    v_flex()
+                        .gap_1p5()
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .items_center()
+                                .child("To")
+                                .when(!names.is_empty(), |row| {
+                                    row.child(
+                                        Button::new("ask-bucket")
+                                            .xsmall()
+                                            .outline()
+                                            .label(current_bucket.clone())
+                                            .accessibility_label(format!("Choose bucket: {current_bucket}"))
+                                            .dropdown_caret(true)
+                                            .dropdown_menu(move |menu, _, _| {
+                                                names.iter().fold(menu, |menu, name| {
+                                                    let (entity, name) = (entity.clone(), name.clone());
+                                                    let checked = name == current_bucket;
+                                                    menu.item(
+                                                        PopupMenuItem::new(name.clone()).checked(checked).on_click(
+                                                            move |_, window, cx| {
+                                                                entity.update(cx, |a, cx| {
+                                                                    a.pick_bucket(name.clone(), window, cx)
+                                                                });
+                                                            },
+                                                        ),
+                                                    )
+                                                })
+                                            }),
+                                    )
+                                }),
+                        )
+                        .child(Input::new(input).aria_label("Destination gs:// address"))
+                        .into_any_element(),
+                )
+            }
+            Kind::Rename => {
+                let input = self.input.as_ref()?;
+                Some(
+                    v_flex()
+                        .gap_1()
+                        .child("New name")
+                        .child(Input::new(input).aria_label("New name"))
+                        .into_any_element(),
+                )
+            }
+            Kind::Class => {
+                let entity = cx.entity();
+                let chosen = self.class.clone();
+                let label = words::class(&chosen);
+                Some(
+                    v_flex()
+                        .gap_1p5()
+                        .child("Storage class")
+                        .child(
+                            Button::new("ask-class")
+                                .outline()
+                                .label(label.clone())
+                                .accessibility_label(format!("Storage class: {label}"))
+                                .dropdown_caret(true)
+                                .dropdown_menu(move |menu, _, _| {
+                                    CLASSES.iter().fold(menu, |menu, class| {
+                                        let (entity, class) = (entity.clone(), (*class).to_string());
+                                        let checked = class == chosen;
+                                        menu.item(PopupMenuItem::new(words::class(&class)).checked(checked).on_click(
+                                            move |_, _, cx| {
+                                                entity.update(cx, |a, cx| {
+                                                    a.class = class.clone();
+                                                    a.check(cx);
+                                                });
+                                            },
+                                        ))
+                                    })
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id("ask-class-cost")
+                                .test_support()
+                                .role(Role::Note)
+                                .aria_label(words::class_costs(&self.class))
+                                .text_color(cx.theme().muted_foreground)
+                                .child(words::class_costs(&self.class)),
+                        )
+                        .into_any_element(),
+                )
+            }
+            Kind::Delete => None,
+        }
+    }
+
+    fn render_notes(&self, cx: &App) -> Vec<gpui_kit::AnyElement> {
+        let theme = cx.theme();
+        let mut out = vec![];
+        if self.kind == Kind::Delete {
+            if let Some(bucket) = &self.bucket {
+                let after = words::after_delete(bucket);
+                out.push(
+                    div()
+                        .id("ask-after")
+                        .test_support()
+                        .role(Role::Paragraph)
+                        .aria_label(after.clone())
+                        .child(after)
+                        .into_any_element(),
+                );
+            }
+            if let Some(text) = self.held.clone() {
+                out.push(
+                    h_flex()
+                        .id("ask-held")
+                        .test_support()
+                        .role(Role::Note)
+                        .aria_label(text.clone())
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            Icon::new(IconName::TriangleAlert)
+                                .small()
+                                .flex_none()
+                                .text_color(theme.warning),
+                        )
+                        .child(div().flex_1().min_w_0().child(text))
+                        .into_any_element(),
+                );
+            }
+        }
+        match &self.says {
+            Some(Ok(says)) => out.push(
+                div()
+                    .id("ask-says")
+                    .test_support()
+                    .role(Role::Code)
+                    .aria_label(says.lines.clone())
+                    .max_h(rems(12.5))
+                    .overflow_y_scroll()
+                    .p_2p5()
+                    .rounded(theme.radius)
+                    .bg(theme.muted)
+                    .font_family(theme.mono_font_family.clone())
+                    .text_xs()
+                    .child(says.lines.clone())
+                    .into_any_element(),
+            ),
+            Some(Err(why)) => out.push(
+                div()
+                    .id("ask-says")
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(why.clone())
+                    .text_color(match self.touched {
+                        true => theme.danger,
+                        false => theme.muted_foreground,
+                    })
+                    .child(why.clone())
+                    .into_any_element(),
+            ),
+            None => {}
+        }
+        if matches!(self.kind, Kind::Copy | Kind::Move | Kind::Rename) {
+            out.push(
+                div()
+                    .text_color(theme.muted_foreground)
+                    .child("A file whose name exists there already is not replaced: you are asked about it.")
+                    .into_any_element(),
+            );
+        }
+        if self.kind == Kind::Move {
+            out.push(
+                div()
+                    .text_color(theme.muted_foreground)
+                    .child("Each file is removed only after its copy is complete. One that changed meanwhile is kept.")
+                    .into_any_element(),
+            );
+        }
+        if let (Some(name), Some(input)) = (&self.typed, &self.typed_input) {
+            let label: SharedString = format!("Type {name} to go on").into();
+            out.push(
+                v_flex()
+                    .id("ask-typed")
+                    .test_support()
+                    .gap_1()
+                    .child(label.clone())
+                    .child(Input::new(input).aria_label(label))
+                    .into_any_element(),
+            );
+        }
+        out
+    }
+}
+
+enum FocusTarget {
+    Input(Entity<InputState>, bool),
+    Handle(FocusHandle),
+}
+
+impl Render for Ask {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ready = self.can_submit(cx);
+        let controls = self.render_controls(cx);
+        let notes = self.render_notes(cx);
+        let danger = self.kind == Kind::Delete;
+        v_flex()
+            .gap_3()
+            .pt_2()
+            .pb_4()
+            .text_sm()
+            .child(self.render_count(cx))
+            .children(controls)
+            .children(notes)
+            .child(
+                h_flex()
+                    .pt_1()
+                    .justify_end()
+                    .gap_2()
+                    .child(
+                        Button::new("ask-cancel")
+                            .label("Cancel")
+                            .track_focus(&self.cancel_focus)
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    )
+                    .child(
+                        Button::new("ask-ok")
+                            .map(|b| if danger { b.danger() } else { b.primary() })
+                            .label(self.kind.action())
+                            .disabled(!ready)
+                            .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
+                    ),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn obj(bucket: &str, name: &str, class: &str) -> Object {
+        Object {
+            bucket: bucket.into(),
+            name: name.into(),
+            storage_class: class.into(),
+            size: 100,
+            ..Object::default()
+        }
+    }
+
+    #[test]
+    fn copy_and_move_map_names_and_refuse_bad_targets() {
+        let f = obj("media", "docs/a.pdf", "STANDARD");
+        let picked = Picked {
+            folders: vec![],
+            files: vec![f.clone()],
+            deleted: false,
+        };
+        assert_eq!(
+            aims(
+                Kind::Copy,
+                std::slice::from_ref(&f),
+                &picked,
+                "docs/",
+                "gs://media/docs/a.pdf"
+            ),
+            Err("That is the same place. Choose another name or folder.".into())
+        );
+        let renamed = aims(
+            Kind::Copy,
+            std::slice::from_ref(&f),
+            &picked,
+            "docs/",
+            "gs://media/docs/b.pdf",
+        )
+        .unwrap();
+        assert_eq!(
+            (renamed[0].bucket.as_str(), renamed[0].name.as_str()),
+            ("media", "docs/b.pdf")
+        );
+        let moved = aims(Kind::Move, std::slice::from_ref(&f), &picked, "docs/", "gs://other/in/").unwrap();
+        assert_eq!(
+            (moved[0].bucket.as_str(), moved[0].name.as_str()),
+            ("other", "in/a.pdf")
+        );
+        assert!(aims(Kind::Copy, &[f], &picked, "docs/", "other/in/").is_err());
+    }
+
+    #[test]
+    fn folders_keep_their_structure_and_cannot_go_into_themselves() {
+        let a = obj("media", "docs/sub/a.pdf", "STANDARD");
+        let b = obj("media", "docs/b.pdf", "STANDARD");
+        let picked = Picked {
+            folders: vec!["docs/".into()],
+            files: vec![],
+            deleted: false,
+        };
+        assert_eq!(
+            aims(Kind::Copy, &[a.clone(), b.clone()], &picked, "", "gs://media/docs/"),
+            Err("A folder cannot go into itself.".into())
+        );
+        assert_eq!(
+            aims(
+                Kind::Copy,
+                &[a.clone(), b.clone()],
+                &picked,
+                "",
+                "gs://media/docs/deep/"
+            ),
+            Err("A folder cannot go into itself.".into())
+        );
+        assert!(aims(Kind::Copy, &[a.clone(), b.clone()], &picked, "", "gs://other/backup").is_err());
+        let out = aims(Kind::Copy, &[a, b], &picked, "", "gs://other/backup/").unwrap();
+        assert_eq!(
+            out.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+            ["backup/docs/sub/a.pdf", "backup/docs/b.pdf"]
+        );
+    }
+
+    #[test]
+    fn rename_refuses_slashes_and_same_name_and_maps_folders() {
+        let f = obj("media", "docs/a.pdf", "STANDARD");
+        let one = Picked {
+            folders: vec![],
+            files: vec![f.clone()],
+            deleted: false,
+        };
+        assert!(aims(Kind::Rename, std::slice::from_ref(&f), &one, "docs/", "x/y.pdf").is_err());
+        assert!(aims(Kind::Rename, std::slice::from_ref(&f), &one, "docs/", "a.pdf").is_err());
+        assert!(aims(Kind::Rename, std::slice::from_ref(&f), &one, "docs/", "  ").is_err());
+        let renamed = aims(Kind::Rename, &[f], &one, "docs/", "b.pdf").unwrap();
+        assert_eq!(renamed[0].name, "docs/b.pdf");
+
+        let d1 = obj("media", "a/docs/one.pdf", "STANDARD");
+        let d2 = obj("media", "a/docs/sub/two.pdf", "STANDARD");
+        let folder = Picked {
+            folders: vec!["a/docs/".into()],
+            files: vec![],
+            deleted: false,
+        };
+        let out = aims(Kind::Rename, &[d1, d2], &folder, "a/", "papers").unwrap();
+        assert_eq!(
+            out.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+            ["a/papers/one.pdf", "a/papers/sub/two.pdf"]
+        );
+    }
+
+    #[test]
+    fn typed_name_and_class_rules() {
+        let f = obj("media", "docs/a.pdf", "STANDARD");
+        let one = Picked {
+            folders: vec![],
+            files: vec![f.clone()],
+            deleted: false,
+        };
+        let dir = Picked {
+            folders: vec!["docs/".into()],
+            files: vec![],
+            deleted: false,
+        };
+        assert_eq!(typed_name(false, "media", &one), None);
+        assert_eq!(typed_name(true, "media", &one), Some("a.pdf".into()));
+        assert_eq!(typed_name(true, "media", &dir), Some("media".into()));
+        assert!(aims(Kind::Class, std::slice::from_ref(&f), &one, "docs/", "STANDARD").is_err());
+        // Only what is not in that class yet is written again.
+        let cold = obj("media", "docs/b.pdf", "NEARLINE");
+        let out = aims(Kind::Class, &[f, cold], &one, "docs/", "NEARLINE").unwrap();
+        assert_eq!(out.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["docs/a.pdf"]);
+    }
+}

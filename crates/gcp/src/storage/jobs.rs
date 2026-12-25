@@ -187,10 +187,16 @@ async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>
             and_remove,
         } => {
             let to = Target {
-                only_new: !replace,
+                only_new: !replace && to.over.is_none(),
                 ..to.clone()
             };
-            if !copy(api, at, object, &to, count).await? {
+            if !copy(api, at, object, &to, count).await.map_err(|e| match e.kind {
+                ErrorKind::Conflict if to.over.is_some() => CloudError::new(
+                    ErrorKind::Conflict,
+                    "The file changed meanwhile, so its storage class was left as it was.",
+                ),
+                _ => e,
+            })? {
                 return Ok(false);
             }
             if *and_remove {
@@ -222,6 +228,7 @@ async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>
                     name: object.name.clone(),
                     class: None,
                     only_new: false,
+                    over: None,
                 };
                 copy(api, at, object, &to, count).await
             }

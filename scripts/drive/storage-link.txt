@@ -1,0 +1,34 @@
+# Making a link, and the mark of a public file.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/pier.jpg
+key enter
+!until 10 label:"pier.jpg"
+wait 300
+key cmd-shift-l
+!until 10 id:link-accounts
+wait 200
+!photo storage/link-question
+click id:link-make
+!until 10 id:link-made
+wait 200
+!photo storage/link-made
+click id:link-accounts
+!until 10 label:"legacy-export@northwind-prod-4481.iam.gserviceaccount.com"
+click label:"legacy-export@northwind-prod-4481.iam.gserviceaccount.com"
+wait 200
+click id:link-make
+!until 10 id:link-failed
+wait 200
+!photo storage/link-refused
+key escape
+wait 300
+key space
+!until 10 id:file-public
+click label:"Details"
+wait 300
+!photo storage/details-public

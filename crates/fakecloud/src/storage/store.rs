@@ -75,6 +75,8 @@ impl Version {
     pub fn show(&self, bucket: &str) -> Value {
         let mut v = self.about.clone();
         v["kind"] = json!("storage#object");
+        // Only told when somebody asks for everything.
+        v.as_object_mut().unwrap().remove("acl");
         v["bucket"] = json!(bucket);
         v["size"] = json!(self.blob.size.to_string());
         v["crc32c"] = json!(self.blob.sum);

@@ -24,10 +24,10 @@ fn folder_name(dir: &Path) -> String {
 }
 
 /// The first names, and how many more there are.
-pub fn some_names<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
-    const MOST: usize = 12;
+pub fn some_names(names: impl ExactSizeIterator<Item = impl Into<String>>) -> String {
+    const MOST: usize = 8;
     let more = names.len().saturating_sub(MOST);
-    let mut lines: Vec<String> = names.take(MOST).map(str::to_string).collect();
+    let mut lines: Vec<String> = names.take(MOST).map(Into::into).collect();
     if more > 0 {
         lines.push(format!("and {more} more"));
     }
@@ -81,6 +81,7 @@ impl StorageView {
             what: format!("{} to {}", what.trim_end_matches('/'), folder_name(&dir)),
             buckets: vec![],
             folder: Some(show),
+            replace: false,
             prepare: Box::new(move |meter| {
                 Box::pin(async move {
                     let mut all = picked.files;
@@ -137,6 +138,7 @@ impl StorageView {
             what: picked.name(),
             buckets: vec![],
             folder: path,
+            replace: false,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
         };
         self.transfers.update(cx, |t, cx| t.start(order, cx));
@@ -218,6 +220,7 @@ impl StorageView {
                                 what: format!("{what} to {}", place.gs()),
                                 buckets: vec![bucket.clone()],
                                 folder: None,
+                                replace: false,
                                 prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
                             };
                             transfers.update(cx, |t, cx| t.start(order, cx));

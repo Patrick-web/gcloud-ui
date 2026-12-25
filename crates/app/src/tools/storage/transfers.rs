@@ -41,6 +41,8 @@ pub struct Order {
     pub buckets: Vec<String>,
     /// Shown in the Finder, or opened, when all of it worked.
     pub folder: Option<PathBuf>,
+    /// Allow overwriting names that already exist.
+    pub replace: bool,
 }
 
 struct Job {
@@ -147,7 +149,7 @@ impl Transfers {
             activity: None,
             task: None,
         });
-        self.go(id, order.prepare, false, cx);
+        self.go(id, order.prepare, order.replace, cx);
     }
 
     fn go(&mut self, id: u64, prepare: Box<dyn FnOnce(Arc<Meter>) -> Prepare>, replace: bool, cx: &mut Context<Self>) {

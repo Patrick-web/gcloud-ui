@@ -1,11 +1,14 @@
 mod actions;
+mod ask;
 mod buckets;
 mod catalog;
 mod deeds;
 mod details;
+mod edit;
 mod facts;
 mod files;
 mod jobs;
+mod link;
 mod offers;
 pub mod preview;
 mod reads;

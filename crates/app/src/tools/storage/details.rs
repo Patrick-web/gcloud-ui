@@ -1,17 +1,18 @@
 //! Beside the files: what is in the selected one, and what is known about it.
 
 use super::actions::{NextFile, PreviousFile};
-use super::catalog::Catalog;
+use super::catalog::{Catalog, api};
 use super::deeds::{Deed, Picked};
 use super::facts::Facts;
 use super::files::icon;
 use super::preview::{Preview, PreviewEvent};
 use super::state::picked;
+use crate::load::{self, Load};
 use crate::ui::states;
 use crate::ui::text::{measure, middle};
-use cloud_core::storage::Object;
 use cloud_core::storage::kind::kind;
 use cloud_core::storage::place::leaf;
+use cloud_core::storage::{Object, Policy};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -41,21 +42,30 @@ pub enum Page {
 const PAGES: [(Page, &str); 2] = [(Page::Preview, "Preview"), (Page::Facts, "Details")];
 
 pub struct Details {
+    catalog: Entity<Catalog>,
     picked: Picked,
+    /// Whether the file has a public address of its own.
+    open: Load<bool>,
     page: Page,
     pub whole: bool,
     preview: Entity<Preview>,
     facts: Entity<Facts>,
     focus: FocusHandle,
     width: Rc<Cell<Pixels>>,
-    _preview: Subscription,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<DetailsEvent> for Details {}
 
 impl Details {
     pub fn new(catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let preview = cx.new(|cx| Preview::new(catalog, window, cx));
+        let observed = cx.observe(&catalog, |_, _, cx| cx.notify());
+        // Also when the answer about the access arrives.
+        let filled = cx.observe_self(|this, cx| this.fill_facts(cx));
+        let preview = {
+            let catalog = catalog.clone();
+            cx.new(|cx| Preview::new(catalog, window, cx))
+        };
         let subscription = cx.subscribe(&preview, |_, _, e: &PreviewEvent, cx| {
             cx.emit(DetailsEvent::Do(match e {
                 PreviewEvent::Download => Deed::Download,
@@ -63,6 +73,8 @@ impl Details {
             }))
         });
         Self {
+            catalog,
+            open: Load::default(),
             picked: Picked::default(),
             page: Page::Preview,
             whole: false,
@@ -70,7 +82,7 @@ impl Details {
             facts: cx.new(Facts::new),
             focus: cx.focus_handle(),
             width: Rc::default(),
-            _preview: subscription,
+            _subscriptions: [subscription, observed, filled],
         }
     }
 
@@ -79,13 +91,64 @@ impl Details {
     }
 
     pub fn show(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.object().map(|o| (o.name.clone(), o.generation, o.metageneration));
         self.picked = picked;
+        if before != self.object().map(|o| (o.name.clone(), o.generation, o.metageneration)) {
+            self.load_open(cx);
+        }
         self.fill(window, cx);
+    }
+
+    /// Asks for the access of the file itself, where a file can have its own.
+    fn load_open(&mut self, cx: &mut Context<Self>) {
+        self.open = Load::default();
+        let Some(o) = self.object().filter(|o| o.is_live()).cloned() else {
+            return;
+        };
+        let catalog = self.catalog.read(cx);
+        let each = catalog.bucket(&o.bucket).is_some_and(|b| {
+            let rules = &b.iam_configuration;
+            !rules.uniform_bucket_level_access.enabled && rules.public_access_prevention != "enforced"
+        });
+        if each {
+            let (api, at) = (api(cx), catalog.at(&o.bucket));
+            load::start(self, cx, |v| &mut v.open, async move { api.is_public(&at, &o).await });
+        }
+    }
+
+    fn is_public(&self, cx: &App) -> bool {
+        self.object().is_some_and(|o| {
+            o.is_live() && (self.open.get() == Some(&true) || self.catalog.read(cx).is_public(&o.bucket))
+        })
+    }
+
+    /// Who can open the file, in words. Not knowing it is said as well.
+    fn access(&self, cx: &App) -> String {
+        let Some(o) = self.object().filter(|o| o.is_live()) else {
+            return String::new();
+        };
+        if self.is_public(cx) {
+            return "Yes, everybody on the internet can open it".into();
+        }
+        let bucket = self.catalog.read(cx).access(&o.bucket);
+        let failed = bucket.and_then(|b| b.value.error()).or(self.open.value.error());
+        if let Some(e) = failed {
+            return format!("Not known. {}", e.explanation());
+        }
+        match bucket.and_then(Load::get).map(Policy::is_public) {
+            Some(false) if !self.open.value.is_busy() => "No".into(),
+            _ => "Checking…".into(),
+        }
+    }
+
+    fn fill_facts(&mut self, cx: &mut Context<Self>) {
+        let (object, access) = (self.object().cloned(), self.access(cx));
+        self.facts.update(cx, |f, cx| f.set(object.as_ref(), &access, cx));
     }
 
     fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let object = self.object().cloned();
-        self.facts.update(cx, |f, cx| f.set(object.as_ref(), cx));
+        self.fill_facts(cx);
         // What nobody looks at is not loaded.
         let shown = object.filter(|_| self.page == Page::Preview);
         self.preview.update(cx, |p, cx| match shown {
@@ -192,16 +255,49 @@ impl Details {
 
     fn render_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let at = PAGES.iter().position(|(p, _)| *p == self.page).unwrap_or(0);
-        h_flex().flex_none().px_3().pb_1().child(
-            div().id("details-pages").test_support().child(
-                TabBar::new("details-tabs")
-                    .segmented()
-                    .small()
-                    .selected_index(at)
-                    .children(PAGES.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
-                    .on_click(cx.listener(|this, i: &usize, window, cx| this.set_page(PAGES[*i].0, window, cx))),
-            ),
-        )
+        let can_edit = self.page == Page::Facts && self.object().is_some_and(Object::is_live);
+        h_flex()
+            .flex_none()
+            .px_3()
+            .pb_1()
+            .gap_2()
+            .child(
+                div().id("details-pages").test_support().child(
+                    TabBar::new("details-tabs")
+                        .segmented()
+                        .small()
+                        .selected_index(at)
+                        .children(PAGES.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
+                        .on_click(cx.listener(|this, i: &usize, window, cx| this.set_page(PAGES[*i].0, window, cx))),
+                ),
+            )
+            .child(div().flex_1())
+            .when(self.is_public(cx), |row| {
+                row.child(
+                    h_flex()
+                        .id("file-public")
+                        .test_support()
+                        .role(Role::Note)
+                        .aria_label("Everybody on the internet can open this file")
+                        .gap_1()
+                        .text_sm()
+                        .text_color(cx.theme().warning)
+                        .child(Icon::new(IconName::Globe).small())
+                        .child("Public"),
+                )
+            })
+            .when(can_edit, |row| {
+                row.child(
+                    Button::new("edit-details")
+                        .small()
+                        .outline()
+                        .icon(IconName::Pencil)
+                        .label("Edit")
+                        .accessibility_label("Edit metadata")
+                        .tooltip("Edit metadata (⌘I)")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Do(Deed::EditDetails)))),
+                )
+            })
     }
 }
 

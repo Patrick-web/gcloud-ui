@@ -401,7 +401,11 @@ fn rest(store: &mut Store) {
     add(
         PROD,
         "northwind-partner-exchange",
-        json!({"billing": {"requesterPays": true}}),
+        json!({
+            "billing": {"requesterPays": true},
+            // Access can be given for each file.
+            "iamConfiguration": {"publicAccessPrevention": "inherited", "uniformBucketLevelAccess": {"enabled": false}},
+        }),
         &["inbox/manifest.txt", "outbox/manifest.txt"],
     );
     add(
@@ -424,6 +428,9 @@ fn rest(store: &mut Store) {
         json!({}),
         &["photos/test.txt", "readme.txt"],
     );
+    let partner = store.buckets.get_mut("northwind-partner-exchange").unwrap();
+    let shared = &mut partner.files.get_mut("outbox/manifest.txt").unwrap()[0];
+    shared.about["acl"] = json!([{"entity": "allUsers", "role": "READER"}]);
     let archive = store.buckets.get_mut("northwind-backups-archive").unwrap();
     for versions in archive.files.values_mut() {
         versions[0].about["retentionExpirationTime"] = json!(days_ago(-300.));

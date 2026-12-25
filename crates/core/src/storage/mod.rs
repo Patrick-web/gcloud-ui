@@ -61,6 +61,12 @@ impl Object {
         self.time_deleted.is_empty() && self.soft_delete_time.is_empty()
     }
 
+    /// Where anybody can open it, when it is public.
+    pub fn public_address(&self) -> String {
+        let name = crate::console::encode_keeping(&self.name, "/");
+        format!("https://storage.googleapis.com/{}/{name}", self.bucket)
+    }
+
     /// The console and some tools make an empty file named like the folder.
     pub fn is_folder_marker(&self) -> bool {
         self.name.ends_with('/')

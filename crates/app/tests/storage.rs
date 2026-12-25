@@ -1154,3 +1154,504 @@ fn transfers_go_on_behind_other_tools_and_quitting_asks(cx: &mut TestAppContext)
         })
     });
 }
+
+// Copy, move, rename, delete and storage class
+
+fn ready(ui: &mut Ui, what: &str) {
+    ui.until(what, |w, _| {
+        w.try_find("ask-ok").is_some_and(|e| e.disabled() != Some(true))
+    });
+}
+
+fn submit(ui: &mut Ui) {
+    ui.click("ask-ok");
+    ui.until("dialog closed", |w, _| w.try_find("ask-ok").is_none());
+}
+
+#[gpui_kit::test]
+fn files_and_folders_are_copied_and_the_same_place_is_refused(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "docs/", cx);
+    select(&mut ui, "berth-prices.pdf");
+    ui.press("alt-cmd-c");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    ui.click_label("Switch editing on");
+
+    ui.press("alt-cmd-c");
+    ui.until("the copy question", |w, _| w.try_find("ask-ok").is_some());
+    // Default is the current folder, which is the same place for a single file.
+    ui.until_text("same place");
+    assert_eq!(ui.find("ask-ok").and_then(|e| e.disabled()), Some(true));
+
+    // Give it a new name in the same folder.
+    ui.press("cmd-a");
+    ui.input("gs://northwind-media-assets/docs/berth-copy.pdf");
+    ready(&mut ui, "ready to copy");
+    submit(&mut ui);
+    ui.until_text("Copied berth-prices.pdf");
+    let before = ui.fake.content(MEDIA, "docs/berth-prices.pdf").unwrap();
+    assert_eq!(ui.fake.content(MEDIA, "docs/berth-copy.pdf").unwrap(), before);
+
+    // A folder cannot be copied into itself, only elsewhere.
+    ui.press("cmd-up");
+    at(&mut ui, "gs://northwind-media-assets/");
+    select(&mut ui, "docs/");
+    ui.press("alt-cmd-c");
+    ui.until("the copy question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("gs://northwind-media-assets/docs/nested/");
+    ui.until_text("cannot go into itself");
+    assert_eq!(ui.find("ask-ok").and_then(|e| e.disabled()), Some(true));
+
+    ui.press("cmd-a");
+    ui.input("gs://northwind-new-and-empty/backup/");
+    ready(&mut ui, "ready to copy");
+    submit(&mut ui);
+    ui.until_text("Copied docs");
+    let copied = ui.fake.names("northwind-new-and-empty", "backup/");
+    assert_eq!(
+        copied,
+        [
+            "backup/docs/berth-copy.pdf",
+            "backup/docs/berth-prices.pdf",
+            "backup/docs/damaged.pdf"
+        ]
+    );
+    assert!(!ui.fake.names(MEDIA, "docs/").is_empty(), "originals stay");
+}
+
+#[gpui_kit::test]
+fn a_large_copy_shows_progress_and_a_move_keeps_a_changed_file(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-data-lake-raw", "models/", cx);
+    edit(&mut ui);
+    select(&mut ui, "berth-forecast.bin");
+    ui.fake.fault(Fault::new("rewriteTo", FaultKind::Slow(700)));
+    ui.press("alt-cmd-c");
+    ui.until("the copy question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("gs://northwind-new-and-empty/models/");
+    ready(&mut ui, "ready to copy");
+    submit(&mut ui);
+    ui.until("copy progress", |w, _| {
+        w.elements().iter().any(|e| {
+            e.label()
+                .is_some_and(|l| l.starts_with("Copying berth-forecast.bin") && l.contains(" of 24.0 MB"))
+        })
+    });
+    ui.fake.clear_faults();
+    ui.until_text("Copied berth-forecast.bin");
+    assert!(
+        ui.fake
+            .content("northwind-new-and-empty", "models/berth-forecast.bin")
+            .is_some()
+    );
+
+    // Move a file.
+    ui.press("cmd-f");
+    ui.input("gs://northwind-media-assets/robots.txt");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-media-assets/");
+    select(&mut ui, "robots.txt");
+    ui.press("alt-cmd-m");
+    ui.until("the move question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("gs://northwind-media-assets/moved-robots.txt");
+    ready(&mut ui, "ready to move");
+    submit(&mut ui);
+    ui.until_text("Moved robots.txt");
+    assert!(ui.fake.content(MEDIA, "moved-robots.txt").is_some());
+    assert!(ui.fake.content(MEDIA, "robots.txt").is_none());
+
+    // A file that changed after it was counted is kept on move.
+    select(&mut ui, "404.html");
+    ui.press("alt-cmd-m");
+    ui.until("the move question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("gs://northwind-media-assets/moved-404.html");
+    ready(&mut ui, "ready to move");
+    ui.fake.put(MEDIA, "404.html", "text/html", "edited by a colleague");
+    submit(&mut ui);
+    ui.until_text("1 failed");
+    assert_eq!(ui.fake.content(MEDIA, "404.html").unwrap(), b"edited by a colleague");
+}
+
+#[gpui_kit::test]
+fn a_file_and_a_folder_can_be_renamed(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "docs/", cx);
+    edit(&mut ui);
+    select(&mut ui, "berth-prices.pdf");
+    ui.press("f2");
+    ui.until("the rename question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("bad/name.pdf");
+    ui.until_text("cannot contain");
+    assert_eq!(ui.find("ask-ok").and_then(|e| e.disabled()), Some(true));
+
+    ui.press("cmd-a");
+    ui.input("prices-2027.pdf");
+    ready(&mut ui, "ready to rename");
+    submit(&mut ui);
+    ui.until_text("Renamed berth-prices.pdf");
+    assert!(ui.fake.content(MEDIA, "docs/prices-2027.pdf").is_some());
+    assert!(ui.fake.content(MEDIA, "docs/berth-prices.pdf").is_none());
+
+    // Rename a folder.
+    ui.press("cmd-up");
+    at(&mut ui, "gs://northwind-media-assets/");
+    select(&mut ui, "docs/");
+    ui.press("f2");
+    ui.until("the rename question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("papers");
+    ready(&mut ui, "ready to rename");
+    submit(&mut ui);
+    ui.until_text("Renamed docs");
+    assert_eq!(
+        ui.fake.names(MEDIA, "papers/"),
+        ["papers/damaged.pdf", "papers/prices-2027.pdf"]
+    );
+    assert!(ui.fake.names(MEDIA, "docs/").is_empty());
+}
+
+#[gpui_kit::test]
+fn deleting_counts_first_warns_properly_and_deletes_only_what_was_counted(cx: &mut TestAppContext) {
+    let mut s = settings(PROD, json!({"place": {"bucket": INVOICES, "folder": "2026/"}}));
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    loaded(&mut ui);
+    select(&mut ui, "01/");
+    ui.press("cmd-backspace");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    ui.click_label("Switch editing on");
+
+    // A failed count explains why and offers Try again.
+    ui.fake
+        .fault(Fault::new("prefix=2026%2F01%2F", FaultKind::Forbidden).times(1));
+    ui.press("cmd-backspace");
+    ui.until("retry count", |w, _| w.try_find("ask-retry").is_some());
+    assert_eq!(ui.find("ask-ok").and_then(|e| e.disabled()), Some(true));
+    ui.click("ask-retry");
+    ui.until_text("24 files, ");
+    assert!(ui.shows("Delete the folder 01?"));
+    ui.until_text("They can be restored for 7 days.");
+    // What goes is named, not only counted.
+    let says = ui.find("ask-says").and_then(|e| e.label().map(str::to_string)).unwrap();
+    assert!(
+        says.starts_with("01/invoice-") && says.ends_with("and 16 more"),
+        "{says}"
+    );
+    // In production, deleting a folder requires typing the bucket's name.
+    assert_eq!(ui.find("ask-ok").and_then(|e| e.disabled()), Some(true));
+
+    // A file that arrives after the count stays.
+    ui.fake
+        .put(INVOICES, "2026/01/arrived-later.pdf", "application/pdf", "late");
+    ui.input(INVOICES);
+    ready(&mut ui, "ready to delete");
+    submit(&mut ui);
+    ui.until_text("Deleted 01");
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/"), ["2026/01/arrived-later.pdf"]);
+
+    // A bucket with versioning says old versions stay, and one file asks for its own name.
+    ui.press("cmd-f");
+    ui.input("gs://northwind-media-assets/robots.txt");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-media-assets/");
+    select(&mut ui, "robots.txt");
+    ui.press("cmd-backspace");
+    ui.until_text("This bucket keeps old versions, so the files can be restored.");
+    ui.input("robots.txt");
+    ready(&mut ui, "ready to delete");
+    submit(&mut ui);
+    ui.until_text("Deleted robots.txt");
+    assert!(ui.fake.content(MEDIA, "robots.txt").is_none());
+
+    // A bucket with no recovery and retention warns about both.
+    ui.press("cmd-f");
+    ui.input("gs://northwind-backups-archive/spanner/2026-11-30.avro");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-backups-archive/spanner/");
+    select(&mut ui, "2026-11-30.avro");
+    ui.press("cmd-backspace");
+    ui.until_text("This cannot be undone: the bucket keeps no old versions.");
+    ui.until_text("Protected by the retention policy");
+    ui.press("escape");
+}
+
+#[gpui_kit::test]
+fn storage_class_can_be_changed_with_its_price_explained(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "docs/", cx);
+    edit(&mut ui);
+    select(&mut ui, "berth-prices.pdf");
+    ui.click("more-actions");
+    ui.until_label("Change storage class…");
+    ui.click_label("Change storage class…");
+    ui.until("the class question", |w, _| w.try_find("ask-ok").is_some());
+    ui.until_text("For files that are read often.");
+    assert_eq!(ui.find("ask-ok").and_then(|e| e.disabled()), Some(true));
+    ui.click("ask-class");
+    ui.click_label("Nearline");
+    ui.until_text("Reading costs extra, and so does removing one within 30 days.");
+    ready(&mut ui, "ready to change class");
+    submit(&mut ui);
+    ui.until_text("Changed class of berth-prices.pdf");
+    assert_eq!(
+        ui.fake.about(MEDIA, "docs/berth-prices.pdf").unwrap()["storageClass"],
+        "NEARLINE"
+    );
+}
+
+#[gpui_kit::test]
+fn staging_delete_does_not_ask_to_type_the_name(cx: &mut TestAppContext) {
+    let spot = json!({"place": {"bucket": "northwind-staging-assets", "folder": ""}});
+    let mut ui = Ui::start(settings(STAGING, spot), None, FakeCloud::start(), cx);
+    loaded(&mut ui);
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, STAGING, true));
+    ui.settle();
+    select(&mut ui, "readme.txt");
+    ui.press("cmd-backspace");
+    ready(&mut ui, "ready to delete");
+    assert!(ui.find("ask-typed").is_none());
+    submit(&mut ui);
+    ui.until_text("Deleted readme.txt");
+    assert!(ui.fake.content("northwind-staging-assets", "readme.txt").is_none());
+}
+
+// Metadata
+
+fn value_of(ui: &mut Ui, label: &str) -> String {
+    ui.with(|w, _| {
+        let all = w.find_all_by_label(label);
+        let found = all.iter().find(|e| e.role() == Some(Role::TextInput));
+        found.and_then(|e| e.value().map(str::to_string)).unwrap_or_default()
+    })
+}
+
+fn fill(ui: &mut Ui, label: &str, text: &str) {
+    ui.click_label(label);
+    ui.press("cmd-a");
+    ui.input(text);
+}
+
+#[gpui_kit::test]
+fn metadata_is_edited_with_old_and_new_shown_first(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-i");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    ui.click_label("Switch editing on");
+    ui.press("cmd-i");
+    ui.until_text("Nothing is changed yet.");
+    assert_eq!(value_of(&mut ui, "Content type"), "image/jpeg");
+    assert_eq!(ui.find("edit-save").and_then(|e| e.disabled()), Some(true));
+
+    fill(&mut ui, "Caching", "public, max-age=60");
+    ui.click("add-field");
+    ui.input("reviewed");
+    ui.press("tab");
+    ui.input("yes");
+    ui.until_label("reviewed: from nothing to yes");
+    let changes = ui.labels_of(Role::ListItem);
+    assert!(
+        changes
+            .iter()
+            .any(|l| l.starts_with("Caching: from ") && l.ends_with(" to public, max-age=60"))
+    );
+    // Nothing is sent before Save.
+    let about = ui.fake.about(MEDIA, "photos/pier.jpg").unwrap();
+    assert_ne!(about["cacheControl"], "public, max-age=60");
+    ui.click("edit-save");
+    ui.until_text("Saved pier.jpg");
+    let about = ui.fake.about(MEDIA, "photos/pier.jpg").unwrap();
+    assert_eq!(about["cacheControl"], "public, max-age=60");
+    assert_eq!(about["metadata"]["reviewed"], "yes");
+    assert_eq!(about["contentType"], "image/jpeg", "the rest stays");
+}
+
+#[gpui_kit::test]
+fn metadata_changed_by_somebody_else_is_shown_and_not_overwritten(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-i");
+    ui.until_text("Nothing is changed yet.");
+    fill(&mut ui, "Language", "en");
+    ui.fake.put(MEDIA, "photos/pier.jpg", "image/avif", "newer");
+    ui.click("edit-save");
+    ui.until_text("Somebody changed this file meanwhile, so nothing was saved.");
+    assert_eq!(value_of(&mut ui, "Content type"), "image/avif", "their value");
+    assert_eq!(value_of(&mut ui, "Language"), "en", "and mine");
+    assert!(
+        ui.fake.about(MEDIA, "photos/pier.jpg").unwrap()["contentLanguage"]
+            .as_str()
+            .unwrap_or("")
+            .is_empty()
+    );
+    // Looked at again, it can be saved.
+    ui.until_label("Language: from nothing to en");
+    ui.click("edit-save");
+    ui.until_text("Saved pier.jpg");
+    let about = ui.fake.about(MEDIA, "photos/pier.jpg").unwrap();
+    assert_eq!(
+        (&about["contentLanguage"], &about["contentType"]),
+        (&json!("en"), &json!("image/avif"))
+    );
+}
+
+#[gpui_kit::test]
+fn metadata_that_could_not_be_saved_stays_in_the_form(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-i");
+    ui.until_text("Nothing is changed yet.");
+    fill(&mut ui, "Language", "sv");
+    ui.fake.fault(Fault::new("pier.jpg", FaultKind::Forbidden).times(1));
+    ui.click("edit-save");
+    ui.until_text("Nothing was saved. ");
+    ui.until_text("storage.objects.update");
+    assert_eq!(value_of(&mut ui, "Language"), "sv");
+    ui.click("edit-save");
+    ui.until_text("Saved pier.jpg");
+}
+
+// Links
+
+/// Every file that the app wrote on this Mac.
+fn written(folder: &std::path::Path) -> String {
+    let mut all = String::new();
+    for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        match entry.path().is_dir() {
+            true => all += &written(&entry.path()),
+            false => all += &String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap_or_default()),
+        }
+    }
+    all
+}
+
+#[gpui_kit::test]
+fn a_signed_link_is_made_for_a_chosen_time_and_account(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-shift-l");
+    ui.until_text("Make a link to pier.jpg");
+    ui.until_text("Works for: 1 hour");
+    ui.click("link-time");
+    ui.click_label("1 day");
+    ui.until_text("Works for: 1 day");
+    ui.click("link-accounts");
+    ui.click_label("web-frontend@northwind-prod-4481.iam.gserviceaccount.com");
+    ui.click("link-make");
+    ui.until("the link", |w, _| w.try_find("link-made").is_some());
+    let url = ui
+        .find("link-made")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap();
+    assert!(url.starts_with("https://storage.googleapis.com/northwind-media-assets/photos/pier.jpg?"));
+    assert!(url.contains("web-frontend%40northwind-prod-4481") && url.contains("X-Goog-Expires=86400&"));
+    let until = ui
+        .find("link-until")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap();
+    let tomorrow = time::OffsetDateTime::now_utc() + time::Duration::days(1);
+    let month = &tomorrow.month().to_string()[..3];
+    assert!(
+        until.contains(month) && until.contains("for anybody who has it"),
+        "{until}"
+    );
+    ui.press("enter");
+    ui.until_text("Copied the link");
+    assert_eq!(clipboard(&mut ui), url);
+    // Another time: the old link would say something else than the screen.
+    ui.click("link-time");
+    ui.click_label("15 minutes");
+    ui.until("no link", |w, _| w.try_find("link-made").is_none());
+    ui.press("escape");
+    ui.settle();
+    let kept = written(ui.dir.path());
+    assert!(
+        !kept.is_empty() && !kept.contains("X-Goog"),
+        "the link was written down"
+    );
+}
+
+#[gpui_kit::test]
+fn an_account_that_may_not_sign_is_named_with_the_permission(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-shift-l");
+    ui.until("the accounts", |w, _| w.try_find("link-accounts").is_some());
+    ui.click("link-accounts");
+    ui.click_label("legacy-export@northwind-prod-4481.iam.gserviceaccount.com");
+    ui.click("link-make");
+    ui.until_text(
+        "needs the permission iam.serviceAccounts.signBlob on legacy-export@northwind-prod-4481.iam.gserviceaccount.com",
+    );
+    // The list itself can be closed as well: then the name is typed.
+    ui.press("escape");
+    ui.until_gone("Make a link to");
+    ui.fake
+        .fault(Fault::new("serviceAccounts?", FaultKind::Forbidden).times(1));
+    ui.press("cmd-shift-l");
+    ui.until_label("Service account");
+    ui.click_label("Service account");
+    ui.input("link-signer@northwind-prod-4481.iam.gserviceaccount.com");
+    ui.press("enter");
+    ui.until("the link", |w, _| w.try_find("link-made").is_some());
+}
+
+#[gpui_kit::test]
+fn addresses_are_copied_and_a_closed_bucket_is_mentioned(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-shift-c");
+    ui.until_text("Copied gs://northwind-media-assets/photos/pier.jpg");
+    assert_eq!(clipboard(&mut ui), "gs://northwind-media-assets/photos/pier.jpg");
+    ui.click("more-actions");
+    ui.click_label("Copy the public address");
+    ui.until_text("Copied the public address");
+    assert_eq!(
+        clipboard(&mut ui),
+        "https://storage.googleapis.com/northwind-media-assets/photos/pier.jpg"
+    );
+    let mut ui = folder(INVOICES, "2026/", ui.cx);
+    select(&mut ui, "summary.csv");
+    ui.click("more-actions");
+    ui.click_label("Copy the public address");
+    ui.until_text("because the bucket is not public");
+}
+
+#[gpui_kit::test]
+fn a_file_that_is_public_by_itself_is_marked(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-partner-exchange", "outbox/", cx);
+    select(&mut ui, "manifest.txt");
+    ui.press("space");
+    ui.until("the mark", |w, _| w.try_find("file-public").is_some());
+    ui.click_label("Details");
+    ui.until_label("Public: Yes, everybody on the internet can open it");
+    // The bucket is not public, and neither is another file in it.
+    assert!(ui.with(|w, _| w.try_find("public").is_none()));
+    let mut ui = folder("northwind-partner-exchange", "inbox/", ui.cx);
+    select(&mut ui, "manifest.txt");
+    ui.press("space");
+    ui.click_label("Details");
+    // This bucket doesn't tell who has access, and lets the reader pay for the answer.
+    ui.until_text("Public: Not known. Your account needs the permission storage.buckets.getIamPolicy");
+    assert!(ui.with(|w, _| w.try_find("file-public").is_none()));
+    let mut ui = looking(INVOICES, "2026/summary.csv", ui.cx);
+    ui.click_label("Details");
+    ui.until_label("Public: No");
+    assert!(ui.with(|w, _| w.try_find("file-public").is_none()));
+}
+
+#[gpui_kit::test]
+fn access_that_cannot_be_read_is_not_called_private(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/iam", FaultKind::Forbidden));
+    let mut ui = opening(INVOICES, "2026/", fake, cx);
+    loaded(&mut ui);
+    select(&mut ui, "summary.csv");
+    ui.press("space");
+    ui.click_label("Details");
+    ui.until_text("Public: Not known. Your account needs the permission");
+}

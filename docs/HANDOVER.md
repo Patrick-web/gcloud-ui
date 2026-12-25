@@ -25,26 +25,7 @@
 
 The design is `docs/tools/storage.md`. The keys below are already bound in `actions.rs`, but the ones for the parts that are not built do nothing yet.
 
-### 1. The question before copy, move, rename and delete (C060 to C069, C071, C078)
-
-A new file `crates/app/src/tools/storage/ask.rs`, one dialog for all of them. The design that was chosen:
-
-- It counts everything first, folders included, with progress ("1,204 files, 3.2 GB"). The action stays off until the count is done. A failed count says why and offers Try again.
-- **Only what was counted is changed.** A file that arrives later stays.
-- Delete says whether the files can come back (`words::after_delete`, load the bucket's details first when they are unknown) and warns about held files (`words::held`). In a production project the name must be typed: the file's name for one, the bucket's name for several.
-- Copy and move take a `gs://` address, with a list of buckets. An address that ends in "/" is a folder to put things in; otherwise it is the new name of a single file. Refuse the same place, and a folder into itself.
-- Rename takes a name without a slash. For a folder it replaces the prefix.
-- Put the mapping from old to new names in a pure function `aims(kind, objects, picked, base, to)` and test it alone.
-- Move is copy, then delete with a condition on the generation, so a file that changed in between is kept.
-- Changing the storage class rewrites a file onto itself. Add a field to `Target` (`over: Option<u64>`) that sends `ifGenerationMatch=<generation>` in `rewrite`, in `crates/gcp/src/storage/mod.rs`, so that a newer version is never overwritten. The question shows `words::class_costs`.
-- Reuse `transfers.rs`: new entries in `jobs::Verb`, and a flag in `Order` for replacing.
-- Every deed is offered in the menu of a row, in Cmd+K and by key, asks for editing to be switched on, and never applies to deleted files.
-
-### 2. Metadata (C075 to C077)
-Edit the fields with old and new shown first. Save with a condition on the metageneration; when it changed meanwhile, show the new values and overwrite nothing.
-
-### 3. Links and public marks (C079 to C083)
-Signed links through `signBlob`, one hour by default, never stored or logged. A missing permission names the permission and the account.
+Done: 1 (copy, move, rename, delete, class), 2 (metadata) and 3 (links and public marks). C071 stays open until every changing action exists.
 
 ### 4. Versions and deleted files (C084 to C087)
 
@@ -70,7 +51,7 @@ A session on consistency between the tools: remove duplication, compare photos s
 
 1. At 1000x700 with the text at 150%, the name of a query tab with unsaved changes is cut.
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
-3. The Spanner test `a_corrected_list_asks_before_it_repeats_a_change` failed once under heavy load (it waited 10 seconds for "2 rows in Orders"), then passed ten times alone and in the next full check. The cause is not proven: either the busy machine, or a run that is asked for while the one before it is still ending gets lost. If it fails again, look for the second.
+3. Under heavy load `a_transaction_that_could_not_be_released_is_released_after_signing_in` failed once: a click on Commit had no effect within 10 seconds. The cause is not proven.
 
 ## For the user
 
@@ -92,33 +73,14 @@ Nothing open.
 
 Nothing open.
 
-### Cloud Storage: 61 of 105 recorded as passing
+### Cloud Storage: 80 of 105 recorded as passing
 
 - C023 Columns can be resized, and rows copied as text
 - C039 A file that is not shown says what it is and offers Download and another app
 - C053 Files and folders are uploaded with progress, keeping their folders
-- C060 Files and folders can be copied to another folder or bucket
-- C061 Copying to the same place asks for another name
-- C062 A large copy that needs several steps shows its progress
-- C063 A move removes a file only after its copy is complete
-- C064 A move keeps a file that changed after it was copied
-- C065 A file and a folder can be renamed
-- C066 Deleting counts the files and their size first, folders included
-- C067 Deleting says whether the files can come back, from versioning and soft delete
-- C068 In a production project the name has to be typed before a delete
-- C069 Only what was counted is deleted; a file that arrived later stays
 - C071 Every action that changes something needs editing to be on, and says so
 - C072 Transfers go on while another folder, project or tool is on screen
 - C074 The strip shows speed or count and the time left, and finished jobs can be cleared
-- C075 Metadata can be edited: type, caching, disposition, encoding, language and own fields
-- C076 Saving metadata shows old and new values first
-- C077 Metadata that changed meanwhile is not overwritten, and the new values are shown
-- C078 The storage class of a file can be changed, with what that means for its price
-- C079 A signed link is made for a chosen time and service account, and copied
-- C080 A signed link shows until when it works, and is not written to the settings or the log
-- C081 When signing is not allowed, the missing permission and the account are named
-- C082 A public file or bucket is marked
-- C083 The gs:// address and the public address can be copied
 - C084 Every version of a file is listed with date and size, and the live one is marked
 - C085 An older version can be previewed, downloaded and restored
 - C086 A version can be deleted for good, after a question that says so

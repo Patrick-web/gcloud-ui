@@ -113,8 +113,17 @@ impl Facts {
         }
     }
 
-    pub fn set(&mut self, o: Option<&Object>, cx: &mut Context<Self>) {
+    /// `access` says who can open it, as far as that is known.
+    pub fn set(&mut self, o: Option<&Object>, access: &str, cx: &mut Context<Self>) {
         self.groups = o.map_or_else(Vec::new, |o| facts(o, ui::local_offset()));
+        if let Some((_, file)) = self.groups.first_mut().filter(|_| !access.is_empty()) {
+            file.push(Fact {
+                name: "Public".into(),
+                value: access.into(),
+                exact: None,
+                raw: None,
+            });
+        }
         let all = self.groups.iter().map(|g| g.1.len()).sum::<usize>();
         self.cursor = self.cursor.filter(|c| *c < all);
         cx.notify();

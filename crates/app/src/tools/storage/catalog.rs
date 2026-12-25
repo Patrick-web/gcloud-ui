@@ -1,5 +1,6 @@
 //! The buckets of a project, and what is known about each. Shared by every part of the screen.
 
+use super::reads::paying;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use cloud_core::storage::{Bucket, Policy};
@@ -69,7 +70,13 @@ impl Catalog {
     pub fn load_about(&mut self, bucket: &str, cx: &mut Context<Self>) {
         let (api, at, key) = (api(cx), self.at(bucket), bucket.to_string());
         let place = load::place(move |v: &mut Self| v.about.entry(key.clone()).or_default());
-        load::start(self, cx, place, async move { api.bucket(&at).await });
+        load::start(self, cx, place, async move {
+            let ask = |at| {
+                let api = api.clone();
+                async move { api.bucket(&at).await }
+            };
+            paying(at, ask).await
+        });
     }
 
     /// After a change, whose answer is the newest there is.
@@ -88,7 +95,13 @@ impl Catalog {
     pub fn load_access(&mut self, bucket: &str, cx: &mut Context<Self>) {
         let (api, at, key) = (api(cx), self.at(bucket), bucket.to_string());
         let place = load::place(move |v: &mut Self| v.access.entry(key.clone()).or_default());
-        load::start(self, cx, place, async move { api.policy(&at).await });
+        load::start(self, cx, place, async move {
+            let ask = |at| {
+                let api = api.clone();
+                async move { api.policy(&at).await }
+            };
+            paying(at, ask).await
+        });
     }
 
     pub fn need_access(&mut self, bucket: &str, cx: &mut Context<Self>) {

@@ -19,6 +19,18 @@ fn asks_for_a_payer(e: &CloudError) -> bool {
     e.kind == ErrorKind::Invalid && e.detail.to_lowercase().contains("requester pays")
 }
 
+/// Asks, and asks again as the one who pays when the bucket wants that. An address can be opened
+/// before the list of buckets told it.
+pub async fn paying<T, F>(at: At, ask: impl Fn(At) -> F) -> Result<T, CloudError>
+where
+    F: Future<Output = Result<T, CloudError>>,
+{
+    match ask(at.clone()).await {
+        Err(e) if !at.pays && asks_for_a_payer(&e) => ask(At { pays: true, ..at }).await,
+        other => other,
+    }
+}
+
 /// Up to `most` pages from `token` on.
 pub async fn pages(
     api: Arc<dyn StorageApi>,

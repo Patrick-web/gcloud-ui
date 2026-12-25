@@ -17,6 +17,11 @@ pub enum Verb {
     /// Downloads into a private folder, and opens it there.
     Open,
     Upload,
+    Copy,
+    Move,
+    Rename,
+    Delete,
+    Class,
 }
 
 impl Verb {
@@ -25,6 +30,11 @@ impl Verb {
             Verb::Download => "Downloading",
             Verb::Open => "Opening",
             Verb::Upload => "Uploading",
+            Verb::Copy => "Copying",
+            Verb::Move => "Moving",
+            Verb::Rename => "Renaming",
+            Verb::Delete => "Deleting",
+            Verb::Class => "Changing class of",
         }
     }
 
@@ -33,6 +43,11 @@ impl Verb {
             Verb::Download => "Downloaded",
             Verb::Open => "Opened",
             Verb::Upload => "Uploaded",
+            Verb::Copy => "Copied",
+            Verb::Move => "Moved",
+            Verb::Rename => "Renamed",
+            Verb::Delete => "Deleted",
+            Verb::Class => "Changed class of",
         }
     }
 
