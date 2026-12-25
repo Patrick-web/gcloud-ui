@@ -92,8 +92,11 @@ impl Shell {
         ];
         let shell = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
-            let unsaved = |s: &Self, cx: &App| s.tools.values().any(|t| !t.unsaved(cx).is_empty());
-            if !shell.read_with(cx, |s, cx| unsaved(s, cx)).unwrap_or(false) {
+            let waits = |s: &Self, cx: &App| {
+                let mut all = s.tools.values();
+                all.any(|t| !t.unsaved(cx).is_empty() || !t.running(cx).is_empty())
+            };
+            if !shell.read_with(cx, |s, cx| waits(s, cx)).unwrap_or(false) {
                 return true;
             }
             shell.update(cx, |s, cx| s.quit(window, cx)).ok();
@@ -160,18 +163,29 @@ impl Shell {
     /// Asks first when something is not saved, in whichever project it is.
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let unsaved: Vec<String> = self.tools.values().flat_map(|t| t.unsaved(cx)).collect();
-        if unsaved.is_empty() {
-            cx.quit();
-            return;
-        }
-        let mut ask = Confirm::new("Roll back and quit?", "Roll back and quit")
+        let running: Vec<String> = self.tools.values().flat_map(|t| t.running(cx)).collect();
+        let action = match (unsaved.is_empty(), running.is_empty()) {
+            (true, true) => {
+                cx.quit();
+                return;
+            }
+            (true, false) => "Stop and quit",
+            (false, true) => "Roll back and quit",
+            (false, false) => "Roll back, stop and quit",
+        };
+        let mut ask = Confirm::new(format!("{action}?"), action)
             .cancel("Keep it open")
             .danger();
-        for line in unsaved {
-            ask = ask.text(line);
+        if !unsaved.is_empty() {
+            ask = unsaved.into_iter().fold(ask, Confirm::text);
+            ask = ask.text("These changes are not saved. Quitting undoes them.");
+        }
+        if !running.is_empty() {
+            ask = running.into_iter().fold(ask, Confirm::text);
+            ask = ask.text("Files that are complete stay. The rest is not transferred.");
         }
         let shell = cx.entity();
-        ask.text("These changes are not saved. Quitting undoes them.").ask(
+        ask.ask(
             move |_, cx| {
                 shell.update(cx, |s, cx| s.tools.values().for_each(|t| t.abandon(cx)));
                 // Lets the servers hear of it. They end it by themselves otherwise.
@@ -203,6 +217,7 @@ impl Shell {
 
     pub(super) fn go_to(&mut self, (project, tool): (String, usize), window: &mut Window, cx: &mut Context<Self>) {
         self.state.tool = tool;
+        AppState::edit_settings(cx, |s| s.last_tool = Some(TOOLS[tool].id.to_string()));
         self.open_project(&project, window, cx);
     }
 
@@ -585,6 +600,15 @@ impl Shell {
         };
         let muted = cx.theme().muted_foreground;
         let refreshing = self.current().is_some_and(|t| t.busy(cx) && t.has_data(cx));
+        // The tool on screen shows its own work better.
+        let elsewhere: Vec<_> = AppState::activities(cx)
+            .iter()
+            .filter(|a| {
+                let home = a.home.as_ref();
+                !home.is_some_and(|(p, t)| AppState::is_on_screen(cx, p, t))
+            })
+            .cloned()
+            .collect();
         StatusBar::new()
             .text_color(muted)
             .left(
@@ -619,14 +643,30 @@ impl Shell {
                                 )),
                         )
                     })
-                    .children(AppState::activities(cx).iter().map(|a| {
+                    .children(elsewhere.into_iter().map(|a| {
+                        let there = a.home.clone();
+                        let name = there.clone().map(|(project, tool)| {
+                            Button::new(("activity-home", a.id))
+                                .xsmall()
+                                .ghost()
+                                .label(a.title.clone())
+                                .accessibility_label(format!("Go to: {}", a.title))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    if let Some(at) = TOOLS.iter().position(|t| t.id == tool) {
+                                        this.go_to((project.clone(), at), window, cx);
+                                    }
+                                }))
+                        });
                         h_flex()
                             .id(("activity", a.id))
                             .test_support()
                             .role(Role::Status)
                             .aria_label(a.title.clone())
                             .gap_2()
-                            .child(a.title.clone())
+                            .map(|row| match name {
+                                Some(button) => row.child(button),
+                                None => row.child(a.title.clone()),
+                            })
                             .map(|row| match a.progress {
                                 Some(p) => row
                                     .child(Progress::new(("activity-bar", a.id)).w_20().value(p * 100.0))

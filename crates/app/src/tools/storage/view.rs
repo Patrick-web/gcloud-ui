@@ -1,12 +1,14 @@
 //! The whole tool for one project: the buckets on the left, the folder beside them.
 
+use super::ID;
 use super::actions::*;
 use super::buckets::{Buckets, BucketsEvent};
 use super::catalog::Catalog;
-use super::deeds::Deed;
+use super::deeds::{DEEDS, Deed};
 use super::details::{Details, DetailsEvent};
 use super::files::{Files, FilesEvent};
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
+use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
 use crate::ui::text::{TEXT, measure};
 use crate::ui::{self, notice, states};
@@ -20,12 +22,10 @@ use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_pane
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Focusable, Pixels, Role, Subscription, Task, TestSupportExt as _, Window, div,
-    rems,
+    App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Pixels, Role, Subscription, Task, TestSupportExt as _,
+    Window, div, rems,
 };
 use std::time::Duration;
-
-const ID: &str = "storage";
 
 pub struct StorageView {
     pub(super) project: String,
@@ -36,6 +36,7 @@ pub struct StorageView {
     pub(super) buckets: Entity<Buckets>,
     pub(super) files: Entity<Files>,
     pub(super) details: Entity<Details>,
+    pub(super) transfers: Entity<Transfers>,
     search: Entity<InputState>,
     /// Waits until the typing pauses.
     typing: Option<Task<()>>,
@@ -64,6 +65,10 @@ impl StorageView {
             let catalog = catalog.clone();
             cx.new(|cx| Details::new(catalog, window, cx))
         };
+        let transfers = {
+            let project = project.clone();
+            cx.new(|_| Transfers::new(project, window))
+        };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search this folder"));
         let subscriptions = vec![
             cx.observe(&catalog, |_, _, cx| cx.notify()),
@@ -87,6 +92,8 @@ impl StorageView {
             cx.subscribe_in(&files, window, Self::on_files),
             cx.observe(&details, |_, _, cx| cx.notify()),
             cx.subscribe_in(&details, window, Self::on_details),
+            cx.observe(&transfers, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&transfers, window, Self::on_transfers),
             cx.subscribe_in(&search, window, Self::on_search),
         ];
         let mut this = Self {
@@ -98,6 +105,7 @@ impl StorageView {
             buckets,
             files,
             details,
+            transfers,
             search,
             typing: None,
             panes: cx.new(|_| ResizableState::default()),
@@ -273,6 +281,28 @@ impl StorageView {
         }
     }
 
+    fn on_transfers(
+        &mut self,
+        _: &Entity<Transfers>,
+        event: &TransfersEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let TransfersEvent::Changed(buckets) = event;
+        self.changed(buckets, window, cx);
+    }
+
+    /// Files of these buckets may be other ones: nothing old is shown for them.
+    fn changed(&mut self, buckets: &[String], _: &mut Window, cx: &mut Context<Self>) {
+        let here = buckets.contains(&self.spot(cx).place.bucket);
+        self.files.update(cx, |f, cx| {
+            f.forget_others();
+            if here {
+                f.reload(cx);
+            }
+        });
+    }
+
     fn fill_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.memory.details {
             let picked = self.files.read(cx).picked(cx);
@@ -339,7 +369,9 @@ impl StorageView {
                 (_, Some(_)) => self.open_details(window, cx),
                 _ => {}
             },
-            Deed::Download | Deed::OpenElsewhere => {}
+            Deed::Download => self.download(picked, None, window, cx),
+            Deed::DownloadTo => self.choose_folder(picked, window, cx),
+            Deed::OpenElsewhere => self.open_elsewhere(picked, window, cx),
             Deed::CopyAddress => {
                 let bucket = &self.spot(cx).place.bucket;
                 let mut all: Vec<String> = picked.folders.iter().map(|f| format!("gs://{bucket}/{f}")).collect();
@@ -562,12 +594,26 @@ impl StorageView {
     }
 
     fn render_head(&self, room: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let picked = self.files.read(cx).picked(cx);
         let theme = cx.theme();
         let (muted, warning) = (theme.muted_foreground, theme.warning);
         let bucket = self.spot(cx).place.bucket.clone();
         let catalog = self.catalog.read(cx);
         let public = catalog.is_public(&bucket);
         let pays = catalog.at(&bucket).pays;
+        let wide = room > 48.;
+        let can_download = picked.is_readable();
+        let can_upload = self.can_upload(cx);
+        let action = |id: &'static str, icon, label: &'static str, on: bool| {
+            Button::new(id)
+                .outline()
+                .small()
+                .icon(icon)
+                .accessibility_label(label)
+                .when(wide, |b| b.label(label))
+                .disabled(!on)
+        };
+        let view = cx.entity();
         let arrow = |id: &'static str, icon, label: &'static str, on: bool| {
             Button::new(id)
                 .ghost()
@@ -604,7 +650,7 @@ impl StorageView {
                     .tooltip_with_action("Forward", &Forward, Some("Storage"))
                     .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
             )
-            .child(self.render_way(room - 14., cx))
+            .child(self.render_way(room - if wide { 27. } else { 18. }, cx))
             .when(public, |row| {
                 row.child(mark("public", IconName::Globe, "Public".into(), warning))
             })
@@ -612,6 +658,39 @@ impl StorageView {
                 let text = format!("{} pays for requests", self.project);
                 row.child(mark("payer", IconName::CreditCard, text, muted))
             })
+            .child(div().w_1())
+            .child(
+                action("download", IconName::Download, "Download", can_download)
+                    .tooltip_with_action("Download the selected rows", &Download, Some("Storage"))
+                    .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Download, window, cx))),
+            )
+            .child(
+                action("upload", IconName::Upload, "Upload", can_upload)
+                    .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
+                    .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx))),
+            )
+            .child(
+                Button::new("more-actions")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Ellipsis)
+                    .accessibility_label("More actions")
+                    .tooltip("More actions for the selected rows")
+                    .disabled(picked.is_empty())
+                    .dropdown_menu(move |menu, _, _| {
+                        let mut first = true;
+                        DEEDS.iter().filter(|d| (d.fits)(&picked)).fold(menu, |menu, d| {
+                            let (view, deed) = (view.clone(), d.deed);
+                            let menu = if d.part && !first { menu.separator() } else { menu };
+                            first = false;
+                            menu.item(
+                                PopupMenuItem::new(d.label)
+                                    .icon(d.icon)
+                                    .on_click(move |_, window, cx| view.update(cx, |v, cx| v.do_it(deed, window, cx))),
+                            )
+                        })
+                    }),
+            )
     }
 
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -677,6 +756,23 @@ impl StorageView {
         )
     }
 
+    /// The table, which also takes files that are dropped on it.
+    fn render_files(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (primary, can) = (cx.theme().primary, self.can_upload(cx));
+        div()
+            .id("drop-here")
+            .test_support()
+            .flex_1()
+            .min_h_0()
+            .when(can, |area| {
+                area.drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(primary.opacity(0.08)))
+                    .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                        this.ask_upload(paths.paths().to_vec(), window, cx)
+                    }))
+            })
+            .child(self.files.clone())
+    }
+
     fn render_work(&self, room: f32, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         if !self.has_place(cx) {
             return self.render_start(cx).into_any_element();
@@ -686,8 +782,7 @@ impl StorageView {
             .min_w_0()
             .child(self.render_head(room, cx))
             .when(self.spot(cx).sheet == Sheet::Files, |col| {
-                col.child(self.render_tools(cx))
-                    .child(div().flex_1().min_h_0().child(self.files.clone()))
+                col.child(self.render_tools(cx)).child(self.render_files(cx))
             })
             .into_any_element()
     }
@@ -701,7 +796,9 @@ impl Focusable for StorageView {
 
 impl Render for StorageView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = v_flex()
+        let transfers = Some(self.transfers.clone()).filter(|t| !t.read(cx).is_empty());
+        let panes = self.render_panes(window, cx);
+        v_flex()
             .id("storage")
             .key_context("Storage")
             .track_focus(&self.focus)
@@ -715,20 +812,30 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &Forward, window, cx| this.step(false, window, cx)))
             .on_action(cx.listener(|this, _: &ToggleDetails, window, cx| this.toggle_details(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleWhole, window, cx| this.toggle_whole(window, cx)))
+            .on_action(cx.listener(|this, _: &Download, window, cx| this.do_it(Deed::Download, window, cx)))
+            .on_action(cx.listener(|this, _: &DownloadTo, window, cx| this.do_it(Deed::DownloadTo, window, cx)))
+            .on_action(cx.listener(|this, _: &Upload, window, cx| this.choose_uploads(window, cx)))
             .on_action(cx.listener(|this, _: &CopyAddress, window, cx| this.do_it(Deed::CopyAddress, window, cx)))
             // From the search box into what it found.
             .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.focus_files(window, cx)))
-            .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)));
+            .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
+            .child(div().flex_1().min_h_0().child(panes))
+            .children(transfers)
+    }
+}
+
+impl StorageView {
+    fn render_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let rem = window.rem_size();
         let room = window.viewport_size().width / rem;
         let shown = self.memory.details && self.has_place(cx) && self.spot(cx).sheet == Sheet::Files;
         // Without room for all of it the details cover the files, and with a little more only the buckets go.
         if shown && (self.details.read(cx).whole || room < 56.) {
-            return root.child(self.details.clone());
+            return self.details.clone().into_any_element();
         }
         let buckets = self.memory.buckets && !(shown && room < 76.);
         if !buckets && !shown {
-            return root.child(self.render_work(room - 5., cx));
+            return self.render_work(room - 5., cx);
         }
         if self.laid_out != (rem, buckets, shown) {
             // The panes keep pixels, and larger text needs a wider list.
@@ -742,41 +849,40 @@ impl Render for StorageView {
         let work = self.render_work(left, cx);
         let view = cx.entity().downgrade();
         let px = |w: f32| rems(w).to_pixels(rem);
-        root.child(
-            h_resizable("storage-panes")
-                .with_state(&self.panes)
-                .when(buckets, |panes| {
-                    panes.child(
-                        resizable_panel()
-                            .fixed()
-                            .size(px(list))
-                            .size_range(px(13.)..px(32.))
-                            .child(self.buckets.clone()),
-                    )
+        h_resizable("storage-panes")
+            .with_state(&self.panes)
+            .when(buckets, |panes| {
+                panes.child(
+                    resizable_panel()
+                        .fixed()
+                        .size(px(list))
+                        .size_range(px(13.)..px(32.))
+                        .child(self.buckets.clone()),
+                )
+            })
+            .child(resizable_panel().child(work))
+            .when(shown, |panes| {
+                panes.child(
+                    resizable_panel()
+                        .fixed()
+                        .size(px(beside))
+                        .size_range(px(20.)..px(80.))
+                        .child(self.details.clone()),
+                )
+            })
+            .on_resize(move |state, window, cx| {
+                let sizes: Vec<f32> = state.read(cx).sizes().iter().map(|w| *w / window.rem_size()).collect();
+                view.update(cx, |this, cx| {
+                    if let Some(w) = sizes.first().filter(|_| buckets) {
+                        this.memory.buckets_width = *w;
+                    }
+                    if let Some(w) = sizes.last().filter(|_| shown) {
+                        this.memory.details_width = *w;
+                    }
+                    this.save(cx);
                 })
-                .child(resizable_panel().child(work))
-                .when(shown, |panes| {
-                    panes.child(
-                        resizable_panel()
-                            .fixed()
-                            .size(px(beside))
-                            .size_range(px(20.)..px(80.))
-                            .child(self.details.clone()),
-                    )
-                })
-                .on_resize(move |state, window, cx| {
-                    let sizes: Vec<f32> = state.read(cx).sizes().iter().map(|w| *w / window.rem_size()).collect();
-                    view.update(cx, |this, cx| {
-                        if let Some(w) = sizes.first().filter(|_| buckets) {
-                            this.memory.buckets_width = *w;
-                        }
-                        if let Some(w) = sizes.last().filter(|_| shown) {
-                            this.memory.details_width = *w;
-                        }
-                        this.save(cx);
-                    })
-                    .ok();
-                }),
-        )
+                .ok();
+            })
+            .into_any_element()
     }
 }

@@ -1,0 +1,233 @@
+//! Files on their way in and out: where they go, and the question before an upload.
+
+use super::catalog::api;
+use super::deeds::Picked;
+use super::jobs::{Verb, downloads};
+use super::preview::shelf;
+use super::transfers::Order;
+use super::view::StorageView;
+use crate::shell::questions;
+use crate::state::AppState;
+use crate::ui::prompt::Confirm;
+use crate::ui::{disk, notice};
+use cloud_core::storage::place::leaf;
+use cloud_core::storage::{local, words};
+use cloud_gcp::storage::jobs::{Work, everything, files_on_disk};
+use cloud_gcp::storage::{At, Show};
+use gpui_kit::{App, AppContext as _, Context, Window};
+use std::path::{Path, PathBuf};
+
+/// The chosen folder as one would say it: "Downloads", or the whole path.
+fn folder_name(dir: &Path) -> String {
+    dir.file_name()
+        .map_or_else(|| dir.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// The first names, and how many more there are.
+pub fn some_names<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
+    const MOST: usize = 12;
+    let more = names.len().saturating_sub(MOST);
+    let mut lines: Vec<String> = names.take(MOST).map(str::to_string).collect();
+    if more > 0 {
+        lines.push(format!("and {more} more"));
+    }
+    lines.join("\n")
+}
+
+impl StorageView {
+    /// False when the question to switch editing on has to be answered first.
+    pub(super) fn may_change(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if AppState::can_edit(cx, &self.project) {
+            return true;
+        }
+        questions::switch_editing_on(self.project.clone(), self.project.clone(), window, cx);
+        false
+    }
+
+    pub(super) fn at(&self, cx: &App) -> At {
+        self.catalog.read(cx).at(&self.spot(cx).place.bucket)
+    }
+
+    // Out
+
+    pub(super) fn download(
+        &mut self,
+        picked: Picked,
+        to: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if picked.is_empty() {
+            notice::warn("Select what to download first", window, cx);
+            return;
+        }
+        if !picked.is_readable() {
+            notice::warn("Restore deleted files first, then download them", window, cx);
+            return;
+        }
+        let dir = to.unwrap_or_else(|| disk::whole_path(&disk::downloads(cx)));
+        let (api, at) = (api(cx), self.at(cx));
+        let base = self.spot(cx).place.folder.clone();
+        let one = picked.one_file().is_some();
+        let what = picked.name();
+        // One thing is shown itself, several are shown in their folder.
+        let show = match (one, &picked.folders[..]) {
+            (true, _) => dir.join(local::path_for(&what)),
+            (false, [_]) if picked.files.is_empty() => dir.join(local::path_for(&what)),
+            _ => dir.clone(),
+        };
+        let order = Order {
+            verb: Verb::Download,
+            what: format!("{} to {}", what.trim_end_matches('/'), folder_name(&dir)),
+            buckets: vec![],
+            folder: Some(show),
+            prepare: Box::new(move |meter| {
+                Box::pin(async move {
+                    let mut all = picked.files;
+                    for folder in &picked.folders {
+                        all.extend(everything(api.as_ref(), &at, folder, Show::Live, &meter).await?);
+                    }
+                    Ok(downloads(&at, all, &base, one, &dir))
+                })
+            }),
+        };
+        self.transfers.update(cx, |t, cx| t.start(order, cx));
+    }
+
+    pub(super) fn choose_folder(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+        if !picked.is_readable() {
+            self.download(picked, None, window, cx);
+            return;
+        }
+        let answer = disk::pick(false, true, false, "Download here", cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(paths) = answer.await else {
+                return;
+            };
+            let Some(dir) = paths.into_iter().next() else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| {
+                // The next download goes there too.
+                disk::remember_downloads(&dir, cx);
+                this.download(picked, Some(dir), window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Downloads one file into a private folder and opens it with the app the Mac has for it.
+    pub(super) fn open_elsewhere(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(object) = picked.one_file().filter(|_| picked.is_readable()).cloned() else {
+            return;
+        };
+        let dir = match shelf(cx).and_then(|s| tempfile::Builder::new().tempdir_in(s)) {
+            Ok(dir) => dir.keep(),
+            Err(e) => {
+                notice::failed(format!("This Mac has no room to open the file: {e}"), window, cx);
+                return;
+            }
+        };
+        let at = self.at(cx);
+        let work = downloads(&at, vec![object], "", true, &dir);
+        let path = work.first().map(|w| PathBuf::from(w.goes_to()));
+        let order = Order {
+            verb: Verb::Open,
+            what: picked.name(),
+            buckets: vec![],
+            folder: path,
+            prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
+        };
+        self.transfers.update(cx, |t, cx| t.start(order, cx));
+    }
+
+    // In
+
+    pub(super) fn can_upload(&self, cx: &App) -> bool {
+        self.has_place(cx) && !self.spot(cx).deleted
+    }
+
+    pub(super) fn choose_uploads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_upload(cx) {
+            notice::warn("Open the folder to upload into first", window, cx);
+            return;
+        }
+        if !self.may_change(window, cx) {
+            return;
+        }
+        let answer = disk::pick(true, true, true, "Choose", cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if let Some(paths) = answer.await {
+                this.update_in(cx, |this, window, cx| this.ask_upload(paths, window, cx))
+                    .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Says what goes where before anything is sent.
+    pub(super) fn ask_upload(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.may_change(window, cx) {
+            return;
+        }
+        let place = self.spot(cx).place.clone();
+        let at = self.at(cx);
+        let folder = place.folder.clone();
+        let look = cx.background_spawn(async move { files_on_disk(&paths, &folder) });
+        cx.spawn_in(window, async move |this, cx| {
+            let found = look.await;
+            this.update_in(cx, |this, window, cx| {
+                let files = match found {
+                    Ok(files) if files.is_empty() => {
+                        notice::warn("There are no files in it", window, cx);
+                        return;
+                    }
+                    Ok(files) => files,
+                    Err(e) => {
+                        notice::failed(format!("The files could not be read: {e}"), window, cx);
+                        return;
+                    }
+                };
+                let size = files.iter().map(|(_, size, _)| size).sum();
+                let what = match &files[..] {
+                    [(_, _, name)] => leaf(name).to_string(),
+                    all => cloud_core::format::plural(all.len() as i128, "file", "files"),
+                };
+                let names = some_names(files.iter().map(|(_, _, name)| &name[place.folder.len()..]));
+                let work: Vec<Work> = files
+                    .into_iter()
+                    .map(|(from, size, name)| Work::Upload {
+                        at: at.clone(),
+                        from,
+                        size,
+                        name,
+                    })
+                    .collect();
+                let transfers = this.transfers.clone();
+                let (count, bucket) = (work.len(), place.bucket.clone());
+                Confirm::new(format!("Upload {}?", words::amount(count, size)), "Upload")
+                    .text(format!("To {}", place.gs()))
+                    .code(names)
+                    .text("A file whose name exists there already is not replaced: you are asked about it.")
+                    .ask(
+                        move |_, cx| {
+                            let work = work.clone();
+                            let order = Order {
+                                verb: Verb::Upload,
+                                what: format!("{what} to {}", place.gs()),
+                                buckets: vec![bucket.clone()],
+                                folder: None,
+                                prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
+                            };
+                            transfers.update(cx, |t, cx| t.start(order, cx));
+                        },
+                        window,
+                        cx,
+                    );
+            })
+            .ok();
+        })
+        .detach();
+    }
+}

@@ -1,0 +1,42 @@
+# Files on their way in and out, and what needs a decision.
+!project northwind-prod-4481
+!pick site/index.html=<h1>Harbour</h1> site/css/main.css=body{} notes.txt=hello berth-prices.pdf=mine
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-data-lake-raw/models/berth-forecast.bin
+key enter
+!until 10 label:"berth-forecast.bin"
+wait 300
+!photo storage/toolbar
+!fault alt=media slow=60000
+key cmd-d
+wait 1200
+!photo storage/transfer-running
+click label:"Cancel"
+!faults
+wait 300
+!fault berth-prices.pdf?alt=media forbidden 1
+key cmd-f
+type gs://northwind-media-assets/docs/berth-prices.pdf
+key enter
+!until 10 label:"berth-prices.pdf"
+wait 500
+key cmd-a
+wait 200
+key cmd-d
+!until 10 label:"Try again"
+wait 300
+!photo storage/transfer-failed
+key cmd-u
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+key cmd-u
+!until 10 id:confirm-ok
+!photo storage/upload-question
+click id:confirm-ok
+!until 10 label:"Replace"
+wait 500
+!photo storage/transfer-existing

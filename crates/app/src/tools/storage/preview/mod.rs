@@ -43,7 +43,8 @@ struct Shelf(Option<tempfile::TempDir>);
 
 impl gpui_kit::Global for Shelf {}
 
-fn shelf(cx: &mut App) -> std::io::Result<PathBuf> {
+/// A private folder that is removed when the app quits.
+pub(super) fn shelf(cx: &mut App) -> std::io::Result<PathBuf> {
     if !cx.has_global::<Shelf>() {
         cx.set_global(Shelf(Some(tempfile::Builder::new().prefix("gcloud-ui-").tempdir()?)));
         cx.on_app_quit(|cx| {

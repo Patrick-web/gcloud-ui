@@ -37,7 +37,11 @@ pub trait Tool {
     fn unsaved(&self, cx: &App) -> Vec<String>;
     /// How long the oldest change waits to be saved.
     fn unsaved_for(&self, cx: &App) -> Option<Duration>;
-    /// Gives up what is not saved, before the app quits.
+    /// Work that quitting would break off, one line each.
+    fn running(&self, _cx: &App) -> Vec<String> {
+        vec![]
+    }
+    /// Gives up what is not saved and stops what runs, before the app quits.
     fn abandon(&self, cx: &mut App);
     /// Resources and actions for the palette.
     fn palette(&self, cx: &App) -> Vec<PaletteEntry>;

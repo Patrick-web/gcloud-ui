@@ -19,6 +19,8 @@ pub struct Activity {
     pub title: SharedString,
     /// 0 to 1, or `None` when the end is not known.
     pub progress: Option<f32>,
+    /// The project and the tool that show more of it.
+    pub home: Option<(String, &'static str)>,
 }
 
 pub struct AppState {
@@ -134,7 +136,7 @@ impl AppState {
         &cx.global::<Self>().activities
     }
 
-    pub fn start_activity(cx: &mut App, title: impl Into<SharedString>) -> u64 {
+    pub fn start_activity(cx: &mut App, title: impl Into<SharedString>, home: Option<(String, &'static str)>) -> u64 {
         let title = title.into();
         cx.update_global::<Self, _>(|s, _| {
             let id = s.next_activity;
@@ -143,6 +145,7 @@ impl AppState {
                 id,
                 title,
                 progress: None,
+                home,
             });
             id
         })
@@ -154,6 +157,12 @@ impl AppState {
                 a.progress = Some(progress.clamp(0.0, 1.0));
             }
         });
+    }
+
+    /// Whether the user is looking at this tool in this project.
+    pub fn is_on_screen(cx: &App, project: &str, tool: &str) -> bool {
+        let s = Self::settings(cx);
+        s.last_project.as_deref() == Some(project) && s.last_tool.as_deref() == Some(tool)
     }
 
     pub fn end_activity(cx: &mut App, id: u64) {

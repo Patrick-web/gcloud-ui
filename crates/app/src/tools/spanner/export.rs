@@ -3,7 +3,7 @@
 use super::catalog::api;
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::{self, notice};
+use crate::ui::{self, disk, notice};
 use cloud_core::format::{count, plural};
 use cloud_core::spanner::cell::{Field, for_export, row_for_export};
 use cloud_core::spanner::export::{Format, Writer};
@@ -19,7 +19,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, PathPromptOptions, Role, SharedString, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Context, Entity, Role, SharedString, TestSupportExt as _, Window, div, rems};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -312,10 +312,7 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
             }
         })
         .collect();
-    let folder = AppState::settings(cx)
-        .download_folder
-        .clone()
-        .unwrap_or_else(|| "~/Downloads".to_string());
+    let folder = disk::downloads(cx);
     let question = cx.new(|cx| Question {
         all: false,
         format: exporter.read(cx).format,
@@ -342,11 +339,7 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
 
 impl Question {
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let folder = PathBuf::from(self.folder.read(cx).value().trim());
-        let folder = match folder.strip_prefix("~") {
-            Ok(rest) => std::env::home_dir().unwrap_or_default().join(rest),
-            Err(_) => folder,
-        };
+        let folder = disk::whole_path(&self.folder.read(cx).value());
         let name = self.name.read(cx).value().trim().to_string();
         let wrong = if name.is_empty() || name.contains('/') {
             Some("Type a name for the file, without a slash".to_string())
@@ -373,15 +366,10 @@ impl Question {
     }
 
     fn choose_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Choose".into()),
-        });
+        let answer = disk::pick(false, true, false, "Choose", cx);
         let folder = self.folder.clone();
         cx.spawn_in(window, async move |_, cx| {
-            if let Ok(Ok(Some(paths))) = answer.await
+            if let Some(paths) = answer.await
                 && let Some(p) = paths.first()
             {
                 let text = p.to_string_lossy().to_string();

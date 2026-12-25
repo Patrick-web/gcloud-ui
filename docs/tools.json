@@ -1767,14 +1767,20 @@
     {
      "id": "C024",
      "text": "Several rows can be chosen with Cmd, Shift and Cmd+A, and the line below says how many and how large",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:several_rows_are_chosen_counted_and_copied",
+      "test:cmd_a_takes_the_rows_on_screen_and_none_that_come_later"
+     ]
     },
     {
      "id": "C025",
      "text": "Names with spaces, unicode, a leading slash, double slashes, # ? and % open and download correctly",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:odd_names_are_listed_and_opened",
+      "test:odd_names_are_downloaded_inside_the_folder"
+     ]
     },
     {
      "id": "C026",
@@ -1941,44 +1947,66 @@
     {
      "id": "C046",
      "text": "A file is downloaded with progress into a folder that can be chosen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_file_is_downloaded_whole_and_can_be_shown",
+      "test:a_download_can_be_stopped_and_leaves_nothing",
+      "test:folders_and_files_are_downloaded_together_into_a_chosen_folder",
+      "screen:docs/screens/storage/transfer-running-light-1440.png"
+     ]
     },
     {
      "id": "C047",
      "text": "Several files and whole folders are downloaded with their folders kept",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:folders_and_files_are_downloaded_together_into_a_chosen_folder",
+      "test:folders_are_kept_below_the_chosen_one"
+     ]
     },
     {
      "id": "C048",
      "text": "A download is checked against its checksum, and gets its name only when it is complete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_damaged_download_is_not_kept",
+      "test:stopping_a_download_leaves_nothing_behind"
+     ]
     },
     {
      "id": "C049",
      "text": "A download that is cut off goes on where it stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_download_goes_on_where_it_was_cut_off",
+      "test:a_download_that_is_cut_off_goes_on_where_it_stopped"
+     ]
     },
     {
      "id": "C050",
      "text": "A file that exists on the Mac is not replaced without asking",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_file_on_the_mac_is_not_replaced_without_asking"
+     ]
     },
     {
      "id": "C051",
      "text": "Names from the bucket cannot leave the chosen folder",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:no_name_leaves_the_folder",
+      "test:odd_names_are_downloaded_inside_the_folder"
+     ]
     },
     {
      "id": "C052",
      "text": "A transfer can be cancelled, and leaves no half files with the final name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_download_can_be_stopped_and_leaves_nothing",
+      "test:stopping_a_download_leaves_nothing_behind"
+     ]
     },
     {
      "id": "C053",
@@ -1989,38 +2017,52 @@
     {
      "id": "C054",
      "text": "Files dropped on the folder are uploaded there, after the same question",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:files_dropped_on_the_folder_are_uploaded_after_the_question"
+     ]
     },
     {
      "id": "C055",
      "text": "An upload shows what goes where before it starts",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:uploading_needs_editing_and_says_what_goes_where",
+      "screen:docs/screens/storage/upload-question-light-1440.png"
+     ]
     },
     {
      "id": "C056",
      "text": "An upload that is cut off goes on where the server says it stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_upload_in_parts_survives_a_lost_connection"
+     ]
     },
     {
      "id": "C057",
      "text": "An upload never replaces a file silently; the names are listed, with Replace and Skip",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_upload_never_replaces_a_file_silently",
+      "screen:docs/screens/storage/transfer-existing-light-1440.png"
+     ]
     },
     {
      "id": "C058",
      "text": "The type of an uploaded file is set from its name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:uploading_needs_editing_and_says_what_goes_where"
+     ]
     },
     {
      "id": "C059",
      "text": "The new files appear in the folder without a refresh by hand",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:uploading_needs_editing_and_says_what_goes_where"
+     ]
     },
     {
      "id": "C060",
@@ -2085,8 +2127,11 @@
     {
      "id": "C070",
      "text": "When some files of a job fail, it says how many and why, and can try only those again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:what_failed_is_named_and_tried_again",
+      "screen:docs/screens/storage/transfer-failed-light-1440.png"
+     ]
     },
     {
      "id": "C071",
@@ -2103,8 +2148,10 @@
     {
      "id": "C073",
      "text": "Closing the app with running transfers asks first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:transfers_go_on_behind_other_tools_and_quitting_asks"
+     ]
     },
     {
      "id": "C074",

@@ -5,10 +5,13 @@ mod deeds;
 mod details;
 mod facts;
 mod files;
+mod jobs;
 mod offers;
 pub mod preview;
 mod reads;
 mod state;
+mod transfers;
+mod upload;
 mod view;
 
 use super::{Tool, ToolInfo};
@@ -18,8 +21,10 @@ use gpui_kit::{AnyView, App, AppContext as _, Entity, Subscription, Window};
 use std::time::Duration;
 use view::StorageView;
 
+const ID: &str = "storage";
+
 pub const INFO: ToolInfo = ToolInfo {
-    id: "storage",
+    id: ID,
     name: "Cloud Storage",
     icon: IconName::Archive,
     open: |project, window, cx| {
@@ -65,7 +70,14 @@ impl Tool for Storage {
         None
     }
 
-    fn abandon(&self, _: &mut App) {}
+    fn running(&self, cx: &App) -> Vec<String> {
+        self.0.read(cx).transfers.read(cx).running()
+    }
+
+    fn abandon(&self, cx: &mut App) {
+        let transfers = self.0.read(cx).transfers.clone();
+        transfers.update(cx, |t, cx| t.stop_all(cx));
+    }
 
     fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
         self.0.read(cx).palette(&self.0, cx)

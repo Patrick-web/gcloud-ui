@@ -10,9 +10,7 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    App, Context, Entity, PathPromptOptions, Role, SharedString, Subscription, TestSupportExt as _, Window, div, rems,
-};
+use gpui_kit::{App, Context, Entity, Role, SharedString, Subscription, TestSupportExt as _, Window, div, rems};
 use std::path::PathBuf;
 
 pub struct ReadAs {
@@ -83,15 +81,10 @@ impl ReadAs {
     }
 
     fn choose_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Read the types".into()),
-        });
+        let answer = crate::ui::disk::pick(true, false, false, "Read the types", cx);
         self.wrong = None;
         cx.spawn_in(window, async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = answer.await
+            if let Some(paths) = answer.await
                 && let Some(path) = paths.into_iter().next()
             {
                 this.update(cx, |this, cx| this.use_file(path, cx)).ok();

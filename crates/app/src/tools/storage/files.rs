@@ -978,6 +978,7 @@ impl Render for Files {
             .text_sm()
             .on_action(cx.listener(|_, _: &OpenCursor, _, cx| cx.emit(FilesEvent::Do(Deed::Open))))
             .on_action(cx.listener(|this, _: &CopyCell, _, cx| this.copy_rows(cx)))
+            .on_action(cx.listener(|this, _: &SelectLoaded, _, cx| this.select_all(cx)))
             .children(stale)
             .child(
                 div()

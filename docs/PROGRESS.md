@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Cloud Storage, step 4 "Build test-first".
 
-**Just finished:** the client with its file jobs, the stand-in data, browsing and searching, and the details panel with every preview (pictures, text, JSON, CSV, PDF, sound, film).
+**Just finished:** the client with its file jobs, the stand-in data, browsing and searching, the details panel with every preview, and transfers (download, upload, dropping files, the strip, the question on quitting). The transfers are written but NOT committed yet: the last full test and lint run was stopped halfway.
 
-**Next action:** transfers (download, upload, their strip), then copy, move, rename and delete, then metadata, links, versions and bucket settings. The plan is `docs/tools/storage.md`.
+**Next action:** run all app tests and the lint, take the transfer photos again (`scripts/drive/storage-transfers.txt`; reasons of a failure wrap now), record the evidence for C024, C025, C039, C046 to C059, C072 to C074, and commit. Then the question before copy, move, rename and delete (a new file `ask.rs`: counts first, checks the target, asks for the name in production; changing a storage class needs a condition on the generation in `rewrite`), then metadata, links, versions and bucket settings. The plan is `docs/tools/storage.md`.
 
 `scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 

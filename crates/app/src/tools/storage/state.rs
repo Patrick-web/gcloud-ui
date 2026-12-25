@@ -7,7 +7,6 @@ use cloud_gcp::storage::{Listing, Show};
 use gpui_kit::SharedString;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
-use std::path::PathBuf;
 
 /// Sorting needs every row. More than this would take too long to load and to hold.
 pub const MOST: usize = 100_000;
@@ -122,7 +121,6 @@ pub struct Memory {
     pub buckets_width: f32,
     pub details: bool,
     pub details_width: f32,
-    pub downloads: Option<PathBuf>,
 }
 
 impl Default for Memory {
@@ -134,7 +132,6 @@ impl Default for Memory {
             buckets_width: 17.,
             details: false,
             details_width: 26.,
-            downloads: None,
         }
     }
 }
@@ -302,10 +299,6 @@ impl Rows {
             "" => leaf(name),
             rest => rest,
         }
-    }
-
-    pub fn files(&self) -> &[File] {
-        &self.files
     }
 
     /// The line below the table.

@@ -1,5 +1,6 @@
 //! What Cmd+K offers of this tool: its buckets, the places visited lately, and its commands.
 
+use super::deeds::DEEDS;
 use super::state::{Spot, go_to};
 use super::view::StorageView;
 use crate::state::PaletteEntry;
@@ -72,6 +73,7 @@ impl StorageView {
                 |v, window, cx| v.focus_search(Some(true), window, cx),
             );
         }
+        self.offer_deeds(&mut out, cx);
         for b in self.catalog.read(cx).list() {
             out.place(
                 b.name.clone(),
@@ -81,6 +83,40 @@ impl StorageView {
             );
         }
         out.list
+    }
+
+    /// What fits the selected rows, and what always does.
+    fn offer_deeds(&self, out: &mut Offers, cx: &App) {
+        let picked = self.files.read(cx).picked(cx);
+        if !picked.is_empty() {
+            for d in DEEDS.iter().filter(|d| (d.fits)(&picked)) {
+                let deed = d.deed;
+                out.add(d.label, picked.name(), d.icon, d.keys, move |v, window, cx| {
+                    v.do_it(deed, window, cx)
+                });
+            }
+        }
+        if self.can_upload(cx) {
+            let here = self.spot(cx).place.gs();
+            out.add(
+                "Upload files or folders",
+                here,
+                IconName::Upload,
+                Some("cmd-u"),
+                Self::choose_uploads,
+            );
+        }
+        let transfers = self.transfers.read(cx);
+        if !transfers.running().is_empty() {
+            out.add("Stop every transfer", "", IconName::CircleX, None, |v, _, cx| {
+                v.transfers.update(cx, |t, cx| t.stop_all(cx))
+            });
+        }
+        if transfers.has_finished() {
+            out.add("Clear the finished transfers", "", IconName::X, None, |v, _, cx| {
+                v.transfers.update(cx, |t, cx| t.clear_finished(cx))
+            });
+        }
     }
 
     /// `gs://…` and the web addresses of Cloud Storage.

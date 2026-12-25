@@ -18,6 +18,7 @@ Lines are driver commands (https://gpui-kit.com/docs/driver.md), or one of these
   !slowlogin <seconds>       how long the made-up browser login takes, from the next start
   !project <id>              open this project at the start (only before the first other line)
   !production <id>           mark it as production from the start
+  !pick <name=content>...    what "choose files" answers with, instead of the dialog of the Mac
   !restart                   quit the app and start it again with the same settings
 
 The screenshots go to docs/screens. Build first: scripts/build-drive.sh
@@ -52,7 +53,10 @@ class Run:
         data.mkdir(exist_ok=True)
         if self.settings and not (data / "settings.json").exists():
             (data / "settings.json").write_text(json.dumps(self.settings))
+        for name in ("Downloads", "picked"):
+            (self.dir / name).mkdir(exist_ok=True)
         env = dict(os.environ, GCLOUD_UI_ENDPOINT=self.url, GCLOUD_UI_DATA_DIR=str(data),
+                   GCLOUD_UI_DOWNLOADS=str(self.dir / "Downloads"), GCLOUD_UI_PICK=str(self.dir / "picked"),
                    GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="1440x900")
         if self.gcloud:
             env["GCLOUD_UI_GCLOUD"] = str(self.gcloud)
@@ -175,6 +179,14 @@ class Run:
             self.settings.setdefault("recents", []).insert(0, rest)
         elif word == "production":
             self.settings.setdefault("projects", {})[rest] = {"production": True}
+        elif word == "pick":
+            shutil.rmtree(self.dir / "picked", ignore_errors=True)
+            (self.dir / "picked").mkdir()
+            for part in rest.split():
+                name, _, content = part.partition("=")
+                path = self.dir / "picked" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
         elif word == "restart":
             self.quit()
             self.start()

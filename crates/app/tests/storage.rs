@@ -18,7 +18,10 @@ const LIST: &str = "/o?";
 fn settings(project: &str, spot: serde_json::Value) -> Settings {
     let mut s = settings_for(project);
     s.last_tool = Some("storage".into());
+    // Never into the real Downloads folder.
+    let downloads = tempfile::tempdir().unwrap().keep();
     s.set_tool_state(project, "storage", json!({"spot": spot}));
+    s.download_folder = Some(downloads.display().to_string());
     s
 }
 
@@ -60,13 +63,6 @@ fn chosen(ui: &mut Ui) -> Vec<String> {
         let on = rows.iter().filter(|r| r.selected() == Some(true));
         on.filter_map(|r| r.label().map(str::to_string)).collect()
     })
-}
-
-/// The folder on screen, as an address.
-fn way(ui: &mut Ui) -> String {
-    ui.find("way")
-        .and_then(|e| e.label().map(str::to_string))
-        .unwrap_or_default()
 }
 
 fn foot(ui: &mut Ui) -> String {
@@ -827,4 +823,334 @@ fn a_bucket_that_charges_the_reader_works_and_says_who_pays(cx: &mut TestAppCont
     let mut ui = folder("northwind-partner-exchange", "", cx);
     assert_eq!(names(&mut ui), ["inbox/", "outbox/"]);
     ui.until_label("northwind-prod-4481 pays for requests");
+}
+
+// Transfers
+
+/// The folder of this test that downloads go to.
+fn downloads(ui: &mut Ui) -> std::path::PathBuf {
+    let s = ui.settings();
+    s.download_folder.unwrap().into()
+}
+
+fn on_disk(dir: &std::path::Path) -> Vec<String> {
+    let mut out = vec![];
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            match e.path().is_dir() {
+                true => todo.push(e.path()),
+                false => out.push(e.path().strip_prefix(dir).unwrap().display().to_string()),
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Cmd and a click: one more row.
+fn add(ui: &mut Ui, name: &str) {
+    use gpui_kit::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput};
+    ui.with(|w, cx| {
+        let rows = w.find_all_by_role(Role::Row);
+        let row = rows.iter().find(|r| r.visible() && r.label() == Some(name)).unwrap();
+        let (button, modifiers, click_count) = (MouseButton::Left, Modifiers::command(), 1);
+        let position = row.bounds().center();
+        let down = MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count,
+            first_mouse: false,
+        };
+        w.dispatch_event(PlatformInput::MouseDown(down), cx);
+        let up = MouseUpEvent {
+            button,
+            position,
+            modifiers,
+            click_count,
+        };
+        w.dispatch_event(PlatformInput::MouseUp(up), cx);
+    });
+}
+
+/// Without the question, which has its own tests.
+fn edit(ui: &mut Ui) {
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
+    ui.settle();
+}
+
+/// A new folder with these files.
+fn made(files: &[(&str, &[u8])]) -> std::path::PathBuf {
+    let dir = tempfile::tempdir().unwrap().keep();
+    for (name, content) in files {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+    dir
+}
+
+/// Chooses these files for an upload and answers the question about them.
+fn upload(ui: &mut Ui, paths: Vec<std::path::PathBuf>) {
+    ui.press("cmd-u");
+    ui.cx.simulate_path_prompt_response(|_| Some(paths));
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.click("confirm-ok");
+}
+
+#[gpui_kit::test]
+fn a_file_is_downloaded_whole_and_can_be_shown(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-d");
+    ui.until_text("Downloaded pier.jpg to");
+    let dir = downloads(&mut ui);
+    assert_eq!(on_disk(&dir), ["pier.jpg"]);
+    let there = ui.fake.content(MEDIA, "photos/pier.jpg").unwrap();
+    assert_eq!(std::fs::read(dir.join("pier.jpg")).unwrap(), there);
+    ui.until_label("Show in Finder");
+    ui.click("clear-1");
+    assert!(ui.find("transfers").is_none(), "nothing is left on screen");
+}
+
+#[gpui_kit::test]
+fn folders_and_files_are_downloaded_together_into_a_chosen_folder(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "", cx);
+    select(&mut ui, "docs/");
+    add(&mut ui, "index.html");
+    ui.until_text("1 folder and 1 file, ");
+    ui.press("cmd-shift-d");
+    let dir = tempfile::tempdir().unwrap().keep();
+    let to = dir.clone();
+    ui.cx.simulate_path_prompt_response(|o| {
+        assert!(o.directories && !o.files);
+        Some(vec![to])
+    });
+    ui.until_text("Downloaded 1 folder and 1 file to");
+    assert_eq!(
+        on_disk(&dir),
+        ["docs/berth-prices.pdf", "docs/damaged.pdf", "index.html"]
+    );
+    assert_eq!(downloads(&mut ui), dir, "the next one goes there too");
+}
+
+#[gpui_kit::test]
+fn odd_names_are_downloaded_inside_the_folder(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "", cx);
+    select(&mut ui, "odd names/");
+    ui.press("cmd-d");
+    ui.until_text("Downloaded odd names");
+    let dir = downloads(&mut ui);
+    let all = ui.fake.names(MEDIA, "odd names/");
+    assert!(all.len() > 5);
+    assert_eq!(on_disk(&dir).len(), all.iter().filter(|n| !n.ends_with('/')).count());
+}
+
+#[gpui_kit::test]
+fn a_file_on_the_mac_is_not_replaced_without_asking(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    let dir = downloads(&mut ui);
+    std::fs::write(dir.join("pier.jpg"), "mine").unwrap();
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-d");
+    ui.until_text("1 name exists already, and was left alone");
+    assert_eq!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
+    ui.click_label("Keep both");
+    ui.until_text("Downloaded 1 file");
+    assert_eq!(on_disk(&dir), ["pier 2.jpg", "pier.jpg"]);
+    assert_eq!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
+    ui.press("cmd-d");
+    ui.click_label("Replace");
+    ui.until_gone("exists already");
+    ui.until_text("Downloaded 1 file");
+    assert_ne!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
+}
+
+#[gpui_kit::test]
+fn a_download_can_be_stopped_and_leaves_nothing(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-data-lake-raw", "models/", cx);
+    ui.fake.fault(Fault::new("alt=media", FaultKind::Drip(60)));
+    select(&mut ui, "berth-forecast.bin");
+    ui.press("cmd-d");
+    // How far it is, in units.
+    ui.until("progress", |w, _| {
+        let all = w.elements();
+        all.iter().any(|e| {
+            e.label()
+                .is_some_and(|l| l.starts_with("Downloading berth") && l.contains(" of 24.0 MB"))
+        })
+    });
+    ui.click_label("Cancel");
+    ui.until_text("Stopped");
+    let dir = downloads(&mut ui);
+    ui.until("the half file to go", |_, _| on_disk(&dir).is_empty());
+}
+
+#[gpui_kit::test]
+fn a_download_goes_on_where_it_was_cut_off(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-data-lake-raw", "models/", cx);
+    ui.fake.fault(Fault::new("alt=media", FaultKind::Cut).times(2));
+    select(&mut ui, "berth-forecast.bin");
+    ui.press("cmd-d");
+    ui.until_text("Downloaded berth-forecast.bin");
+    let dir = downloads(&mut ui);
+    assert_eq!(
+        std::fs::metadata(dir.join("berth-forecast.bin")).unwrap().len(),
+        24 * 1024 * 1024
+    );
+}
+
+#[gpui_kit::test]
+fn what_failed_is_named_and_tried_again(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "", cx);
+    ui.fake
+        .fault(Fault::new("berth-prices.pdf?alt=media", FaultKind::Forbidden).times(1));
+    select(&mut ui, "docs/");
+    ui.press("cmd-d");
+    ui.until_text("Downloaded 1 file, 16 B. 1 failed");
+    ui.until_text("docs/berth-prices.pdf: ");
+    ui.click_label("Try again");
+    ui.until_text("Downloaded 2 files");
+    ui.until_gone("failed");
+    assert_eq!(on_disk(&downloads(&mut ui)).len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_file_is_opened_with_another_app(cx: &mut TestAppContext) {
+    let mut ui = looking("northwind-data-lake-raw", "models/berth-forecast.bin", cx);
+    ui.click("preview-open");
+    ui.until_gone("Opening berth-forecast.bin");
+    let opened = ui.cx.opened_path().expect("it was opened");
+    assert!(opened.ends_with("berth-forecast.bin"));
+    assert_eq!(std::fs::metadata(&opened).unwrap().len(), 24 * 1024 * 1024);
+    assert!(on_disk(&downloads(&mut ui)).is_empty(), "not among the downloads");
+}
+
+#[gpui_kit::test]
+fn uploading_needs_editing_and_says_what_goes_where(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.press("cmd-u");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    assert!(!ui.cx.did_prompt_for_paths());
+    ui.click_label("Switch editing on");
+    let dir = made(&[
+        ("new/a.txt", b"one"),
+        ("new/deep/b.json", b"{}"),
+        ("solo.csv", b"a,b\n"),
+    ]);
+    ui.press("cmd-u");
+    let paths = vec![dir.join("new"), dir.join("solo.csv")];
+    ui.cx.simulate_path_prompt_response(|_| Some(paths));
+    ui.until_label("To gs://northwind-media-assets/photos/");
+    ui.until_label("new/a.txt\nnew/deep/b.json\nsolo.csv");
+    assert!(ui.shows("Upload 3 files, 9 B?"));
+    assert!(ui.fake.content(MEDIA, "photos/solo.csv").is_none(), "nothing went yet");
+    ui.click("confirm-ok");
+    ui.until_text("Uploaded 3 files to gs://");
+    // The list shows them by itself.
+    ui.until("the new rows", |w, _| {
+        let rows = w.find_all_by_role(Role::Row);
+        let has = |n| rows.iter().any(|r| r.label() == Some(n));
+        has("new/") && has("solo.csv")
+    });
+    assert_eq!(ui.fake.content(MEDIA, "photos/new/deep/b.json").unwrap(), b"{}");
+    assert_eq!(
+        ui.fake.about(MEDIA, "photos/new/deep/b.json").unwrap()["contentType"],
+        "application/json"
+    );
+    assert_eq!(
+        ui.fake.about(MEDIA, "photos/solo.csv").unwrap()["contentType"],
+        "text/csv"
+    );
+}
+
+#[gpui_kit::test]
+fn an_upload_never_replaces_a_file_silently(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    let before = ui.fake.content(MEDIA, "photos/pier.jpg").unwrap();
+    let dir = made(&[("pier.jpg", b"mine"), ("quay.txt", b"new")]);
+    upload(&mut ui, vec![dir.join("pier.jpg"), dir.join("quay.txt")]);
+    ui.until_text("Uploaded 1 file, 3 B. 1 name exists already");
+    ui.until_label("photos/pier.jpg: exists already");
+    assert_eq!(ui.fake.content(MEDIA, "photos/pier.jpg").unwrap(), before);
+    ui.click_label("Skip");
+    ui.until_gone("exists already");
+    upload(&mut ui, vec![dir.join("pier.jpg")]);
+    ui.click_label("Replace");
+    ui.until_text("Uploaded pier.jpg");
+    assert_eq!(ui.fake.content(MEDIA, "photos/pier.jpg").unwrap(), b"mine");
+}
+
+#[gpui_kit::test]
+fn cmd_a_takes_the_rows_on_screen_and_none_that_come_later(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "docs/", cx);
+    ui.press("cmd-a");
+    assert_eq!(chosen(&mut ui), ["berth-prices.pdf", "damaged.pdf"]);
+    ui.until_text("2 files, 5.5 KB selected");
+    ui.fake.put(MEDIA, "docs/arrived later.txt", "text/plain", "new");
+    ui.press("cmd-r");
+    ui.until("the new file", |w, _| {
+        let rows = w.find_all_by_role(Role::Row);
+        rows.iter().any(|r| r.label() == Some("arrived later.txt"))
+    });
+    assert_eq!(chosen(&mut ui), ["berth-prices.pdf", "damaged.pdf"]);
+}
+
+#[gpui_kit::test]
+fn files_dropped_on_the_folder_are_uploaded_after_the_question(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "icons/", cx);
+    edit(&mut ui);
+    let dir = made(&[("star.svg", b"<svg/>")]);
+    let at = ui.find("drop-here").unwrap().bounds().center();
+    ui.with(|w, cx| {
+        let paths = gpui_kit::ExternalPaths([dir.join("star.svg")].into_iter().collect());
+        for e in [
+            gpui_kit::FileDropEvent::Entered { position: at, paths },
+            gpui_kit::FileDropEvent::Submit { position: at },
+        ] {
+            w.dispatch_event(gpui_kit::PlatformInput::FileDrop(e), cx);
+        }
+    });
+    ui.until_text("Upload 1 file, 6 B?");
+    assert!(ui.fake.content(MEDIA, "icons/star.svg").is_none());
+    ui.click("confirm-ok");
+    ui.until_text("Uploaded star.svg");
+    assert!(ui.fake.content(MEDIA, "icons/star.svg").is_some());
+}
+
+#[gpui_kit::test]
+fn transfers_go_on_behind_other_tools_and_quitting_asks(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-data-lake-raw", "models/", cx);
+    ui.fake.fault(Fault::new("alt=media", FaultKind::Drip(40)));
+    select(&mut ui, "berth-forecast.bin");
+    ui.press("cmd-d");
+    ui.until_text("of 24.0 MB");
+    ui.press("cmd-1");
+    // Another tool: the status bar tells, and leads back.
+    ui.until_text("Go to: Downloading berth-forecast.bin to ");
+    ui.press("cmd-q");
+    ui.until_text("Stop and quit?");
+    ui.press("escape");
+    ui.until_gone("Stop and quit?");
+    // It is still going, and leads back to where it came from.
+    let label = ui.with(|w, _| {
+        let all = w.elements();
+        let found = all.iter().filter_map(|e| e.label()).find(|l| l.starts_with("Go to: "));
+        found.unwrap().to_string()
+    });
+    ui.click_label(&label);
+    at(&mut ui, "gs://northwind-data-lake-raw/models/");
+    assert!(!ui.shows("Go to: "), "the strip shows it here");
+    ui.press("cmd-1");
+    ui.fake.clear_faults();
+    ui.until("a message about the end", |w, _| {
+        let all = w.find_all_by_role(Role::Alert);
+        all.iter().any(|e| {
+            e.label()
+                .is_some_and(|l| l.starts_with("Downloaded berth-forecast.bin"))
+        })
+    });
 }
