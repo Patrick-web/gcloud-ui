@@ -63,6 +63,13 @@ impl Shelf {
             .write(name, v);
     }
 
+    pub(crate) fn change_bucket(&self, bucket: &str, changes: &Value) {
+        let mut store = self.open();
+        let b = store.buckets.get_mut(bucket).expect("a known bucket");
+        merge(&mut b.about, changes);
+        b.about["metageneration"] = next(&b.about["metageneration"]);
+    }
+
     pub(crate) fn sessions(&self) -> usize {
         self.open().sessions.len()
     }

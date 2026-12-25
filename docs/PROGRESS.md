@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Cloud Storage, step 4 "Build test-first".
 
-**Just finished:** older versions (`versions.rs`), restoring and deleting them, and bringing back deleted files and folders (`restore.rs`). All committed, with all app tests and the lint passing.
+**Just finished:** the settings of a bucket and who has access (`about.rs`), and changing them: class, soft delete, public access, labels, versioning and lifecycle rules (`manage.rs`, `edit.rs`). All committed, with all app tests and the lint passing.
 
-**Next action:** step 5 of "Next steps for Cloud Storage" in `docs/HANDOVER.md`: bucket settings and access.
+**Next action:** step 5 of "Next steps for Cloud Storage" in `docs/HANDOVER.md`: counting the size of a folder.
 
 `scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 
@@ -28,6 +28,8 @@
 8. The public address of a file can be copied also when the file is not public. The app then says that it opens only for people with access.
 9. Restoring an older version never overwrites a live file that changed after you were asked: it stops and says so.
 10. In a folder with more than 5,000 versions below it, the list of deleted files says that folders "may hold deleted files", because looking into all of them would take too long.
+11. A new lifecycle rule first counts what it would delete or move now, in at most 20,000 files. Rules that delete need the bucket's name typed in a production project.
+12. The Access page shows the roles given on the bucket itself. Roles given on the whole project are only mentioned, not listed.
 
 ## Open problems
 

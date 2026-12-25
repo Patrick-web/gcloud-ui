@@ -1,22 +1,25 @@
-//! Changing what is known about a file: type, caching and the like, and own fields.
+//! Changing what is known about a file or a bucket: a few fixed fields, and own fields or labels.
 //! Old and new are shown before saving, and nothing is saved over somebody else's change.
 
 use super::catalog::api;
 use crate::state::AppState;
 use crate::ui;
-use cloud_core::storage::Object;
+use cloud_core::storage::{Bucket, CLASSES, Object, words};
 use cloud_core::{CloudError, ErrorKind};
+use cloud_gcp::StorageApi;
 use cloud_gcp::storage::At;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, relative, rems,
 };
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Label, name in the API, and an example.
@@ -32,29 +35,212 @@ const FIELDS: [(&str, &str, &str); 5] = [
     ("Language", "contentLanguage", "en"),
 ];
 
-fn known(o: &Object) -> [&str; 5] {
-    [
-        &o.content_type,
-        &o.cache_control,
-        &o.content_disposition,
-        &o.content_encoding,
-        &o.content_language,
-    ]
+const DAY: u64 = 86_400;
+const PREVENTED: &str = "Prevented";
+const ALLOWED: &str = "Not prevented here";
+
+fn soft(seconds: u64) -> String {
+    match seconds {
+        0 => "Off".into(),
+        n => words::seconds(n),
+    }
+}
+
+/// How long deleted files can be kept: not at all, or 7 to 90 days.
+fn times(now: u64) -> Vec<u64> {
+    let mut all = vec![0, 7 * DAY, 14 * DAY, 30 * DAY, 60 * DAY, 90 * DAY, now];
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+pub struct Field {
+    label: &'static str,
+    hint: String,
+    value: String,
+    /// Chosen from these. Without any it is typed.
+    all: Vec<String>,
+}
+
+/// What is edited, as it was read last. Saving works only while the server still has this one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Subject {
+    File(Box<Object>),
+    Bucket(Box<Bucket>),
+}
+
+impl Subject {
+    fn title(&self) -> String {
+        match self {
+            Subject::File(o) => format!("Edit {}", cloud_core::storage::place::leaf(&o.name)),
+            Subject::Bucket(b) => format!("Edit the settings of {}", b.name),
+        }
+    }
+
+    fn word(&self) -> &'static str {
+        match self {
+            Subject::File(_) => "file",
+            Subject::Bucket(_) => "bucket",
+        }
+    }
+
+    /// The titles above the fixed fields and the own ones.
+    fn parts(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Subject::File(_) => ("How browsers get it", "Own fields", "Add a field"),
+            Subject::Bucket(_) => ("Bucket", "Labels", "Add a label"),
+        }
+    }
+
+    pub fn fields(&self) -> Vec<Field> {
+        match self {
+            Subject::File(o) => {
+                let now = [
+                    &o.content_type,
+                    &o.cache_control,
+                    &o.content_disposition,
+                    &o.content_encoding,
+                    &o.content_language,
+                ];
+                let all = FIELDS.iter().zip(now);
+                all.map(|((label, _, example), value)| Field {
+                    label,
+                    hint: format!("For example {example}"),
+                    value: value.clone(),
+                    all: vec![],
+                })
+                .collect()
+            }
+            Subject::Bucket(b) => {
+                let choice = |label, value: String, all: Vec<String>| Field {
+                    label,
+                    hint: String::new(),
+                    value,
+                    all,
+                };
+                let now = b.soft_delete_policy.retention_duration_seconds;
+                let prevented = b.iam_configuration.public_access_prevention == "enforced";
+                vec![
+                    choice(
+                        "Default class",
+                        words::class(&b.storage_class),
+                        CLASSES.map(words::class).to_vec(),
+                    ),
+                    choice("Soft delete", soft(now), times(now).into_iter().map(soft).collect()),
+                    choice(
+                        "Public access",
+                        if prevented { PREVENTED } else { ALLOWED }.into(),
+                        vec![PREVENTED.into(), ALLOWED.into()],
+                    ),
+                ]
+            }
+        }
+    }
+
+    fn own(&self) -> &BTreeMap<String, String> {
+        match self {
+            Subject::File(o) => &o.metadata,
+            Subject::Bucket(b) => &b.labels,
+        }
+    }
+
+    /// What to send so that field `i` becomes `new`.
+    fn sent(&self, i: usize, new: &str) -> (&'static str, Value) {
+        match (self, i) {
+            // An empty value takes the field away.
+            (Subject::File(_), i) if new.is_empty() => (FIELDS[i].1, Value::Null),
+            (Subject::File(_), i) => (FIELDS[i].1, json!(new)),
+            (Subject::Bucket(_), 0) => {
+                let class = CLASSES.iter().find(|c| words::class(c) == new);
+                ("storageClass", json!(class))
+            }
+            (Subject::Bucket(b), 1) => {
+                let all = times(b.soft_delete_policy.retention_duration_seconds);
+                let time = all.into_iter().find(|t| soft(*t) == new).unwrap_or_default();
+                (
+                    "softDeletePolicy",
+                    json!({"retentionDurationSeconds": time.to_string()}),
+                )
+            }
+            (Subject::Bucket(_), _) => {
+                let to = if new == PREVENTED { "enforced" } else { "inherited" };
+                ("iamConfiguration", json!({"publicAccessPrevention": to}))
+            }
+        }
+    }
+
+    fn own_key(&self) -> &'static str {
+        match self {
+            Subject::File(_) => "metadata",
+            Subject::Bucket(_) => "labels",
+        }
+    }
+
+    /// Why this name or value is refused, before Google does.
+    fn wrong(&self, name: &str, value: &str) -> Option<String> {
+        let fits = |t: &str| {
+            t.chars().count() <= 63
+                && t.chars()
+                    .all(|c| c == '-' || c == '_' || c.is_numeric() || (c.is_alphabetic() && !c.is_uppercase()))
+        };
+        match self {
+            Subject::File(_) => None,
+            Subject::Bucket(_) if !fits(name) || !name.starts_with(char::is_alphabetic) => Some(format!(
+                "The label \"{name}\" needs to start with a lowercase letter, and can hold lowercase letters, \
+                 digits, - and _, at most 63."
+            )),
+            Subject::Bucket(_) if !fits(value) => Some(format!(
+                "The value \"{value}\" can only hold lowercase letters, digits, - and _, at most 63."
+            )),
+            _ => None,
+        }
+    }
+
+    /// What follows from a change, when that is not plain from the values.
+    fn follows(&self, c: &Change) -> Option<&'static str> {
+        match (self, c.name.as_str(), c.new.as_str()) {
+            (Subject::File(_), ..) => None,
+            (_, "Default class", _) => Some("The new class is for new files. Files that are there keep theirs."),
+            (_, "Soft delete", "Off") => {
+                Some("What is deleted for good from now on is gone at once, and can't be restored.")
+            }
+            (_, "Soft delete", _) => Some("This counts for what is deleted from now on."),
+            (_, "Public access", PREVENTED) => {
+                Some("If this bucket is open to everybody on the internet, that stops working at once.")
+            }
+            (_, "Public access", _) => Some("This opens nothing by itself, but lets somebody do it."),
+            _ => None,
+        }
+    }
+
+    async fn save(&self, api: &dyn StorageApi, at: &At, body: Value) -> Result<Self, CloudError> {
+        Ok(match self {
+            Subject::File(o) => Subject::File(api.patch(at, o, body).await?.into()),
+            Subject::Bucket(b) => Subject::Bucket(api.patch_bucket(at, b.metageneration, body).await?.into()),
+        })
+    }
+
+    async fn again(&self, api: &dyn StorageApi, at: &At) -> Result<Self, CloudError> {
+        Ok(match self {
+            Subject::File(o) => Subject::File(api.object(at, &o.name, None).await?.into()),
+            Subject::Bucket(_) => Subject::Bucket(api.bucket(at).await?.into()),
+        })
+    }
 }
 
 /// What the fields say now.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Draft {
-    pub web: Vec<String>,
+    pub fixed: Vec<String>,
     pub own: Vec<(String, String)>,
 }
 
 impl Draft {
     #[cfg(test)]
-    fn of(o: &Object) -> Self {
+    fn of(s: &Subject) -> Self {
         Self {
-            web: known(o).map(String::from).to_vec(),
-            own: o.metadata.clone().into_iter().collect(),
+            fixed: s.fields().into_iter().map(|f| f.value).collect(),
+            own: s.own().clone().into_iter().collect(),
         }
     }
 }
@@ -67,25 +253,22 @@ pub struct Change {
 }
 
 /// The differences, and what to send for them. Only what differs is sent.
-pub fn changes(o: &Object, draft: &Draft) -> Result<(Vec<Change>, Value), String> {
+pub fn changes(subject: &Subject, draft: &Draft) -> Result<(Vec<Change>, Value), String> {
     let mut list = vec![];
     let mut body = Map::new();
-    // An empty value takes the field away.
-    let sent = |v: &str| match v.is_empty() {
-        true => Value::Null,
-        false => json!(v),
-    };
-    for (((label, name, _), old), new) in FIELDS.iter().zip(known(o)).zip(&draft.web) {
+    for (i, (field, new)) in subject.fields().into_iter().zip(&draft.fixed).enumerate() {
         let new = new.trim();
-        if old != new {
+        if field.value != new {
+            let (key, value) = subject.sent(i, new);
+            body.insert(key.into(), value);
             list.push(Change {
-                name: (*label).into(),
-                old: old.into(),
+                name: field.label.into(),
+                old: field.value,
                 new: new.into(),
             });
-            body.insert((*name).into(), sent(new));
         }
     }
+    let before = subject.own();
     let mut own = Map::new();
     let mut seen: Vec<&str> = vec![];
     for (name, new) in &draft.own {
@@ -100,17 +283,21 @@ pub fn changes(o: &Object, draft: &Draft) -> Result<(Vec<Change>, Value), String
             return Err(format!("The field \"{name}\" is there twice."));
         }
         seen.push(name);
-        let old = o.metadata.get(name);
+        let old = before.get(name);
         if old.map(String::as_str) != Some(new.as_str()) {
+            if let Some(why) = subject.wrong(name, new) {
+                return Err(why);
+            }
             list.push(Change {
                 name: name.into(),
                 old: old.cloned().unwrap_or_default(),
-                new: new.clone(),
+                // Not the same as taking it away.
+                new: if new.is_empty() { "no value".into() } else { new.clone() },
             });
             own.insert(name.into(), json!(new));
         }
     }
-    for (name, old) in &o.metadata {
+    for (name, old) in before {
         if !seen.contains(&name.as_str()) {
             list.push(Change {
                 name: name.clone(),
@@ -121,9 +308,24 @@ pub fn changes(o: &Object, draft: &Draft) -> Result<(Vec<Change>, Value), String
         }
     }
     if !own.is_empty() {
-        body.insert("metadata".into(), own.into());
+        body.insert(subject.own_key().into(), own.into());
     }
     Ok((list, body.into()))
+}
+
+/// How a fixed field is filled in.
+enum Control {
+    Text(Entity<InputState>),
+    Choice(String),
+}
+
+impl Control {
+    fn value(&self, cx: &App) -> String {
+        match self {
+            Control::Text(input) => input.read(cx).value().to_string(),
+            Control::Choice(value) => value.clone(),
+        }
+    }
 }
 
 struct Own {
@@ -133,16 +335,15 @@ struct Own {
     _events: [Subscription; 2],
 }
 
-type Done = Rc<dyn Fn(Object, &mut Window, &mut App)>;
+type Done = Rc<dyn Fn(Subject, &mut Window, &mut App)>;
 
 pub struct Edit {
     at: At,
-    /// As it was read last. Saving works only while the server still has this one.
-    object: Object,
-    web: Vec<Entity<InputState>>,
+    subject: Subject,
+    fixed: Vec<Control>,
     own: Vec<Own>,
     next: usize,
-    /// Somebody else changed the file while it was edited.
+    /// Somebody else changed it while it was edited.
     overtaken: bool,
     failed: Option<CloudError>,
     saving: Option<Task<()>>,
@@ -153,17 +354,20 @@ pub struct Edit {
 impl Edit {
     pub fn open(
         at: At,
-        object: Object,
-        done: impl Fn(Object, &mut Window, &mut App) + 'static,
+        subject: Subject,
+        done: impl Fn(Subject, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
         if window.has_active_dialog(cx) {
             return;
         }
-        let title = format!("Edit {}", cloud_core::storage::place::leaf(&object.name));
-        let view = cx.new(|cx| Self::new(at, object, Rc::new(done), window, cx));
-        let first = view.read(cx).web[0].clone();
+        let title = subject.title();
+        let view = cx.new(|cx| Self::new(at, subject, Rc::new(done), window, cx));
+        let first = match view.read(cx).fixed.first() {
+            Some(Control::Text(input)) => Some(input.clone()),
+            _ => None,
+        };
         window.open_dialog(cx, move |dialog, window, _| {
             let rem = window.rem_size();
             let room = window.viewport_size();
@@ -174,26 +378,25 @@ impl Edit {
                 .w(width)
                 .child(view.clone())
         });
-        first.update(cx, |s, cx| s.focus(window, cx));
+        if let Some(first) = first {
+            first.update(cx, |s, cx| s.focus(window, cx));
+        }
     }
 
-    fn new(at: At, object: Object, done: Done, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let web: Vec<_> = known(&object)
-            .iter()
-            .zip(FIELDS)
-            .map(|(value, (_, _, example))| {
-                let value = value.to_string();
-                cx.new(|cx| {
-                    InputState::new(window, cx)
-                        .default_value(value)
-                        .placeholder(format!("For example {example}"))
-                })
-            })
-            .collect();
-        let events = web.iter().map(|i| Self::listen(i, window, cx)).collect();
+    fn new(at: At, subject: Subject, done: Done, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut events = vec![];
+        let fixed = subject.fields().into_iter().map(|f| match f.all.is_empty() {
+            true => {
+                let input = cx.new(|cx| InputState::new(window, cx).default_value(f.value).placeholder(f.hint));
+                events.push(Self::listen(&input, window, cx));
+                Control::Text(input)
+            }
+            false => Control::Choice(f.value),
+        });
+        let fixed = fixed.collect();
         let mut this = Self {
             at,
-            web,
+            fixed,
             own: vec![],
             next: 0,
             overtaken: false,
@@ -201,9 +404,9 @@ impl Edit {
             saving: None,
             done,
             _events: events,
-            object,
+            subject,
         };
-        for (k, v) in this.object.metadata.clone() {
+        for (k, v) in this.subject.own().clone() {
             this.add(k, v, window, cx);
         }
         this
@@ -239,25 +442,25 @@ impl Edit {
     fn draft(&self, cx: &App) -> Draft {
         let text = |i: &Entity<InputState>| i.read(cx).value().to_string();
         Draft {
-            web: self.web.iter().map(text).collect(),
+            fixed: self.fixed.iter().map(|c| c.value(cx)).collect(),
             own: self.own.iter().map(|o| (text(&o.name), text(&o.value))).collect(),
         }
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok((list, body)) = changes(&self.object, &self.draft(cx)) else {
+        let Ok((list, body)) = changes(&self.subject, &self.draft(cx)) else {
             return;
         };
         if list.is_empty() || self.saving.is_some() {
             return;
         }
         self.failed = None;
-        let (api, at, object) = (api(cx), self.at.clone(), self.object.clone());
+        let (api, at, subject) = (api(cx), self.at.clone(), self.subject.clone());
         let call = AppState::cloud(cx).runtime.run(async move {
-            match api.patch(&at, &object, body).await {
-                Ok(o) => Ok((o, true)),
+            match subject.save(api.as_ref(), &at, body).await {
+                Ok(now) => Ok((now, true)),
                 // Read what is there now, so that it can be compared.
-                Err(e) if e.kind == ErrorKind::Conflict => Ok((api.object(&at, &object.name, None).await?, false)),
+                Err(e) if e.kind == ErrorKind::Conflict => Ok((subject.again(api.as_ref(), &at).await?, false)),
                 Err(e) => Err(e),
             }
         });
@@ -266,12 +469,12 @@ impl Edit {
             this.update_in(cx, |this, window, cx| {
                 this.saving = None;
                 match result {
-                    Ok((object, true)) => {
+                    Ok((now, true)) => {
                         let done = this.done.clone();
                         window.close_dialog(cx);
-                        window.defer(cx, move |window, cx| done(object, window, cx));
+                        window.defer(cx, move |window, cx| done(now, window, cx));
                     }
-                    Ok((object, false)) => this.meet(object, window, cx),
+                    Ok((now, false)) => this.meet(now, window, cx),
                     Err(e) => this.failed = Some(e),
                 }
                 cx.notify();
@@ -282,21 +485,25 @@ impl Edit {
     }
 
     /// Takes over what somebody else changed, and keeps what was changed here.
-    fn meet(&mut self, now: Object, window: &mut Window, cx: &mut Context<Self>) {
+    fn meet(&mut self, now: Subject, window: &mut Window, cx: &mut Context<Self>) {
         let set = |input: &Entity<InputState>, value: &str, window: &mut Window, cx: &mut Context<Self>| {
             let value = value.to_string();
             input.update(cx, |s, cx| s.set_value(value, window, cx));
         };
-        let before = std::mem::replace(&mut self.object, now.clone());
-        for ((input, old), new) in self.web.clone().iter().zip(known(&before)).zip(known(&now)) {
-            if input.read(cx).value().trim() == old {
-                set(input, new, window, cx);
+        let before = std::mem::replace(&mut self.subject, now.clone());
+        let fields = before.fields().into_iter().zip(now.fields());
+        for (control, (old, new)) in self.fixed.iter_mut().zip(fields) {
+            if control.value(cx).trim() == old.value {
+                match control {
+                    Control::Text(input) => set(input, &new.value, window, cx),
+                    Control::Choice(value) => *value = new.value,
+                }
             }
         }
         let mine = self.draft(cx).own;
-        for (name, old) in &before.metadata {
+        for (name, old) in before.own() {
             let at = mine.iter().position(|(n, v)| n.trim() == name && v == old);
-            match (at, now.metadata.get(name)) {
+            match (at, now.own().get(name)) {
                 (Some(i), Some(new)) => set(&self.own[i].value.clone(), new, window, cx),
                 // Emptied first, and removed below: the places of the others stay right.
                 (Some(i), None) => {
@@ -306,14 +513,36 @@ impl Edit {
                 _ => {}
             }
         }
-        for (name, new) in &now.metadata {
-            if !before.metadata.contains_key(name) && !mine.iter().any(|(n, _)| n.trim() == name) {
+        for (name, new) in now.own() {
+            if !before.own().contains_key(name) && !mine.iter().any(|(n, _)| n.trim() == name) {
                 self.add(name.clone(), new.clone(), window, cx);
             }
         }
         let empty = |o: &Own, cx: &App| o.name.read(cx).value().is_empty() && o.value.read(cx).value().is_empty();
         self.own.retain(|o| !empty(o, cx));
         self.overtaken = true;
+    }
+
+    fn render_choice(&self, i: usize, f: Field, value: String, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let view = cx.entity();
+        Button::new(ui::id(format!("edit-choice-{i}")))
+            .outline()
+            .label(value.clone())
+            .accessibility_label(format!("{}: {value}", f.label))
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                f.all.iter().fold(menu, |menu, name| {
+                    let (view, new) = (view.clone(), name.clone());
+                    let item = PopupMenuItem::new(name.clone()).checked(*name == value);
+                    menu.item(item.on_click(move |_, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.fixed[i] = Control::Choice(new.clone());
+                            this.failed = None;
+                            cx.notify();
+                        })
+                    }))
+                })
+            })
     }
 
     fn render_own(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -351,7 +580,7 @@ impl Edit {
                     .ghost()
                     .small()
                     .icon(IconName::Plus)
-                    .label("Add a field")
+                    .label(self.subject.parts().2)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.add(String::new(), String::new(), window, cx);
                         if let Some(o) = this.own.last() {
@@ -369,6 +598,8 @@ impl Edit {
             false => v.to_string(),
         };
         let muted = theme.muted_foreground;
+        let follows = list.iter().filter_map(|c| self.subject.follows(c));
+        let follows: Vec<_> = follows.map(|t| div().pt_1().child(t)).collect();
         let rows = list.iter().map(|c| {
             let (old, new) = (word(&c.old), word(&c.new));
             h_flex()
@@ -408,17 +639,26 @@ impl Edit {
             .rounded(theme.radius)
             .bg(theme.muted)
             .children(rows.collect::<Vec<_>>())
+            .children(follows)
     }
 }
 
 impl Render for Edit {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let result = changes(&self.object, &self.draft(cx));
+        let result = changes(&self.subject, &self.draft(cx));
         let ready = result.as_ref().is_ok_and(|(list, _)| !list.is_empty());
         let saving = self.saving.is_some();
-        let theme = cx.theme();
         let title = |text: &'static str| div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(text);
-        let web = FIELDS.iter().zip(&self.web).map(|((label, _, _), input)| {
+        let mut fixed = vec![];
+        for (i, (f, control)) in self.subject.fields().into_iter().zip(&self.fixed).enumerate() {
+            let filled = match control {
+                Control::Text(input) => Input::new(input).aria_label(f.label).into_any_element(),
+                Control::Choice(value) => self.render_choice(i, f, value.clone(), cx).into_any_element(),
+            };
+            fixed.push((self.subject.fields()[i].label, filled));
+        }
+        let theme = cx.theme();
+        let fixed = fixed.into_iter().map(|(label, filled)| {
             h_flex()
                 .gap_2()
                 .child(
@@ -426,11 +666,12 @@ impl Render for Edit {
                         .w(relative(0.24))
                         .flex_none()
                         .text_color(theme.muted_foreground)
-                        .child(*label),
+                        .child(label),
                 )
-                .child(div().flex_1().min_w_0().child(Input::new(input).aria_label(*label)))
+                .child(div().flex_1().min_w_0().child(filled))
         });
-        let web: Vec<_> = web.collect();
+        let fixed: Vec<_> = fixed.collect();
+        let (first, second, _) = self.subject.parts();
         let say = |text: SharedString, role, colour| {
             div()
                 .id("edit-says")
@@ -446,8 +687,11 @@ impl Render for Edit {
         } else if let Err(why) = &result {
             Some(say(why.clone().into(), Role::Alert, theme.danger))
         } else if self.overtaken {
-            let text = "Somebody changed this file meanwhile, so nothing was saved. The new values are here now. \
-                        Look at the changes again before you save.";
+            let text = format!(
+                "Somebody changed this {} meanwhile, so nothing was saved. The new values are here now. \
+                 Look at the changes again before you save.",
+                self.subject.word()
+            );
             Some(say(text.into(), Role::Alert, theme.warning))
         } else if !ready {
             Some(say(
@@ -473,9 +717,9 @@ impl Render for Edit {
                     .overflow_y_scroll()
                     .gap_2()
                     .p_0p5()
-                    .child(title("How browsers get it"))
-                    .children(web)
-                    .child(title("Own fields").pt_2())
+                    .child(title(first))
+                    .children(fixed)
+                    .child(title(second).pt_2())
                     .child(self.render_own(cx)),
             )
             .children(status)
@@ -510,15 +754,16 @@ impl Render for Edit {
 mod tests {
     use super::*;
 
-    fn object() -> Object {
-        Object {
+    fn object() -> Subject {
+        let o = Object {
             content_type: "image/jpeg".into(),
             cache_control: "public".into(),
             metadata: [("by", "Okafor"), ("album", "piers")]
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .into(),
             ..Object::default()
-        }
+        };
+        Subject::File(o.into())
     }
 
     #[test]
@@ -526,8 +771,8 @@ mod tests {
         let o = object();
         let mut d = Draft::of(&o);
         assert_eq!(changes(&o, &d).unwrap(), (vec![], json!({})));
-        d.web[0] = " image/png ".into();
-        d.web[1].clear();
+        d.fixed[0] = " image/png ".into();
+        d.fixed[1].clear();
         d.own = vec![
             ("by".into(), "Lind".into()),
             ("year".into(), "2026".into()),
@@ -553,5 +798,36 @@ mod tests {
         d.own.pop();
         d.own.push((String::new(), "lost".into()));
         assert!(changes(&o, &d).unwrap_err().contains("\"lost\""));
+    }
+
+    #[test]
+    fn a_bucket_sends_what_the_api_calls_it() {
+        let b: Bucket = serde_json::from_value(json!({
+            "name": "b", "storageClass": "STANDARD", "labels": {"team": "ops"},
+            "softDeletePolicy": {"retentionDurationSeconds": "864000"},
+            "iamConfiguration": {"publicAccessPrevention": "inherited"},
+        }))
+        .unwrap();
+        let s = Subject::Bucket(b.into());
+        let mut d = Draft::of(&s);
+        assert_eq!(d.fixed, ["Standard", "10 days", "Not prevented here"]);
+        assert!(
+            s.fields()[1].all.contains(&"10 days".to_string()),
+            "the time it has now can be kept"
+        );
+        assert_eq!(changes(&s, &d).unwrap().1, json!({}));
+        d.fixed = vec!["Coldline".into(), "Off".into(), "Prevented".into()];
+        d.own.push(("env".into(), String::new()));
+        let (list, body) = changes(&s, &d).unwrap();
+        assert_eq!(
+            body,
+            json!({"storageClass": "COLDLINE", "softDeletePolicy": {"retentionDurationSeconds": "0"},
+                   "iamConfiguration": {"publicAccessPrevention": "enforced"}, "labels": {"env": ""}})
+        );
+        assert!(s.follows(&list[1]).unwrap().contains("gone at once"));
+        d.own = vec![("Team".into(), "x".into())];
+        assert!(changes(&s, &d).unwrap_err().contains("lowercase"));
+        d.own = vec![("team".into(), "Big Ops".into())];
+        assert!(changes(&s, &d).unwrap_err().contains("\"Big Ops\""));
     }
 }

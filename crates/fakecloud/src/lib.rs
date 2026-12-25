@@ -130,6 +130,11 @@ impl FakeCloud {
         self.state.storage.put(bucket, name, kind, bytes.into());
     }
 
+    /// Changes a bucket behind the back of the app.
+    pub fn change_bucket(&self, bucket: &str, changes: serde_json::Value) {
+        self.state.storage.change_bucket(bucket, &changes);
+    }
+
     /// Uploads that nobody finished or gave up.
     pub fn open_uploads(&self) -> usize {
         self.state.storage.sessions()

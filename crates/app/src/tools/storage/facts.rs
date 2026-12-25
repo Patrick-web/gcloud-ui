@@ -10,12 +10,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, FocusHandle, Focusable, Role, ScrollHandle, TestSupportExt as _, Window, div, relative};
 use time::UtcOffset;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Fact {
     pub name: String,
     pub value: String,
@@ -23,22 +23,26 @@ pub struct Fact {
     pub exact: Option<String>,
     /// What is copied, when that is not the value.
     pub raw: Option<String>,
+    /// What it means, below it.
+    pub note: Option<String>,
+    /// Something to look at twice.
+    pub warn: bool,
 }
 
-pub type Group = (&'static str, Vec<Fact>);
+pub type Group = (String, Vec<Fact>);
 
 pub fn facts(o: &Object, zone: UtcOffset) -> Vec<Group> {
     let plain = |name: &str, value: &str| Fact {
         name: name.into(),
         value: value.into(),
-        exact: None,
-        raw: None,
+        ..Fact::default()
     };
     let when = |name: &str, t: &str| Fact {
         name: name.into(),
         value: date_time(t, zone),
         exact: exact(t),
         raw: Some(t.into()),
+        ..Fact::default()
     };
     let known = |all: Vec<Fact>| all.into_iter().filter(|f| !f.value.is_empty()).collect::<Vec<_>>();
     let mut file = vec![
@@ -50,6 +54,7 @@ pub fn facts(o: &Object, zone: UtcOffset) -> Vec<Group> {
             value: bytes(o.size),
             exact: Some(plural(o.size, "byte", "bytes")),
             raw: Some(o.size.to_string()),
+            ..Fact::default()
         },
         Fact {
             exact: Some(words::class_costs(&o.storage_class).to_string()),
@@ -86,10 +91,10 @@ pub fn facts(o: &Object, zone: UtcOffset) -> Vec<Group> {
         inside.push(plain("Put together from", &plural(o.component_count, "part", "parts")));
     }
     vec![
-        ("File", known(file)),
-        ("How browsers get it", known(web)),
-        ("Own fields", own),
-        ("For scripts", known(inside)),
+        ("File".into(), known(file)),
+        ("How browsers get it".into(), known(web)),
+        ("Own fields".into(), own),
+        ("For scripts".into(), known(inside)),
     ]
     .into_iter()
     .filter(|(_, facts): &Group| !facts.is_empty())
@@ -98,6 +103,7 @@ pub fn facts(o: &Object, zone: UtcOffset) -> Vec<Group> {
 
 pub struct Facts {
     groups: Vec<Group>,
+    label: &'static str,
     cursor: Option<usize>,
     scroll: ScrollHandle,
     focus: FocusHandle,
@@ -107,6 +113,7 @@ impl Facts {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             groups: vec![],
+            label: "",
             cursor: None,
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -115,15 +122,20 @@ impl Facts {
 
     /// `access` says who can open it, as far as that is known.
     pub fn set(&mut self, o: Option<&Object>, access: &str, cx: &mut Context<Self>) {
-        self.groups = o.map_or_else(Vec::new, |o| facts(o, ui::local_offset()));
-        if let Some((_, file)) = self.groups.first_mut().filter(|_| !access.is_empty()) {
+        let mut groups = o.map_or_else(Vec::new, |o| facts(o, ui::local_offset()));
+        if let Some((_, file)) = groups.first_mut().filter(|_| !access.is_empty()) {
             file.push(Fact {
                 name: "Public".into(),
                 value: access.into(),
-                exact: None,
-                raw: None,
+                ..Fact::default()
             });
         }
+        self.show(groups, "Everything about this file", cx);
+    }
+
+    /// `label` says what this is a list of.
+    pub fn show(&mut self, groups: Vec<Group>, label: &'static str, cx: &mut Context<Self>) {
+        (self.groups, self.label) = (groups, label);
         let all = self.groups.iter().map(|g| g.1.len()).sum::<usize>();
         self.cursor = self.cursor.filter(|c| *c < all);
         cx.notify();
@@ -161,10 +173,9 @@ impl Facts {
         let theme = cx.theme();
         let at_cursor = self.cursor == Some(index);
         let keyboard = at_cursor && self.focus.is_focused(window);
-        let label = match &f.exact {
-            Some(e) => format!("{}: {}, {e}", f.name, f.value),
-            None => format!("{}: {}", f.name, f.value),
-        };
+        let more = f.exact.iter().map(|e| format!(", {e}"));
+        let more = more.chain(f.note.iter().map(|n| format!(". {n}"))).collect::<String>();
+        let label = format!("{}: {}{more}", f.name, f.value);
         let exact = f.exact.clone();
         let group = ui::id(format!("fact-{index}"));
         h_flex()
@@ -175,6 +186,7 @@ impl Facts {
             .aria_label(label)
             .aria_selected(at_cursor)
             .w_full()
+            .max_w(gpui_kit::rems(60.))
             .items_start()
             .px_3()
             .py_1()
@@ -196,7 +208,21 @@ impl Facts {
                     .id("value")
                     .flex_1()
                     .min_w_0()
-                    .child(f.value.clone())
+                    .when(f.warn, |d| d.text_color(theme.warning))
+                    .child(
+                        h_flex()
+                            .items_start()
+                            .gap_1()
+                            .when(f.warn, |v| {
+                                v.child(div().pt_0p5().child(Icon::new(IconName::Globe).small()))
+                            })
+                            .child(div().flex_1().min_w_0().child(f.value.clone())),
+                    )
+                    .children(
+                        f.note
+                            .clone()
+                            .map(|n| div().text_color(theme.muted_foreground).child(n)),
+                    )
                     .when_some(exact, |d, e| {
                         d.tooltip(move |window, cx| Tooltip::new(e.clone()).build(window, cx))
                     }),
@@ -241,7 +267,11 @@ impl Render for Facts {
                     .pt(gpui_kit::rems(if i == 0 { 0.25 } else { 1. }))
                     .pb_1()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child(*title)
+                    .id(ui::id(format!("facts-{title}")))
+                    .test_support()
+                    .role(Role::Heading)
+                    .aria_label(title.clone())
+                    .child(title.clone())
                     .into_any_element(),
             );
             for f in facts {
@@ -256,7 +286,7 @@ impl Render for Facts {
                     .id("facts")
                     .test_support()
                     .role(Role::List)
-                    .aria_label("Everything about this file")
+                    .aria_label(self.label)
                     .key_context("Facts")
                     .track_focus(&self.focus.clone().tab_stop(true))
                     .track_scroll(&self.scroll)

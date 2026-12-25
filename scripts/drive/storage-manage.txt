@@ -1,0 +1,47 @@
+# Changing the settings of a bucket.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-invoices-eu/2026/
+key enter
+!until 10 label:"summary.csv"
+key alt-cmd-2
+!until 10 id:facts
+wait 200
+click id:change-bucket
+wait 300
+!photo storage/change-menu
+click label:"Class, soft delete, public access and labels…"
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+click id:change-bucket
+wait 200
+click label:"Class, soft delete, public access and labels…"
+!until 10 id:edit-choice-1
+click id:edit-choice-0
+wait 200
+click label:"Nearline"
+wait 200
+click id:edit-choice-1
+wait 200
+click label:"Off"
+wait 300
+!photo storage/settings-edit
+key escape
+wait 400
+click id:change-bucket
+wait 200
+click label:"Add a lifecycle rule…"
+!until 10 id:form-ok
+wait 200
+type 300
+wait 200
+!photo storage/rule-form
+click id:form-ok
+!until 10 id:confirm-ok
+wait 300
+!photo storage/rule-question

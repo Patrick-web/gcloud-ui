@@ -3,7 +3,7 @@
 ## TL;DR
 
 - The app shell and the Spanner tool are finished and passed their independent reviews.
-- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back. Bucket settings and who has access are not built yet, and it had no independent review.
+- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. A few smaller parts are open, and it had no independent review yet.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
@@ -25,9 +25,9 @@
 
 The design is `docs/tools/storage.md`. The keys below are already bound in `actions.rs`, but the ones for the parts that are not built do nothing yet.
 
-Done: 1 (copy, move, rename, delete, class), 2 (metadata), 3 (links and public marks) and 4 (versions and deleted files). C071 stays open until every changing action exists.
+Done: 1 (copy, move, rename, delete, class), 2 (metadata), 3 (links and public marks), 4 (versions and deleted files) and the settings and access of a bucket. C071 stays open until every changing action exists.
 
-### 5. Bucket settings and access (C088 to C095), and the size of a folder (C096)
+### 5. The size of a folder (C096)
 
 ### 6. The rest of the open list
 Several of these are partly done; the missing proof is what is left:
@@ -71,7 +71,7 @@ Nothing open.
 
 Nothing open.
 
-### Cloud Storage: 84 of 105 recorded as passing
+### Cloud Storage: 92 of 105 recorded as passing
 
 - C023 Columns can be resized, and rows copied as text
 - C039 A file that is not shown says what it is and offers Download and another app
@@ -79,14 +79,6 @@ Nothing open.
 - C071 Every action that changes something needs editing to be on, and says so
 - C072 Transfers go on while another folder, project or tool is on screen
 - C074 The strip shows speed or count and the time left, and finished jobs can be cleared
-- C088 The settings of a bucket are shown in words, with units
-- C089 Lifecycle rules are written as sentences
-- C090 Versioning can be switched on and off, after a question with the consequence
-- C091 The default class, soft delete time, public access prevention and labels can be edited, with old and new shown
-- C092 A lifecycle rule can be added and removed, after a question that says what it will delete
-- C093 Settings that changed meanwhile are not overwritten
-- C094 Access lists who has which role, grouped by role, and marks public access
-- C095 Missing permission for settings, access or versions is told in that place only
 - C096 The size of a folder can be counted, with progress
 - C097 Cmd+K finds every bucket, recent folders and every action of this screen
 - C098 Every action can be reached with the keyboard, and focus is always visible

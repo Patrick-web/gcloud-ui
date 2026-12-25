@@ -1,0 +1,18 @@
+# The settings of a bucket, and who has access.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/
+key enter
+!until 10 label:"pier.jpg"
+key alt-cmd-2
+!until 10 id:facts
+wait 300
+!photo storage/settings
+key alt-cmd-3
+!until 10 label:"Public: Everybody on the internet"
+wait 300
+!photo storage/access

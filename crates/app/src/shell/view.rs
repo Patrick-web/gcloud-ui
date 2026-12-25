@@ -28,6 +28,8 @@ pub struct Shell {
     work_area: FocusHandle,
     /// The last key moved the keyboard on (false) or back (true).
     tabbed: Option<bool>,
+    /// A key that came from outside the tool goes to it once, also when the tool has no place for it.
+    passing_on: bool,
     /// Every tool that was opened, by project and tool. Kept, so nothing is lost by switching.
     pub(super) tools: HashMap<(String, usize), Rc<dyn Tool>>,
     login: Option<Task<()>>,
@@ -46,13 +48,16 @@ impl Shell {
             cx.observe_keystrokes(|this, e, window, cx| {
                 let key = &e.keystroke;
                 let command = key.modifiers.platform || (key.modifiers.control && key.key == "tab");
-                if command && e.action.is_none() && this.outside_the_tool(window, cx) {
+                if command && !this.passing_on && e.action.is_none() && this.outside_the_tool(window, cx) {
                     // The shortcuts of the tool work from the title bar as well.
                     let key = key.clone();
                     cx.defer_in(window, move |this, window, cx| {
                         this.focus_tool(window, cx);
+                        let shell = cx.weak_entity();
                         window.defer(cx, move |window, cx| {
+                            shell.update(cx, |this, _| this.passing_on = true).ok();
                             window.dispatch_keystroke(key, cx);
+                            shell.update(cx, |this, _| this.passing_on = false).ok();
                         });
                     });
                 }
@@ -109,6 +114,7 @@ impl Shell {
             focus,
             work_area: cx.focus_handle(),
             tabbed: None,
+            passing_on: false,
             tools: HashMap::new(),
             login: None,
             listing: None,

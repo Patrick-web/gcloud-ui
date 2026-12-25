@@ -1,3 +1,4 @@
+mod about;
 mod actions;
 mod ask;
 mod buckets;
@@ -9,6 +10,7 @@ mod facts;
 mod files;
 mod jobs;
 mod link;
+mod manage;
 mod offers;
 pub mod preview;
 mod reads;

@@ -1,0 +1,36 @@
+# Switching versioning, and pages that may not be read.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-invoices-eu/2026/
+key enter
+!until 10 label:"summary.csv"
+key alt-cmd-2
+!until 10 id:facts
+click id:change-bucket
+wait 200
+click label:"Turn versioning on…"
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+click id:change-bucket
+wait 200
+click label:"Turn versioning on…"
+!until 10 id:confirm-ok
+wait 300
+!photo storage/versioning
+key escape
+wait 400
+key alt-cmd-1
+wait 200
+key cmd-f
+type gs://northwind-partner-exchange/inbox/
+key enter
+!until 10 label:"manifest.txt"
+key alt-cmd-3
+!until 10 id:access-error
+wait 300
+!photo storage/access-denied

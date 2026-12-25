@@ -1848,3 +1848,247 @@ fn versions_that_cannot_be_read_say_why(cx: &mut TestAppContext) {
     ui.click_label("Try again");
     assert_eq!(versions(&mut ui).len(), 3);
 }
+
+// Settings and access
+
+#[gpui_kit::test]
+fn the_settings_of_a_bucket_are_said_in_words(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.press("alt-cmd-2");
+    ui.until_label("Location: EU, several regions");
+    ui.until_label("Versioning: On. A file that is replaced or deleted stays as an older version.");
+    ui.until_label("Soft delete: 7 days. What is deleted for good can still be restored for this long.");
+    ui.until_label("Rule 1: Delete old versions with 5 versions newer");
+    ui.until_label("Rule 2: Move files to Nearline older than 90 days and whose name starts with \"archive/\"");
+    let shown = |ui: &mut Ui, id: &'static str| ui.with(|w, _| w.try_find(id).is_some());
+    assert!(
+        !shown(&mut ui, "upload") && !shown(&mut ui, "download"),
+        "these are for files"
+    );
+    // The keyboard is in the page.
+    ui.press("down");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "gs://northwind-media-assets");
+    (0..20).for_each(|_| ui.press("down"));
+    ui.until_label("team: platform");
+    // Nothing happens to files that are out of sight.
+    ui.press("alt-cmd-m");
+    ui.until_text("Select what to change first");
+    ui.press("cmd-[");
+    loaded(&mut ui);
+    at(&mut ui, "gs://northwind-media-assets/photos/");
+}
+
+#[gpui_kit::test]
+fn access_is_grouped_by_role_and_marks_the_public(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.click_label("Access");
+    ui.until_label("Public: Everybody on the internet");
+    let roles = ui.labels_of(Role::Heading);
+    let of = |name: &str| roles.iter().position(|r| r.starts_with(name));
+    assert!(of("Object viewer: read files") < of("Storage admin"), "{roles:?}");
+    ui.until_label("Service account: web-frontend@northwind-prod-4481.iam.gserviceaccount.com");
+    ui.until_label("Group: platform@example.com");
+    ui.press("cmd-f");
+    ui.until("the files again", |w, _| w.try_find("drop-here").is_some());
+}
+
+#[gpui_kit::test]
+fn a_missing_permission_is_told_on_its_own_page_only(cx: &mut TestAppContext) {
+    let mut ui = folder("northwind-partner-exchange", "inbox/", cx);
+    ui.press("alt-cmd-3");
+    ui.until("the reason", |w, _| w.try_find("access-error").is_some());
+    ui.until_text("You don't have access to this");
+    ui.press("alt-cmd-2");
+    ui.until_label("Requester pays: On. Whoever reads the files pays for it.");
+    assert!(ui.with(|w, _| w.try_find("access-error").is_none()));
+    ui.press("alt-cmd-1");
+    loaded(&mut ui);
+    // What the list of buckets told stays readable when the bucket itself doesn't answer.
+    let mut ui = opening("northwind-hr-restricted", "", FakeCloud::start(), ui.cx);
+    ui.until_label("42 buckets");
+    ui.press("alt-cmd-2");
+    ui.until_text("storage.buckets.get");
+    ui.until_label("Location: europe-west1, one region");
+}
+
+/// The settings of a bucket, with editing on.
+fn with_settings<'a>(bucket: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = opening(bucket, "", FakeCloud::start(), cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    ui.press("alt-cmd-2");
+    ui.until("the settings", |w, _| w.try_find("facts").is_some());
+    ui
+}
+
+fn change(ui: &mut Ui, what: &str) {
+    ui.click("change-bucket");
+    ui.click_label(what);
+}
+
+#[gpui_kit::test]
+fn versioning_is_switched_after_a_question_that_says_what_follows(cx: &mut TestAppContext) {
+    let mut ui = with_settings(INVOICES, cx);
+    change(&mut ui, "Turn versioning on…");
+    ui.until_text("Turn versioning on for northwind-invoices-eu?");
+    ui.until_text("no lifecycle rule of this bucket ever deletes them");
+    assert!(
+        ui.fake.bucket(INVOICES)["versioning"].is_null(),
+        "nothing before the answer"
+    );
+    ui.click("confirm-ok");
+    ui.until_text("Versioning is on for northwind-invoices-eu");
+    ui.until_text("Versioning: On.");
+    assert_eq!(ui.fake.bucket(INVOICES)["versioning"]["enabled"], true);
+    ui.until("the question to go", |w, _| w.try_find("confirm-ok").is_none());
+    change(&mut ui, "Turn versioning off…");
+    ui.until_text("Such a file can still be restored for 7 days.");
+    ui.click("confirm-ok");
+    ui.until_text("Versioning: Off.");
+    assert_eq!(ui.fake.bucket(INVOICES)["versioning"]["enabled"], false);
+}
+
+#[gpui_kit::test]
+fn settings_of_a_bucket_are_edited_with_old_and_new_shown(cx: &mut TestAppContext) {
+    let mut ui = with_settings(MEDIA, cx);
+    change(&mut ui, "Class, soft delete, public access and labels…");
+    ui.until_text("Nothing is changed yet.");
+    ui.click("edit-choice-0");
+    ui.click_label("Nearline");
+    ui.click("edit-choice-1");
+    ui.click_label("Off");
+    ui.click("edit-choice-2");
+    ui.click_label("Prevented");
+    ui.until_label("Default class: from Standard to Nearline");
+    ui.until_label("Soft delete: from 7 days to Off");
+    ui.until_label("Public access: from Not prevented here to Prevented");
+    ui.click("add-field");
+    ui.input("Cost Centre");
+    ui.until_text("needs to start with a lowercase letter");
+    ui.press("cmd-a");
+    ui.input("cost-centre");
+    ui.until_label("cost-centre: from nothing to no value");
+    assert_eq!(
+        ui.fake.bucket(MEDIA)["storageClass"],
+        "STANDARD",
+        "nothing before saving"
+    );
+    ui.click("edit-save");
+    ui.until_text("Saved the settings of northwind-media-assets");
+    let now = ui.fake.bucket(MEDIA);
+    assert_eq!(now["storageClass"], "NEARLINE");
+    assert_eq!(now["softDeletePolicy"]["retentionDurationSeconds"], "0");
+    assert_eq!(now["iamConfiguration"]["publicAccessPrevention"], "enforced");
+    assert_eq!(
+        now["iamConfiguration"]["uniformBucketLevelAccess"]["enabled"], true,
+        "left alone"
+    );
+    assert_eq!(
+        (&now["labels"]["cost-centre"], &now["labels"]["team"]),
+        (&json!(""), &json!("platform"))
+    );
+    ui.until_text("Default class: Nearline");
+}
+
+#[gpui_kit::test]
+fn settings_that_changed_meanwhile_are_not_overwritten(cx: &mut TestAppContext) {
+    let mut ui = with_settings(INVOICES, cx);
+    change(&mut ui, "Class, soft delete, public access and labels…");
+    ui.click("edit-choice-0");
+    ui.click_label("Archive");
+    let theirs = json!({"labels": {"team": "ledger"}, "versioning": {"enabled": true}});
+    ui.fake.change_bucket(INVOICES, theirs);
+    ui.click("edit-save");
+    ui.until_text("Somebody changed this bucket meanwhile, so nothing was saved.");
+    assert_eq!(ui.fake.bucket(INVOICES)["storageClass"], "STANDARD");
+    ui.until_label("Default class: from Standard to Archive");
+    ui.click("edit-save");
+    ui.until_text("Saved the settings of");
+    let now = ui.fake.bucket(INVOICES);
+    assert_eq!(
+        (&now["storageClass"], &now["labels"]["team"]),
+        (&json!("ARCHIVE"), &json!("ledger"))
+    );
+
+    // The same for a question.
+    ui.until("the form to go", |w, _| w.try_find("edit-save").is_none());
+    change(&mut ui, "Turn versioning off…");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.fake.change_bucket(INVOICES, json!({"labels": {"team": "tax"}}));
+    ui.click("confirm-ok");
+    ui.until_text("Nothing was saved, because somebody changed this bucket meanwhile.");
+    assert_eq!(ui.fake.bucket(INVOICES)["versioning"]["enabled"], true);
+}
+
+#[gpui_kit::test]
+fn a_lifecycle_rule_is_added_after_saying_what_it_deletes(cx: &mut TestAppContext) {
+    let mut s = settings(
+        PROD,
+        json!({"place": {"bucket": INVOICES, "folder": ""}, "sheet": "Settings"}),
+    );
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_label("Rule 1: Delete files older than 3,650 days");
+    edit(&mut ui);
+    change(&mut ui, "Add a lifecycle rule…");
+    ui.until_label("Delete files older than 30 days.");
+    ui.press("cmd-a");
+    ui.input("soon");
+    ui.until_text("Type after how many days");
+    ui.press("cmd-a");
+    ui.input("300");
+    ui.press("tab");
+    ui.input("2026/");
+    ui.click("form-ok");
+    // January, February and March are that old, or partly.
+    ui.until_text("It deletes ");
+    let says = ui.labels().into_iter().find(|l| l.contains("It deletes ")).unwrap();
+    let old = ui.fake.names(INVOICES, "2026/").into_iter().filter(|n| {
+        let made = ui.fake.about(INVOICES, n).unwrap()["timeCreated"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let made = cloud_core::format::parse_time(&made).unwrap();
+        (time::OffsetDateTime::now_utc() - made).whole_days() >= 300
+    });
+    let old = old.count();
+    assert!(
+        old > 10 && says.contains(&format!("It deletes {old} files, ")),
+        "{old}: {says}"
+    );
+    ui.until_text("What it deletes can be restored for 7 days. After that it is gone for good.");
+    assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
+    ui.input(INVOICES);
+    ui.click("confirm-ok");
+    ui.until_text("Added a rule to northwind-invoices-eu");
+    let rules = ui.fake.bucket(INVOICES)["lifecycle"]["rule"].clone();
+    assert_eq!(
+        rules[0]["condition"],
+        json!({"age": 3650}),
+        "the first one is as it was"
+    );
+    assert_eq!(rules[1]["condition"], json!({"age": 300, "matchesPrefix": ["2026/"]}));
+
+    ui.until("the question to go", |w, _| w.try_find("confirm-ok").is_none());
+    change(&mut ui, "Remove rule 1…");
+    ui.until_text("Remove this rule from northwind-invoices-eu?");
+    ui.until_text("Files are no longer deleted by it.");
+    ui.click("confirm-ok");
+    ui.until_text("Removed a rule from northwind-invoices-eu");
+    assert_eq!(ui.fake.bucket(INVOICES)["lifecycle"]["rule"], json!([rules[1]]));
+}
+
+#[gpui_kit::test]
+fn settings_are_only_changed_when_editing_is_on(cx: &mut TestAppContext) {
+    let mut ui = opening(MEDIA, "", FakeCloud::start(), cx);
+    ui.until_label("42 buckets");
+    ui.press("alt-cmd-2");
+    ui.until("the settings", |w, _| w.try_find("facts").is_some());
+    for what in ["Turn versioning off…", "Add a lifecycle rule…", "Remove rule 1…"] {
+        change(&mut ui, what);
+        ui.until_text("Switch editing on for northwind-prod-4481?");
+        ui.press("escape");
+        ui.until("the question to go", |w, _| w.try_find("confirm-ok").is_none());
+    }
+}

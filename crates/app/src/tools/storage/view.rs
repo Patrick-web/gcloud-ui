@@ -1,13 +1,14 @@
 //! The whole tool for one project: the buckets on the left, the folder beside them.
 
 use super::ID;
+use super::about::About;
 use super::actions::*;
 use super::ask::{self, Ask};
 use super::buckets::{Buckets, BucketsEvent};
 use super::catalog::Catalog;
 use super::deeds::{DEEDS, Deed, Picked};
 use super::details::{Details, DetailsEvent};
-use super::edit::Edit;
+use super::edit::{Edit, Subject};
 use super::files::{Files, FilesEvent};
 use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
@@ -22,6 +23,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVar
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -29,6 +31,12 @@ use gpui_kit::{
     Window, div, rems,
 };
 use std::time::Duration;
+
+const SHEETS: [(Sheet, &str); 3] = [
+    (Sheet::Files, "Files"),
+    (Sheet::Settings, "Settings"),
+    (Sheet::Access, "Access"),
+];
 
 pub struct StorageView {
     pub(super) project: String,
@@ -39,6 +47,7 @@ pub struct StorageView {
     pub(super) buckets: Entity<Buckets>,
     pub(super) files: Entity<Files>,
     pub(super) details: Entity<Details>,
+    about: Entity<About>,
     pub(super) transfers: Entity<Transfers>,
     search: Entity<InputState>,
     /// Looks for what a question is about.
@@ -69,6 +78,10 @@ impl StorageView {
         let details = {
             let catalog = catalog.clone();
             cx.new(|cx| Details::new(catalog, window, cx))
+        };
+        let about = {
+            let catalog = catalog.clone();
+            cx.new(|cx| About::new(catalog, cx))
         };
         let transfers = {
             let project = project.clone();
@@ -110,6 +123,7 @@ impl StorageView {
             buckets,
             files,
             details,
+            about,
             transfers,
             search,
             planning: None,
@@ -170,9 +184,39 @@ impl StorageView {
         let bucket = spot.place.bucket.clone();
         self.catalog.update(cx, |c, cx| c.need_access(&bucket, cx));
         self.buckets.update(cx, |b, cx| b.set_shown(Some(bucket), window, cx));
+        let sheet = spot.sheet;
         self.files.update(cx, |f, cx| f.show(spot, hunt, cx));
+        let bucket = self.spot(cx).place.bucket.clone();
+        self.about.update(cx, |a, cx| a.show(&bucket, sheet, cx));
         self.remember(cx);
         cx.notify();
+    }
+
+    /// The files of the bucket, its settings, or who has access.
+    pub(super) fn show_sheet(&mut self, sheet: Sheet, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_place(cx) {
+            return;
+        }
+        if self.spot(cx).sheet != sheet {
+            let spot = Spot {
+                sheet,
+                ..self.files.read(cx).here(cx)
+            };
+            self.go(spot, window, cx);
+        }
+        self.focus_files(window, cx);
+    }
+
+    pub(super) fn sheet(&self, cx: &App) -> Sheet {
+        self.spot(cx).sheet
+    }
+
+    /// The selected rows, as long as one sees them.
+    pub(super) fn picked(&self, cx: &App) -> Picked {
+        match self.sheet(cx) {
+            Sheet::Files => self.files.read(cx).picked(cx),
+            _ => Picked::default(),
+        }
     }
 
     fn remember(&mut self, cx: &mut Context<Self>) {
@@ -370,7 +414,7 @@ impl StorageView {
 
     /// Does something with the selected rows.
     pub fn do_it(&mut self, deed: Deed, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = self.files.read(cx).picked(cx);
+        let picked = self.picked(cx);
         self.do_with(deed, picked, window, cx);
     }
 
@@ -447,13 +491,13 @@ impl StorageView {
         }
         let view = cx.weak_entity();
         let bucket = object.bucket.clone();
-        let done = move |o: cloud_core::storage::Object, window: &mut Window, cx: &mut App| {
-            let name = cloud_core::storage::place::leaf(&o.name);
+        let name = cloud_core::storage::place::leaf(&object.name).to_string();
+        let done = move |_: Subject, window: &mut Window, cx: &mut App| {
             notice::done(format!("Saved {name}"), window, cx);
             view.update(cx, |this, cx| this.changed(std::slice::from_ref(&bucket), window, cx))
                 .ok();
         };
-        Edit::open(self.at(cx), object, done, window, cx);
+        Edit::open(self.at(cx), Subject::File(object.into()), done, window, cx);
     }
 
     fn ask(&mut self, kind: ask::Kind, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
@@ -482,8 +526,13 @@ impl StorageView {
 
     // The keyboard
 
+    /// Into the files, or into what is shown of the bucket instead.
     pub(super) fn focus_files(&self, window: &mut Window, cx: &mut App) {
-        self.files.focus_handle(cx).focus(window, cx);
+        match self.sheet(cx) {
+            Sheet::Files => self.files.focus_handle(cx),
+            _ => self.about.focus_handle(cx),
+        }
+        .focus(window, cx);
     }
 
     pub fn focus_inside(&self, window: &mut Window, cx: &mut App) {
@@ -515,6 +564,7 @@ impl StorageView {
             self.find_bucket(window, cx);
             return;
         }
+        self.show_sheet(Sheet::Files, window, cx);
         if let Some(deep) = deep.filter(|d| *d != self.spot(cx).deep) {
             self.set_deep(deep, window, cx);
         }
@@ -580,6 +630,7 @@ impl StorageView {
             }
         });
         self.files.update(cx, |f, cx| f.reload(cx));
+        self.about.update(cx, |a, cx| a.reload(cx));
     }
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
@@ -688,7 +739,8 @@ impl StorageView {
     }
 
     fn render_head(&self, room: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let picked = self.files.read(cx).picked(cx);
+        let picked = self.picked(cx);
+        let files = self.sheet(cx) == Sheet::Files;
         let theme = cx.theme();
         let (muted, warning) = (theme.muted_foreground, theme.warning);
         let bucket = self.spot(cx).place.bucket.clone();
@@ -753,38 +805,65 @@ impl StorageView {
                 row.child(mark("payer", IconName::CreditCard, text, muted))
             })
             .child(div().w_1())
+            .when(files, |row| {
+                row.child(
+                    action("download", IconName::Download, "Download", can_download)
+                        .tooltip_with_action("Download the selected rows", &Download, Some("Storage"))
+                        .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Download, window, cx))),
+                )
+                .child(
+                    action("upload", IconName::Upload, "Upload", can_upload)
+                        .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
+                        .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx))),
+                )
+                .child(
+                    Button::new("more-actions")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Ellipsis)
+                        .accessibility_label("More actions")
+                        .tooltip("More actions for the selected rows")
+                        .disabled(picked.is_empty())
+                        .dropdown_menu(move |menu, _, _| {
+                            let mut first = true;
+                            DEEDS.iter().filter(|d| (d.fits)(&picked)).fold(menu, |menu, d| {
+                                let (view, deed) = (view.clone(), d.deed);
+                                let menu = if d.part && !first { menu.separator() } else { menu };
+                                first = false;
+                                menu.item(
+                                    PopupMenuItem::new(d.label).icon(d.icon).on_click(move |_, window, cx| {
+                                        view.update(cx, |v, cx| v.do_it(deed, window, cx))
+                                    }),
+                                )
+                            })
+                        }),
+                )
+            })
+    }
+
+    /// What is shown of the bucket.
+    fn render_sheets(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let at = SHEETS.iter().position(|(s, _)| *s == self.sheet(cx)).unwrap_or(0);
+        h_flex()
+            .flex_none()
+            .px_3()
+            .pb_2()
+            .gap_2()
             .child(
-                action("download", IconName::Download, "Download", can_download)
-                    .tooltip_with_action("Download the selected rows", &Download, Some("Storage"))
-                    .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Download, window, cx))),
+                div().id("bucket-pages").test_support().child(
+                    TabBar::new("bucket-tabs")
+                        .segmented()
+                        .small()
+                        .selected_index(at)
+                        .children(SHEETS.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
+                        .on_click(cx.listener(|this, i: &usize, window, cx| {
+                            this.show_sheet(SHEETS[*i].0, window, cx);
+                        })),
+                ),
             )
-            .child(
-                action("upload", IconName::Upload, "Upload", can_upload)
-                    .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
-                    .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx))),
-            )
-            .child(
-                Button::new("more-actions")
-                    .ghost()
-                    .small()
-                    .icon(IconName::Ellipsis)
-                    .accessibility_label("More actions")
-                    .tooltip("More actions for the selected rows")
-                    .disabled(picked.is_empty())
-                    .dropdown_menu(move |menu, _, _| {
-                        let mut first = true;
-                        DEEDS.iter().filter(|d| (d.fits)(&picked)).fold(menu, |menu, d| {
-                            let (view, deed) = (view.clone(), d.deed);
-                            let menu = if d.part && !first { menu.separator() } else { menu };
-                            first = false;
-                            menu.item(
-                                PopupMenuItem::new(d.label)
-                                    .icon(d.icon)
-                                    .on_click(move |_, window, cx| view.update(cx, |v, cx| v.do_it(deed, window, cx))),
-                            )
-                        })
-                    }),
-            )
+            .when(self.sheet(cx) == Sheet::Settings, |row| {
+                row.child(div().flex_1()).child(self.render_change(cx))
+            })
     }
 
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -875,8 +954,12 @@ impl StorageView {
             .size_full()
             .min_w_0()
             .child(self.render_head(room, cx))
+            .child(self.render_sheets(cx))
             .when(self.spot(cx).sheet == Sheet::Files, |col| {
                 col.child(self.render_tools(cx)).child(self.render_files(cx))
+            })
+            .when(self.sheet(cx) != Sheet::Files, |col| {
+                col.child(div().flex_1().min_h_0().child(self.about.clone()))
             })
             .into_any_element()
     }
@@ -917,6 +1000,9 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &MakeLink, window, cx| this.do_it(Deed::MakeLink, window, cx)))
             .on_action(cx.listener(|this, _: &EditDetails, window, cx| this.do_it(Deed::EditDetails, window, cx)))
             .on_action(cx.listener(|this, _: &Delete, window, cx| this.do_it(Deed::Delete, window, cx)))
+            .on_action(cx.listener(|this, _: &ShowFiles, window, cx| this.show_sheet(Sheet::Files, window, cx)))
+            .on_action(cx.listener(|this, _: &ShowSettings, window, cx| this.show_sheet(Sheet::Settings, window, cx)))
+            .on_action(cx.listener(|this, _: &ShowAccess, window, cx| this.show_sheet(Sheet::Access, window, cx)))
             // From the search box into what it found.
             .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.focus_files(window, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))

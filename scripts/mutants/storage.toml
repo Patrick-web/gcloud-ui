@@ -185,3 +185,29 @@ file = "crates/app/src/tools/storage/reads.rs"
 find = '''    all.unsure = !all.page.folders.is_empty();'''
 replace = ''''''
 tests = ["a_large_folder_says_when_it_does_not_know_what_was_deleted"]
+
+# Settings and access.
+[[mutant]]
+file = "crates/app/src/tools/storage/about.rs"
+find = '''            false => self.waiting.clone(),'''
+replace = '''            false => self.facts.focus_handle(cx),'''
+tests = ["a_missing_permission_is_told_on_its_own_page_only"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/manage.rs"
+find = '''patch_bucket(&at, metageneration, body)'''
+replace = '''patch_bucket(&at, api.bucket(&at).await?.metageneration + metageneration * 0, body)'''
+tests = ["settings_that_changed_meanwhile_are_not_overwritten"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/manage.rs"
+find = '''        let mut rules = b.lifecycle.rule.clone();
+        rules.push(rule);'''
+replace = '''        let rules = vec![rule];'''
+tests = ["a_lifecycle_rule_is_added_after_saying_what_it_deletes"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/manage.rs"
+find = '''        self.may_change(window, cx).then_some(b)'''
+replace = '''        Some(b)'''
+tests = ["settings_are_only_changed_when_editing_is_on"]

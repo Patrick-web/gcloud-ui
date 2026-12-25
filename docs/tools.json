@@ -2311,50 +2311,78 @@
     {
      "id": "C088",
      "text": "The settings of a bucket are shown in words, with units",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_settings_of_a_bucket_are_said_in_words",
+      "test:settings_are_said_with_units_and_what_they_mean",
+      "screen:docs/screens/storage/settings-light-1440.png"
+     ]
     },
     {
      "id": "C089",
      "text": "Lifecycle rules are written as sentences",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_settings_of_a_bucket_are_said_in_words",
+      "test:rules_read_as_sentences",
+      "screen:docs/screens/storage/settings-light-1440.png"
+     ]
     },
     {
      "id": "C090",
      "text": "Versioning can be switched on and off, after a question with the consequence",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:versioning_is_switched_after_a_question_that_says_what_follows",
+      "screen:docs/screens/storage/versioning-light-1440.png"
+     ]
     },
     {
      "id": "C091",
      "text": "The default class, soft delete time, public access prevention and labels can be edited, with old and new shown",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:settings_of_a_bucket_are_edited_with_old_and_new_shown",
+      "screen:docs/screens/storage/settings-edit-light-1440.png"
+     ]
     },
     {
      "id": "C092",
      "text": "A lifecycle rule can be added and removed, after a question that says what it will delete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_lifecycle_rule_is_added_after_saying_what_it_deletes",
+      "screen:docs/screens/storage/rule-question-light-1440.png"
+     ]
     },
     {
      "id": "C093",
      "text": "Settings that changed meanwhile are not overwritten",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:settings_that_changed_meanwhile_are_not_overwritten",
+      "screen:docs/screens/storage/settings-edit-light-1440.png"
+     ]
     },
     {
      "id": "C094",
      "text": "Access lists who has which role, grouped by role, and marks public access",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:access_is_grouped_by_role_and_marks_the_public",
+      "test:access_is_grouped_by_role_with_the_public_first",
+      "screen:docs/screens/storage/access-light-1440.png"
+     ]
     },
     {
      "id": "C095",
      "text": "Missing permission for settings, access or versions is told in that place only",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_missing_permission_is_told_on_its_own_page_only",
+      "test:versions_that_cannot_be_read_say_why",
+      "screen:docs/screens/storage/access-denied-light-1440.png"
+     ]
     },
     {
      "id": "C096",

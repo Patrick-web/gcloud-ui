@@ -4,6 +4,7 @@ use super::catalog::api;
 use super::deeds::Picked;
 use super::jobs::{Verb, downloads};
 use super::preview::shelf;
+use super::state::Sheet;
 use super::transfers::Order;
 use super::view::StorageView;
 use crate::shell::questions;
@@ -147,7 +148,7 @@ impl StorageView {
     // In
 
     pub(super) fn can_upload(&self, cx: &App) -> bool {
-        self.has_place(cx) && !self.spot(cx).deleted
+        self.has_place(cx) && !self.spot(cx).deleted && self.sheet(cx) == Sheet::Files
     }
 
     pub(super) fn choose_uploads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
