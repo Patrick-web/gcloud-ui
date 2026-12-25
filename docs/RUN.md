@@ -10,6 +10,26 @@ CLOUDSDK_CONFIG=~/.gcloud-ui-empty caffeinate -is claude --permission-mode auto
 
 `CLOUDSDK_CONFIG` points gcloud at an empty folder, so nothing the agent runs can reach your real projects by default. `caffeinate` stops the Mac from sleeping; keep it plugged in with the lid open. Docker must be running.
 
+## Carry on with Antigravity
+
+```sh
+cd ~/Development/personal/gcloud-ui
+mkdir -p ~/.gcloud-ui-empty
+CLOUDSDK_CONFIG=~/.gcloud-ui-empty caffeinate -is agy --no-server --mode auto
+```
+
+`--no-server` matters: a shared server that is already running may still know your real Google login. Then paste:
+
+```
+Read AGENTS.md, docs/BRIEF.md in full, docs/HANDOVER.md and docs/PROGRESS.md. Then continue Cloud Storage with the first unfinished step under "Next steps" in docs/HANDOVER.md, following the loop in AGENTS.md exactly. Work on one group of behaviours at a time: failing test, code, all tests and lint, photos that you open and look at, evidence, commit. Do not stop to ask. After each group, show the output of the tests and of git status, then start the next. If your context runs low, update docs/PROGRESS.md and commit before anything else.
+```
+
+For the review, start a **new** session the same way and paste:
+
+```
+You are an independent reviewer of the Cloud Storage tool. Read docs/reviews/README.md and follow it. Do not read the code or docs/PROGRESS.md, and change no file except docs/reviews/storage-<round>.md.
+```
+
 ## Run 1: foundation, Spanner and Cloud Storage
 
 Paste this into the session:

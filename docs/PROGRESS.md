@@ -2,9 +2,9 @@
 
 **Now:** stage 1, Cloud Storage, step 4 "Build test-first".
 
-**Just finished:** the client with its file jobs, the stand-in data, browsing and searching, the details panel with every preview, and transfers (download, upload, dropping files, the strip, the question on quitting). The transfers are written but NOT committed yet: the last full test and lint run was stopped halfway.
+**Just finished:** the client with its file jobs, the stand-in data, browsing and searching, the details panel with every preview, and transfers (download, upload, dropping files, the strip, the question on quitting). All committed, with all app tests and the lint passing.
 
-**Next action:** run all app tests and the lint, take the transfer photos again (`scripts/drive/storage-transfers.txt`; reasons of a failure wrap now), record the evidence for C024, C025, C039, C046 to C059, C072 to C074, and commit. Then the question before copy, move, rename and delete (a new file `ask.rs`: counts first, checks the target, asks for the name in production; changing a storage class needs a condition on the generation in `rewrite`), then metadata, links, versions and bucket settings. The plan is `docs/tools/storage.md`.
+**Next action:** step 1 of "Next steps for Cloud Storage" in `docs/HANDOVER.md`: the question before copy, move, rename and delete (`ask.rs`).
 
 `scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 
@@ -31,3 +31,4 @@ Small leftovers of Spanner's last review, none of them loses data:
 
 1. At 1000x700 with the text at 150%, a tab with unsaved changes has little room: its name and "not saved" are cut.
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
+3. The Spanner test `a_corrected_list_asks_before_it_repeats_a_change` failed once under heavy load (it waited 10 seconds for "2 rows in Orders"), then passed ten times alone and in the next full check. The cause is not proven: either the busy machine, or a run that is asked for while the one before it is still ending gets lost. If it fails again, look for the second.

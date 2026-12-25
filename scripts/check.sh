@@ -16,7 +16,7 @@ step() {
 }
 step format cargo fmt --all --check
 step clippy cargo clippy --workspace --all-targets --features gcloud-ui/driver -- -D warnings
-step tests cargo test --workspace
+step tests cargo test --workspace --no-fail-fast
 step "release build" cargo build --release -p gcloud-ui
 python3 scripts/evidence.py || failed=1
 if [ $failed = 0 ]; then echo "CHECK PASS"; else echo "CHECK FAIL"; fi
