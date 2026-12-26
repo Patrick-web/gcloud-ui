@@ -193,8 +193,10 @@ impl RestStorage {
 
     /// Sessions are addresses at Google. Any other address would receive the login.
     fn session(&self, address: &str) -> Result<Request, CloudError> {
+        let here = self.0.endpoint.url(HOST, "");
         let path = address
             .strip_prefix(&format!("https://{HOST}"))
+            .or_else(|| address.strip_prefix(&here))
             .filter(|p| p.starts_with('/'));
         Ok(Request::new(
             Method::PUT,

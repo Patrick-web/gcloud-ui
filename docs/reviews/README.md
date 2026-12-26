@@ -13,7 +13,7 @@ It runs against a stand-in for Google Cloud, never the real one. No window appea
 - `!fault`, `!login`, `!production` and `!project` create the bad days: slow, forbidden, expired, offline.
 - Projects with something special: `northwind-prod-4481` (full), `empty-sandbox`, `locked-analytics` (no permission), `fresh-start-731` (API off), `slow-archive-19`.
 
-Everything is built already. Do not change any file except your review. Run nothing that touches real Google Cloud. Never stop or change a program or Docker container you did not start.
+Everything is built already. Do not change any file except your review. Run nothing that touches real Google Cloud. A script of your own may only talk to 127.0.0.1, also when an answer names another address. Never stop or change a program or Docker container you did not start.
 
 ## Do the jobs, then try to break it
 

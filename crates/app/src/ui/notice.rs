@@ -100,6 +100,20 @@ pub fn important(text: impl Into<SharedString>, window: &mut Window, cx: &mut Ap
     push(plain(NotificationType::Warning), text.into(), None, true, window, cx);
 }
 
+/// The same, until `settled` is called for what it is about.
+pub fn important_about(about: SharedString, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    let note = plain(NotificationType::Warning).id1::<About>(about);
+    push(note, text.into(), None, true, window, cx);
+}
+
+/// Takes the message away that is no longer true.
+pub fn settled(about: SharedString, window: &mut Window, cx: &mut App) {
+    window.remove_notification1::<About>(about, cx);
+}
+
+/// Messages that are about one piece of work.
+struct About;
+
 /// Stays until it is closed.
 pub fn failed(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
     push(plain(NotificationType::Error), text.into(), None, true, window, cx);

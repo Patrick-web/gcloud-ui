@@ -97,6 +97,9 @@ impl Job {
 
     fn text(&self) -> String {
         let n = self.numbers();
+        if !self.stage.is_over() && self.meter.held.load(Relaxed) {
+            return "Waits for your answer".into();
+        }
         match self.stage {
             Stage::Counting if n.files == 0 => "Looking for the files".into(),
             Stage::Counting => format!("{} found so far", plural(n.files, "file", "files")),
@@ -147,7 +150,18 @@ impl Transfers {
     /// The same for jobs that change something in a bucket.
     pub fn changing(&self) -> Vec<String> {
         let all = self.going().filter(|j| j.verb.changes());
-        all.map(|j| format!("{}: {}", j.title(), j.text())).collect()
+        all.map(|j| match j.numbers().files {
+            0 => j.title(),
+            n => format!("{}: {}", j.title(), plural(n, "file", "files")),
+        })
+        .collect()
+    }
+
+    /// Begins no other file until it is let go again. The few that are being changed now go through.
+    pub fn hold_changes(&mut self, hold: bool, cx: &mut Context<Self>) {
+        let all = self.going().filter(|j| j.verb.changes());
+        all.for_each(|j| j.meter.held.store(hold, Relaxed));
+        cx.notify();
     }
 
     pub fn start(&mut self, order: Order, cx: &mut Context<Self>) {
@@ -275,18 +289,23 @@ impl Transfers {
                 true => text,
                 false => format!("{text}. In {}", self.project),
             };
-            let window = self.window;
+            let (window, about) = (self.window, self.about(id, cx));
             cx.defer(move |cx| {
                 window
                     .update(cx, |_, window, cx| match clean {
                         true => notice::done(text, window, cx),
-                        false => notice::important(text, window, cx),
+                        false => notice::important_about(about, text, window, cx),
                     })
                     .ok();
             });
         }
         self.tell(id, cx);
         cx.notify();
+    }
+
+    /// By which the message about a job is found again.
+    fn about(&self, id: u64, cx: &mut Context<Self>) -> SharedString {
+        format!("job-{}-{id}", cx.entity_id()).into()
     }
 
     fn tell(&self, id: u64, cx: &mut Context<Self>) {
@@ -322,9 +341,11 @@ impl Transfers {
         ids.into_iter().for_each(|id| self.stop(id, cx));
     }
 
-    pub fn stop_changes(&mut self, cx: &mut Context<Self>) {
+    /// False when nothing was left to stop.
+    pub fn stop_changes(&mut self, cx: &mut Context<Self>) -> bool {
         let ids: Vec<u64> = self.going().filter(|j| j.verb.changes()).map(|j| j.id).collect();
-        ids.into_iter().for_each(|id| self.stop(id, cx));
+        ids.iter().for_each(|id| self.stop(*id, cx));
+        !ids.is_empty()
     }
 
     /// Goes on with a part of the files: the ones that failed, or whose names exist.
@@ -332,6 +353,13 @@ impl Transfers {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
             job.open = false;
         }
+        // What it said about the last try is over.
+        let (window, about) = (self.window, self.about(id, cx));
+        cx.defer(move |cx| {
+            window
+                .update(cx, |_, window, cx| notice::settled(about, window, cx))
+                .ok();
+        });
         self.go(id, Box::new(move |_| Box::pin(async move { Ok(work) })), replace, cx);
     }
 
@@ -409,7 +437,38 @@ impl Transfers {
         let verb = job.verb.plain();
         let action = verb.split(' ').next().unwrap_or(verb);
         let files = plural(names.len() as i128, "file", "files");
-        let mut question = Confirm::new(format!("{verb} {files}?"), action).code(some_names(names.iter()));
+        // The second half of a move: the copies are there.
+        let left = failed.iter().filter(|(w, _)| matches!(w, Work::Delete { .. })).count();
+        let only_old = job.verb != Verb::Delete && left == failed.len();
+        let mut question = match only_old {
+            true => Confirm::new(
+                format!("Remove {}?", plural(left as i128, "old file", "old files")),
+                "Remove",
+            )
+            .danger()
+            .text(format!(
+                "{verb} {}: the copy is made already. Only the old {} removed.",
+                job.what,
+                if left == 1 { "file is" } else { "files are" }
+            )),
+            false => Confirm::new(format!("{verb} {files}?"), action),
+        };
+        if left > 0 && !only_old && job.verb != Verb::Delete {
+            question = question.text(format!(
+                "{} copied already: there only the old file is removed.",
+                match left {
+                    1 => "1 is".to_string(),
+                    n => format!("{n} are"),
+                }
+            ));
+        }
+        let line = |(w, _): &(Work, CloudError)| match w {
+            Work::Copy { at, object, to, .. } if to.class.is_none() => {
+                format!("gs://{}/{} → {}", at.bucket, object.name, w.goes_to())
+            }
+            _ => w.goes_to(),
+        };
+        question = question.code(some_names(failed.iter().map(line)));
         if job.verb == Verb::Delete {
             let bucket = job.buckets.first().map_or("", String::as_str);
             let objects = failed.iter().filter_map(|(w, _)| w.object());

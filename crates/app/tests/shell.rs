@@ -1016,18 +1016,25 @@ fn a_selected_line_is_always_in_sight(cx: &mut TestAppContext) {
     }
     for keys in ["cmd-k", "cmd-p"] {
         ui.press(keys);
-        for step in 0..14 {
+        if keys == "cmd-k" {
+            ui.input("e");
+            ui.settle();
+        }
+        // More than fit, so that the list has to scroll.
+        for step in 0..30 {
             ui.press("down");
             let (line, surface) = ui.with(|w, _| {
+                // The list behind the layer has a selected line too, but a narrower one.
+                let wide = w.find("surface").bounds().size.width * 0.9;
                 let line = w
                     .find_all_by_role(Role::ListBoxOption)
                     .into_iter()
-                    .find(|e| e.selected() == Some(true));
+                    .find(|e| e.selected() == Some(true) && e.bounds().size.width > wide);
                 (line.map(|l| (l.bounds(), l.visible())), w.find("surface").bounds())
             });
             let (line, visible) = line.unwrap_or_else(|| panic!("{keys} {step}: no selected line is drawn"));
             assert!(
-                visible && line.bottom() <= surface.bottom(),
+                visible && line.bottom() <= surface.bottom() && f32::from(line.bottom()) <= 700.,
                 "{keys} {step}: {line:?} in {surface:?}"
             );
         }

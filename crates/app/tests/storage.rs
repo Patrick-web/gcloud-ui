@@ -2794,16 +2794,24 @@ fn switching_to_read_only_asks_about_work_that_goes_on(cx: &mut TestAppContext) 
     // It is off at once, whatever the answer is.
     ui.until_text("Stop what is still running?");
     assert!(!ui.can_edit(PROD));
-    ui.until_text("Deleting 01: ");
+    ui.until_text("Deleting 01: 24 files");
+    // It waits for the answer. Only what was on its way goes through.
+    ui.until_text("Waits for your answer");
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    let held = ui.fake.names(INVOICES, "2026/01/").len();
+    assert!(held > 0);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/").len(), held);
     ui.click_label("Let it finish");
     ui.until_gone("Stop what is still running?");
+    ui.until("the work to go on", |_, _| true);
     assert!(ui.shows("Deleting 01"));
     over(&mut ui);
     set_editing(&mut ui, true);
     ui.press("shift-cmd-e");
     ui.until_text("Stop what is still running?");
-    // The safer answer has the keyboard.
-    ui.press("enter");
+    // The safer answer has the keyboard, and closing the question means the same.
+    ui.press("escape");
     ui.until_text("Delete 01: Stopped");
     let left = ui.fake.names(INVOICES, "2026/01/").len();
     assert!(left > 0, "it did not go to its end");
@@ -3047,4 +3055,166 @@ fn the_open_bucket_stays_in_view_when_the_strip_appears(cx: &mut TestAppContext)
         ui.settle();
     }
     ui.until("the open bucket, with large text", |w, _| seen(w));
+}
+
+// After the third review
+
+#[gpui_kit::test]
+fn what_ended_behind_the_question_is_not_called_stopped(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Slow(600)));
+    select(&mut ui, "buoy.gif");
+    ui.press("cmd-backspace");
+    ready(&mut ui, "ready to delete");
+    submit(&mut ui);
+    ui.until_text("Deleting buoy.gif");
+    over(&mut ui);
+    ui.press("shift-cmd-e");
+    ui.until_text("Stop what is still running?");
+    ui.until_text("Deleted buoy.gif");
+    ui.press("enter");
+    ui.until_text("It was done already, so nothing was stopped");
+}
+
+#[gpui_kit::test]
+fn files_go_into_a_folder_that_exists_only_after_a_word_about_it(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    select(&mut ui, "02/");
+    ui.press("f2");
+    ui.until("the rename question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("03");
+    ready(&mut ui, "ready to rename");
+    ui.press("enter");
+    ui.until_text("There is already a folder 03, with 24 files.");
+    assert_eq!(ui.fake.count("rewriteTo"), 0, "nothing has begun");
+    // Another name has nothing to say, and that is seen without a second press.
+    ui.press("cmd-a");
+    ui.input("02b");
+    ui.until_gone("There is already a folder");
+    ui.press("cmd-a");
+    ui.input("03");
+    ui.until_text("There is already a folder 03, with 24 files.");
+    ready(&mut ui, "ready to rename");
+    ui.press("enter");
+    ui.until_text("Renamed 02");
+    assert_eq!(ui.fake.names(INVOICES, "2026/03/").len(), 48);
+}
+
+#[gpui_kit::test]
+fn a_file_with_the_name_of_a_folder_is_told_before_it_is_made(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    select(&mut ui, "summary.csv");
+    move_to(&mut ui, "gs://northwind-invoices-eu/2026/03");
+    ready(&mut ui, "ready to move");
+    ui.click("ask-ok");
+    ui.until_text("There is a folder named 03. This makes a file of that name beside it.");
+    ui.until_text("end the address with a /");
+    assert_eq!(ui.fake.count("rewriteTo"), 0);
+    ui.press("cmd-a");
+    ui.input("gs://northwind-invoices-eu/2026/03/");
+    ready(&mut ui, "ready to move");
+    ui.click("ask-ok");
+    ui.until_text("Moved summary.csv");
+    assert!(ui.fake.content(INVOICES, "2026/03/summary.csv").is_some());
+}
+
+#[gpui_kit::test]
+fn half_a_move_is_asked_about_as_what_is_left_of_it(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    select(&mut ui, "summary.csv");
+    move_to(&mut ui, "gs://northwind-data-lake-raw/models/");
+    submit(&mut ui);
+    ui.until_text("1 file was copied, but the old one is still there");
+    set_editing(&mut ui, false);
+    ui.click_label("Try again");
+    ui.click_label("Switch editing on");
+    ui.until_text("Remove 1 old file?");
+    ui.until_text("Move summary.csv to gs://northwind-data-lake-raw/models/: the copy is made already. Only the old file is removed.");
+    ui.click("confirm-ok");
+    ui.until_text("Moved summary.csv");
+}
+
+#[gpui_kit::test]
+fn a_message_about_a_failure_goes_when_it_is_tried_again(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    ui.fake.fault(Fault::new("rewriteTo", FaultKind::Slow(2000)));
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden));
+    select(&mut ui, "summary.csv");
+    move_to(&mut ui, "gs://northwind-new-and-empty/x/");
+    submit(&mut ui);
+    ui.until_text("Moving summary.csv");
+    over(&mut ui);
+    ui.press("cmd-p");
+    ui.input(STAGING);
+    ui.press("enter");
+    ui.until("the message", |w, _| w.try_find("notice").is_some());
+    ui.fake.clear_faults();
+    ui.press("cmd-p");
+    ui.input(PROD);
+    ui.press("enter");
+    ui.until_label("Try again");
+    // The message moves up, off the buttons.
+    over(&mut ui);
+    ui.click_label("Try again");
+    ui.until_text("Moved summary.csv");
+    over(&mut ui);
+    ui.until("no message", |w, _| w.try_find("notice").is_none());
+}
+
+#[gpui_kit::test]
+fn a_delete_that_could_not_be_counted_asks_for_nothing(cx: &mut TestAppContext) {
+    let mut ui = production(INVOICES, "2026/", cx);
+    ui.fake.fault(Fault::new(LIST, FaultKind::Forbidden).times(1));
+    select(&mut ui, "07/");
+    ui.press("cmd-backspace");
+    ui.until_text("You don't have access to this");
+    assert!(!ui.shows("They can be restored"));
+    ui.with(|w, _| assert!(w.try_find("ask-typed").is_none()));
+    // The keyboard is still in the question.
+    ui.press("escape");
+    ui.until_gone("Delete the folder 07?");
+    over(&mut ui);
+    ui.fake.fault(Fault::new(LIST, FaultKind::Forbidden).times(1));
+    ui.press("cmd-backspace");
+    ui.until_text("You don't have access to this");
+    ui.click("ask-retry");
+    ui.until("the name to type", |w, _| w.try_find("ask-typed").is_some());
+    ui.until_text("They can be restored");
+}
+
+#[gpui_kit::test]
+fn a_deleted_folder_comes_back_by_its_button_and_by_its_key(cx: &mut TestAppContext) {
+    let mut ui = production(INVOICES, "2026/", cx);
+    select(&mut ui, "02/");
+    ui.press("cmd-backspace");
+    ui.until("the delete question", |w, _| w.try_find("ask-ok").is_some());
+    ui.input("02");
+    ready(&mut ui, "ready to delete");
+    submit(&mut ui);
+    ui.until_text("Deleted 02");
+    ui.click("deleted");
+    ui.until_text("1 folder deleted here");
+    select(&mut ui, "02/");
+    ui.with(|w, _| assert!(w.try_find("download").is_none(), "nothing to download here"));
+    ui.press("cmd-shift-r");
+    ui.until_text("Restore the folder 02?");
+    ui.press("escape");
+    over(&mut ui);
+    ui.click("restore");
+    ui.until_text("Restore the folder 02?");
+    ui.click("confirm-ok");
+    ui.until_text("Restored 02");
+    assert_eq!(ui.fake.names(INVOICES, "2026/02/").len(), 24);
 }

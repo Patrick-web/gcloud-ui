@@ -182,9 +182,9 @@ tests = ['running_closes_the_list_of_offers']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
-find = '''            if !AppState::can_edit(cx, &project) {'''
-replace = '''if false {'''
-tests = ['a_change_is_refused_while_editing_is_off']
+find = '''questions::may_change(&self.common.project, again, window, cx)'''
+replace = '''{ let _ = (again, window, cx); true }'''
+tests = ["a_change_is_refused_while_editing_is_off"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
@@ -193,15 +193,15 @@ find = '''        } else {
         }
     }
 
-    fn is_production('''
+    /// Some of these'''
 replace = '''        } else {
             self.database = self.session.read(cx).current().map(|o| o.database.clone()).unwrap_or_default();
             self.start(jobs, window, cx);
         }
     }
 
-    fn is_production('''
-tests = ['run_again_goes_to_the_database_beside_run']
+    /// Some of these'''
+tests = ["run_again_goes_to_the_database_beside_run"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/session.rs"
@@ -270,9 +270,9 @@ tests = ['a_drop_in_production_asks_for_the_name']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/session.rs"
-find = '''o.undone = o.changed.is_some_and(|n| n > 0);'''
-replace = '''o.undone = false;'''
-tests = ['rolling_back_changes_nothing']
+find = '''o.undone |= o.in_place() && !o.is_schema();'''
+replace = '''let _ = o;'''
+tests = ["rolling_back_changes_nothing"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/place_doc.rs"
@@ -283,9 +283,9 @@ tests = ['a_list_that_failed_is_not_an_empty_list']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/place_doc.rs"
-find = '''        if AppState::can_edit(cx, &project) {'''
-replace = '''        if true {'''
-tests = ['changing_backups_needs_editing']
+find = '''questions::may_change(&self.common.project, again, window, cx)'''
+replace = '''{ let _ = (again, window, cx); true }'''
+tests = ["changing_backups_needs_editing"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/place_doc.rs"
@@ -377,13 +377,11 @@ tests = ['a_small_window_with_large_text_cuts_nothing_off']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
-find = '''
-        if everything {
-            ask = ask.text('''
-replace = '''
-        if false && everything {
-            ask = ask.text('''
-tests = ['a_change_in_pieces_says_how_far_it_reaches']
+find = '''if everything {
+            ask = ask.warning('''
+replace = '''if false && everything {
+            ask = ask.warning('''
+tests = ["a_change_in_pieces_says_how_far_it_reaches"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
@@ -715,3 +713,15 @@ find = '''            this.feed(window, cx);
             cx.notify();'''
 replace = '''            cx.notify();'''
 tests = ["the_palette_finds_everything_when_it_opens_before_the_login_is_known"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''view.update(cx, |this, cx| again(this, window, cx)).ok();'''
+replace = '''let _ = (&view, &again, window, cx);'''
+tests = ["a_change_is_refused_while_editing_is_off"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''view.update(cx, |this, cx| again(this, window, cx)).ok();'''
+replace = '''let _ = (&view, &again, window, cx);'''
+tests = ["changing_backups_needs_editing"]

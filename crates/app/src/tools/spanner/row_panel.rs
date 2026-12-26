@@ -232,7 +232,8 @@ impl RowPanel {
                 .icon(IconName::Copy)
                 .on_click(move |_, _, cx| ui::copy(text.clone(), cx))
         };
-        let mut menu = menu.item(copy("Copy the value", self.text_of(line).unwrap_or_default()));
+        let mut menu =
+            menu.item(copy("Copy the value", self.text_of(line).unwrap_or_default()).action(Box::new(CopyValue)));
         let (Some(field), Some(value)) = (c.fields.get(line.column), c.values.get(line.column)) else {
             return menu;
         };

@@ -1665,6 +1665,10 @@ fn a_change_is_refused_while_editing_is_off(cx: &mut TestAppContext) {
     ui.press("cmd-enter");
     ui.until_text("Switch editing on for northwind-prod-4481?");
     assert_eq!(ui.fake.count(SQL), before, "nothing was sent");
+    // Then it goes on with the change, which waits for Commit.
+    ui.click_label("Switch editing on");
+    ui.until_text("0 rows changed");
+    assert!(ui.fake.count(SQL) > before);
 }
 
 #[gpui_kit::test]
@@ -1830,6 +1834,13 @@ fn checked(ui: &mut Ui) -> String {
             .next_back()
     });
     n.unwrap_or_default()
+}
+
+/// The button is there while the statement still runs, but does nothing yet.
+fn can_commit(ui: &mut Ui) {
+    ui.until("a transaction that can be committed", |w, _| {
+        w.try_find("commit").is_some_and(|e| e.disabled() != Some(true))
+    });
 }
 
 fn end_waits(ui: &mut Ui) {
@@ -2420,6 +2431,10 @@ fn changing_backups_needs_editing(cx: &mut TestAppContext) {
     ui.click("act-cancel");
     ui.until_label("Switch editing on");
     assert_eq!(ui.fake.count("backupId"), 0);
+    // Then the question that was asked for comes.
+    ui.click_label("Switch editing on");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    assert_eq!(ui.fake.count(":cancel"), 0);
 }
 
 #[gpui_kit::test]
@@ -2797,7 +2812,7 @@ fn another_project_and_back_keeps_everything(cx: &mut TestAppContext) {
     until_result(&mut ui, "7 rows");
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     let before = (tabs(&mut ui), active_tab(&mut ui), sql(&mut ui), cell_labels(&mut ui));
     let asked = ui.fake.count(SQL);
 
@@ -3049,7 +3064,7 @@ fn a_small_window_with_large_text_cuts_nothing_off(cx: &mut TestAppContext) {
         ui.press("cmd-w");
         write(&mut ui, ONE_ORDER);
         ui.press("cmd-enter");
-        ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+        can_commit(&mut ui);
         nothing_is_cut(&mut ui, &format!("transaction at {zoom}"));
         let bar = ui.find("transaction").unwrap().bounds();
         let line = ui.find("result-status").unwrap().bounds();
@@ -3180,7 +3195,7 @@ fn typing_goes_on_after_a_transaction_was_ended(cx: &mut TestAppContext) {
     for button in ["roll-back", "commit"] {
         write(&mut ui, ONE_ORDER);
         ui.press("cmd-enter");
-        ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+        can_commit(&mut ui);
         ui.click_role(Role::GridCell, "ORD-1000001");
         ui.click(button);
         ui.until("the end of it", |w, _| w.try_find("commit").is_none());
@@ -3199,7 +3214,7 @@ fn shortcuts_work_on_when_the_rows_with_the_keyboard_are_gone(cx: &mut TestAppCo
         "UPDATE Orders SET Note = 'z' WHERE OrderId = 'ORD-1000001' AND IFNULL(Note, '') != 'z'",
     );
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     ui.until("its row", |w, _| {
         let cells = w.find_all_by_role(Role::GridCell);
         cells.iter().any(|c| c.visible() && c.label() == Some("ORD-1000001"))
@@ -3217,7 +3232,7 @@ fn an_open_transaction_stays_in_sight_in_every_project(cx: &mut TestAppContext) 
     let mut ui = editing(false, cx);
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     assert!(ui.find("unsaved-elsewhere").is_none(), "its own bar says it here");
     project(&mut ui, STAGING);
     ui.until_label("Not saved in Northwind Production");
@@ -3367,7 +3382,7 @@ fn after_signing_in_a_change_is_offered_again(cx: &mut TestAppContext) {
     assert!(!ui.shows("session has expired"));
     assert_eq!(ui.fake.open_transactions(), 0);
     ui.click("run-after-login");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
 }
 
 #[gpui_kit::test]
@@ -3381,7 +3396,7 @@ fn a_transaction_that_could_not_be_released_is_released_after_signing_in(cx: &mu
         .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     std::fs::write(tools.path().join("login"), "expired").unwrap();
     ui.fake.fault(Fault::new("", FaultKind::Expired));
     ui.click("commit");
@@ -3452,7 +3467,7 @@ fn a_refusal_goes_away_and_news_can_be_closed(cx: &mut TestAppContext) {
     // What happened while nobody looked stays, with a way to close it in view.
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     for _ in 0..305 {
         ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
         ui.settle();
@@ -3665,7 +3680,7 @@ fn the_mark_of_another_project_counts_the_minutes(cx: &mut TestAppContext) {
     let mut ui = editing(false, cx);
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     project(&mut ui, STAGING);
     ui.until_label("Not saved in Northwind Production");
     for _ in 0..125 {
@@ -3686,7 +3701,7 @@ fn a_transaction_lost_with_the_login_says_that_you_are_back(cx: &mut TestAppCont
         .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     std::fs::write(tools.path().join("login"), "expired").unwrap();
     ui.fake.fault(Fault::new("", FaultKind::Expired));
     ui.click("commit");
@@ -4022,7 +4037,7 @@ fn small_things_of_the_fourth_review(cx: &mut TestAppContext) {
     // A tab with changes says so.
     write(&mut ui, ONE_ORDER);
     ui.press("cmd-enter");
-    ui.until("the open transaction", |w, _| w.try_find("commit").is_some());
+    can_commit(&mut ui);
     open_table(&mut ui, "Customers");
     assert!(ui.labels_of(Role::Label).iter().any(|l| l == "not saved"));
 }

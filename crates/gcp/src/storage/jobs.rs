@@ -179,6 +179,8 @@ pub struct Meter {
     pub bytes: AtomicU64,
     pub files_done: AtomicU64,
     pub bytes_done: AtomicU64,
+    /// No other file is begun while this is set.
+    pub held: AtomicBool,
     report: Mutex<Report>,
 }
 
@@ -236,6 +238,9 @@ pub async fn run(
     let (api, meter, stop, stopped) = (&api, &meter, &stop, &stopped);
     futures::stream::iter(work)
         .for_each_concurrent(SIDE_BY_SIDE, |w| async move {
+            while meter.held.load(Relaxed) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
             if stopped.load(Relaxed) {
                 let error = stop.lock().unwrap().clone();
                 let error = error.unwrap_or_else(|| CloudError::unexpected("Not tried"));

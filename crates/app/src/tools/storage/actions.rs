@@ -23,6 +23,7 @@ actions!(
         ChangeClass,
         EditDetails,
         Delete,
+        Restore,
         MakeLink,
         CopyAddress,
         ToggleWhole,
@@ -71,6 +72,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("f2", "Rename"),
     s("cmd-i", "Edit the metadata of the file"),
     s("cmd-backspace", "Delete"),
+    s("cmd-shift-r", "Restore a deleted file or folder"),
     s("cmd-c", "Copy the selected rows"),
     s("cmd-a", "Select every loaded row"),
     s("shift-f10", "The menu of the selected row"),
@@ -111,6 +113,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-i", EditDetails, tool),
         KeyBinding::new("f2", Rename, files),
         KeyBinding::new("cmd-backspace", Delete, files),
+        KeyBinding::new("cmd-shift-r", Restore, files),
         KeyBinding::new("cmd-c", CopyCell, files),
         // Before the table's own Escape, which only lets go of the selection.
         KeyBinding::new("escape", Stop, table),

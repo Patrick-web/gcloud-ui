@@ -14,9 +14,10 @@ tests = ['signing_in_opens_the_app_without_a_restart']
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
-find = '''                        None => this.open_tool(window, cx),'''
-replace = '''                        None => {}'''
-tests = ['checking_again_notices_a_login_made_in_the_terminal']
+find = '''                        None => {
+                            this.open_tool(window, cx);'''
+replace = '''                        None => {'''
+tests = ["checking_again_notices_a_login_made_in_the_terminal"]
 
 [[mutant]]
 file = "crates/core/src/remote.rs"
@@ -104,9 +105,10 @@ tests = ['editing_is_off_until_it_is_confirmed_for_this_project']
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
-find = '''&& !self.tools.contains_key(&key)'''
-replace = ''''''
-tests = ['going_back_to_a_project_does_not_load_it_again']
+find = '''        self.tools.entry(key).or_insert_with(open);'''
+replace = '''        let mut open = open;
+        self.tools.insert(key, open());'''
+tests = ["going_back_to_a_project_does_not_load_it_again"]
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
@@ -146,9 +148,9 @@ tests = ['the_last_tool_and_project_open_again', 'the_app_lists_spanner_instance
 
 [[mutant]]
 file = "crates/app/src/shell/settings_view.rs"
-find = '''crate::theme::apply(value, size, cx);'''
-replace = '''let _ = (value, size);'''
-tests = ['appearance_is_chosen_in_settings']
+find = '''crate::theme::apply(appearance, size, cx);'''
+replace = '''let _ = (appearance, size);'''
+tests = ["appearance_is_chosen_in_settings"]
 
 [[mutant]]
 file = "crates/app/src/theme.rs"
@@ -187,12 +189,10 @@ replace = '''let search_text = true;'''
 tests = ['the_safety_signs_stay_visible_when_space_is_short']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/view.rs"
-find = '''            .children(stale)
-'''
-replace = '''            .children(stale.filter(|_| false))
-'''
-tests = ['a_failed_refresh_says_so_beside_the_old_data']
+file = "crates/app/src/tools/spanner/picker.rs"
+find = '''div().w_full().children(stale).child(command)'''
+replace = '''div().w_full().children(stale.filter(|_| false)).child(command)'''
+tests = ["a_failed_refresh_says_so_beside_the_old_data"]
 
 [[mutant]]
 file = "crates/app/src/shell/switcher.rs"
@@ -227,9 +227,9 @@ tests = ['the_palette_marks_production_projects']
 
 [[mutant]]
 file = "crates/app/src/shell/palette.rs"
-find = '''v_flex().w_full().children(note)'''
-replace = '''v_flex().w_full().children(note.filter(|_| false))'''
-tests = ['the_palette_tells_a_loading_and_a_failed_project_list_from_no_match', 'the_palette_says_that_the_project_list_failed']
+find = '''projects_note(&self.shell, cx).into_iter().collect();'''
+replace = '''projects_note(&self.shell, cx).into_iter().filter(|_| false).collect();'''
+tests = ["the_palette_tells_a_loading_and_a_failed_project_list_from_no_match", "the_palette_says_that_the_project_list_failed"]
 
 [[mutant]]
 file = "crates/app/src/shell/commands.rs"
@@ -250,10 +250,10 @@ replace = '''let _ = current;'''
 tests = ['cmd_p_and_enter_go_back_to_the_previous_project']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/view.rs"
+file = "crates/app/src/tools/spanner/catalog.rs"
 find = '''self.instances.cancel();'''
 replace = ''''''
-tests = ['a_running_refresh_is_visible_and_can_be_cancelled', 'a_slow_first_load_says_so_and_can_be_cancelled']
+tests = ["a_running_refresh_is_visible_and_can_be_cancelled", "a_slow_first_load_says_so_and_can_be_cancelled"]
 
 [[mutant]]
 file = "crates/app/src/shell/questions.rs"
@@ -269,9 +269,9 @@ tests = ['no_shortcut_walks_past_the_login']
 
 [[mutant]]
 file = "crates/app/src/shell/palette.rs"
-find = '''rems(wanted.min(window_height * 0.9 - beside).max(6.))'''
-replace = '''rems(wanted.max(window_height * 0.0 + beside * 0.0))'''
-tests = ['a_selected_line_is_always_in_sight']
+find = '''.max_h(ui::list_height(27.5, incomplete, window))'''
+replace = '''.max_h(rems(27.5))'''
+tests = ["a_selected_line_is_always_in_sight"]
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
@@ -285,3 +285,9 @@ find = '''    AppState::set_editing(cx, project, false);
 '''
 replace = ''''''
 tests = ['marking_as_production_switches_editing_off']
+
+[[mutant]]
+file = "crates/app/src/ui/mod.rs"
+find = '''rems(wanted.min(window_height * 0.9 - beside).max(6.))'''
+replace = '''rems(wanted.max(window_height * 0.0 + beside * 0.0))'''
+tests = ["a_selected_line_is_always_in_sight"]

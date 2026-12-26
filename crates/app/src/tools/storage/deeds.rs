@@ -42,12 +42,10 @@ impl Deed {
             Deed::Rename => Box::new(Rename),
             Deed::EditDetails => Box::new(EditDetails),
             Deed::Delete => Box::new(Delete),
-            Deed::OpenElsewhere
-            | Deed::CopyPublic
-            | Deed::ChangeClass
-            | Deed::Measure
-            | Deed::Restore
-            | Deed::DeleteVersion => return None,
+            Deed::Restore => Box::new(Restore),
+            Deed::OpenElsewhere | Deed::CopyPublic | Deed::ChangeClass | Deed::Measure | Deed::DeleteVersion => {
+                return None;
+            }
         })
     }
 }
@@ -213,9 +211,13 @@ pub const DEEDS: &[About] = &[
     a(Deed::Measure, "Count the size", IconName::Sigma, None, |p| {
         p.is_live() && !p.folders.is_empty()
     }),
-    a(Deed::Restore, "Restore…", IconName::ArchiveRestore, None, |p| {
-        p.deleted && !p.is_empty()
-    }),
+    a(
+        Deed::Restore,
+        "Restore…",
+        IconName::ArchiveRestore,
+        Some("cmd-shift-r"),
+        |p| p.deleted && !p.is_empty(),
+    ),
     new_part(a(
         Deed::Delete,
         "Delete",

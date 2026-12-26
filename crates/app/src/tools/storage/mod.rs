@@ -86,9 +86,14 @@ impl Tool for Storage {
         self.0.read(cx).transfers.read(cx).changing()
     }
 
-    fn stop_changing(&self, cx: &mut App) {
+    fn hold_changing(&self, hold: bool, cx: &mut App) {
         let transfers = self.0.read(cx).transfers.clone();
-        transfers.update(cx, |t, cx| t.stop_changes(cx));
+        transfers.update(cx, |t, cx| t.hold_changes(hold, cx));
+    }
+
+    fn stop_changing(&self, cx: &mut App) -> bool {
+        let transfers = self.0.read(cx).transfers.clone();
+        transfers.update(cx, |t, cx| t.stop_changes(cx))
     }
 
     fn abandon(&self, cx: &mut App) {

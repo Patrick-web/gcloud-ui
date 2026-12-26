@@ -303,8 +303,8 @@ tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
-find = '''tools.for_each(|(_, t)| t.stop_changing(cx));'''
-replace = '''let _ = (tools, cx);'''
+find = '''tools.filter(|(_, t)| t.stop_changing(cx)).count()'''
+replace = '''{ let _ = (tools, cx); 1 }'''
 tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
 
 [[mutant]]
@@ -312,7 +312,7 @@ file = "crates/app/src/shell/view.rs"
 find = '''            .start_on_action()
 '''
 replace = ''''''
-tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
+tests = ["what_ended_behind_the_question_is_not_called_stopped"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/mod.rs"
@@ -388,3 +388,58 @@ file = "crates/app/src/tools/storage/restore.rs"
 find = '''let is_final = bucket.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0);'''
 replace = '''let is_final = false;'''
 tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''tools().for_each(|t| t.hold_changing(true, cx));'''
+replace = ''''''
+tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''.dismissed(stop.clone())'''
+replace = '''.cancel("Close")'''
+tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''stopped.is_ok_and(|n| n == 0)'''
+replace = '''stopped.is_ok_and(|n| n == 99)'''
+tests = ["what_ended_behind_the_question_is_not_called_stopped"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''self.look_for_bucket(window, cx) || self.look_around(&planned, window, cx)'''
+replace = '''self.look_for_bucket(window, cx)'''
+tests = ["files_go_into_a_folder_that_exists_only_after_a_word_about_it", "a_file_with_the_name_of_a_folder_is_told_before_it_is_made"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''let only_old = job.verb != Verb::Delete && left == failed.len();'''
+replace = '''let only_old = false;'''
+tests = ["half_a_move_is_asked_about_as_what_is_left_of_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''notice::settled(about, window, cx)'''
+replace = '''{ let _ = (&about, window, cx); }'''
+tests = ["a_message_about_a_failure_goes_when_it_is_tried_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''let counted = !matches!(self.counting, Counting::Failed(_));'''
+replace = '''let counted = true;'''
+tests = ["a_delete_that_could_not_be_counted_asks_for_nothing"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''typed.update(cx, |s, cx| s.focus(window, cx));'''
+replace = '''let _ = (typed, window);'''
+tests = ["deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/actions.rs"
+find = '''        KeyBinding::new("cmd-shift-r", Restore, files),
+'''
+replace = ''''''
+tests = ["a_deleted_folder_comes_back_by_its_button_and_by_its_key"]

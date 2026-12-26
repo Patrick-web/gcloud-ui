@@ -14,7 +14,8 @@ use cloud_core::storage::{Bucket, CLASSES, Object, words};
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::StorageApi;
 use cloud_gcp::storage::jobs::{Meter, Work, everything};
-use cloud_gcp::storage::{At, Show, Target};
+use cloud_gcp::storage::{At, Listing, Show, Target};
+use gpui_kit::Focusable as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -283,6 +284,8 @@ pub struct Ask {
     looking: Option<Task<()>>,
     /// Buckets that were looked for, and whether they exist.
     looked: HashMap<String, bool>,
+    /// What the folder at an address means for this, once it was looked for. It is said before anything starts.
+    around: HashMap<String, Option<String>>,
     /// The answer was changed. Before that, nothing in it is a mistake.
     touched: bool,
     cancel_focus: FocusHandle,
@@ -385,6 +388,7 @@ impl Ask {
             touched: false,
             looking: None,
             looked: HashMap::new(),
+            around: HashMap::new(),
             cancel_focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
@@ -578,6 +582,68 @@ impl Ask {
         true
     }
 
+    /// The folders that this would put files into or stand beside, with the name to say.
+    fn neighbours(&self, planned: &[Aim]) -> Vec<(At, String)> {
+        if !matches!(self.kind, Kind::Copy | Kind::Move | Kind::Rename) {
+            return vec![];
+        }
+        if self.picked.one_file().is_some() {
+            return planned
+                .iter()
+                .map(|a| (self.at.other(&a.bucket), format!("{}/", a.name)))
+                .collect();
+        }
+        let of = |folder: &String| {
+            let aim = planned.iter().find(|a| a.object.name.starts_with(folder.as_str()))?;
+            let into = aim.name.strip_suffix(&aim.object.name[folder.len()..])?;
+            into.ends_with('/')
+                .then(|| (self.at.other(&aim.bucket), into.to_string()))
+        };
+        self.picked.folders.iter().filter_map(of).collect()
+    }
+
+    /// True when it has to be looked first whether a folder has the name. Goes on by itself when none has.
+    fn look_around(&mut self, planned: &[Aim], window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let to = self.target_value(cx);
+        let folders = self.neighbours(planned);
+        if folders.is_empty() || self.around.contains_key(&to) {
+            return false;
+        }
+        let (api, one_file) = (self.api.clone(), self.picked.one_file().is_some());
+        let call = AppState::cloud(cx).runtime.run(async move {
+            let mut met = vec![];
+            for (at, folder) in folders {
+                let what = Listing {
+                    prefix: folder.clone(),
+                    deep: true,
+                    ..Listing::default()
+                };
+                let page = api.page(&at, &what, None).await?;
+                if !page.files.is_empty() {
+                    met.push((folder, page.files.len(), page.next.is_some()));
+                }
+            }
+            Ok::<_, CloudError>(met)
+        });
+        self.looking = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = call.await;
+            this.update_in(cx, |this, window, cx| {
+                this.looking = None;
+                // Without an answer it goes on: no file is replaced in any case.
+                let says = result.ok().and_then(|met| meeting(&met, one_file, this.kind));
+                let clear = says.is_none();
+                this.around.insert(to.clone(), says);
+                cx.notify();
+                if clear && this.target_value(cx) == to {
+                    this.submit(window, cx);
+                }
+            })
+            .ok();
+        }));
+        cx.notify();
+        true
+    }
+
     fn can_submit(&self, cx: &App) -> bool {
         matches!(self.says, Some(Ok(_))) && self.typed_ok(cx) && self.looking.is_none()
     }
@@ -589,7 +655,7 @@ impl Ask {
         let Some(Ok(planned)) = self.plan(cx) else {
             return;
         };
-        if self.look_for_bucket(window, cx) {
+        if self.look_for_bucket(window, cx) || self.look_around(&planned, window, cx) {
             return;
         }
         let mut buckets = vec![self.at.bucket.clone()];
@@ -747,7 +813,13 @@ impl Ask {
                             .small()
                             .outline()
                             .label("Try again")
-                            .on_click(cx.listener(|this, _, _, cx| this.start_count(cx))),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.start_count(cx);
+                                // The field comes back, with the keyboard in it.
+                                if let Some(typed) = &this.typed_input {
+                                    typed.update(cx, |s, cx| s.focus(window, cx));
+                                }
+                            })),
                     )
                     .into_any_element()
             }
@@ -859,7 +931,27 @@ impl Ask {
     fn render_notes(&self, cx: &App) -> Vec<gpui_kit::AnyElement> {
         let theme = cx.theme();
         let mut out = vec![];
-        if self.kind == Kind::Delete {
+        // Nothing can be said about files that could not be counted, and nothing is to be typed.
+        let counted = !matches!(self.counting, Counting::Failed(_));
+        if let Some(Some(says)) = self.around.get(&self.target_value(cx)) {
+            out.push(
+                h_flex()
+                    .id("ask-around")
+                    .test_support()
+                    .role(Role::Alert)
+                    .aria_label(says.clone())
+                    .items_start()
+                    .gap_2()
+                    .child(
+                        div()
+                            .pt_0p5()
+                            .child(Icon::new(IconName::TriangleAlert).small().text_color(theme.warning)),
+                    )
+                    .child(div().flex_1().min_w_0().child(says.clone()))
+                    .into_any_element(),
+            );
+        }
+        if self.kind == Kind::Delete && counted {
             if let Some(bucket) = &self.bucket {
                 let is_final = words::is_final(Some(bucket));
                 out.push(
@@ -946,7 +1038,7 @@ impl Ask {
                     .into_any_element(),
             );
         }
-        if let (Some(name), Some(input)) = (&self.typed, &self.typed_input) {
+        if let (Some(name), Some(input), true) = (&self.typed, &self.typed_input, counted) {
             let label: SharedString = format!("Type {name} to go on").into();
             out.push(
                 v_flex()
@@ -962,13 +1054,46 @@ impl Ask {
     }
 }
 
+/// What to know before files go to a name that a folder has already.
+fn meeting(met: &[(String, usize, bool)], one_file: bool, kind: Kind) -> Option<String> {
+    let (folder, files, more) = met.first()?;
+    let name = leaf(folder).trim_end_matches('/');
+    if one_file {
+        let hint = match kind {
+            Kind::Rename => "",
+            _ => " To put it into the folder, end the address with a /.",
+        };
+        return Some(format!(
+            "There is a folder named {name}. This makes a file of that name beside it.{hint}"
+        ));
+    }
+    if met.len() > 1 {
+        let n = count(met.len() as i128);
+        return Some(format!(
+            "{n} of these folders exist there already. The files go in with what they hold, and no single step takes them apart again."
+        ));
+    }
+    let files = match more {
+        true => format!("more than {} files", count(*files as i128)),
+        false => words::things(0, *files),
+    };
+    Some(format!(
+        "There is already a folder {name}, with {files}. These files go into it, and no single step takes them apart again."
+    ))
+}
+
 enum FocusTarget {
     Input(Entity<InputState>, bool),
     Handle(FocusHandle),
 }
 
 impl Render for Ask {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let typing = self.typed_input.as_ref().map(|i| i.focus_handle(cx));
+        if matches!(self.counting, Counting::Failed(_)) && typing.is_some_and(|t| t.is_focused(window)) {
+            // The field is gone, and keys must still reach the question.
+            self.cancel_focus.focus(window, cx);
+        }
         let ready = self.can_submit(cx);
         let controls = self.render_controls(cx);
         let notes = self.render_notes(cx);

@@ -104,6 +104,7 @@ pub struct Confirm {
     danger: bool,
     on_action: bool,
     other: Option<(SharedString, Then)>,
+    dismissed: Option<Then>,
 }
 
 impl Confirm {
@@ -120,6 +121,7 @@ impl Confirm {
             danger: false,
             on_action: false,
             other: None,
+            dismissed: None,
         }
     }
 
@@ -165,6 +167,12 @@ impl Confirm {
     /// A second way to go on.
     pub fn or(mut self, label: impl Into<SharedString>, done: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.other = Some((label.into(), Rc::new(done)));
+        self
+    }
+
+    /// What closing the question without an answer means, when it means more than "no".
+    pub fn dismissed(mut self, done: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.dismissed = Some(Rc::new(done));
         self
     }
 
@@ -285,6 +293,14 @@ impl Confirm {
             });
             // The kit would close on Enter, also when the name is not complete.
             let dialog = dialog.on_ok(|_, _, _| false);
+            let dismissed = self.dismissed.clone();
+            let on_cancel = dismissed.clone();
+            let dialog = dialog.on_cancel(move |_, window, cx| {
+                if let Some(done) = on_cancel.clone() {
+                    window.defer(cx, move |window, cx| done(window, cx));
+                }
+                true
+            });
             dialog.title(self.title.clone()).w(rems(34.).to_pixels(rem)).child(
                 v_flex()
                     .gap_3()
@@ -300,12 +316,15 @@ impl Confirm {
                             .pt_1()
                             .justify_end()
                             .gap_2()
-                            .child(
-                                Button::new("confirm-cancel")
-                                    .label(self.cancel.clone())
-                                    .when(!self.on_action, |b| b.track_focus(&handle))
-                                    .on_click(|_, window, cx| window.close_dialog(cx)),
-                            )
+                            // Where closing means something, every answer has a button of its own.
+                            .when(dismissed.is_none(), |row| {
+                                row.child(
+                                    Button::new("confirm-cancel")
+                                        .label(self.cancel.clone())
+                                        .when(!self.on_action, |b| b.track_focus(&handle))
+                                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                                )
+                            })
                             .children(self.other.clone().map(|(label, done)| {
                                 Button::new("confirm-other")
                                     .label(label)

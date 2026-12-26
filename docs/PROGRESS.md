@@ -1,10 +1,10 @@
 # Progress
 
-**Now:** stage 1, Cloud Storage, step 6 "Get an independent review".
+**Now:** stage 1, Cloud Storage passed its review. Next is the consistency session over the whole app.
 
-**Just finished:** review round 2 of Cloud Storage (`docs/reviews/storage-2.md`): States 3, Safety 3, everything else 4. All 14 findings are answered in code, each with a test and a break that the test notices.
+**Just finished:** review round 3 of Cloud Storage (`docs/reviews/storage-3.md`): every score 4. Its seven findings are fixed too, each with a test and a break that the test notices. The stand-in no longer hands out real Google addresses.
 
-**Next action:** review round 3 of Cloud Storage by a fresh agent, into `docs/reviews/storage-3.md`. After that the consistency session over the whole app, which also brings 10 outdated breaks in `scripts/mutants/foundation.toml` and `spanner.toml` up to date.
+**Next action:** compare the two tools side by side, fix what drifted, take the foundation and Spanner photos again, then run `scripts/check.sh`.
 
 `scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
 
@@ -14,7 +14,7 @@
 |---|---|
 | foundation | 6 of 7, review passed in round 3, F027 waits for Cloud Storage |
 | spanner | closed, review passed in round 4 |
-| storage | 6 of 7, review round 3 is next |
+| storage | 7 of 7, review passed in round 3 |
 
 ## Decisions for the user to check
 
@@ -30,13 +30,15 @@
 10. In a folder with more than 5,000 versions below it, the list of deleted files says that folders "may hold deleted files", because looking into all of them would take too long.
 11. A new lifecycle rule first counts what it would delete or move now, in at most 20,000 files. Rules that delete need the bucket's name typed in a production project.
 12. The Access page shows the roles given on the bucket itself. Roles given on the whole project are only mentioned, not listed.
-13. After "Switch editing on" the app goes on with the action you asked for. A delete or an overwrite still has its own question.
+13. After "Switch editing on" the app goes on with the action you asked for. A delete or an overwrite still has its own question. Commit in Spanner is the exception: you press it once more, because often no question would follow.
 14. Replacing a file in a bucket always asks first. Replacing a file in your Downloads folder does not: the strip names the file and you press Replace.
 15. In production you type the name of the folder you delete, not of its bucket. For several rows at once it is the folder they are in.
 16. After a delete the next row is selected, so that you can go on with the keyboard. Nothing happens to it without a new question.
-17. Making a project read-only while a change is still running asks whether to stop it, starting on "Stop it". "Let it finish" is there too, because stopping half way can be worse.
+17. Making a project read-only while a change is still running asks whether to stop it, starting on "Stop it". The change waits while the question is open, and closing the question means "Stop it". "Let it finish" is there too, because stopping half way can be worse.
 18. Replacing and restoring only take the file that the question showed. If it changed meanwhile, it is left alone and you are asked again.
 19. Trying a failed delete again asks no second question, unless the project was read-only in between.
+20. Copying, moving or renaming a folder to a name that a folder has already is allowed, after a warning and a second press. If the app can't find out whether the folder exists, it goes on without the warning; files are still never replaced without a question.
+21. Cmd+Shift+R restores the selected deleted files.
 
 ## Open problems
 
@@ -44,4 +46,3 @@ Small leftovers of Spanner's last review, none of them loses data:
 
 1. At 1000x700 with the text at 150%, a tab with unsaved changes has little room: its name and "not saved" are cut.
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
-3. Under heavy load `a_transaction_that_could_not_be_released_is_released_after_signing_in` failed once: a click on Commit had no effect within 10 seconds. It passed in every other run. The cause is not proven; 250 more runs under load did not show it again.

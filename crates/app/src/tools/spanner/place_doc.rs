@@ -366,13 +366,18 @@ impl PlaceDoc {
 
     // Doing
 
-    fn may_change(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let project = self.common.project.to_string();
-        if AppState::can_edit(cx, &project) {
-            return true;
-        }
-        questions::switch_editing_on(project.clone(), project, window, cx);
-        false
+    /// True when the project may be changed. Otherwise asks to switch editing on, and then does `again`.
+    fn may_change(
+        &self,
+        again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let view = cx.weak_entity();
+        let again = move |window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| again(this, window, cx)).ok();
+        };
+        questions::may_change(&self.common.project, again, window, cx)
     }
 
     /// Sends one request that changes something. It is never repeated by itself.
@@ -444,7 +449,8 @@ impl PlaceDoc {
     }
 
     fn ask_backup(&mut self, database: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_change(window, cx) {
+        let again = database.clone();
+        if !self.may_change(move |this, w, cx| this.ask_backup(again.clone(), w, cx), window, cx) {
             return;
         }
         let mut names: Vec<String> = match (&self.database, &database) {
@@ -525,7 +531,8 @@ impl PlaceDoc {
     }
 
     fn ask_restore(&mut self, backup: String, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_change(window, cx) {
+        let again = backup.clone();
+        if !self.may_change(move |this, w, cx| this.ask_restore(again.clone(), w, cx), window, cx) {
             return;
         }
         let list = self.backup_list.get().into_iter().flatten();
@@ -594,7 +601,8 @@ impl PlaceDoc {
     }
 
     fn ask_delete(&mut self, backup: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_change(window, cx) {
+        let again = backup.to_string();
+        if !self.may_change(move |this, w, cx| this.ask_delete(&again, w, cx), window, cx) {
             return;
         }
         let Some(b) = self
@@ -642,7 +650,8 @@ impl PlaceDoc {
     }
 
     fn ask_cancel(&mut self, operation: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_change(window, cx) {
+        let again = operation.to_string();
+        if !self.may_change(move |this, w, cx| this.ask_cancel(&again, w, cx), window, cx) {
             return;
         }
         let Some(o) = self

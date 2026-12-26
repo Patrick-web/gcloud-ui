@@ -501,8 +501,14 @@ fn upload(shelf: &Shelf, call: &Call, bucket: &str) -> Response {
                 have: vec![],
             },
         );
+        // Unlike Google's own, this address leads back here, so that no script can follow it off this Mac.
+        let here = call
+            .headers
+            .get("host")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or("127.0.0.1");
         let address = format!(
-            "https://storage.googleapis.com/upload/storage/v1/b/{bucket}/o?uploadType=resumable&upload_id={id}"
+            "http://{here}/storage.googleapis.com/upload/storage/v1/b/{bucket}/o?uploadType=resumable&upload_id={id}"
         );
         return Response::builder()
             .header("location", address)

@@ -833,6 +833,8 @@ impl StorageView {
             (true, false) => 11.5,
             (true, true) => 27.,
         };
+        // Deleted files can only be brought back.
+        let deleted = self.spot(cx).deleted;
         let can_download = picked.is_readable();
         let can_upload = self.can_upload(cx);
         let action = |id: &'static str, icon, label: &'static str, on: bool| {
@@ -894,7 +896,14 @@ impl StorageView {
                 row.child(mark("payer", IconName::CreditCard, text, pays_said, muted))
             })
             .child(div().w_1())
-            .when(files, |row| {
+            .when(files && deleted, |row| {
+                row.child(
+                    action("restore", IconName::ArchiveRestore, "Restore", !picked.is_empty())
+                        .tooltip_with_action("Bring the selected rows back", &Restore, Some("Files"))
+                        .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Restore, window, cx))),
+                )
+            })
+            .when(files && !deleted, |row| {
                 row.child(
                     action("download", IconName::Download, "Download", can_download)
                         .tooltip_with_action("Download the selected rows", &Download, Some("Storage"))
@@ -905,7 +914,9 @@ impl StorageView {
                         .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
                         .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx))),
                 )
-                .child(
+            })
+            .when(files, |row| {
+                row.child(
                     Button::new("more-actions")
                         .ghost()
                         .small()
@@ -1119,6 +1130,7 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &MakeLink, window, cx| this.do_it(Deed::MakeLink, window, cx)))
             .on_action(cx.listener(|this, _: &EditDetails, window, cx| this.do_it(Deed::EditDetails, window, cx)))
             .on_action(cx.listener(|this, _: &Delete, window, cx| this.do_it(Deed::Delete, window, cx)))
+            .on_action(cx.listener(|this, _: &Restore, window, cx| this.do_it(Deed::Restore, window, cx)))
             .on_action(cx.listener(|this, _: &ShowFiles, window, cx| this.show_sheet(Sheet::Files, window, cx)))
             .on_action(cx.listener(|this, _: &ShowSettings, window, cx| this.show_sheet(Sheet::Settings, window, cx)))
             .on_action(cx.listener(|this, _: &ShowAccess, window, cx| this.show_sheet(Sheet::Access, window, cx)))

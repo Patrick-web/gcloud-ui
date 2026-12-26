@@ -281,6 +281,20 @@ impl QueryDoc {
         self.submit(jobs.collect(), window, cx);
     }
 
+    /// True when the project may be changed. Otherwise asks to switch editing on, and then does `again`.
+    fn may_change(
+        &self,
+        again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let view = cx.weak_entity();
+        let again = move |window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| again(this, window, cx)).ok();
+        };
+        questions::may_change(&self.common.project, again, window, cx)
+    }
+
     /// Everything that runs comes through here: nothing changes without its question or transaction.
     pub(super) fn submit(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
         let session = self.session.read(cx);
@@ -301,9 +315,8 @@ impl QueryDoc {
             return;
         }
         if !planning && jobs.iter().any(|j| j.kind.is_change()) {
-            let project = self.common.project.to_string();
-            if !AppState::can_edit(cx, &project) {
-                questions::switch_editing_on(project.clone(), project, window, cx);
+            let again = jobs.clone();
+            if !self.may_change(move |this, w, cx| this.submit(again.clone(), w, cx), window, cx) {
                 return;
             }
         }
@@ -505,12 +518,11 @@ impl QueryDoc {
             notice::warn("Wait until the statement is done, or stop it", window, cx);
             return;
         }
-        let project = self.common.project.to_string();
-        if !AppState::can_edit(cx, &project) {
-            questions::switch_editing_on(project.clone(), project, window, cx);
+        let (tables, summary) = (open.deletes_from(), open.summary());
+        // Often no question follows, so Commit is pressed once more.
+        if !self.may_change(|_, _, _| {}, window, cx) {
             return;
         }
-        let tables = open.deletes_from();
         if tables.is_empty() || !self.is_production(cx) {
             self.session.update(cx, |s, cx| s.commit(cx));
             self.write_on(window, cx);
@@ -520,8 +532,7 @@ impl QueryDoc {
         let session = self.session.clone();
         Confirm::new(format!("Delete from {deleted} in production?"), "Commit")
             .text(format!(
-                "The transaction changes {}. After the commit this cannot be undone.",
-                open.summary()
+                "The transaction changes {summary}. After the commit this cannot be undone."
             ))
             .typed(deleted)
             .danger()
@@ -589,9 +600,7 @@ impl QueryDoc {
             return;
         }
         let changes = session.outcomes.iter().skip(from).any(|o| o.job.kind.is_change());
-        let project = self.common.project.to_string();
-        if changes && !AppState::can_edit(cx, &project) {
-            questions::switch_editing_on(project.clone(), project, window, cx);
+        if changes && !self.may_change(move |this, w, cx| this.go_on(from, w, cx), window, cx) {
             return;
         }
         self.clear_mistake(cx);

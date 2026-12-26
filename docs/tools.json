@@ -2656,6 +2656,75 @@
       "test:what_cannot_be_undone_is_marked_in_every_question_that_deletes",
       "screen:docs/screens/storage/delete-held-light-1440.png"
      ]
+    },
+    {
+     "id": "A124",
+     "text": "A running change waits while the app asks whether to stop it, and closing that question stops it",
+     "passes": true,
+     "evidence": [
+      "test:switching_to_read_only_asks_about_work_that_goes_on",
+      "screen:docs/screens/storage/stop-what-runs-light-1440.png"
+     ]
+    },
+    {
+     "id": "A125",
+     "text": "Nothing is called stopped when the change was done before the answer",
+     "passes": true,
+     "evidence": [
+      "test:what_ended_behind_the_question_is_not_called_stopped"
+     ]
+    },
+    {
+     "id": "A126",
+     "text": "Copying, moving or renaming a folder to a name that a folder has already says so before anything starts",
+     "passes": true,
+     "evidence": [
+      "test:files_go_into_a_folder_that_exists_only_after_a_word_about_it",
+      "screen:docs/screens/storage/folder-exists-light-1440.png"
+     ]
+    },
+    {
+     "id": "A127",
+     "text": "A file that would stand beside a folder of the same name is told before it is made",
+     "passes": true,
+     "evidence": [
+      "test:a_file_with_the_name_of_a_folder_is_told_before_it_is_made"
+     ]
+    },
+    {
+     "id": "A128",
+     "text": "Trying the second half of a move again says that the copy is there and that only the old file is removed",
+     "passes": true,
+     "evidence": [
+      "test:half_a_move_is_asked_about_as_what_is_left_of_it",
+      "screen:docs/screens/storage/old-file-left-light-1440.png"
+     ]
+    },
+    {
+     "id": "A129",
+     "text": "The message about a failure goes away when the work is tried again",
+     "passes": true,
+     "evidence": [
+      "test:a_message_about_a_failure_goes_when_it_is_tried_again"
+     ]
+    },
+    {
+     "id": "A130",
+     "text": "A delete whose files could not be counted promises nothing and asks for nothing to be typed",
+     "passes": true,
+     "evidence": [
+      "test:a_delete_that_could_not_be_counted_asks_for_nothing",
+      "screen:docs/screens/storage/count-failed-light-1440.png"
+     ]
+    },
+    {
+     "id": "A131",
+     "text": "Deleted files and folders are restored by a visible button and by a key",
+     "passes": true,
+     "evidence": [
+      "test:a_deleted_folder_comes_back_by_its_button_and_by_its_key",
+      "screen:docs/screens/storage/deleted-files-light-1440.png"
+     ]
     }
    ]
   }

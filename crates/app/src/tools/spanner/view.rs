@@ -776,7 +776,11 @@ impl SpannerView {
                     let last = i + 1 == ids.len();
                     menu.item(PopupMenuItem::new("Rename…").on_click(run(Self::rename)))
                         .separator()
-                        .item(PopupMenuItem::new("Close").on_click(run(|t, id, w, cx| t.close(vec![id], w, cx))))
+                        .item(
+                            PopupMenuItem::new("Close")
+                                .action(Box::new(CloseTab))
+                                .on_click(run(|t, id, w, cx| t.close(vec![id], w, cx))),
+                        )
                         .item(
                             PopupMenuItem::new("Close the others")
                                 .disabled(ids.len() < 2)
@@ -796,6 +800,7 @@ impl SpannerView {
                         .separator()
                         .item(
                             PopupMenuItem::new("Open the closed tab again")
+                                .action(Box::new(ReopenTab))
                                 .disabled(!can_reopen)
                                 .on_click(run(|t, _, w, cx| t.reopen(w, cx))),
                         )

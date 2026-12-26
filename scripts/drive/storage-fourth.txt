@@ -1,0 +1,55 @@
+# What the third review asked for: folders that exist already, the rest of a move, and bringing a folder back.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-shift-e
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 500
+key cmd-f
+type gs://northwind-invoices-eu/2026/
+key enter
+!until 10 label:"summary.csv"
+wait 600
+click role:Row label:"02/"
+key f2
+!until 10 id:ask-ok
+wait 300
+key cmd-a
+type 03
+wait 300
+key enter
+!until 10 id:ask-around
+wait 300
+!photo storage/folder-exists
+key escape
+wait 400
+!fault prefix=2026%2F07 forbidden 1
+click role:Row label:"07/"
+key cmd-backspace
+!until 10 id:ask-retry
+wait 300
+!photo storage/count-failed
+key escape
+wait 400
+!fault DELETE forbidden 1
+click role:Row label:"summary.csv"
+key alt-cmd-m
+!until 10 id:ask-ok
+wait 300
+key cmd-a
+type gs://northwind-data-lake-raw/models/
+wait 300
+click id:ask-ok
+!until 10 label:"Try again"
+key cmd-shift-e
+wait 300
+click label:"Try again"
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+!until 10 id:confirm-ok
+wait 300
+!photo storage/old-file-left
+key escape

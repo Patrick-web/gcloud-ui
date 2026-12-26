@@ -475,33 +475,41 @@ impl Shell {
 
     /// Editing went off. Work that began before it goes on by itself, so this asks what becomes of it.
     fn ask_about_running(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let of_project = |key: &(String, usize)| key.0 == project;
-        let tools = self.tools.iter().filter(|(key, _)| of_project(key));
-        let running: Vec<String> = tools.flat_map(|(_, t)| t.changing(cx)).collect();
-        if running.is_empty() {
+        let tools = || self.tools.iter().filter(|(key, _)| key.0 == project).map(|(_, t)| t);
+        let running: Vec<String> = tools().flat_map(|t| t.changing(cx)).collect();
+        if running.is_empty() || window.has_active_dialog(cx) {
             return;
         }
+        tools().for_each(|t| t.hold_changing(true, cx));
         let (shell, project) = (cx.weak_entity(), project.to_string());
+        let (go_on, of) = (shell.clone(), project.clone());
+        let says = format!("{project} is read-only now. This began before that, and waits for your answer:");
+        let stop = move |window: &mut Window, cx: &mut App| {
+            let stopped = shell.update(cx, |this, cx| {
+                let tools = this.tools.iter().filter(|(key, _)| key.0 == project);
+                tools.filter(|(_, t)| t.stop_changing(cx)).count()
+            });
+            if stopped.is_ok_and(|n| n == 0) {
+                crate::ui::notice::warn("It was done already, so nothing was stopped", window, cx);
+            }
+        };
         let question = Confirm::new("Stop what is still running?", "Stop it")
-            .cancel("Let it finish")
             .start_on_action()
-            .text(format!("{project} is read-only now. This began before that:"));
+            .dismissed(stop.clone())
+            .or("Let it finish", move |_, cx| {
+                go_on
+                    .update(cx, |this, cx| {
+                        let tools = this.tools.iter().filter(|(key, _)| key.0 == of);
+                        tools.for_each(|(_, t)| t.hold_changing(false, cx));
+                    })
+                    .ok();
+            })
+            .text(says);
         running
             .into_iter()
             .fold(question, Confirm::text)
             .text("What is done already stays done. The rest is left as it is.")
-            .ask(
-                move |_, cx| {
-                    shell
-                        .update(cx, |this, cx| {
-                            let tools = this.tools.iter().filter(|(key, _)| key.0 == project);
-                            tools.for_each(|(_, t)| t.stop_changing(cx));
-                        })
-                        .ok();
-                },
-                window,
-                cx,
-            );
+            .ask(stop, window, cx);
     }
 
     fn toggle_production(&mut self, window: &mut Window, cx: &mut Context<Self>) {

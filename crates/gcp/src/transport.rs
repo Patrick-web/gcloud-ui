@@ -75,7 +75,7 @@ impl Endpoint {
         self.base.is_none()
     }
 
-    fn url(&self, host: &str, path: &str) -> String {
+    pub(crate) fn url(&self, host: &str, path: &str) -> String {
         match &self.base {
             None => format!("https://{host}{path}"),
             Some(base) if self.one_host => format!("{base}{path}"),

@@ -617,3 +617,24 @@ fn files_on_this_mac_keep_their_folders() {
         ["web/site/css/a.css", "web/site/css/deep/b.css", "web/site/index.html"]
     );
 }
+
+#[test]
+fn the_stand_in_hands_out_no_address_off_this_mac() {
+    let s = setup();
+    let api = s.api();
+    let address = s.wait(api.start_upload(&at(MEDIA), "docs/new.txt", "text/plain", 3, None));
+    let address = address.unwrap();
+    assert!(address.starts_with(&s.fake.url()), "{address}");
+    s.wait(api.send_part(&address, 0, 3, "new".into())).unwrap();
+    assert_eq!(s.object(MEDIA, "docs/new.txt").size, 3);
+}
+
+#[test]
+fn an_upload_address_elsewhere_is_refused() {
+    let s = setup();
+    let sent = s.wait(
+        s.api()
+            .send_part("https://elsewhere.example.com/upload", 0, 3, "new".into()),
+    );
+    assert!(sent.is_err());
+}

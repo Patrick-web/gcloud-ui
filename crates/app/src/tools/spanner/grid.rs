@@ -316,11 +316,14 @@ impl Cells {
                 menu = menu.separator();
             }
             menu = menu
-                .item(self.item(
-                    "Copy the value",
-                    IconName::Copy,
-                    Ask::Copy(CopyAs::Text(self.text_of(f, v))),
-                ))
+                .item(
+                    self.item(
+                        "Copy the value",
+                        IconName::Copy,
+                        Ask::Copy(CopyAs::Text(self.text_of(f, v))),
+                    )
+                    .action(Box::new(CopyCell)),
+                )
                 .item(self.item(
                     "Copy the value as SQL",
                     IconName::Copy,
@@ -351,20 +354,22 @@ impl Cells {
             1 => "row".to_string(),
             n => format!("{n} rows"),
         };
-        menu = menu
-            .separator()
-            .item(self.item("Show every value of the row", IconName::PanelRight, Ask::Panel(row)));
+        menu = menu.separator().item(
+            self.item("Show every value of the row", IconName::PanelRight, Ask::Panel(row))
+                .action(Box::new(ToggleRow)),
+        );
         for (label, format) in [
             ("text", Format::Text),
             ("JSON", Format::Json),
             ("CSV", Format::Csv),
             ("INSERT", Format::Insert),
         ] {
-            menu = menu.item(self.item(
+            let item = self.item(
                 format!("Copy the {what} as {label}"),
                 IconName::Copy,
                 Ask::Copy(CopyAs::Rows(rows.clone(), format)),
-            ));
+            );
+            menu = menu.item(item.when(format == Format::Json, |i| i.action(Box::new(CopyRowJson))));
         }
         if let Some(statements) = self.row_statements(row, col) {
             menu = menu.separator();
