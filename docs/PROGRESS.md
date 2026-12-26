@@ -2,9 +2,9 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** step 4, Spanner. One side column holds tables, views, saved queries and history, with one search, and Manage (DDL, backups, operations) stays in sight below it. The database card, its menu and the three-way switch are gone. The parts of one thing are underline tabs (`controls::views`). Several selected rows turn the toolbar into their count with Copy and Export (`ui/toolbar.rs`). New photo script: `scripts/drive/spanner-column.txt`.
+**Just finished:** step 5, Cloud Storage. It opens with a page of all buckets, a list that sorts by every column. Cmd+O or the path switches to another one from anywhere (`tools/storage/switcher.rs`). The bucket column and Cmd+B are gone. The pages of a bucket, the way, the search and the actions share one toolbar over files and details together, in two lines when the window is less wide. Several files, or a ticked one, turn it into their count with Download, Delete and the menu. File details, settings and access draw their fields with `ui/details.rs`. All photos of Cloud Storage are new.
 
-**Next action:** step 5, Cloud Storage: the buckets become a page with a sorted list, Cmd+O and the path change the bucket, several files use the same selection toolbar, tick boxes, and one way to show details. The bucket column and Cmd+B in Cloud Storage go. The photos of Cloud Storage are still the old ones.
+**Next action:** step 6, finish: the last hand-drawn pieces (plan advice in `spanner/plan_view.rs`, a shared split for the `h_resizable` uses), every waiting, failed, empty and old-data state in both tools, one photo per theme, `docs/HANDOVER.md`, `docs/DESIGN.md`, and `zsh scripts/check.sh` until it says "CHECK PASS". Then step 7, the independent review.
 
 ## State of the tools
 
@@ -48,6 +48,10 @@
 30. In a narrow window the tab "Protobuf types" is called "Types", so that all tabs fit. A screen reader still says the whole name.
 31. A selection of rows starts at two. One selected row keeps the normal toolbar, because every click selects one.
 32. Exporting selected rows writes only those rows; the question doesn't offer the whole table there.
+33. The path of Cloud Storage has a step "Buckets" that leads to the page with all of them. Inside a bucket, its first folder step is an icon, because its name stands right above it.
+34. Whether a bucket is public is asked for the buckets on screen, and for all of them only when one sorts by it: each needs a request of its own.
+35. A tick box shows under the pointer, in the place of the icon. One ticked file is a selection already, unlike one that was only clicked.
+36. The word "Public" stands once, in the path at the top, instead of a second time above the files.
 
 ## Open problems
 

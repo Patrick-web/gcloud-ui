@@ -2897,32 +2897,52 @@
     {
      "id": "C132",
      "text": "Cloud Storage opens with a page that lists every bucket with location, class, date and whether it is public, and sorts by each",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_page_of_buckets_is_listed_and_one_is_found_by_typing",
+      "test:the_buckets_are_sorted_by_every_column",
+      "test:a_public_bucket_is_marked_in_the_list_before_it_is_opened",
+      "screen:docs/screens/storage/start-light-1440.png"
+     ]
     },
     {
      "id": "C133",
      "text": "Cmd+O and the way at the top switch to another bucket from anywhere in the tool",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_way_leads_to_all_buckets_and_to_another_one",
+      "test:an_address_also_works_where_one_switches_buckets",
+      "screen:docs/screens/storage/switcher-light-1440.png"
+     ]
     },
     {
      "id": "C134",
      "text": "Selected files turn the toolbar into their count with the actions that fit them, and Escape brings the toolbar back",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:selected_files_turn_the_toolbar_into_their_count",
+      "screen:docs/screens/storage/selected-light-1440.png"
+     ]
     },
     {
      "id": "C135",
      "text": "A row can be selected with a tick box, with the mouse alone",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_row_is_selected_with_its_tick_box",
+      "screen:docs/screens/storage/selected-dark-1000.png"
+     ]
     },
     {
      "id": "C136",
      "text": "File details, bucket settings and access show their fields in one way, with a line between them",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:files_settings_and_access_show_their_fields_in_one_way",
+      "screen:docs/screens/storage/facts-light-1440.png",
+      "screen:docs/screens/storage/settings-light-1440.png",
+      "screen:docs/screens/storage/access-light-1440.png"
+     ]
     }
    ]
   }

@@ -10,11 +10,11 @@ use super::size::{Size, What};
 use super::state::picked;
 use super::versions::{Versions, VersionsEvent, written};
 use crate::load::{self, Load};
-use crate::ui::controls::{Tone, icon_button, segments};
+use crate::ui::controls::{Tone, icon_button, views};
 use crate::ui::details::Head;
 use crate::ui::note::Note;
 use crate::ui::text::{measure, middle};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{self, states};
 use cloud_core::storage::kind::kind;
 use cloud_core::storage::place::{Place, leaf};
@@ -331,10 +331,12 @@ impl Details {
         let said = room > if can_edit { 30. } else { 25. };
         h_flex()
             .flex_none()
+            .h(height::TOOLBAR)
             .px(space::MD)
-            .py(space::SM)
             .gap(space::SM)
-            .child(segments(
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(views(
                 "details-pages",
                 PAGES,
                 self.page,

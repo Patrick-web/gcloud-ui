@@ -35,7 +35,7 @@ const STEPS: [&str; 16] = [
 
 /// Still there from before. A number only ever goes down; at nothing, the line moves up to `NEVER`.
 const LEFT: [(&str, &str, usize); 2] = [
-    ("sizes in numbers instead of tokens", "size", 57),
+    ("sizes in numbers instead of tokens", "size", 54),
     ("see-through colours instead of roles", ".opacity(", 5),
 ];
 

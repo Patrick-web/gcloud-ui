@@ -4,14 +4,14 @@ use super::actions::ToggleFavourite;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::ui::controls;
-use crate::ui::dialog::Frame as _;
-use crate::ui::tokens::{TextStyle as _, space, width};
-use crate::ui::{self, states};
+use crate::ui::dialog::searched;
+use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::{self, dialog, states};
 use cloud_core::format::shorten_middle;
 use cloud_core::projects::{Listed, Section, id_problem};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::command::{CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -51,18 +51,13 @@ impl Switcher {
     }
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut App) {
-        let first = std::cell::Cell::new(true);
-        crate::state::open_layer(window, cx, move |dialog, window, cx| {
-            if first.replace(false) {
-                this.read(cx).command.clone().update(cx, |c, cx| c.focus(window, cx));
-            }
-            let content = this.clone();
-            dialog
-                .close_button(false)
-                .p_0()
-                .framed(width::LAYER, window)
-                .content(move |c, _, _| c.child(content.clone()))
-        });
+        let command = this.read(cx).command.clone();
+        dialog::layer(
+            this,
+            move |window, cx| command.update(cx, |c, cx| c.focus(window, cx)),
+            window,
+            cx,
+        );
     }
 
     fn choose(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
@@ -282,41 +277,42 @@ impl Render for Switcher {
         let nothing_typed = self.query.trim().is_empty();
         let problem = id_problem(&self.query);
         let has_rows = !groups.is_empty();
-        let mut command = Command::new(&self.command)
-            .large()
-            .bordered(!self.in_dialog)
-            .filterable(false)
-            .placeholder("Search projects, or type a project id")
-            .aria_label("Search projects")
-            .max_h(ui::list_height(26.25, note.is_some(), window))
-            .empty(move |_, _, cx| {
-                if let Some(problem) = &problem {
-                    return states::empty("No project matches", problem, cx);
-                }
-                let (title, text) = if loading {
-                    ("Loading projects", "You can already type a project id.")
-                } else if failed && nothing_typed {
-                    (
-                        "Type a project id",
-                        "Any project can be opened by its id, also without the list.",
-                    )
-                } else if none_at_all {
-                    (
-                        "No projects",
-                        "This account can't see any project. If you know a project id, type it here.",
-                    )
-                } else {
-                    (
-                        "No project matches",
-                        "Check the spelling, or type a full project id. An id has no spaces or capitals.",
-                    )
-                };
-                states::empty(title, text, cx)
-            })
-            .on_query(on_query)
-            .on_confirm(move |index, window, cx| {
-                view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
-            });
+        let mut command = searched(
+            &self.command,
+            "Search projects, or type a project id",
+            "Search projects",
+            !self.in_dialog,
+            cx,
+        )
+        .max_h(ui::list_height(26.25, note.is_some(), window))
+        .empty(move |_, _, cx| {
+            if let Some(problem) = &problem {
+                return states::empty("No project matches", problem, cx);
+            }
+            let (title, text) = if loading {
+                ("Loading projects", "You can already type a project id.")
+            } else if failed && nothing_typed {
+                (
+                    "Type a project id",
+                    "Any project can be opened by its id, also without the list.",
+                )
+            } else if none_at_all {
+                (
+                    "No projects",
+                    "This account can't see any project. If you know a project id, type it here.",
+                )
+            } else {
+                (
+                    "No project matches",
+                    "Check the spelling, or type a full project id. An id has no spaces or capitals.",
+                )
+            };
+            states::empty(title, text, cx)
+        })
+        .on_query(on_query)
+        .on_confirm(move |index, window, cx| {
+            view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
+        });
         if has_rows {
             command = command.footer(|_, _, cx| {
                 h_flex()

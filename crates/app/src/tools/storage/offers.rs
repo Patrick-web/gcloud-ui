@@ -65,14 +65,14 @@ impl StorageView {
         for p in self.memory.recent.iter().filter(|p| !p.is_top()) {
             out.place(p.gs(), "Recent folder", IconName::Folder, p.clone());
         }
-        out.add("Find a bucket", "", IconName::Search, Some("cmd-o"), Self::find_bucket);
         out.add(
-            "Show or hide the buckets",
+            "Open another bucket",
             "",
-            IconName::PanelLeft,
-            Some("cmd-b"),
-            Self::toggle_buckets,
+            IconName::Search,
+            Some("cmd-o"),
+            Self::find_bucket,
         );
+        out.add("All buckets", "", IconName::List, None, Self::all_buckets);
         if self.has_place(cx) {
             for (sheet, label, icon, keys) in [
                 (Sheet::Files, "Files of this bucket", IconName::Folder, "alt-cmd-1"),

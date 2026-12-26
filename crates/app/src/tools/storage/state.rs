@@ -42,6 +42,11 @@ impl Spot {
         }
     }
 
+    /// The top of a bucket.
+    pub fn bucket(name: &str) -> Self {
+        Self::at(Place::new(name, ""))
+    }
+
     pub fn listing(&self) -> Listing {
         let folder = &self.place.folder;
         let show = match self.deleted {
@@ -117,8 +122,6 @@ pub struct Memory {
     pub spot: Option<Spot>,
     /// The newest first.
     pub recent: Vec<Place>,
-    pub buckets: bool,
-    pub buckets_width: f32,
     pub details: bool,
     pub details_width: f32,
 }
@@ -128,8 +131,6 @@ impl Default for Memory {
         Self {
             spot: None,
             recent: vec![],
-            buckets: true,
-            buckets_width: 17.,
             details: false,
             details_width: 26.,
         }

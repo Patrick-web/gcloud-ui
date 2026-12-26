@@ -306,7 +306,7 @@ impl Render for About {
         };
         let muted = cx.theme().muted_foreground;
         page.when(!settings, |page| {
-            page.child(div().flex_none().px(space::MD).pb(space::SM).text_color(muted).child(
+            page.child(div().flex_none().px(space::MD).pt(space::MD).text_color(muted).child(
                 "Given on this bucket. People with a role on the whole project have access too, \
                  and are not listed here.",
             ))

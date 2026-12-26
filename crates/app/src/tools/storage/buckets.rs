@@ -1,224 +1,140 @@
-//! The list of buckets on the left.
+//! The page with every bucket of the project.
 
 use super::actions::*;
 use super::catalog::Catalog;
 use super::state::{Spot, go_to};
-use crate::ui::controls::search_field;
-use crate::ui::row::Row;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::controls::{Tone, search_field};
+use crate::ui::listing::{Act, Item, Listing, ListingEvent, Row, heads};
+use crate::ui::note::Note;
+use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::console;
-use cloud_core::format::plural;
-use cloud_core::fuzzy;
-use cloud_core::storage::{Bucket, words};
+use cloud_core::format::{count, plural};
+use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, ScrollStrategy, Subscription,
-    TestSupportExt as _, UniformListScrollHandle, Window, canvas, div, px, uniform_list,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _,
+    Window, div,
 };
-use std::cell::Cell;
-use std::ops::Range;
-use std::rc::Rc;
+use time::OffsetDateTime;
 
-/// How high a bucket is, in rems.
-const ROW: f32 = 2.75;
-
-pub enum BucketsEvent {
-    /// `enter` moves the keyboard into the files.
-    Open { bucket: String, enter: bool },
-    /// An address was pasted.
-    Go(Spot),
-}
+const HEADS: [&str; 5] = ["Bucket", "Location", "Class", "Made", "Access"];
+const COPY: &str = "copy-address";
+const CONSOLE: &str = "console";
 
 pub struct Buckets {
     project: String,
     catalog: Entity<Catalog>,
     search: Entity<InputState>,
-    focus: FocusHandle,
-    scroll: UniformListScrollHandle,
-    /// Names that fit the search.
-    rows: Vec<String>,
-    cursor: Option<usize>,
-    shown: Option<String>,
-    /// How high the list and one rem were when it was last drawn.
-    drawn: Rc<Cell<(Pixels, Pixels)>>,
+    listing: Entity<Listing>,
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<BucketsEvent> for Buckets {}
+impl EventEmitter<Spot> for Buckets {}
 
 impl Buckets {
     pub fn new(project: String, catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a bucket"));
+        let listing = cx.new(|cx| Listing::new("Buckets", heads(&HEADS), window, cx));
         let mut this = Self {
-            project,
-            search: search.clone(),
-            focus: cx.focus_handle(),
-            scroll: UniformListScrollHandle::new(),
-            rows: vec![],
-            cursor: None,
-            shown: None,
-            drawn: Rc::default(),
             _subscriptions: vec![
-                cx.observe(&catalog, |this, _, cx| {
-                    this.arrange(cx);
-                    cx.notify();
-                }),
+                cx.observe(&catalog, |this, _, cx| this.arrange(cx)),
+                cx.subscribe(&listing, Self::on_listing),
                 cx.subscribe(&search, |this, _, event: &InputEvent, cx| match event {
                     InputEvent::Change => {
                         this.arrange(cx);
                         let searching = !this.query(cx).is_empty();
-                        this.cursor = (searching && !this.rows.is_empty()).then_some(0);
-                        this.scroll.scroll_to_item(0, ScrollStrategy::Top);
-                        cx.notify();
+                        // Enter opens the best match.
+                        this.listing.update(cx, |l, cx| l.select(searching.then_some(0), cx));
                     }
-                    InputEvent::PressEnter { .. } => this.open_cursor(cx),
+                    InputEvent::PressEnter { .. } => this.open_selected(cx),
                     _ => {}
                 }),
             ],
+            project,
             catalog,
+            search,
+            listing,
         };
         this.arrange(cx);
         this
     }
 
-    /// The search has done its work when a bucket opens: the list shows where one is.
-    pub fn set_shown(&mut self, bucket: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shown != bucket {
-            self.shown = bucket;
-            self.search.update(cx, |s, cx| s.set_value("", window, cx));
-            self.arrange(cx);
-            self.cursor = self.rows.iter().position(|b| Some(b) == self.shown.as_ref());
-            if let Some(c) = self.cursor {
-                self.scroll.scroll_to_item(c, ScrollStrategy::Nearest);
-            }
-            cx.notify();
-        }
-    }
-
-    pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
-        self.search.update(cx, |s, cx| s.focus(window, cx));
-    }
-
     fn query(&self, cx: &App) -> String {
-        self.search.read(cx).value().trim().to_lowercase()
+        self.search.read(cx).value().trim().to_string()
     }
 
-    fn arrange(&mut self, cx: &App) {
-        let at = self.cursor.and_then(|c| self.rows.get(c)).cloned();
+    fn arrange(&mut self, cx: &mut Context<Self>) {
         let query = self.query(cx);
-        let all = self.catalog.read(cx).list();
-        self.rows = if query.is_empty() {
-            all.iter().map(|b| b.name.clone()).collect()
-        } else {
-            // The best match first.
-            let mut found: Vec<_> = all
-                .iter()
-                .filter_map(|b| Some((fuzzy::score(&query, &b.name)?, &b.name)))
-                .collect();
-            found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
-            found.into_iter().map(|(_, n)| n.clone()).collect()
-        };
-        let was = at.is_some();
-        let at = at.or_else(|| self.shown.clone().filter(|_| query.is_empty()));
-        self.cursor = at.and_then(|name| self.rows.iter().position(|r| *r == name));
-        if let Some(c) = self.cursor.filter(|_| !was) {
-            self.scroll.scroll_to_item(c, ScrollStrategy::Center);
+        let catalog = self.catalog.read(cx);
+        let now = OffsetDateTime::now_utc();
+        let rows = catalog.matching(&query).into_iter().map(|b| Row {
+            id: b.name.clone(),
+            items: vec![
+                Item::text(b.name.clone()).icon(IconName::Archive).opens(),
+                Item::text(words::location(&b.location)),
+                Item::text(words::class(&b.storage_class)),
+                Item::moment(&b.time_created, now, ui::local_offset()),
+                match catalog.reach(b) {
+                    Some(true) => Item::text("Public").icon(IconName::Globe).tone(Tone::Warning),
+                    Some(false) => Item::text("Not public").tone(Tone::Quiet),
+                    // Not looked up yet, or not allowed to know.
+                    None => Item::text(""),
+                },
+            ],
+            acts: vec![
+                Act {
+                    id: COPY,
+                    label: "Copy the gs:// address",
+                    icon: IconName::Copy,
+                },
+                Act {
+                    id: CONSOLE,
+                    label: "Open in the web console",
+                    icon: IconName::ExternalLink,
+                },
+            ],
+        });
+        let rows = rows.collect();
+        self.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        cx.notify();
+    }
+
+    fn on_listing(&mut self, _: Entity<Listing>, event: &ListingEvent, cx: &mut Context<Self>) {
+        match event {
+            ListingEvent::Open { row } => cx.emit(Spot::bucket(row)),
+            ListingEvent::Act { row, act } if *act == COPY => ui::copy(format!("gs://{row}/"), cx),
+            ListingEvent::Act { row, .. } => cx.open_url(&console::storage_folder(&self.project, row, "")),
+            ListingEvent::Seen { rows } => self.catalog.update(cx, |c, cx| c.check(rows, cx)),
+            ListingEvent::Moved { .. } => {}
         }
     }
 
-    /// The list became lower, or its rows higher: the open bucket stays in it, unless one had scrolled away from it.
-    fn keep_in_view(&mut self, (height, rem): (Pixels, Pixels), cx: &mut Context<Self>) {
-        let Some(row) = self.rows.iter().position(|b| Some(b) == self.shown.as_ref()) else {
-            return;
-        };
-        let high = rem * ROW;
-        let top = high * row as f32 + self.scroll.0.borrow().base_handle.offset().y;
-        if top + high > px(0.) && top < height {
-            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
-            cx.notify();
+    fn open_selected(&mut self, cx: &mut Context<Self>) {
+        let bucket = self.listing.read(cx).selected(cx).map(|b| Spot::bucket(&b));
+        if let Some(spot) = go_to(&self.query(cx)).or(bucket) {
+            cx.emit(spot);
         }
     }
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        let last = self.rows.len() as isize - 1;
-        if last < 0 {
-            return;
-        }
-        let next = match self.cursor {
-            Some(c) => (c as isize + by).clamp(0, last),
-            None if by > 0 => 0,
-            None => last,
-        } as usize;
-        self.cursor = Some(next);
-        self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
-        cx.notify();
+        self.listing.update(cx, |l, cx| l.step(by, cx));
     }
 
-    fn open_cursor(&mut self, cx: &mut Context<Self>) {
-        if let Some(spot) = go_to(&self.search.read(cx).value()) {
-            cx.emit(BucketsEvent::Go(spot));
-            return;
-        }
-        if let Some(bucket) = self.cursor.and_then(|c| self.rows.get(c)).cloned() {
-            cx.emit(BucketsEvent::Open { bucket, enter: true });
-        }
+    /// The search has done its work when a bucket opened.
+    pub fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.arrange(cx);
+        self.listing.update(cx, |l, cx| l.select(None, cx));
     }
 
-    fn render_row(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let name = self.rows[index].clone();
-        let catalog = self.catalog.read(cx);
-        let about = catalog.bucket(&name).map(about).unwrap_or_default();
-        let public = catalog.is_public(&name);
-        let has_keyboard = self.focus.contains_focused(window, cx);
-        let at_cursor = self.cursor == Some(index);
-        let (open, copied) = (name.clone(), format!("gs://{name}/"));
-        let url = console::storage_folder(&self.project, &name, "");
-        let label = match public {
-            true => format!("{name}, {about}, public"),
-            false => format!("{name}, {about}"),
-        };
-        let icon = match public {
-            true => Icon::new(IconName::Globe).small().text_color(cx.theme().warning),
-            false => Icon::new(IconName::Archive).small(),
-        };
-        Row::new(format!("bucket-{name}"), name.clone(), label)
-            .icon(icon)
-            .below(about)
-            .chosen(self.shown.as_ref() == Some(&name))
-            .keyboard(at_cursor && has_keyboard)
-            .draw(cx)
-            .aria_selected(at_cursor)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.cursor = Some(index);
-                this.focus.focus(window, cx);
-                cx.emit(BucketsEvent::Open {
-                    bucket: open.clone(),
-                    enter: false,
-                });
-            }))
-            .context_menu(move |menu, _, _| {
-                let (copied, url) = (copied.clone(), url.clone());
-                menu.item(
-                    PopupMenuItem::new("Copy the gs:// address")
-                        .icon(IconName::Copy)
-                        .on_click(move |_, _, cx| ui::copy(copied.clone(), cx)),
-                )
-                .item(
-                    PopupMenuItem::new("Open in the web console")
-                        .icon(IconName::ExternalLink)
-                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                )
-            })
-    }
-
-    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load_buckets(cx));
         });
@@ -231,135 +147,126 @@ impl Buckets {
                 });
                 return states::loading("Loading buckets", 10, stop, window, cx).into_any_element();
             }
-            Remote::Failed(e, None) => return states::error("buckets-error", e, retry, cx).into_any_element(),
+            Remote::Failed(e, None) => return self.render_failed(e, retry, cx),
             _ => {}
         }
         let stale = load.value.error().cloned().zip(Some(load.at));
         let stale = stale.and_then(|(e, at)| states::stale_bar("buckets-stale", &e, at, retry));
-        let none = self.catalog.read(cx).list().is_empty();
-        let nothing = match (none, self.rows.is_empty()) {
-            (true, _) => Some(states::empty(
-                "No buckets yet",
-                "Buckets of this project are listed here.",
-                cx,
-            )),
-            (_, true) if go_to(&self.search.read(cx).value()).is_some() => Some(states::empty(
-                "Press Enter to go there",
-                "This is an address in Cloud Storage.",
-                cx,
-            )),
-            (_, true) => Some(states::empty("No bucket matches", "Any part of a name finds it.", cx)),
-            _ => None,
+        let body = match (load.get().is_some_and(Vec::is_empty), self.listing.read(cx).len(cx)) {
+            _ if go_to(&self.query(cx)).is_some() => {
+                states::empty("Press Enter to go there", "This is an address in Cloud Storage.", cx).into_any_element()
+            }
+            (true, _) => self.render_none(cx),
+            (_, 0) => states::empty("No bucket matches", "Any part of a name finds it.", cx).into_any_element(),
+            _ => self.listing.clone().into_any_element(),
         };
-        let list = uniform_list(
-            "buckets-list",
-            self.rows.len(),
-            cx.processor(|this, range: Range<usize>, window, cx| {
-                let seen = this.rows[range.clone()].to_vec();
-                let catalog = this.catalog.clone();
-                cx.defer(move |cx| catalog.update(cx, |c, cx| c.check(&seen, cx)));
-                range.map(|i| this.render_row(i, window, cx)).collect::<Vec<_>>()
-            }),
-        )
-        .track_scroll(&self.scroll)
-        .size_full()
-        .px(space::XS);
-        let (drawn, view) = (self.drawn.clone(), cx.entity());
         v_flex()
             .size_full()
             .children(stale)
-            .child(match nothing {
-                Some(n) => div().flex_1().min_h_0().child(n).into_any_element(),
-                None => div()
-                    .relative()
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element()
+    }
+
+    /// One that is known can still be opened.
+    fn render_failed(&self, e: &cloud_core::CloudError, retry: ui::Handler, cx: &App) -> AnyElement {
+        let text = "One you know can still be opened: type its gs:// address above.";
+        if go_to(&self.query(cx)).is_some() {
+            return states::empty("Press Enter to go there", "This is an address in Cloud Storage.", cx)
+                .into_any_element();
+        }
+        v_flex()
+            .size_full()
+            .child(div().p(space::MD).child(Note::new("type-address", Tone::Quiet, text)))
+            .child(
+                div()
                     .flex_1()
                     .min_h_0()
-                    .child(
-                        canvas(
-                            move |b, window, cx| {
-                                let now = (b.size.height, window.rem_size());
-                                let before = drawn.replace(now);
-                                if now.0 < before.0 || now.1 > before.1 {
-                                    cx.defer(move |cx| {
-                                        view.update(cx, |this, cx| this.keep_in_view(before, cx));
-                                    });
-                                }
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .size_full(),
-                    )
-                    .child(list)
-                    .child(Scrollbar::vertical(&self.scroll))
-                    .into_any_element(),
-            })
+                    .child(states::error("buckets-error", e, retry, cx)),
+            )
             .into_any_element()
+    }
+
+    fn render_none(&self, cx: &App) -> AnyElement {
+        let url = console::storage_buckets(&self.project);
+        states::empty(
+            "This project has no buckets",
+            "Buckets are created in the web console, where you also choose where the files are kept.",
+            cx,
+        )
+        .child(
+            Button::new("console-buckets")
+                .small()
+                .icon(IconName::ExternalLink)
+                .label("Open the web console")
+                .on_click(move |_, _, cx| cx.open_url(&url)),
+        )
+        .into_any_element()
     }
 }
 
-/// "EU, Standard".
-fn about(b: &Bucket) -> String {
-    format!("{}, {}", words::location(&b.location), words::class(&b.storage_class))
-}
-
 impl Focusable for Buckets {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+    /// One types a name first.
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.search.focus_handle(cx)
     }
 }
 
 impl Render for Buckets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
         let list = self.render_list(window, cx);
-        let n = self.catalog.read(cx).list().len();
+        let muted = cx.theme().muted_foreground;
+        let all = self.catalog.read(cx).buckets.get().map(Vec::len);
+        let shown = self.listing.read(cx).len(cx);
+        let words = all.map(|all| match shown == all {
+            true => plural(all as i128, "bucket", "buckets"),
+            false => format!(
+                "{} of {}",
+                count(shown as i128),
+                plural(all as i128, "bucket", "buckets")
+            ),
+        });
         v_flex()
             .id("buckets")
             .key_context("Buckets")
-            .track_focus(&self.focus)
             .test_support()
-            .role(Role::List)
-            .aria_label("Buckets")
+            .role(Role::Region)
+            .aria_label("All buckets")
             .size_full()
-            .bg(cx.theme().sidebar)
             .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
-            .on_action(cx.listener(|this, _: &OpenCursor, _, cx| this.open_cursor(cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| {
                 // First the search, then what is running.
-                if this.search.read(cx).value().is_empty() {
-                    cx.propagate();
+                if !this.query(cx).is_empty() {
+                    this.clear_search(window, cx);
+                    this.focus_handle(cx).focus(window, cx);
                 } else {
-                    this.search.update(cx, |s, cx| s.set_value("", window, cx));
-                    this.arrange(cx);
-                    cx.notify();
+                    cx.propagate();
                 }
             }))
             .child(
                 h_flex()
-                    .h_12()
                     .flex_none()
                     .px(space::MD)
-                    .gap(space::SM)
-                    .child(div().text_heading().child("Buckets"))
-                    .when(n > 0, |row| {
-                        row.child(
-                            div()
-                                .id("bucket-count")
-                                .test_support()
-                                .aria_label(plural(n as i128, "bucket", "buckets"))
-                                .text_body()
-                                .text_color(muted)
-                                .child(n.to_string()),
-                        )
-                    }),
+                    .pt(space::MD)
+                    .gap(space::MD)
+                    .child(div().text_section().child("Buckets"))
+                    .children(words.map(|words| {
+                        div()
+                            .id("bucket-count")
+                            .test_support()
+                            .role(Role::Status)
+                            .aria_label(words.clone())
+                            .text_body()
+                            .text_color(muted)
+                            .child(words)
+                    })),
             )
             .child(
-                div()
-                    .px(space::MD)
-                    .pb(space::SM)
-                    .child(search_field(&self.search, "Find a bucket", cx)),
+                Toolbar::new("buckets-toolbar").left(div().w(width::TEXT).max_w_full().child(search_field(
+                    &self.search,
+                    "Find a bucket",
+                    cx,
+                ))),
             )
             .child(div().flex_1().min_h_0().child(list))
     }

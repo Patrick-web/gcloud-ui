@@ -3,7 +3,9 @@
 use super::actions::{CopyCell, OpenCursor};
 use super::text::{CODE, TEXT, measure};
 use crate::ui;
+use crate::ui::controls::Tone;
 use crate::ui::tokens::{TextStyle as _, space};
+use cloud_core::format::{ago, date_time, parse_time};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -11,13 +13,15 @@ use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, T
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, Hsla, MouseButton, Pixels, SharedString,
+    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, SharedString,
     Subscription, TestSupportExt as _, Window, canvas, div, px,
 };
 use std::cell::Cell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
+use time::{OffsetDateTime, UtcOffset};
 
 /// What a cell is sorted by. Nothing stays last, whichever way it goes.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,28 +29,6 @@ pub enum Order {
     Text(String),
     Number(f64),
     Nothing,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Plain,
-    Muted,
-    Good,
-    Busy,
-    Bad,
-}
-
-impl Tone {
-    fn colour(self, cx: &App) -> Hsla {
-        let theme = cx.theme();
-        match self {
-            Tone::Plain => theme.foreground,
-            Tone::Muted => theme.muted_foreground,
-            Tone::Good => theme.success,
-            Tone::Busy => theme.info,
-            Tone::Bad => theme.danger,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -57,7 +39,7 @@ pub struct Item {
     order: Order,
     code: bool,
     icon: Option<IconName>,
-    tone: Tone,
+    tone: Option<Tone>,
     opens: bool,
 }
 
@@ -73,7 +55,7 @@ impl Item {
             exact: None,
             code: false,
             icon: None,
-            tone: Tone::Plain,
+            tone: None,
             opens: false,
         }
     }
@@ -93,6 +75,14 @@ impl Item {
         }
     }
 
+    /// "3 hours ago", with the exact time behind it, sorted by time.
+    pub fn moment(rfc3339: &str, now: OffsetDateTime, zone: UtcOffset) -> Self {
+        match parse_time(rfc3339) {
+            Some(t) => Self::number(t.unix_timestamp() as f64, ago(t, now)).exact(date_time(rfc3339, zone)),
+            None => Self::text(""),
+        }
+    }
+
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
@@ -109,7 +99,7 @@ impl Item {
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
-        self.tone = tone;
+        self.tone = Some(tone);
         self
     }
 
@@ -163,6 +153,10 @@ pub enum ListingEvent {
         row: String,
         act: &'static str,
     },
+    /// These lines are looked at: they are on screen, or the order depends on all of them.
+    Seen {
+        rows: Vec<String>,
+    },
     /// The keyboard is on this line, between these heights on the screen.
     Moved {
         top: Pixels,
@@ -210,6 +204,19 @@ impl Things {
                 None => first,
             }
         });
+    }
+
+    fn seen(&self, rows: Range<usize>, cx: &mut App) {
+        let rows: Vec<String> = self
+            .rows
+            .get(rows)
+            .unwrap_or_default()
+            .iter()
+            .map(|r| r.id.clone())
+            .collect();
+        if !rows.is_empty() {
+            (self.out)(ListingEvent::Seen { rows }, cx);
+        }
     }
 
     fn fit(&mut self, cx: &App) {
@@ -267,6 +274,9 @@ impl TableDelegate for Things {
             _ => Some((col, false)),
         };
         self.arrange();
+        if self.sort.is_some() {
+            self.seen(0..self.rows.len(), cx);
+        }
         // The selection is a place, which now holds another row.
         cx.spawn(async move |this, cx| {
             this.update(cx, |t, cx| {
@@ -304,7 +314,7 @@ impl TableDelegate for Things {
         let (id, i) = (self.rows[row].id.clone(), self.rows[row].items[col].clone());
         let theme = cx.theme();
         let number = self.heads[col].number;
-        let colour = i.tone.colour(cx);
+        let colour = i.tone.map_or(theme.foreground, |t| t.text(cx));
         h_flex()
             .id("cell")
             .when_some(i.exact.clone(), |c, exact| c.tooltip(ui::tip(exact)))
@@ -341,7 +351,7 @@ impl TableDelegate for Things {
                     .min_w_0()
                     .truncate()
                     .text_color(match i.tone {
-                        Tone::Muted | Tone::Bad => colour,
+                        Some(Tone::Quiet | Tone::Danger) => colour,
                         _ => theme.foreground,
                     })
                     .when(i.code, |c| c.text_code(cx))
@@ -416,6 +426,10 @@ impl TableDelegate for Things {
                 )
             }))
         })
+    }
+
+    fn visible_rows_changed(&mut self, rows: Range<usize>, _: &mut Window, cx: &mut Context<TableState<Self>>) {
+        self.seen(rows, cx);
     }
 
     fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
@@ -514,8 +528,34 @@ impl Listing {
                 Some(_) => {}
                 None => t.clear_selection(cx),
             }
+            // The table only tells when other places are on screen, not when others stand in them.
+            let places = t.visible_range().rows().clone();
+            t.delegate().seen(places, cx);
         });
         cx.notify();
+    }
+
+    /// One line, or none.
+    pub fn select(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
+        let row = row.filter(|r| *r < self.len(cx));
+        self.table.update(cx, |t, cx| match row {
+            Some(row) => {
+                t.set_selected_row(row, cx);
+                t.scroll_to_row(row, cx);
+            }
+            None => t.clear_selection(cx),
+        });
+    }
+
+    /// Up or down from the selected line, while the keyboard is in a search field.
+    pub fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let last = self.len(cx).saturating_sub(1);
+        let next = match self.table.read(cx).selected_row() {
+            Some(row) => row.saturating_add_signed(by).min(last),
+            None if by > 0 => 0,
+            None => last,
+        };
+        self.select(Some(next), cx);
     }
 
     pub fn selected(&self, cx: &App) -> Option<String> {

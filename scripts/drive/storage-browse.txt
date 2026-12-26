@@ -3,7 +3,13 @@
 !until 10 id:account
 key cmd-2
 !until 10 label:"42 buckets"
+wait 500
 !photo storage/start
+type northwind-w
+wait 300
+!snap storage/start-search
+key cmd-a
+key backspace
 key cmd-o
 type media
 key enter
@@ -11,17 +17,21 @@ key enter
 key down
 key down
 !photo storage/bucket
+key cmd-o
+wait 300
+!photo storage/switcher
+key escape
 key cmd-f
 type gs://northwind-invoices-eu/2026/05/
 key enter
 !until 10 label:"invoice-005003.pdf"
 key down
-key shift-down
-key shift-down
 !photo storage/folder
+key shift-down
+key shift-down
+!photo storage/selected
 key cmd-shift-f
 type 00500
-!until 10 id:files-chosen
 wait 700
 !photo storage/search
 key cmd-f

@@ -19,6 +19,8 @@ pub enum Tone {
     #[default]
     Quiet,
     Good,
+    /// Still going on.
+    Busy,
     Warning,
     /// Production, and what cannot be undone.
     Danger,
@@ -30,6 +32,7 @@ impl Tone {
         match self {
             Tone::Quiet => theme.muted_foreground,
             Tone::Good => theme.success,
+            Tone::Busy => theme.info,
             Tone::Warning => theme.warning,
             Tone::Danger => theme.danger,
         }
@@ -38,7 +41,7 @@ impl Tone {
     /// Behind a text of this tone.
     pub fn soft(self, cx: &App) -> Hsla {
         match self {
-            Tone::Quiet | Tone::Good => cx.theme().muted,
+            Tone::Quiet | Tone::Good | Tone::Busy => cx.theme().muted,
             Tone::Warning => roles(cx).warning_soft,
             Tone::Danger => roles(cx).danger_soft,
         }
@@ -47,7 +50,7 @@ impl Tone {
     /// Around it.
     pub fn line(self, cx: &App) -> Hsla {
         match self {
-            Tone::Quiet | Tone::Good => cx.theme().border,
+            Tone::Quiet | Tone::Good | Tone::Busy => cx.theme().border,
             Tone::Warning => roles(cx).warning_line,
             Tone::Danger => roles(cx).danger_line,
         }
@@ -58,6 +61,7 @@ impl Tone {
         match self {
             Tone::Quiet => None,
             Tone::Good => Some(IconName::CircleCheck),
+            Tone::Busy => Some(IconName::Hourglass),
             Tone::Warning | Tone::Danger => Some(IconName::TriangleAlert),
         }
     }

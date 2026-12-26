@@ -12,6 +12,11 @@ pub fn location(name: &str) -> String {
     }
 }
 
+/// "EU, Standard".
+pub fn about(b: &super::Bucket) -> String {
+    format!("{}, {}", location(&b.location), class(&b.storage_class))
+}
+
 /// STANDARD becomes Standard.
 pub fn class(name: &str) -> String {
     crate::format::sentence(&name.to_lowercase().replace('_', " "))

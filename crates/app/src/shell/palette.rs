@@ -6,11 +6,11 @@ use super::view::Shell;
 use crate::state::PaletteEntry;
 use crate::tools::TOOLS;
 use crate::ui::controls;
-use crate::ui::dialog::Frame as _;
+use crate::ui::dialog::{Frame as _, searched};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::fuzzy;
-use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::command::{CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -167,25 +167,26 @@ impl Render for Palette {
                 .ok();
             }
         };
-        let mut command = Command::new(&self.command)
-            .large()
-            .bordered(false)
-            .filterable(false)
-            .placeholder("Find a table, bucket, project or action")
-            .aria_label("Find anything")
-            .max_h(ui::list_height(27.5, incomplete, window))
-            .empty(move |_, _, cx| match incomplete {
-                true => states::empty(
-                    "Nothing matches yet",
-                    "Not everything is here yet, so this may be incomplete.",
-                    cx,
-                ),
-                false => states::empty("Nothing matches", "Try fewer letters.", cx),
-            })
-            .on_query(on_query)
-            .on_confirm(move |index, window, cx| {
-                view.update(cx, |this, cx| this.run(index, window, cx)).ok();
-            });
+        let mut command = searched(
+            &self.command,
+            "Find a table, bucket, project or action",
+            "Find anything",
+            false,
+            cx,
+        )
+        .max_h(ui::list_height(27.5, incomplete, window))
+        .empty(move |_, _, cx| match incomplete {
+            true => states::empty(
+                "Nothing matches yet",
+                "Not everything is here yet, so this may be incomplete.",
+                cx,
+            ),
+            false => states::empty("Nothing matches", "Try fewer letters.", cx),
+        })
+        .on_query(on_query)
+        .on_confirm(move |index, window, cx| {
+            view.update(cx, |this, cx| this.run(index, window, cx)).ok();
+        });
         for (name, entries) in groups {
             command = command.group(CommandGroup::new().label(name).items(entries.into_iter().map(|e| {
                 CommandItem::new().label(described(&e)).child(move |_, cx| {

@@ -1,10 +1,10 @@
-//! The whole tool for one project: the buckets on the left, the folder beside them.
+//! The whole tool for one project: a page with its buckets, and a page for one bucket.
 
 use super::ID;
 use super::about::About;
 use super::actions::*;
 use super::ask::{self, Ask};
-use super::buckets::{Buckets, BucketsEvent};
+use super::buckets::Buckets;
 use super::catalog::Catalog;
 use super::deeds::{DEEDS, Deed, Picked};
 use super::details::{Details, DetailsEvent};
@@ -12,28 +12,29 @@ use super::edit::{Edit, Subject};
 use super::files::{Files, FilesEvent};
 use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
+use super::switcher::Switcher;
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
 use crate::tools::PathPart;
-use crate::ui::controls::Tone;
-use crate::ui::controls::{search_field, segments};
+use crate::ui::controls::{Tone, icon_button, search_field, views};
 use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::tokens::{TextStyle as _, space};
-use crate::ui::{self, notice, states};
+use crate::ui::toolbar::{Selection, Toolbar};
+use crate::ui::{self, notice};
 use cloud_core::console;
+use cloud_core::format::plural;
 use cloud_core::storage::place::{Place, leaf};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Pixels, Role, Subscription, Task, TestSupportExt as _,
-    Window, div, rems,
+    App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Pixels, Rems, Role, Subscription, Task,
+    TestSupportExt as _, Window, div, rems,
 };
 use std::rc::Rc;
 use std::time::Duration;
@@ -44,11 +45,12 @@ const SHEETS: [(Sheet, &str); 3] = [
     (Sheet::Access, "Access"),
 ];
 
-#[derive(Default, Clone, Copy)]
-struct Hides {
-    files: bool,
-    buckets: bool,
-}
+/// The room, in rems, from which everything above the files fits in one line.
+const ONE_LINE: f32 = 82.;
+/// What stands beside the way: the pages with Back and Forward, and the search with what can be done.
+const RAIL: f32 = 3.;
+const VIEWS: f32 = 18.5;
+const ACTIONS: f32 = 40.;
 
 pub struct StorageView {
     pub(super) project: String,
@@ -68,9 +70,9 @@ pub struct StorageView {
     typing: Option<Task<()>>,
     panes: Entity<ResizableState>,
     /// The text size and the panes that were laid out.
-    laid_out: (Pixels, bool, bool),
-    /// What the details hide, for lack of room or because they fill the window.
-    hides: Hides,
+    laid_out: (Pixels, bool),
+    /// The details hide the files, for lack of room or because they fill the window.
+    covered: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -105,21 +107,9 @@ impl StorageView {
         let subscriptions = vec![
             cx.observe(&catalog, |_, _, cx| cx.notify()),
             cx.observe(&files, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&buckets, window, |this, _, e: &BucketsEvent, window, cx| {
-                let (bucket, enter) = match e {
-                    BucketsEvent::Open { bucket, enter } => (bucket, *enter),
-                    BucketsEvent::Go(spot) => {
-                        this.go_hunting(spot.clone(), window, cx);
-                        this.focus_files(window, cx);
-                        return;
-                    }
-                };
-                if this.spot(cx).place != Place::new(bucket, "") || this.spot(cx).is_search() {
-                    this.go(Spot::at(Place::new(bucket, "")), window, cx);
-                }
-                if enter {
-                    this.focus_files(window, cx);
-                }
+            cx.subscribe_in(&buckets, window, |this, _, spot: &Spot, window, cx| {
+                this.go_hunting(spot.clone(), window, cx);
+                this.focus_files(window, cx);
             }),
             cx.subscribe_in(&files, window, Self::on_files),
             cx.observe(&details, |_, _, cx| cx.notify()),
@@ -143,8 +133,8 @@ impl StorageView {
             planning: None,
             typing: None,
             panes: cx.new(|_| ResizableState::default()),
-            laid_out: (window.rem_size(), true, false),
-            hides: Hides::default(),
+            laid_out: (window.rem_size(), false),
+            covered: false,
             _subscriptions: subscriptions,
         };
         if let Some(spot) = this.memory.start() {
@@ -182,27 +172,27 @@ impl StorageView {
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
-        if self.has_place(cx) {
-            let here = self.files.read(cx).here(cx);
-            self.trail.leave(here);
-        }
+        let here = self.files.read(cx).here(cx);
+        self.trail.leave(here);
     }
 
     fn land(&mut self, spot: Spot, hunt: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.typing = None;
-        self.memory.visit(&spot.place);
         self.search.update(cx, |s, cx| {
             if s.value().as_ref() != spot.search {
                 s.set_value(spot.search.clone(), window, cx);
             }
         });
-        let bucket = spot.place.bucket.clone();
-        self.catalog.update(cx, |c, cx| c.need_access(&bucket, cx));
-        self.buckets.update(cx, |b, cx| b.set_shown(Some(bucket), window, cx));
-        let sheet = spot.sheet;
+        let (place, sheet) = (spot.place.clone(), spot.sheet);
         self.files.update(cx, |f, cx| f.show(spot, hunt, cx));
-        let bucket = self.spot(cx).place.bucket.clone();
-        self.about.update(cx, |a, cx| a.show(&bucket, sheet, cx));
+        self.buckets.update(cx, |b, cx| b.clear_search(window, cx));
+        if !place.bucket.is_empty() {
+            self.memory.visit(&place);
+            self.catalog.update(cx, |c, cx| c.need_access(&place.bucket, cx));
+            // Its name may be one that a pasted address had wrong.
+            let bucket = self.spot(cx).place.bucket.clone();
+            self.about.update(cx, |a, cx| a.show(&bucket, sheet, cx));
+        }
         self.remember(cx);
         cx.notify();
     }
@@ -243,8 +233,16 @@ impl StorageView {
         let here = self.files.read(cx).here(cx);
         if let Some(spot) = self.trail.step(back, here) {
             self.land(spot, false, window, cx);
-            self.focus_files(window, cx);
+            self.focus_inside(window, cx);
         }
+    }
+
+    /// The page with every bucket.
+    pub(super) fn all_buckets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.has_place(cx) {
+            self.go(Spot::default(), window, cx);
+        }
+        self.focus_inside(window, cx);
     }
 
     pub(super) fn folder_above(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -258,6 +256,8 @@ impl StorageView {
             };
             self.go(spot, window, cx);
             self.focus_files(window, cx);
+        } else {
+            self.all_buckets(window, cx);
         }
     }
 
@@ -420,7 +420,7 @@ impl StorageView {
     fn uncover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.details.update(cx, |d, _| d.whole = false);
         self.close_details(window, cx);
-        self.hides = Hides::default();
+        self.covered = false;
     }
 
     pub(super) fn toggle_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -594,49 +594,63 @@ impl StorageView {
         if self.has_place(cx) {
             self.focus_files(window, cx);
         } else {
-            self.buckets.update(cx, |b, cx| b.focus_search(window, cx));
+            self.buckets.focus_handle(cx).focus(window, cx);
         }
     }
 
-    /// The bucket, where another can be chosen.
+    /// All buckets, then the open one, where another can be chosen.
     pub fn path(this: &Entity<Self>, cx: &App) -> Vec<PathPart> {
         let view = this.read(cx);
-        let bucket = view.spot(cx).place.bucket.clone();
-        if bucket.is_empty() {
-            return vec![];
-        }
-        let public = view.catalog.read(cx).is_public(&bucket);
+        let known = view.catalog.read(cx).buckets.get().map(Vec::len);
         let to = this.downgrade();
-        vec![PathPart {
-            id: "path-bucket",
-            spoken: format!("Bucket {bucket}{}", if public { ", public" } else { "" }).into(),
-            name: bucket.into(),
-            icon: IconName::Archive,
-            mark: public.then_some((Tone::Warning, "Public")),
-            choice: true,
+        let mut path = vec![PathPart {
+            id: "path-buckets",
+            spoken: known
+                .map_or("Buckets".to_string(), |n| plural(n as i128, "bucket", "buckets"))
+                .into(),
+            name: "Buckets".into(),
+            icon: IconName::List,
+            mark: None,
+            choice: false,
             open: Rc::new(move |window, cx| {
-                to.update(cx, |v, cx| v.find_bucket(window, cx)).ok();
+                to.update(cx, |v, cx| v.all_buckets(window, cx)).ok();
             }),
-        }]
+        }];
+        let bucket = view.spot(cx).place.bucket.clone();
+        if !bucket.is_empty() {
+            let public = view.catalog.read(cx).is_public(&bucket);
+            let to = this.downgrade();
+            path.push(PathPart {
+                id: "path-bucket",
+                spoken: format!("Bucket {bucket}{}", if public { ", public" } else { "" }).into(),
+                name: bucket.into(),
+                icon: IconName::Archive,
+                mark: public.then_some((Tone::Warning, "Public")),
+                choice: true,
+                open: Rc::new(move |window, cx| {
+                    to.update(cx, |v, cx| v.find_bucket(window, cx)).ok();
+                }),
+            });
+        }
+        path
     }
 
+    /// Another bucket: on their page by searching it, elsewhere in a list over the page.
     pub(super) fn find_bucket(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hides.buckets {
-            self.uncover(window, cx);
+        if !self.has_place(cx) {
+            self.focus_inside(window, cx);
+            return;
         }
-        if !self.memory.buckets {
-            self.toggle_buckets(window, cx);
-        }
-        self.buckets.update(cx, |b, cx| b.focus_search(window, cx));
-    }
-
-    pub(super) fn toggle_buckets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.memory.buckets = !self.memory.buckets;
-        if !self.memory.buckets && self.has_place(cx) {
-            self.focus_files(window, cx);
-        }
-        self.save(cx);
-        cx.notify();
+        let view = cx.weak_entity();
+        let done = move |spot: Spot, window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| {
+                this.go_hunting(spot, window, cx);
+                this.focus_files(window, cx);
+            })
+            .ok();
+        };
+        let bucket = self.spot(cx).place.bucket.clone();
+        Switcher::open(self.catalog.clone(), bucket, done, window, cx);
     }
 
     pub(super) fn focus_search(&mut self, deep: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
@@ -644,10 +658,12 @@ impl StorageView {
             self.find_bucket(window, cx);
             return;
         }
-        if self.hides.files {
+        if self.covered {
             self.uncover(window, cx);
         }
         self.show_sheet(Sheet::Files, window, cx);
+        // The selected rows have taken the place of the search box.
+        self.files.update(cx, |f, cx| f.let_go(cx));
         if let Some(deep) = deep.filter(|d| *d != self.spot(cx).deep) {
             self.set_deep(deep, window, cx);
         }
@@ -669,6 +685,9 @@ impl StorageView {
             return;
         }
         if self.files.update(cx, |f, cx| f.cancel(cx)) {
+            return;
+        }
+        if self.files.update(cx, |f, cx| f.let_go(cx)) {
             return;
         }
         if !self.search.read(cx).value().is_empty() {
@@ -742,7 +761,9 @@ impl StorageView {
         let last = all.len() - 1;
         let widths: Vec<f32> = {
             let mut wide = measure(&cx.theme().font_family, TEXT, cx);
-            all.iter().map(|(n, _)| wide(n).min(18.) + 2.).collect()
+            // The bucket is an icon, as its name stands in the path right above.
+            let names = all.iter().skip(1).map(|(n, _)| wide(n).min(18.) + 2.);
+            std::iter::once(2.5).chain(names).collect()
         };
         // The bucket and the end of the way say the most.
         let mut hidden = 0;
@@ -754,11 +775,10 @@ impl StorageView {
                 total += 2.5;
             }
         }
-        // What is still too much is taken from the longest of the two that stay.
+        // What is still too much is taken from the last one.
         let mut fits: Vec<f32> = widths.iter().map(|w| w - 2.).collect();
-        while total > room && (fits[0] > 4. || fits[last] > 4.) {
-            let i = if fits[0] > fits[last] { 0 } else { last };
-            fits[i] -= 0.5;
+        while total > room && fits[last] > 4. {
+            fits[last] -= 0.5;
             total -= 0.5;
         }
         let names: Vec<String> = {
@@ -785,14 +805,17 @@ impl StorageView {
                 .px(space::XS)
                 .max_w(rems(18.))
                 .accessibility_label(label)
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_body()
-                        .when(i == last, |d| d.text_heading())
-                        .child(names[i].clone()),
-                )
+                .map(|b| match i {
+                    0 => b.icon(IconName::Archive).tooltip(name.to_string()),
+                    _ => b.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_body()
+                            .when(i == last, |d| d.text_heading())
+                            .child(names[i].clone()),
+                    ),
+                })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.spot(cx).place != to {
                         this.go(Spot::at(to.clone()), window, cx);
@@ -837,231 +860,213 @@ impl StorageView {
         row
     }
 
-    fn render_head(&self, room: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let picked = self.picked(cx);
-        let files = self.sheet(cx) == Sheet::Files;
-        let theme = cx.theme();
-        let (muted, warning) = (theme.muted_foreground, theme.warning);
-        let bucket = self.spot(cx).place.bucket.clone();
-        let catalog = self.catalog.read(cx);
-        let public = catalog.is_public(&bucket);
-        let pays = catalog.at(&bucket).pays;
-        let wide = room > 48.;
-        // A mark loses its words before the way loses its names.
-        let (public_said, pays_said) = (room > 30., room > 70.);
-        let taken = |on: bool, said: bool, width: f32| match (on, said) {
+    /// The bars above a bucket: its pages and the way on the left, what to do with it on the right.
+    /// Over the full window, so that they stay as they are when the details open.
+    fn render_bars(&self, room: f32, cx: &mut Context<Self>) -> gpui_kit::Div {
+        let sheet = self.sheet(cx);
+        let files = sheet == Sheet::Files;
+        let one_line = files && room > ONE_LINE;
+        let pays = self.catalog.read(cx).at(&self.spot(cx).place.bucket).pays;
+        let pays_said = room > 70. && !one_line;
+        let mark = match (pays, pays_said) {
             (false, _) => 0.,
-            (true, false) => 1.6,
-            (true, true) => width,
+            (true, false) => 2.,
+            (true, true) => 24.,
         };
-        let marks = taken(public, public_said, 5.) + taken(pays, pays_said, 22.);
-        let beside = match (files, wide) {
-            (false, _) => 6.,
-            (true, false) => 11.5,
-            (true, true) => 27.,
+        let beside = VIEWS + mark + if one_line { ACTIONS } else { 0. };
+        let top = Toolbar::new(if one_line { "files-toolbar" } else { "bucket-toolbar" })
+            .left(views(
+                "bucket-pages",
+                SHEETS,
+                sheet,
+                cx.listener(|this, sheet: &Sheet, window, cx| this.show_sheet(*sheet, window, cx)),
+            ))
+            .left(self.render_steps(cx))
+            .left(self.render_way(room - beside, cx));
+        let top = match pays {
+            true => top.left(self.render_payer(pays_said, cx)),
+            false => top,
         };
-        // Deleted files can only be brought back.
-        let deleted = self.spot(cx).deleted;
-        let can_download = picked.is_readable();
-        let can_upload = self.can_upload(cx);
-        let action = |id: &'static str, icon, label: &'static str, on: bool| {
-            Button::new(id)
-                .outline()
-                .small()
-                .icon(icon)
-                .accessibility_label(label)
-                .when(wide, |b| b.label(label))
-                .disabled(!on)
-        };
-        let view = cx.entity();
-        let keys = self.files.focus_handle(cx);
-        let arrow = |id: &'static str, icon, label: &'static str, on: bool| {
-            Button::new(id)
-                .ghost()
-                .small()
-                .icon(icon)
-                .accessibility_label(label)
-                .disabled(!on)
-        };
-        let mark = |id: &'static str, icon, text: String, said: bool, colour| {
-            h_flex()
-                .id(id)
-                .test_support()
-                .role(Role::Note)
-                .aria_label(text.clone())
-                .flex_none()
-                .gap(space::XS)
-                .text_body()
-                .text_color(colour)
-                .child(Icon::new(icon).small())
-                .map(|m| match said {
-                    true => m.child(text),
-                    false => m.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx)),
-                })
-        };
+        let bars = v_flex().flex_none().w_full();
+        if !files {
+            return bars.child(match sheet {
+                Sheet::Settings => top.right(self.render_change(cx)),
+                _ => top,
+            });
+        }
+        let search = |width: Rems| div().flex_1().w(width).max_w(rems(36.));
+        let field = search_field(&self.search, "Search this folder", cx);
+        let actions = self.render_actions(cx);
+        let selection = self.selection(cx);
+        if one_line {
+            let find = h_flex().key_context("SearchLine").gap(space::SM);
+            let find = find
+                .child(search(rems(16.)).child(field))
+                .children(self.render_kinds(cx));
+            let bar = actions.into_iter().fold(top.right(find), Toolbar::right);
+            return bars.child(bar.selection(selection));
+        }
+        let find = h_flex().key_context("SearchLine").flex_1().flex_wrap().gap(space::SM);
+        let find = find
+            .child(search(rems(12.)).child(field))
+            .children(self.render_kinds(cx));
+        let bar = Toolbar::new("files-toolbar").left(find);
+        let bar = actions.into_iter().fold(bar, Toolbar::right);
+        bars.child(top).child(bar.selection(selection))
+    }
+
+    fn render_steps(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         h_flex()
-            .h_12()
             .flex_none()
-            .px(space::MD)
-            .gap(space::XS)
             .child(
-                arrow("back", IconName::ChevronLeft, "Back", self.trail.can(true))
+                icon_button("back", IconName::ChevronLeft, "Back")
+                    .disabled(!self.trail.can(true))
                     .tooltip_with_action("Back", &Back, Some("Storage"))
                     .on_click(cx.listener(|this, _, window, cx| this.step(true, window, cx))),
             )
             .child(
-                arrow("forward", IconName::ChevronRight, "Forward", self.trail.can(false))
+                icon_button("forward", IconName::ChevronRight, "Forward")
+                    .disabled(!self.trail.can(false))
                     .tooltip_with_action("Forward", &Forward, Some("Storage"))
                     .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
             )
-            .child(self.render_way(room - marks - beside, cx))
-            .when(public, |row| {
-                row.child(mark("public", IconName::Globe, "Public".into(), public_said, warning))
+    }
+
+    /// The bucket lets whoever reads it pay. In a small window only its icon stays.
+    fn render_payer(&self, said: bool, cx: &App) -> impl IntoElement + use<> {
+        let text = format!("{} pays for requests", self.project);
+        h_flex()
+            .id("payer")
+            .test_support()
+            .role(Role::Note)
+            .aria_label(text.clone())
+            .flex_none()
+            .gap(space::XS)
+            .text_body()
+            .text_color(cx.theme().muted_foreground)
+            .child(Icon::new(IconName::CreditCard).small())
+            .map(|m| match said {
+                true => m.child(text),
+                false => m.tooltip(ui::tip(text)),
             })
-            .when(pays, |row| {
-                let text = format!("{} pays for requests", self.project);
-                row.child(mark("payer", IconName::CreditCard, text, pays_said, muted))
+    }
+
+    /// Which files are looked at.
+    fn render_kinds(&self, cx: &mut Context<Self>) -> [Toggle; 2] {
+        let spot = self.spot(cx);
+        let (deep, deleted) = (spot.deep, spot.deleted);
+        let toggle = |id: &'static str, label: &'static str, tip: &'static str, on: bool| {
+            Toggle::new(id).small().outline().label(label).tooltip(tip).checked(on)
+        };
+        [
+            toggle(
+                "deep",
+                "In subfolders too",
+                "Look for the text anywhere in the names below this folder",
+                deep,
+            )
+            .on_click(cx.listener(|this, on: &bool, window, cx| this.set_deep(*on, window, cx))),
+            toggle(
+                "deleted",
+                "Deleted",
+                "Show the files that were deleted here and can come back",
+                deleted,
+            )
+            .on_click(cx.listener(|this, on: &bool, window, cx| this.set_deleted(*on, window, cx))),
+        ]
+    }
+
+    fn render_actions(&self, cx: &mut Context<Self>) -> Vec<gpui_kit::AnyElement> {
+        let picked = self.picked(cx);
+        // Deleted files can only be brought back.
+        let mut actions = match self.spot(cx).deleted {
+            true => vec![
+                icon_button("restore", IconName::ArchiveRestore, "Restore")
+                    .disabled(picked.is_empty())
+                    .tooltip_with_action("Bring the selected rows back", &Restore, Some("Files"))
+                    .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Restore, window, cx)))
+                    .into_any_element(),
+            ],
+            false => vec![
+                icon_button("download", IconName::Download, "Download")
+                    .disabled(!picked.is_readable())
+                    .tooltip_with_action("Download the selected rows", &Download, Some("Storage"))
+                    .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Download, window, cx)))
+                    .into_any_element(),
+            ],
+        };
+        actions.push(self.render_more("more-actions", picked, cx).into_any_element());
+        if !self.spot(cx).deleted {
+            actions.push(
+                Button::new("upload")
+                    .outline()
+                    .small()
+                    .icon(IconName::Upload)
+                    .label("Upload")
+                    .disabled(!self.can_upload(cx))
+                    .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
+                    .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx)))
+                    .into_any_element(),
+            );
+        }
+        actions
+    }
+
+    /// Everything that can be done with the selected rows.
+    fn render_more(&self, id: &'static str, picked: Picked, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let view = cx.entity();
+        let keys = self.files.focus_handle(cx);
+        icon_button(id, IconName::Ellipsis, "More actions")
+            .tooltip("More actions for the selected rows")
+            .disabled(picked.is_empty())
+            .dropdown_menu(move |menu, _, _| {
+                // Some keys only work in the list, so they are looked up there.
+                let menu = menu.action_context(keys.clone());
+                let mut first = true;
+                DEEDS.iter().filter(|d| (d.fits)(&picked)).fold(menu, |menu, d| {
+                    let (view, deed) = (view.clone(), d.deed);
+                    let menu = if d.part && !first { menu.separator() } else { menu };
+                    first = false;
+                    menu.item(
+                        PopupMenuItem::new(d.label)
+                            .icon(d.icon)
+                            .when_some(deed.action(), PopupMenuItem::action)
+                            .on_click(move |_, window, cx| view.update(cx, |v, cx| v.do_it(deed, window, cx))),
+                    )
+                })
             })
-            .child(div().w_1())
-            .when(files && deleted, |row| {
-                row.child(
-                    action("restore", IconName::ArchiveRestore, "Restore", !picked.is_empty())
-                        .tooltip_with_action("Bring the selected rows back", &Restore, Some("Files"))
-                        .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Restore, window, cx))),
-                )
-            })
-            .when(files && !deleted, |row| {
-                row.child(
-                    action("download", IconName::Download, "Download", can_download)
-                        .tooltip_with_action("Download the selected rows", &Download, Some("Storage"))
-                        .on_click(cx.listener(|this, _, window, cx| this.do_it(Deed::Download, window, cx))),
-                )
-                .child(
-                    action("upload", IconName::Upload, "Upload", can_upload)
-                        .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
-                        .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx))),
-                )
-            })
-            .when(files, |row| {
-                row.child(
-                    Button::new("more-actions")
-                        .ghost()
+    }
+
+    /// Several selected rows, with what is done most with them. The rest is in the menu.
+    fn selection(&self, cx: &mut Context<Self>) -> Option<Selection> {
+        let words = self.files.read(cx).several(cx)?;
+        let picked = self.picked(cx);
+        let clear = ui::handler(cx, |this: &mut Self, window, cx| {
+            this.files.update(cx, |f, cx| f.let_go(cx));
+            this.focus_files(window, cx);
+        });
+        let often = [
+            (Deed::Download, "selected-download"),
+            (Deed::Restore, "selected-restore"),
+            (Deed::Delete, "selected-delete"),
+        ];
+        let mut actions: Vec<_> = often
+            .into_iter()
+            .filter_map(|(deed, id)| {
+                let about = DEEDS.iter().find(|d| d.deed == deed && (d.fits)(&picked))?;
+                Some(
+                    Button::new(id)
                         .small()
-                        .icon(IconName::Ellipsis)
-                        .accessibility_label("More actions")
-                        .tooltip("More actions for the selected rows")
-                        .disabled(picked.is_empty())
-                        .dropdown_menu(move |menu, _, _| {
-                            // Some keys only work in the list, so they are looked up there.
-                            let menu = menu.action_context(keys.clone());
-                            let mut first = true;
-                            DEEDS.iter().filter(|d| (d.fits)(&picked)).fold(menu, |menu, d| {
-                                let (view, deed) = (view.clone(), d.deed);
-                                let menu = if d.part && !first { menu.separator() } else { menu };
-                                first = false;
-                                menu.item(
-                                    PopupMenuItem::new(d.label)
-                                        .icon(d.icon)
-                                        .when_some(deed.action(), PopupMenuItem::action)
-                                        .on_click(move |_, window, cx| {
-                                            view.update(cx, |v, cx| v.do_it(deed, window, cx))
-                                        }),
-                                )
-                            })
-                        }),
+                        .outline()
+                        .icon(about.icon)
+                        .label(about.label)
+                        .on_click(cx.listener(move |this, _, window, cx| this.do_it(deed, window, cx)))
+                        .into_any_element(),
                 )
             })
-    }
-
-    /// What is shown of the bucket.
-    fn render_sheets(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        h_flex()
-            .flex_none()
-            .px(space::MD)
-            .pb(space::SM)
-            .gap(space::SM)
-            .child(segments(
-                "bucket-pages",
-                SHEETS,
-                self.sheet(cx),
-                cx.listener(|this, sheet: &Sheet, window, cx| {
-                    this.show_sheet(*sheet, window, cx);
-                }),
-            ))
-            .when(self.sheet(cx) == Sheet::Settings, |row| {
-                row.child(div().flex_1()).child(self.render_change(cx))
-            })
-    }
-
-    fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let spot = self.spot(cx).clone();
-        h_flex()
-            .key_context("SearchLine")
-            .flex_none()
-            .px(space::MD)
-            .pb(space::SM)
-            .gap(space::SM)
-            .child(div().flex_1().min_w_0().max_w(rems(36.)).child(search_field(
-                &self.search,
-                "Search this folder",
-                cx,
-            )))
-            .child(
-                Toggle::new("deep")
-                    .small()
-                    .outline()
-                    .label("In subfolders too")
-                    .tooltip("Look for the text anywhere in the names below this folder")
-                    .checked(spot.deep)
-                    .on_click(cx.listener(|this, on: &bool, window, cx| this.set_deep(*on, window, cx))),
-            )
-            .child(
-                Toggle::new("deleted")
-                    .small()
-                    .outline()
-                    .label("Deleted")
-                    .tooltip("Show the files that were deleted here and can come back")
-                    .checked(spot.deleted)
-                    .on_click(cx.listener(|this, on: &bool, window, cx| this.set_deleted(*on, window, cx))),
-            )
-    }
-
-    fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let load = &self.catalog.read(cx).buckets;
-        let none = load.get().is_some_and(Vec::is_empty);
-        if none {
-            let url = console::storage_buckets(&self.project);
-            return states::empty(
-                "This project has no buckets",
-                "Buckets are created in the web console, where you also choose where the files are kept.",
-                cx,
-            )
-            .child(
-                Button::new("console-buckets")
-                    .small()
-                    .icon(IconName::ExternalLink)
-                    .label("Open the web console")
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
-            );
-        }
-        if load.value.error().is_some() {
-            return states::empty(
-                "Open a bucket by its address",
-                "The buckets could not be listed, but one you know can still be opened. Type its gs:// address.",
-                cx,
-            )
-            .child(
-                Button::new("type-address")
-                    .small()
-                    .label("Type an address")
-                    .on_click(cx.listener(|this, _, window, cx| this.find_bucket(window, cx))),
-            );
-        }
-        states::empty(
-            "Choose a bucket",
-            "Or paste a gs:// address into Cmd+K to go straight to a file.",
-            cx,
-        )
+            .collect();
+        actions.push(self.render_more("selected-more", picked, cx).into_any_element());
+        Some(Selection::new(words, clear).actions(actions))
     }
 
     /// The table, which also takes files that are dropped on it.
@@ -1081,22 +1086,16 @@ impl StorageView {
             .child(self.files.clone())
     }
 
-    fn render_work(&self, room: f32, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        if !self.has_place(cx) {
-            return self.render_start(cx).into_any_element();
+    fn render_work(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        match (self.has_place(cx), self.sheet(cx)) {
+            (false, _) => self.buckets.clone().into_any_element(),
+            (true, Sheet::Files) => v_flex()
+                .size_full()
+                .min_w_0()
+                .child(self.render_files(cx))
+                .into_any_element(),
+            (true, _) => self.about.clone().into_any_element(),
         }
-        v_flex()
-            .size_full()
-            .min_w_0()
-            .child(self.render_head(room, cx))
-            .child(self.render_sheets(cx))
-            .when(self.spot(cx).sheet == Sheet::Files, |col| {
-                col.child(self.render_tools(cx)).child(self.render_files(cx))
-            })
-            .when(self.sheet(cx) != Sheet::Files, |col| {
-                col.child(div().flex_1().min_h_0().child(self.about.clone()))
-            })
-            .into_any_element()
     }
 }
 
@@ -1110,6 +1109,8 @@ impl Render for StorageView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let transfers = Some(self.transfers.clone()).filter(|t| !t.read(cx).is_empty());
         let panes = self.render_panes(window, cx);
+        let room = window.viewport_size().width / window.rem_size() - RAIL;
+        let bars = (self.has_place(cx) && !self.covered).then(|| self.render_bars(room, cx));
         if transfers.is_none() {
             notice::lift(gpui_kit::px(0.), cx);
         }
@@ -1128,7 +1129,6 @@ impl Render for StorageView {
             .track_focus(&self.focus)
             .size_full()
             .on_action(cx.listener(|this, _: &FindBucket, window, cx| this.find_bucket(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleBuckets, window, cx| this.toggle_buckets(window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.focus_search(None, window, cx)))
             .on_action(cx.listener(|this, _: &FindBelow, window, cx| this.focus_search(Some(true), window, cx)))
             .on_action(cx.listener(|this, _: &FolderAbove, window, cx| this.folder_above(window, cx)))
@@ -1152,8 +1152,11 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &ShowSettings, window, cx| this.show_sheet(Sheet::Settings, window, cx)))
             .on_action(cx.listener(|this, _: &ShowAccess, window, cx| this.show_sheet(Sheet::Access, window, cx)))
             // From the search box into what it found.
-            .on_action(cx.listener(|this, _: &CursorDown, window, cx| this.focus_files(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &CursorDown, window, cx| this.files.update(cx, |f, cx| f.enter(window, cx))),
+            )
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
+            .children(bars)
             .child(div().flex_1().min_h_0().child(panes))
             .children(transfers)
     }
@@ -1164,12 +1167,9 @@ impl StorageView {
         let rem = window.rem_size();
         let room = window.viewport_size().width / rem;
         let shown = self.memory.details && self.has_place(cx) && self.spot(cx).sheet == Sheet::Files;
-        // Without room for all of it the details cover the files, and with a little more only the buckets go.
+        // Without room for both the details cover the files.
         let covered = shown && (self.details.read(cx).whole || room < 56.);
-        self.hides = Hides {
-            files: covered,
-            buckets: shown && (covered || room < 76.),
-        };
+        self.covered = covered;
         if covered {
             // Keys go nowhere from something that is not on screen.
             if self.files.focus_handle(cx).is_focused(window) {
@@ -1178,51 +1178,33 @@ impl StorageView {
             }
             return self.details.clone().into_any_element();
         }
-        let buckets = self.memory.buckets && !self.hides.buckets;
-        if !buckets && !shown {
-            return self.render_work(room - 5., cx);
+        if !shown {
+            return self.render_work(cx);
         }
-        if self.laid_out != (rem, buckets, shown) {
-            // The panes keep pixels, and larger text needs a wider list.
-            self.laid_out = (rem, buckets, shown);
+        if self.laid_out != (rem, shown) {
+            // The panes keep pixels, and larger text needs wider details.
+            self.laid_out = (rem, shown);
             self.panes = cx.new(|_| ResizableState::default());
         }
-        // The list leaves most of a small window to the work.
-        let list = self.memory.buckets_width.min((room * 0.3).max(13.));
         let beside = self.memory.details_width.clamp(20., (room * 0.5).max(20.));
-        let left = room - 5. - if buckets { list } else { 0. } - if shown { beside } else { 0. };
-        let work = self.render_work(left, cx);
+        let work = self.render_work(cx);
         let view = cx.entity().downgrade();
         let px = |w: f32| rems(w).to_pixels(rem);
         h_resizable("storage-panes")
             .with_state(&self.panes)
-            .when(buckets, |panes| {
-                panes.child(
-                    resizable_panel()
-                        .fixed()
-                        .size(px(list))
-                        .size_range(px(13.)..px(32.))
-                        .child(self.buckets.clone()),
-                )
-            })
             .child(resizable_panel().child(work))
-            .when(shown, |panes| {
-                panes.child(
-                    resizable_panel()
-                        .fixed()
-                        .size(px(beside))
-                        .size_range(px(20.)..px(80.))
-                        .child(self.details.clone()),
-                )
-            })
+            .child(
+                resizable_panel()
+                    .fixed()
+                    .size(px(beside))
+                    .size_range(px(20.)..px(80.))
+                    .child(self.details.clone()),
+            )
             .on_resize(move |state, window, cx| {
-                let sizes: Vec<f32> = state.read(cx).sizes().iter().map(|w| *w / window.rem_size()).collect();
+                let width = state.read(cx).sizes().last().map(|w| *w / window.rem_size());
                 view.update(cx, |this, cx| {
-                    if let Some(w) = sizes.first().filter(|_| buckets) {
-                        this.memory.buckets_width = *w;
-                    }
-                    if let Some(w) = sizes.last().filter(|_| shown) {
-                        this.memory.details_width = *w;
+                    if let Some(w) = width {
+                        this.memory.details_width = w;
                     }
                     this.save(cx);
                 })

@@ -5,7 +5,7 @@ mod support;
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{Role, TestAppContext, Window};
+use gpui_kit::{Role, SharedString, TestAppContext};
 use serde_json::json;
 use support::{Ui, settings_for};
 
@@ -97,22 +97,154 @@ fn select(ui: &mut Ui, name: &str) {
 
 // Buckets
 
+/// The page with every bucket, once they are there.
+fn bucket_page<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = buckets(PROD, FakeCloud::start(), cx);
+    ui.until("the page", |w, _| w.try_find("bucket-count").is_some());
+    ui.until_label("42 buckets");
+    ui
+}
+
+/// The lines of the open switcher.
+fn offered_buckets(ui: &mut Ui) -> Vec<String> {
+    ui.labels_of(Role::ListBoxOption)
+}
+
 #[gpui_kit::test]
 fn every_page_of_buckets_is_listed_and_one_is_found_by_typing(cx: &mut TestAppContext) {
-    let mut ui = buckets(PROD, FakeCloud::start(), cx);
-    ui.until_label("42 buckets");
-    ui.until_label("northwind-backups-archive, europe-west1, Archive");
-    ui.press("cmd-o");
+    let mut ui = bucket_page(cx);
+    let first = names(&mut ui);
+    assert!(first.len() > 10 && first.is_sorted(), "{first:?}");
+    // The keyboard is in the search already.
+    ui.input("backups");
+    ui.until("the one", |w, _| {
+        w.find_all_by_role(Role::Row)
+            .iter()
+            .any(|r| r.label() == Some("northwind-backups-archive"))
+    });
+    ui.until_label("Archive");
+    ui.until_label("europe-west1");
+    // Most names have an "e". The shorter ones are the closer match, and come before "backups".
+    ui.press("cmd-a");
+    ui.input("e");
+    ui.until("the best one on top", |w, _| {
+        let rows = w.find_all_by_role(Role::Row);
+        let rows: Vec<_> = rows.iter().filter_map(|r| r.label()).collect();
+        rows.len() > 2 && rows[0] == "northwind-data-lake-raw"
+    });
+    ui.press("cmd-a");
     ui.input("media");
     ui.press("enter");
     at(&mut ui, "gs://northwind-media-assets/");
-    // The list shows the others again, around this one.
-    ui.until("the other buckets", |w, _| w.find_all_by_role(Role::ListItem).len() > 5);
-    let marked = ui.with(|w, _| w.find("bucket-northwind-media-assets").selected());
-    assert_eq!(marked, Some(true));
+    assert!(ui.find("bucket-count").is_none());
     // The keyboard is in the files.
     ui.press("down");
     assert_eq!(chosen(&mut ui), ["/"]);
+}
+
+#[gpui_kit::test]
+fn the_buckets_are_sorted_by_every_column(cx: &mut TestAppContext) {
+    let mut ui = bucket_page(cx);
+    let start = names(&mut ui);
+    ui.click("sort-Buckets-Bucket");
+    ui.click("sort-Buckets-Bucket");
+    let turned = names(&mut ui);
+    assert!(turned.windows(2).all(|w| w[0] >= w[1]) && turned != start, "{turned:?}");
+    ui.click("sort-Buckets-Bucket");
+    assert_eq!(names(&mut ui), start, "a third click brings the first order back");
+    // The class that is alone comes first, so the order is that of the class.
+    ui.click("sort-Buckets-Class");
+    assert_eq!(names(&mut ui)[0], "northwind-backups-archive");
+    ui.click("sort-Buckets-Class");
+    assert_ne!(names(&mut ui)[0], start[0], "and last the other way round");
+    // Only a few rows are on screen, so what differs has to come to the top.
+    for (column, top) in [("Location", "us-central1"), ("Made", "4 hours ago")] {
+        ui.click(&format!("sort-Buckets-{column}"));
+        ui.click(&format!("sort-Buckets-{column}"));
+        ui.until_text(top);
+        assert_ne!(names(&mut ui)[0], start[0], "{column}");
+    }
+    // Who can read it is looked up for all of them, also for those that are not on screen.
+    ui.click("sort-Buckets-Access");
+    ui.click("sort-Buckets-Access");
+    ui.until("the public one at the top", |w, _| {
+        let rows = w.find_all_by_role(Role::Row);
+        rows.iter()
+            .find(|r| r.label().is_some_and(|l| !l.is_empty()))
+            .and_then(|r| r.label())
+            == Some(MEDIA)
+    });
+}
+
+#[gpui_kit::test]
+fn the_buckets_are_walked_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = bucket_page(cx);
+    let all = names(&mut ui);
+    ui.press("down");
+    ui.press("down");
+    assert_eq!(chosen(&mut ui), [all[1].clone()]);
+    ui.press("up");
+    assert_eq!(chosen(&mut ui), [all[0].clone()]);
+    ui.input("logs");
+    ui.settle();
+    assert_eq!(
+        chosen(&mut ui),
+        [names(&mut ui)[0].clone()],
+        "the best match is selected"
+    );
+    ui.press("escape");
+    ui.until("all of them", |w, _| w.find_all_by_role(Role::Row).len() > 10);
+}
+
+#[gpui_kit::test]
+fn the_way_leads_to_all_buckets_and_to_another_one(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "docs/", cx);
+    ui.until_label("42 buckets");
+    ui.until_label("Bucket northwind-media-assets, public");
+    // From anywhere in the tool: also from the settings.
+    ui.press("alt-cmd-2");
+    ui.press("cmd-o");
+    let open = offered_buckets(&mut ui);
+    assert!(
+        open.iter()
+            .any(|l| l.starts_with(MEDIA) && l.ends_with(", public, open now")),
+        "{open:?}"
+    );
+    ui.input("invoices-eu");
+    ui.until("the best match first", |w, _| {
+        let all = w.find_all_by_role(Role::ListBoxOption);
+        all.first()
+            .and_then(|l| l.label())
+            .is_some_and(|l| l.starts_with(INVOICES))
+    });
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-invoices-eu/");
+    ui.click("path-bucket");
+    assert!(!offered_buckets(&mut ui).is_empty());
+    ui.press("escape");
+    assert!(offered_buckets(&mut ui).is_empty());
+    assert!(ui.shows("Bucket northwind-invoices-eu"));
+    ui.click("path-buckets");
+    ui.until("the page", |w, _| w.try_find("bucket-count").is_some());
+    assert!(ui.find("path-bucket").is_none() && ui.find("way").is_none());
+    // And back to where one was.
+    ui.press("cmd-[");
+    at(&mut ui, "gs://northwind-invoices-eu/");
+    // Above the first folder of a bucket are the buckets.
+    ui.press("cmd-up");
+    ui.until("the page again", |w, _| w.try_find("bucket-count").is_some());
+}
+
+#[gpui_kit::test]
+fn an_address_also_works_where_one_switches_buckets(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "docs/", cx);
+    ui.press("cmd-o");
+    ui.input("gs://northwind-invoices-eu/2026/05/");
+    ui.until("the way there", |w, _| {
+        w.find_all_by_role(Role::ListBoxOption).len() == 1
+    });
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-invoices-eu/2026/05/");
 }
 
 #[gpui_kit::test]
@@ -714,10 +846,7 @@ fn several_rows_are_chosen_counted_and_copied(cx: &mut TestAppContext) {
     ui.press("down");
     ui.press("shift-down");
     ui.press("shift-down");
-    let said = ui
-        .find("files-chosen")
-        .and_then(|e| e.label().map(str::to_string))
-        .unwrap();
+    let said = ui.find("selected").and_then(|e| e.label().map(str::to_string)).unwrap();
     assert!(said.starts_with("3 files, ") && said.ends_with(" selected"), "{said}");
     ui.press("cmd-c");
     let text = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap();
@@ -1643,7 +1772,8 @@ fn a_file_that_is_public_by_itself_is_marked(cx: &mut TestAppContext) {
     ui.click_label("Details");
     ui.until_label("Public: Yes, everybody on the internet can open it");
     // The bucket is not public, and neither is another file in it.
-    assert!(ui.with(|w, _| w.try_find("public").is_none()));
+    let bucket = ui.find("path-bucket").unwrap();
+    assert_eq!(bucket.label(), Some("Bucket northwind-partner-exchange"));
     let mut ui = folder("northwind-partner-exchange", "inbox/", ui.cx);
     select(&mut ui, "manifest.txt");
     ui.press("space");
@@ -2151,8 +2281,8 @@ fn a_bucket_can_be_opened_by_its_address_when_the_list_fails(cx: &mut TestAppCon
     let fake = FakeCloud::start();
     fake.fault(Fault::new("/v1/b?", FaultKind::Forbidden));
     let mut ui = buckets(PROD, fake, cx);
-    ui.until_text("Open a bucket by its address");
-    ui.click("type-address");
+    ui.until_text("One you know can still be opened");
+    ui.click_label("Find a bucket");
     ui.input("gs://northwind-media-assets/photos/");
     ui.press("enter");
     loaded(&mut ui);
@@ -2401,8 +2531,8 @@ fn cmd_k_finds_buckets_recent_folders_and_every_action(cx: &mut TestAppContext) 
         });
     };
     for what in [
-        "Find a bucket",
-        "Show or hide the buckets",
+        "Open another bucket",
+        "All buckets",
         "Search this folder",
         "Search in subfolders too",
         "Settings of this bucket",
@@ -2496,8 +2626,13 @@ fn keys_go_on_working_when_the_details_cover_the_files(cx: &mut TestAppContext) 
     ui.press("space");
     ui.until("the details again", |w, _| w.try_find("deep").is_none());
     ui.press("cmd-o");
-    ui.input("invoices");
-    ui.until("one bucket", |w, _| w.find_all_by_role(Role::ListItem).len() == 1);
+    ui.input("invoices-eu");
+    ui.until("the bucket", |w, _| {
+        w.find_all_by_role(Role::ListBoxOption)
+            .iter()
+            .any(|l| l.label().is_some_and(|l| l.starts_with(INVOICES)))
+    });
+    // Once for the text, once to close.
     ui.press("escape");
     ui.press("escape");
     ui.press("alt-cmd-2");
@@ -2621,15 +2756,8 @@ fn replacing_a_file_says_first_what_is_lost(cx: &mut TestAppContext) {
 fn a_public_bucket_is_marked_in_the_list_before_it_is_opened(cx: &mut TestAppContext) {
     let mut ui = buckets(PROD, FakeCloud::start(), cx);
     ui.until_label("42 buckets");
-    ui.press("cmd-o");
     ui.input("media-assets");
-    ui.until("the mark", |w, _| {
-        let all = w.find_all_by_role(Role::ListItem);
-        all.iter().any(|e| {
-            e.label()
-                .is_some_and(|l| l.starts_with(MEDIA) && l.ends_with(", public"))
-        })
-    });
+    ui.until_label("Public");
     // One that can never be public is not asked about.
     ui.press("cmd-a");
     ui.input("invoices-eu");
@@ -2637,6 +2765,13 @@ fn a_public_bucket_is_marked_in_the_list_before_it_is_opened(cx: &mut TestAppCon
     ui.settle();
     let asked = |name: &str| ui.fake.requests().iter().any(|r| r.contains(&format!("/{name}/iam")));
     assert!(asked(MEDIA) && !asked(INVOICES));
+    // Another one in the same place on screen.
+    ui.press("cmd-a");
+    ui.input("partner-exchange");
+    let request = "/northwind-partner-exchange/iam";
+    ui.until_label("Open northwind-partner-exchange");
+    ui.settle();
+    assert!(ui.fake.requests().iter().any(|r| r.contains(request)));
 }
 
 #[gpui_kit::test]
@@ -2688,13 +2823,21 @@ fn the_selection_follows_a_rename_and_stays_near_a_delete(cx: &mut TestAppContex
     });
 }
 
+/// The open bucket is selected in the switcher, and one sees it without scrolling.
+fn in_sight(ui: &mut Ui, bucket: &str) {
+    ui.until("the open bucket", |w, _| {
+        let all = w.find_all_by_role(Role::ListBoxOption);
+        let open = all.iter().find(|l| l.label().is_some_and(|l| l.starts_with(bucket)));
+        open.is_some_and(|l| l.visible() && l.selected() == Some(true))
+    });
+}
+
 #[gpui_kit::test]
 fn the_open_bucket_is_in_view_after_a_restart(cx: &mut TestAppContext) {
     let mut ui = folder("northwind-web-logs", "", cx);
     ui.until_label("42 buckets");
-    ui.until("the open bucket", |w, _| {
-        w.try_find("bucket-northwind-web-logs").is_some_and(|e| e.visible())
-    });
+    ui.press("cmd-o");
+    in_sight(&mut ui, LOGS);
 }
 
 #[gpui_kit::test]
@@ -2748,14 +2891,19 @@ fn messages_stay_clear_of_the_buttons_of_the_strip(cx: &mut TestAppContext) {
     let dir = made(&[("pier.jpg", b"mine")]);
     upload(&mut ui, vec![dir.join("pier.jpg")]);
     ui.until_label("Replace");
+    // A second one makes the strip higher than the place where messages stand by themselves.
+    upload(&mut ui, vec![dir.join("pier.jpg")]);
+    ui.until("both of them", |w, _| w.find_all_by_label("Replace").len() == 2);
     // Nothing is selected, so this only gives a message.
     ui.press("f2");
     ui.until_text("Select what to change first");
     ui.until("the message above the strip", |w, _| {
-        let (Some(note), Some(strip)) = (w.try_find("notice"), w.try_find("transfer-1")) else {
-            return false;
-        };
-        note.bounds().bottom() <= strip.bounds().top()
+        let strip: Vec<_> = ["transfer-1", "transfer-2"]
+            .into_iter()
+            .filter_map(|t| w.try_find(t))
+            .collect();
+        let note = w.try_find("notice");
+        strip.len() == 2 && note.is_some_and(|n| strip.iter().all(|t| n.bounds().bottom() <= t.bounds().top()))
     });
 }
 
@@ -3035,11 +3183,6 @@ fn a_failure_in_another_project_names_the_work_and_the_project(cx: &mut TestAppC
 fn the_open_bucket_stays_in_view_when_the_strip_appears(cx: &mut TestAppContext) {
     let mut ui = folder(MEDIA, "docs/", cx);
     ui.until_label("42 buckets");
-    let seen = |w: &mut Window| w.try_find("bucket-northwind-media-assets").is_some_and(|e| e.visible());
-    // At the lower end of the list.
-    ui.press("cmd-o");
-    ui.press("escape");
-    ui.until("the open bucket", |w, _| seen(w));
     select(&mut ui, "berth-prices.pdf");
     ui.fake.fault(Fault::new("alt=media", FaultKind::Forbidden));
     for _ in 0..3 {
@@ -3047,13 +3190,16 @@ fn the_open_bucket_stays_in_view_when_the_strip_appears(cx: &mut TestAppContext)
         ui.until_text("1 failed");
         over(&mut ui);
     }
-    ui.until("the open bucket, still", |w, _| seen(w));
+    ui.press("cmd-o");
+    in_sight(&mut ui, MEDIA);
+    ui.press("escape");
     // Larger text makes the rows higher.
     for _ in 0..5 {
         ui.press("cmd-=");
         ui.settle();
     }
-    ui.until("the open bucket, with large text", |w, _| seen(w));
+    ui.press("cmd-o");
+    in_sight(&mut ui, MEDIA);
 }
 
 // After the third review
@@ -3216,4 +3362,94 @@ fn a_deleted_folder_comes_back_by_its_button_and_by_its_key(cx: &mut TestAppCont
     ui.click("confirm-ok");
     ui.until_text("Restored 02");
     assert_eq!(ui.fake.names(INVOICES, "2026/02/").len(), 24);
+}
+
+// The toolbar, the tick boxes and the fields of the new look
+
+fn selected(ui: &mut Ui) -> Option<String> {
+    ui.settle();
+    ui.find("selected").and_then(|e| e.label().map(str::to_string))
+}
+
+#[gpui_kit::test]
+fn selected_files_turn_the_toolbar_into_their_count(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/05/", cx);
+    edit(&mut ui);
+    ui.press("down");
+    assert_eq!(selected(&mut ui), None, "one row is where the keyboard is");
+    ui.press("shift-down");
+    ui.press("shift-down");
+    assert!(selected(&mut ui).unwrap().starts_with("3 files, "));
+    assert!(ui.find("selected-download").is_some() && ui.find("selected-restore").is_none());
+    ui.press("escape");
+    assert_eq!(selected(&mut ui), None, "Escape brings the toolbar back");
+    // Looking for something needs the search box, which the count had covered.
+    ui.press("down");
+    ui.press("shift-down");
+    assert!(selected(&mut ui).unwrap().starts_with("2 files, "));
+    ui.press("cmd-f");
+    assert_eq!(selected(&mut ui), None);
+    ui.input("invoice-00500");
+    ui.until("what was found", |w, _| w.find_all_by_role(Role::Row).len() < 12);
+    // What is done there is done with all of them.
+    ui.press("down");
+    assert_eq!(chosen(&mut ui).len(), 1, "the first one, not where one was before");
+    ui.press("shift-down");
+    ui.click("selected-delete");
+    ui.until_text("Delete 2 files");
+    ui.press("escape");
+    ui.click("clear-selection");
+    assert_eq!(selected(&mut ui), None);
+}
+
+#[gpui_kit::test]
+fn a_row_is_selected_with_its_tick_box(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/05/", cx);
+    // The boxes come up under the pointer.
+    let tick = |ui: &mut Ui, row: usize| {
+        let id = |what: &str| SharedString::from(format!("{what}-{row}"));
+        ui.with(|w, cx| w.hover(id("mark"), cx));
+        ui.settle();
+        ui.with(|w, cx| w.click(id("tick"), cx));
+        selected(ui).unwrap()
+    };
+    assert!(tick(&mut ui, 1).starts_with("1 file, "), "also a single one");
+    assert!(tick(&mut ui, 3).starts_with("2 files, "));
+    assert!(tick(&mut ui, 1).starts_with("1 file, "), "a second time takes it out");
+    let third = ui.find("tick-3").unwrap().label().map(str::to_string);
+    assert_eq!(chosen(&mut ui).len(), 1);
+    assert_eq!(third, Some(format!("Select {}", chosen(&mut ui)[0])));
+    ui.press("down");
+    assert_eq!(selected(&mut ui), None, "the arrow keys go on without the boxes");
+}
+
+#[gpui_kit::test]
+fn files_settings_and_access_show_their_fields_in_one_way(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    let lines = |ui: &mut Ui, of: &str| {
+        ui.until(of, |w, _| w.try_find("fact-1").is_some());
+        let list = ui.find("facts").unwrap().bounds();
+        let (a, b) = (ui.find("fact-0").unwrap(), ui.find("fact-1").unwrap());
+        assert_eq!(
+            (a.role(), b.role()),
+            (Some(Role::ListItem), Some(Role::ListItem)),
+            "{of}"
+        );
+        assert_eq!(
+            a.bounds().size.width,
+            list.size.width,
+            "{of}: a line over the full width"
+        );
+        assert_eq!(a.bounds().left(), b.bounds().left(), "{of}");
+    };
+    select(&mut ui, "pier.jpg");
+    ui.press("space");
+    ui.click_label("Details");
+    lines(&mut ui, "the file");
+    ui.press("alt-cmd-2");
+    ui.until_label("Settings of this bucket");
+    lines(&mut ui, "the settings");
+    ui.press("alt-cmd-3");
+    ui.until_label("Who has access to this bucket");
+    lines(&mut ui, "the access");
 }

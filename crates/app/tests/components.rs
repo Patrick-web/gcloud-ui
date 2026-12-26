@@ -266,6 +266,8 @@ fn every_shared_piece_is_on_the_screen() {
         "fold_icon",     // the arrow of `Row` and `Field`
         "RowIcon",       // what `Row::icon` takes
         "cancel",        // the button of `Confirm`
+        "searched",      // the list in a `layer`
+        "layer",         // what Cmd+K and Cmd+O open, which need a whole list
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();

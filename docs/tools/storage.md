@@ -50,7 +50,7 @@ A page with all buckets, and a page for one bucket. The path at the top leads fr
 
 A was chosen. A column with all buckets was tried first. It took a fifth of the window for something one chooses once. At 1000 pixels the details lie over the files instead of beside them.
 
-With files selected, the toolbar shows how many, and what can be done with them. A tick box shows on hover, in the place of the icon.
+With files selected, the toolbar shows how many, and what can be done with them. A tick box shows on hover, in the place of the icon. The bars stand above files and details together, so nothing moves when the details open. In a window that is less wide they take two lines: the pages and the way first, then the search and the actions.
 
 ## Finding files
 

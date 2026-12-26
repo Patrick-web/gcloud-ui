@@ -196,8 +196,8 @@ tests = ["keys_go_on_working_when_the_details_cover_the_files"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/view.rs"
-find = '''        if self.hides.buckets {'''
-replace = '''        if false && self.hides.buckets {'''
+find = '''        if self.covered {'''
+replace = '''        if false && self.covered {'''
 tests = ["keys_go_on_working_when_the_details_cover_the_files"]
 
 [[mutant]]
@@ -238,18 +238,6 @@ file = "crates/app/src/tools/storage/ask.rs"
 find = '''        1 => picked.name(),'''
 replace = '''        1 => bucket.to_string(),'''
 tests = ["deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"]
-
-[[mutant]]
-file = "crates/app/src/tools/storage/buckets.rs"
-find = '''catalog.update(cx, |c, cx| c.check(&seen, cx))'''
-replace = '''{ let _ = (&catalog, &seen, cx); }'''
-tests = ["a_public_bucket_is_marked_in_the_list_before_it_is_opened"]
-
-[[mutant]]
-file = "crates/app/src/tools/storage/buckets.rs"
-find = '''            self.scroll.scroll_to_item(c, ScrollStrategy::Center);'''
-replace = '''            let _ = c;'''
-tests = ["the_open_bucket_is_in_view_after_a_restart"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/files.rs"
@@ -362,16 +350,9 @@ replace = '''false => text,'''
 tests = ["a_failure_in_another_project_names_the_work_and_the_project"]
 
 [[mutant]]
-file = "crates/app/src/tools/storage/buckets.rs"
-find = '''            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
-            cx.notify();'''
-replace = '''            cx.notify();'''
-tests = ["the_open_bucket_stays_in_view_when_the_strip_appears"]
-
-[[mutant]]
 file = "crates/app/src/tools/storage/ask.rs"
-find = '''if is_final { "ask-warning" }'''
-replace = '''if false { "ask-warning" }'''
+find = '''true => Note::new("ask-warning", Tone::Danger,'''
+replace = '''true => Note::new("ask-after", Tone::Quiet,'''
 tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
 
 [[mutant]]
@@ -443,3 +424,83 @@ find = '''        KeyBinding::new("cmd-shift-r", Restore, files),
 '''
 replace = ''''''
 tests = ["a_deleted_folder_comes_back_by_its_button_and_by_its_key"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/buckets.rs"
+find = '''self.catalog.update(cx, |c, cx| c.check(rows, cx))'''
+replace = '''{ let _ = (rows, cx); }'''
+tests = ['a_public_bucket_is_marked_in_the_list_before_it_is_opened']
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''            self.seen(0..self.rows.len(), cx);'''
+replace = ''''''
+tests = ['the_buckets_are_sorted_by_every_column']
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''            t.delegate().seen(places, cx);'''
+replace = '''            let _ = places;'''
+tests = ['a_public_bucket_is_marked_in_the_list_before_it_is_opened']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/buckets.rs"
+find = '''l.select(searching.then_some(0), cx)'''
+replace = '''{ let _ = searching; l.select(None, cx) }'''
+tests = ['every_page_of_buckets_is_listed_and_one_is_found_by_typing']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/switcher.rs"
+find = '''c.set_selected_index(Some(IndexPath::new(row)), window, cx)'''
+replace = '''{ let _ = (row, c, window, cx); }'''
+tests = ['the_open_bucket_is_in_view_after_a_restart']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''            self.all_buckets(window, cx);
+        }
+    }
+
+    fn on_search'''
+replace = '''        }
+    }
+
+    fn on_search'''
+tests = ['the_way_leads_to_all_buckets_and_to_another_one']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/catalog.rs"
+find = '''fuzzy::rank(self.list(), query, usize::MAX, |b| b.name.clone())'''
+replace = '''self.list().iter().filter(|b| fuzzy::score(query, &b.name).is_some()).collect()'''
+tests = ['every_page_of_buckets_is_listed_and_one_is_found_by_typing']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''self.selected.len() > 1 ||'''
+replace = '''self.selected.len() > 2 ||'''
+tests = ['selected_files_turn_the_toolbar_into_their_count']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''(self.ticked && !self.selected.is_empty())'''
+replace = '''false'''
+tests = ['a_row_is_selected_with_its_tick_box']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''Some(at) => _ = rows.remove(at)'''
+replace = '''Some(_) => {}'''
+tests = ['a_row_is_selected_with_its_tick_box']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''t.set_selected_rows([0], cx)'''
+replace = '''{ let _ = (t, cx); }'''
+tests = ['selected_files_turn_the_toolbar_into_their_count']
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''        self.files.update(cx, |f, cx| f.let_go(cx));
+        if let'''
+replace = '''        if let'''
+tests = ['selected_files_turn_the_toolbar_into_their_count']

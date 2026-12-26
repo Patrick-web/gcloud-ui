@@ -1,7 +1,8 @@
 //! Lines for backups and for long work on the server, and the questions around them.
 
-use crate::ui::listing::{Act, Item, Row, Tone};
-use cloud_core::format::{ago, bytes, date_time, duration_ms, parse_time, short_name};
+use crate::ui::controls::Tone;
+use crate::ui::listing::{Act, Item, Row};
+use cloud_core::format::{bytes, duration_ms, parse_time, short_name};
 use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;
 use time::{Duration, OffsetDateTime, UtcOffset};
@@ -9,14 +10,6 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 pub const BACKUP: [&str; 6] = ["Backup", "State", "Size", "Made", "Expires", "Database"];
 pub const OPERATION: [&str; 6] = ["What", "Of", "State", "Started", "Took", "Details"];
 pub const DATABASE: [&str; 6] = ["Database", "Language", "State", "Old versions", "Made", "Dropping"];
-
-/// `3 hours ago`, with the exact time behind it, sorted by time.
-fn moment(at: &str, now: OffsetDateTime, zone: UtcOffset) -> Item {
-    match parse_time(at) {
-        Some(t) => Item::number(t.unix_timestamp() as f64, ago(t, now)).exact(date_time(at, zone)),
-        None => Item::text(""),
-    }
-}
 
 /// Backups that others were copied from, or that a new database still reads, can't be deleted yet.
 pub fn in_use(b: &Backup) -> Option<String> {
@@ -30,7 +23,7 @@ pub fn is_making(b: &Backup) -> bool {
 
 pub fn backup_row(b: &Backup, now: OffsetDateTime, zone: UtcOffset) -> Row {
     let soon = parse_time(&b.expire_time).is_some_and(|t| t - now < Duration::days(2));
-    let expires = moment(&b.expire_time, now, zone);
+    let expires = Item::moment(&b.expire_time, now, zone);
     let act = |id, label, icon| Act { id, label, icon };
     let mut acts = vec![];
     if !is_making(b) {
@@ -49,7 +42,7 @@ pub fn backup_row(b: &Backup, now: OffsetDateTime, zone: UtcOffset) -> Row {
                 Ok(n) if n > 0 => Item::number(n as f64, bytes(n)),
                 _ => Item::text(""),
             },
-            moment(&b.create_time, now, zone),
+            Item::moment(&b.create_time, now, zone),
             if soon {
                 expires.icon(IconName::TriangleAlert)
             } else {
@@ -77,7 +70,7 @@ pub fn operation_row(o: &Operation, now: OffsetDateTime, zone: UtcOffset) -> Row
     let end = o.ended.as_deref().and_then(parse_time).or((!o.done).then_some(now));
     let took = start.zip(end).map(|(a, b)| (b - a).whole_milliseconds().max(0) as u64);
     let details = match &o.error {
-        Some(e) if !o.cancelled => Item::text(e.clone()).tone(Tone::Bad),
+        Some(e) if !o.cancelled => Item::text(e.clone()).tone(Tone::Danger),
         _ => Item::code(
             o.statements
                 .iter()
@@ -92,15 +85,17 @@ pub fn operation_row(o: &Operation, now: OffsetDateTime, zone: UtcOffset) -> Row
             Item::text(what(o.kind)),
             Item::text(short_name(&o.target).to_string()),
             match (o.done, o.cancelled, &o.error, o.progress) {
-                (true, true, ..) => Item::text("Cancelled").icon(IconName::CircleSlash).tone(Tone::Muted),
-                (true, _, Some(_), _) => Item::text("Failed").icon(IconName::CircleX).tone(Tone::Bad),
+                (true, true, ..) => Item::text("Cancelled").icon(IconName::CircleSlash).tone(Tone::Quiet),
+                (true, _, Some(_), _) => Item::text("Failed").icon(IconName::CircleX).tone(Tone::Danger),
                 (true, ..) => Item::text("Done").icon(IconName::CircleCheck).tone(Tone::Good),
                 (_, _, _, Some(p)) => Item::text(format!("Running, {p}%"))
                     .icon(IconName::Hourglass)
                     .tone(Tone::Busy),
                 _ => Item::text("Running").icon(IconName::Hourglass).tone(Tone::Busy),
             },
-            o.started.as_deref().map_or(Item::text(""), |t| moment(t, now, zone)),
+            o.started
+                .as_deref()
+                .map_or(Item::text(""), |t| Item::moment(t, now, zone)),
             took.map_or(Item::text(""), |ms| {
                 let text = match (o.done, ms) {
                     (true, _) => duration_ms(ms),
@@ -144,7 +139,7 @@ pub fn database_row(d: &Database, now: OffsetDateTime, zone: UtcOffset) -> Row {
                 "" => String::new(),
                 kept => format!("Kept for {}", retention(kept)),
             }),
-            moment(&d.create_time, now, zone),
+            Item::moment(&d.create_time, now, zone),
             Item::text(if d.enable_drop_protection { "Protected" } else { "" }),
         ],
         acts: vec![Act {

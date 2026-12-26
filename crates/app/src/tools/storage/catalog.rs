@@ -3,6 +3,7 @@
 use super::reads::paying;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use cloud_core::fuzzy;
 use cloud_core::storage::{Bucket, Policy};
 use cloud_gcp::StorageApi;
 use cloud_gcp::storage::At;
@@ -23,6 +24,11 @@ pub struct Catalog {
     checks: Vec<Task<()>>,
     /// Buckets that said the one who asks has to pay, before the list told it.
     pays: HashSet<String>,
+}
+
+/// It doesn't prevent public access.
+fn is_open(b: &Bucket) -> bool {
+    b.iam_configuration.public_access_prevention != "enforced"
 }
 
 pub fn api(cx: &App) -> Arc<dyn StorageApi> {
@@ -53,6 +59,11 @@ impl Catalog {
 
     pub fn list(&self) -> &[Bucket] {
         self.buckets.get().map_or(&[], |b| b)
+    }
+
+    /// The buckets that fit the search, the best match first. All of them without one.
+    pub fn matching(&self, query: &str) -> Vec<&Bucket> {
+        fuzzy::rank(self.list(), query, usize::MAX, |b| b.name.clone())
     }
 
     pub fn bucket(&self, name: &str) -> Option<&Bucket> {
@@ -125,14 +136,19 @@ impl Catalog {
         policy.is_some_and(Policy::is_public)
     }
 
+    /// Whether anybody on the internet can read it, or nothing while that is not known.
+    pub fn reach(&self, b: &Bucket) -> Option<bool> {
+        let policy = self.access.get(&b.name).and_then(Load::get);
+        policy.map(Policy::is_public).or((!is_open(b)).then_some(false))
+    }
+
     /// Looks up who can read these buckets, a few at a time and without a word: a failure is told
     /// on the page about access. One that prevents public access is never public.
     pub fn check(&mut self, buckets: &[String], cx: &mut Context<Self>) {
         const SIDE_BY_SIDE: usize = 4;
-        let open = |b: &Bucket| b.iam_configuration.public_access_prevention != "enforced";
         let new: Vec<At> = buckets
             .iter()
-            .filter(|b| !self.checked.contains(*b) && self.bucket(b).is_some_and(open))
+            .filter(|b| !self.checked.contains(*b) && self.bucket(b).is_some_and(is_open))
             .map(|b| self.at(b))
             .collect();
         if new.is_empty() {

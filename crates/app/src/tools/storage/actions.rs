@@ -12,7 +12,6 @@ actions!(
         Forward,
         FindBelow,
         FindBucket,
-        ToggleBuckets,
         ToggleDetails,
         Download,
         DownloadTo,
@@ -50,12 +49,11 @@ const fn s(keys: &'static str, what: &'static str) -> Shortcut {
 }
 
 pub const SHORTCUTS: &[Shortcut] = &[
-    s("cmd-o", "Find a bucket"),
-    s("cmd-b", "Show or hide the buckets"),
+    s("cmd-o", "Open another bucket"),
     s("cmd-f", "Search this folder"),
     s("cmd-shift-f", "Search in subfolders too"),
     s("enter", "Open the folder, or the details of the file"),
-    s("cmd-up", "The folder above"),
+    s("cmd-up", "The folder above, or all buckets"),
     s("cmd-[", "Back"),
     s("cmd-]", "Forward"),
     s("space", "Show or hide the details"),
@@ -86,10 +84,8 @@ pub fn bind_keys(cx: &mut App) {
     let tool = Some("Storage");
     let files = Some("Files");
     let table = Some("Files > DataTable");
-    let buckets = Some("Buckets");
     cx.bind_keys([
         KeyBinding::new("cmd-o", FindBucket, tool),
-        KeyBinding::new("cmd-b", ToggleBuckets, tool),
         KeyBinding::new("cmd-f", Find, tool),
         KeyBinding::new("cmd-shift-f", FindBelow, tool),
         KeyBinding::new("cmd-up", FolderAbove, tool),
@@ -119,11 +115,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Stop, table),
         // The table's own Cmd+A also takes rows that arrive later.
         KeyBinding::new("cmd-a", SelectLoaded, table),
-        KeyBinding::new("up", CursorUp, buckets),
-        KeyBinding::new("down", CursorDown, buckets),
         KeyBinding::new("up", CursorUp, Some("Buckets > Input")),
         KeyBinding::new("down", CursorDown, Some("Buckets > Input")),
-        KeyBinding::new("enter", OpenCursor, buckets),
         KeyBinding::new("alt-down", NextFile, Some("Details")),
         KeyBinding::new("alt-up", PreviousFile, Some("Details")),
         KeyBinding::new("left", PreviousPage, Some("Pages")),

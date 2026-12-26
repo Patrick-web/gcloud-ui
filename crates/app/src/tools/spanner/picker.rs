@@ -1,15 +1,15 @@
 //! Choosing a database: in a dialog, or in the work area when none is open.
 
 use super::catalog::Catalog;
-use crate::ui::dialog::Frame as _;
-use crate::ui::tokens::{TextStyle as _, space, width};
-use crate::ui::{self, states};
+use crate::ui::dialog::searched;
+use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::{self, dialog, states};
 use cloud_core::console;
 use cloud_core::format::{plural, short_name};
 use cloud_core::spanner::schema::fits;
 use cloud_gcp::spanner::Instance;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::command::{Command, CommandItem, CommandState};
+use gpui_kit::component::command::{CommandItem, CommandState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
@@ -105,18 +105,13 @@ impl Picker {
     }
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut App) {
-        let first = std::cell::Cell::new(true);
-        crate::state::open_layer(window, cx, move |dialog, window, cx| {
-            if first.replace(false) {
-                this.update(cx, |p, cx| p.focus(window, cx));
-            }
-            let content = this.clone();
-            dialog
-                .close_button(false)
-                .p_0()
-                .framed(width::LAYER, window)
-                .content(move |c, _, _| c.child(content.clone()))
-        });
+        let picker = this.clone();
+        dialog::layer(
+            this,
+            move |window, cx| picker.update(cx, |p, cx| p.focus(window, cx)),
+            window,
+            cx,
+        );
     }
 
     fn choose(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
@@ -309,18 +304,19 @@ impl Picker {
                 .ok();
             }
         };
-        let mut command = Command::new(&self.command)
-            .large()
-            .bordered(!self.in_dialog)
-            .filterable(false)
-            .placeholder("Search databases and instances")
-            .aria_label("Search databases")
-            .max_h(crate::ui::list_height(26., false, window))
-            .empty(|_, _, cx| states::empty("No database matches", "Try fewer letters.", cx))
-            .on_query(on_query)
-            .on_confirm(move |index, window, cx| {
-                view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
-            });
+        let mut command = searched(
+            &self.command,
+            "Search databases and instances",
+            "Search databases",
+            !self.in_dialog,
+            cx,
+        )
+        .max_h(crate::ui::list_height(26., false, window))
+        .empty(|_, _, cx| states::empty("No database matches", "Try fewer letters.", cx))
+        .on_query(on_query)
+        .on_confirm(move |index, window, cx| {
+            view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
+        });
         for i in items {
             command = command.item(i);
         }

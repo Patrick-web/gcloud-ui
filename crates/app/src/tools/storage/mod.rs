@@ -17,6 +17,7 @@ mod reads;
 mod restore;
 mod size;
 mod state;
+mod switcher;
 mod transfers;
 mod upload;
 mod versions;

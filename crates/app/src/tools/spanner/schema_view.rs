@@ -3,8 +3,9 @@
 use super::Common;
 use super::DocEvent;
 use super::state::Doc;
+use crate::ui::controls::Tone;
 use crate::ui::controls::search_field;
-use crate::ui::listing::{Head, Item, Listing, ListingEvent, Row, Tone, heads};
+use crate::ui::listing::{Head, Item, Listing, ListingEvent, Row, heads};
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::spanner::schema::{Index, KeyPart, Schema, Table, TableKind, fits};
 use gpui_kit::assets::IconName;
@@ -112,7 +113,7 @@ fn column_rows(t: &Table, query: &str) -> (Vec<Head>, Vec<Row>) {
                 },
                 Item::code(c.written.clone()),
                 match c.nullable {
-                    true => Item::text("Allowed").tone(Tone::Muted),
+                    true => Item::text("Allowed").tone(Tone::Quiet),
                     false => Item::text("Never"),
                 },
                 match (place, key) {
@@ -318,7 +319,7 @@ impl SchemaView {
                 self.scroll.set_offset(point(at.x, (at.y + by).min(px(0.))));
                 cx.notify();
             }
-            ListingEvent::Act { .. } => {}
+            ListingEvent::Act { .. } | ListingEvent::Seen { .. } => {}
         }
     }
 

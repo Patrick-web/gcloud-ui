@@ -15,7 +15,7 @@ tests = ['segments_give_the_value_that_was_chosen']
 
 [[mutant]]
 file = "crates/app/src/ui/row.rs"
-find = '''            .aria_selected(self.chosen)'''
+find = '''            .aria_selected(self.cursor.unwrap_or(self.chosen))'''
 replace = '''            .aria_selected(self.keyboard)
             .when(self.chosen, |r| r.mt(space::XS))'''
 tests = ['a_row_says_what_it_shows_and_one_is_chosen']

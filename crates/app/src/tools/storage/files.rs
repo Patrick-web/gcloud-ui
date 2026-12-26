@@ -17,13 +17,14 @@ use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectionKey;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, SharedString,
-    Subscription, TestSupportExt as _, Window, canvas, div, px,
+    App, Bounds, Context, Div, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, SharedString,
+    Stateful, Subscription, TestSupportExt as _, Window, canvas, div, px,
 };
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -45,6 +46,8 @@ pub enum FilesEvent {
 
 enum Ask {
     Do(Deed, usize),
+    /// Into the selection, or out of it.
+    Tick(usize),
     More,
     Sort(By),
 }
@@ -112,10 +115,63 @@ struct Table {
     waiting: bool,
     /// Kept in step with the table, which cannot be asked while it draws.
     selected: Vec<usize>,
+    /// They were selected with the tick boxes, which then stay in sight, also for a single one.
+    ticked: bool,
     out: Out,
 }
 
+/// The pointer is on a row: its tick box takes the place of the icon.
+const ROW: &str = "file";
+
 impl Table {
+    /// The rows are selected to do something with them, and not only the place of the keyboard.
+    fn is_several(&self) -> bool {
+        self.selected.len() > 1 || (self.ticked && !self.selected.is_empty())
+    }
+
+    /// The icon, or the box to select the row with the mouse alone. All around it works too.
+    fn render_tick(&self, row: usize, name: &str, icon: Icon) -> impl IntoElement + use<> {
+        let selected = self.selected.contains(&row);
+        let stays = selected && self.is_several();
+        let (around, out) = (self.out.clone(), self.out.clone());
+        h_flex()
+            .id(ui::id(format!("mark-{row}")))
+            .test_support()
+            .relative()
+            .h_full()
+            .flex_none()
+            .px(space::SM)
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                around(Ask::Tick(row), cx)
+            })
+            .child(
+                div()
+                    .when(stays, |d| d.invisible())
+                    .group_hover(ROW, |s| s.invisible())
+                    .child(icon.small()),
+            )
+            .child(
+                h_flex()
+                    .absolute()
+                    .inset_0()
+                    .justify_center()
+                    .when(!stays, |d| d.invisible())
+                    .group_hover(ROW, |s| s.visible())
+                    .child(
+                        Checkbox::new(ui::id(format!("tick-{row}")))
+                            .small()
+                            .checked(selected)
+                            .accessibility_label(format!("Select {name}"))
+                            .tab_stop(false)
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                out(Ask::Tick(row), cx)
+                            }),
+                    ),
+            )
+    }
+
     fn width(&self, col: usize) -> f32 {
         if let Some(w) = self.chosen.get(&col) {
             return *w;
@@ -276,6 +332,10 @@ impl TableDelegate for Table {
             .on_click(move |_, _, cx| out(Ask::Sort(by), cx))
     }
 
+    fn render_tr(&mut self, row: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> Stateful<Div> {
+        div().id(("row", row)).group(ROW)
+    }
+
     fn render_td(
         &mut self,
         row: usize,
@@ -285,7 +345,7 @@ impl TableDelegate for Table {
     ) -> impl IntoElement {
         let (text, exact) = self.cell(row, col);
         let folder = matches!(self.rows.line(row), Some(Line::Folder(_)));
-        let base = h_flex().id("cell").size_full().min_w_0().px(space::SM).gap(space::SM);
+        let base = h_flex().id("cell").size_full().min_w_0().pr(space::SM);
         if col == 0 {
             let k = match self.rows.line(row) {
                 Some(Line::File(f)) => icon(kind(&f.object.content_type, &f.object.name)),
@@ -301,15 +361,16 @@ impl TableDelegate for Table {
             };
             let whole = format!("{below}{name}") == text;
             return base
+                .child(self.render_tick(row, &text, Icon::new(k).text_color(colour)))
                 .when(!whole, |c| c.tooltip(ui::tip(text)))
-                .child(Icon::new(k).small().flex_none().text_color(colour))
                 .child(div().min_w_0().truncate().child(name))
                 .when(!below.is_empty(), |c| {
-                    c.child(div().flex_none().text_color(muted).child(below))
+                    c.child(div().flex_none().pl(space::SM).text_color(muted).child(below))
                 })
                 .into_any_element();
         }
-        base.when_some(exact, |c, exact| c.tooltip(ui::tip(exact)))
+        base.pl(space::SM)
+            .when_some(exact, |c, exact| c.tooltip(ui::tip(exact)))
             .when(HEADS[col].by == By::Size, |c| c.justify_end())
             .when(col < 3, |c| c.font_features(ui::tabular()))
             .text_color(match col {
@@ -433,6 +494,7 @@ impl Files {
             letters: HashMap::new(),
             waiting: false,
             selected: vec![],
+            ticked: false,
             out,
         };
         let table = cx.new(|cx| {
@@ -467,6 +529,7 @@ impl Files {
     fn asked(&mut self, ask: Ask, cx: &mut Context<Self>) {
         match ask {
             Ask::More => self.load_more(cx),
+            Ask::Tick(row) => self.tick(row, cx),
             Ask::Sort(by) => self.sort_by(by, cx),
             Ask::Do(deed, row) => {
                 if !self.table.read(cx).is_row_selected(row, cx) {
@@ -499,7 +562,10 @@ impl Files {
         if table.read(cx).delegate().selected == now {
             return;
         }
-        table.update(cx, |t, _| t.delegate_mut().selected = now);
+        table.update(cx, |t, _| {
+            let d = t.delegate_mut();
+            (d.selected, d.ticked) = (now, false);
+        });
         cx.emit(FilesEvent::Picked);
         cx.notify();
     }
@@ -512,6 +578,46 @@ impl Files {
 
     pub fn picked(&self, cx: &App) -> Picked {
         self.table.read(cx).delegate().picked()
+    }
+
+    /// What several selected rows are together, or a ticked one.
+    pub fn several(&self, cx: &App) -> Option<String> {
+        let d = self.table.read(cx).delegate();
+        let p = d.is_several().then(|| d.picked())?;
+        Some(format!(
+            "{} selected",
+            picked(p.folders.len(), &p.files.iter().collect::<Vec<_>>())
+        ))
+    }
+
+    fn tick(&mut self, row: usize, cx: &mut Context<Self>) {
+        let mut rows = self.table.read(cx).delegate().selected.clone();
+        match rows.iter().position(|r| *r == row) {
+            Some(at) => _ = rows.remove(at),
+            None => rows.push(row),
+        }
+        self.table.update(cx, |t, cx| t.set_selected_rows(rows, cx));
+        self.on_selection(self.table.clone(), cx);
+        self.table.update(cx, |t, _| t.delegate_mut().ticked = true);
+    }
+
+    /// The keyboard comes from the search box: it starts at the first row, unless one is selected.
+    pub fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.table.read(cx).delegate().selected.is_empty() {
+            self.table.update(cx, |t, cx| t.set_selected_rows([0], cx));
+            self.on_selection(self.table.clone(), cx);
+        }
+        self.focus_handle(cx).focus(window, cx);
+    }
+
+    /// Nothing is selected any more. Says whether something was, to do something with.
+    pub fn let_go(&mut self, cx: &mut Context<Self>) -> bool {
+        let several = self.table.read(cx).delegate().is_several();
+        if several {
+            self.table.update(cx, |t, cx| t.clear_selection(cx));
+            self.on_selection(self.table.clone(), cx);
+        }
+        several
     }
 
     pub fn has_data(&self, cx: &App) -> bool {
@@ -902,7 +1008,6 @@ impl Files {
     fn render_foot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let rows = self.rows(cx);
-        let d = self.table.read(cx).delegate();
         let failed = self.more.value.error().cloned();
         let text = if self.sorting(cx) {
             loading_all(rows.len())
@@ -913,13 +1018,6 @@ impl Files {
         } else {
             rows.summary(&self.spot)
         };
-        let chosen = (d.selected.len() > 1).then(|| {
-            let p = d.picked();
-            format!(
-                "{} selected",
-                picked(p.folders.len(), &p.files.iter().collect::<Vec<_>>())
-            )
-        });
         let stop = self.sorting(cx) || self.behind;
         h_flex()
             .h_8()
@@ -970,17 +1068,6 @@ impl Files {
                         })),
                 )
             })
-            .child(div().flex_1())
-            .children(chosen.map(|t| {
-                div()
-                    .id("files-chosen")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(t.clone())
-                    .flex_none()
-                    .text_color(cx.theme().foreground)
-                    .child(t)
-            }))
     }
 
     /// In place of the table, when there are no rows.

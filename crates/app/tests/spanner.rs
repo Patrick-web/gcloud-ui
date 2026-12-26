@@ -5,7 +5,7 @@ mod support;
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{Role, TestAppContext};
+use gpui_kit::{Role, TestAppContext, Window};
 use support::{Ui, settings_for};
 
 const PROD: &str = fakecloud::PROD;
@@ -391,19 +391,21 @@ fn open_table(ui: &mut Ui, name: &str) {
 
 /// The visible cells under a column header, from top to bottom.
 fn column(ui: &mut Ui, header: &str) -> Vec<String> {
-    ui.with(|w, _| {
-        let heads = w.find_all_by_role(Role::ColumnHeader);
-        let head = heads.iter().find(|h| h.label() == Some(header) && h.visible());
-        let x = head.unwrap_or_else(|| panic!("no column {header}")).bounds().center().x;
-        let all = w.find_all_by_role(Role::GridCell);
-        let mut cells: Vec<_> = all
-            .iter()
-            .filter(|c| c.visible() && c.bounds().left() <= x && x < c.bounds().right())
-            .map(|c| (c.bounds().top(), c.label().unwrap_or_default().to_string()))
-            .collect();
-        cells.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-        cells.into_iter().map(|c| c.1).collect()
-    })
+    ui.with(|w, _| column_in(w, header))
+}
+
+fn column_in(w: &Window, header: &str) -> Vec<String> {
+    let heads = w.find_all_by_role(Role::ColumnHeader);
+    let head = heads.iter().find(|h| h.label() == Some(header) && h.visible());
+    let x = head.unwrap_or_else(|| panic!("no column {header}")).bounds().center().x;
+    let all = w.find_all_by_role(Role::GridCell);
+    let mut cells: Vec<_> = all
+        .iter()
+        .filter(|c| c.visible() && c.bounds().left() <= x && x < c.bounds().right())
+        .map(|c| (c.bounds().top(), c.label().unwrap_or_default().to_string()))
+        .collect();
+    cells.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    cells.into_iter().map(|c| c.1).collect()
 }
 
 fn status(ui: &mut Ui) -> String {
@@ -474,8 +476,10 @@ fn a_click_on_a_header_sorts_and_keeps_the_tab(cx: &mut TestAppContext) {
     header(&mut ui, "Order");
     ui.until("descending", |w, _| support::shows(w, "Sorted by Order, descending"));
     ui.until_text("ORDER BY `Order` DESC, GroupId LIMIT");
-    ui.until("rows", |w, _| support::shows(w, "12 rows, all loaded"));
+    // The rows of before stay until the new ones are there.
+    ui.until("rows", |w, _| column_in(w, "Order").first().is_some_and(|c| c == "12"));
     assert_eq!(column(&mut ui, "Order")[..2], ["12", "11"]);
+    assert!(ui.shows("12 rows, all loaded"));
     ui.click("table-Orders");
     assert_eq!(tabs(&mut ui), ["Group in orders", "Orders in orders"]);
 }
@@ -4122,7 +4126,9 @@ fn values_and_pages_fit_a_small_window_with_large_text(cx: &mut TestAppContext) 
         "DELETE FROM Payments; DELETE FROM LateRefunds; UPDATE Customers SET Name = 'x' WHERE true; UPDATE `Group` SET Name = 'x' WHERE true; UPDATE Orders SET Note = 'x' WHERE true; UPDATE OrderLines SET Quantity = 1 WHERE true; UPDATE RawMessages SET Body = NULL WHERE true",
     );
     ui.press("cmd-shift-enter");
-    ui.until_text("These changes reach every row of Payments, LateRefunds, Customers, Group, Orders, OrderLines, RawMessages");
+    ui.until_text(
+        "These changes reach every row of Payments, LateRefunds, Customers, Group, Orders, OrderLines, RawMessages",
+    );
     let (save, status) = (place(&mut ui, "transaction"), place(&mut ui, "result-status"));
     assert!(save[1] >= status[3], "{save:?} {status:?}");
     assert!(place(&mut ui, "commit")[3] <= 700., "the buttons stay");
