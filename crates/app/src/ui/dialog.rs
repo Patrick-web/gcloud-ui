@@ -46,9 +46,9 @@ pub fn layer<V: Render>(
     });
 }
 
-/// Everything below the title.
+/// Everything below the title. The dialog has the room below it already.
 pub fn body() -> Div {
-    v_flex().w_full().pt(space::SM).pb(space::LG).gap(space::MD).text_body()
+    v_flex().w_full().pt(space::SM).gap(space::MD).text_body()
 }
 
 /// The last line: the way back first, then what goes on.

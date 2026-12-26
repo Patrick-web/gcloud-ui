@@ -11,7 +11,7 @@ use cloud_gcp::spanner::Instance;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::command::CommandItem;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, div};
 use std::rc::Rc;
@@ -336,8 +336,11 @@ impl Picker {
         for i in items {
             command = command.item(i);
         }
-        div()
+        // On the page the list is a card, and the note stands above it. In a layer they touch.
+        let stale = stale.map(|note| if self.in_dialog { note } else { note.apart() });
+        v_flex()
             .w_full()
+            .when(!self.in_dialog, |col| col.gap(space::SM))
             .children(stale)
             .child(self.list.frame(command))
             .into_any_element()

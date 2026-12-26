@@ -361,6 +361,43 @@ fn coming_back_to_a_project_finds_everything_as_it_was(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn the_open_tab_stays_in_sight_when_the_window_gets_smaller(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let to = |ui: &mut Ui, width: f32| {
+        let size = gpui_kit::size(gpui_kit::px(width), gpui_kit::px(700.));
+        ui.cx.simulate_window_resize(ui.window, size);
+        ui.settle();
+    };
+    to(&mut ui, 1440.);
+    for _ in 0..6 {
+        ui.press("cmd-t");
+    }
+    to(&mut ui, 1000.);
+    let tab = ui.with(|w, _| w.find_by_label("Query 6 in orders").bounds());
+    // The list of all tabs stands between the tabs and this button.
+    let button = ui.find("new-query").expect("the button").bounds();
+    let end = button.left() - button.size.width;
+    assert!(tab.right() <= end, "cut: {tab:?}, {button:?}");
+}
+
+#[gpui_kit::test]
+fn the_question_for_an_export_has_even_room_around_its_buttons(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click("export");
+    ui.until("the question", |w, _| w.try_find("export-start").is_some());
+    ui.settle();
+    let button = ui.find("export-start").expect("the button").bounds();
+    let mut window = gpui_kit::VisualTestContext::from_window(ui.window, ui.cx);
+    let around = window.debug_bounds("dialog-0").expect("the question");
+    let (beside, below) = (around.right() - button.right(), around.bottom() - button.bottom());
+    assert!(
+        (beside - below).abs() <= gpui_kit::px(1.),
+        "{beside:?} beside, {below:?} below"
+    );
+}
+
+#[gpui_kit::test]
 fn tabs_are_put_in_another_order_and_closed_to_the_right(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     for _ in 0..3 {
@@ -4532,6 +4569,18 @@ fn sorting_a_part_of_a_result_says_that_it_is_a_part(cx: &mut TestAppContext) {
         .find(|h| h.starts_with("EventId"));
     header(&mut ui, &first.expect("a column"));
     ui.until_text("Only these rows are sorted");
+    // In a small window the buttons stay together at the end of the second line.
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    ui.settle();
+    let at = |ui: &mut Ui, id: &str| ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+    let (status, export, zone) = (at(&mut ui, "result-status"), at(&mut ui, "export"), at(&mut ui, "zone"));
+    assert_eq!(export.top(), zone.top(), "one line");
+    assert!(zone.right() > gpui_kit::px(960.), "at the end: {zone:?}");
+    assert!(
+        zone.top() < status.bottom() + status.size.height,
+        "the second line at most: {status:?} {zone:?}"
+    );
 }
 
 #[gpui_kit::test]

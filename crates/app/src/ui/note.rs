@@ -60,6 +60,12 @@ impl Note {
         self
     }
 
+    /// With corners of its own, for a place where nothing touches it.
+    pub fn apart(mut self) -> Self {
+        self.strip = false;
+        self
+    }
+
     /// The words are a statement to copy, not a sentence.
     pub fn code(mut self) -> Self {
         self.code = true;

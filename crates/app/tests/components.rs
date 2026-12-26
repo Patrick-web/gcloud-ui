@@ -321,6 +321,28 @@ fn a_question_starts_on_the_safe_answer_and_says_what_was_chosen(cx: &mut TestAp
     assert_eq!(said(&mut ui), "Copied to a table");
 }
 
+#[gpui_kit::test]
+fn a_question_has_as_much_room_below_its_buttons_as_beside_them(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for (open, last) in [
+        ("ask-delete", "confirm-ok"),
+        ("ask-name", "prompt-ok"),
+        ("ask-form", "form-ok"),
+    ] {
+        ui.click(open);
+        ui.settle();
+        let button = place(&mut ui, last);
+        let mut window = gpui_kit::VisualTestContext::from_window(ui.window, ui.cx);
+        let around = window.debug_bounds("dialog-0").expect("the question");
+        let (beside, below) = (around.right() - button.right(), around.bottom() - button.bottom());
+        assert!(
+            (beside - below).abs() <= px(1.),
+            "{open}: {beside:?} beside, {below:?} below"
+        );
+        ui.press("escape");
+    }
+}
+
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
 #[test]
 fn every_shared_piece_is_on_the_screen() {

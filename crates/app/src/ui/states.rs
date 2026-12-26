@@ -242,12 +242,7 @@ pub fn error_with(
 }
 
 /// A failed refresh above data that is still readable.
-pub fn stale_bar(
-    id: &'static str,
-    error: &CloudError,
-    loaded: OffsetDateTime,
-    retry: Handler,
-) -> Option<impl IntoElement + use<>> {
+pub fn stale_bar(id: &'static str, error: &CloudError, loaded: OffsetDateTime, retry: Handler) -> Option<Note> {
     if error.is_login() || error.kind == ErrorKind::Offline {
         // The shell tells this once, for every tool.
         return None;

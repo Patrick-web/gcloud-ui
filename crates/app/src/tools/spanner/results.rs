@@ -20,7 +20,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Role, TestSupportExt as _, Window, div};
+use gpui_kit::{AnyElement, App, Context, Role, TestSupportExt as _, Window, div};
 
 /// The statement on one line.
 fn line(sql: &str) -> String {
@@ -356,6 +356,7 @@ impl QueryDoc {
             )
             .when(held && sorted, |f| {
                 let text = "Only these rows are sorted. Add ORDER BY to sort all of them";
+                let tip = move |window: &mut Window, cx: &mut App| Tooltip::new(text).build(window, cx);
                 f.child(
                     h_flex()
                         .id("sorted-part")
@@ -364,8 +365,9 @@ impl QueryDoc {
                         .aria_label(text)
                         .gap(space::XS)
                         .text_color(theme.warning)
+                        .tooltip(tip)
                         .child(Icon::new(IconName::TriangleAlert).small())
-                        .child(text),
+                        .child(if narrow { "Only these rows are sorted" } else { text }),
                 )
             })
             .when(held, |f| {
@@ -395,18 +397,26 @@ impl QueryDoc {
                     .truncate()
                     .text_code(cx)
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                    .when(!narrow, |d| d.child(ran)),
+                    // Beside the longer note there is no room for it.
+                    .when(!narrow && !(held && sorted), |d| d.child(ran)),
             )
             .child(
-                Button::new("export")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Download)
-                    .label("Export")
-                    .disabled(!has_rows || self.exporter.read(cx).is_busy())
-                    .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+                // They stay together at the end, also on a line of their own.
+                h_flex()
+                    .flex_none()
+                    .ml_auto()
+                    .gap(space::SM)
+                    .child(
+                        Button::new("export")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Download)
+                            .label("Export")
+                            .disabled(!has_rows || self.exporter.read(cx).is_busy())
+                            .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+                    )
+                    .child(zone_button(&self.common, utc, window)),
             )
-            .child(zone_button(&self.common, utc, window))
     }
 
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {

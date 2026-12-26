@@ -715,6 +715,8 @@ impl Render for Edit {
         } else {
             None
         };
+        // What stands below the fields: always, with the warning, and with the name to type.
+        let below = 22. + if final_from_now { 4.5 } else { 0. } + if to_type.is_some() { 4.5 } else { 0. };
         let room = window.viewport_size().height / window.rem_size();
         dialog::body()
             .child(
@@ -722,7 +724,7 @@ impl Render for Edit {
                     .id("edit-fields")
                     .test_support()
                     // The buttons stay in sight in a small window.
-                    .max_h(rems((room - 22.).clamp(8., 26.)))
+                    .max_h(rems((room - below).clamp(8., 26.)))
                     .overflow_y_scroll()
                     .gap(space::SM)
                     .p(space::XXS)

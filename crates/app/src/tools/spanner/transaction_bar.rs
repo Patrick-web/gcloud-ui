@@ -23,10 +23,11 @@ use time::format_description::well_known::Rfc3339;
 /// Many changes scroll, and the buttons stay.
 const SOME_LINES: Rems = rems(6.5);
 
+/// The space before "s" doesn't break, so that the unit never stands alone on the next line.
 fn age(d: Duration) -> String {
     match d.as_secs() {
-        s if s < 60 => format!("{s} s"),
-        s => format!("{} min {} s", s / 60, s % 60),
+        s if s < 60 => format!("{s}\u{a0}s"),
+        s => format!("{} min {}\u{a0}s", s / 60, s % 60),
     }
 }
 
@@ -272,5 +273,16 @@ impl QueryDoc {
             let jobs = jobs.clone();
             self.submit(jobs, window, cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_and_its_unit_stay_on_one_line() {
+        assert_eq!(age(Duration::from_secs(1)), "1\u{a0}s");
+        assert_eq!(age(Duration::from_secs(65)), "1 min 5\u{a0}s");
     }
 }

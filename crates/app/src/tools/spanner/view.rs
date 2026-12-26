@@ -28,8 +28,9 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, Role, ScrollHandle, Subscription,
-    TestSupportExt as _, Window, div,
+    TestSupportExt as _, Window, canvas, div,
 };
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -76,6 +77,8 @@ pub struct SpannerView {
     pages: HashMap<u64, (Page, Subscription)>,
     split: Split,
     strip: ScrollHandle,
+    /// How wide the strip and its open tab were, to notice when one of them changes.
+    strip_widths: Rc<Cell<(Pixels, Pixels)>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -123,6 +126,7 @@ impl SpannerView {
             pages: HashMap::new(),
             split,
             strip: ScrollHandle::new(),
+            strip_widths: Rc::default(),
             _subscriptions: subscriptions,
         };
         match this.memory.database.clone() {
@@ -831,73 +835,100 @@ impl SpannerView {
         let (menu_view, order_view) = (view.clone(), view.clone());
         let ids: Vec<u64> = tabs.list().iter().map(|t| t.id).collect();
         let can_reopen = tabs.can_reopen();
-        div().id("doc-tabs").test_support().w_full().child(
-            TabBar::new("documents")
-                .folder()
-                .menu(many)
-                .max_width(TAB)
-                .track_scroll(&self.strip)
-                .selected_index(tabs.active_index())
-                .children(children.collect::<Vec<_>>())
-                .on_click(move |i, window, cx| view.update(cx, |this, cx| this.activate(*i, window, cx)))
-                .on_reorder(move |from, to, window, cx| {
-                    order_view.update(cx, |this, cx| {
-                        this.memory.tabs.move_tab(from, to);
-                        this.settle(window, cx);
+        let keep_in_sight = self.keep_in_sight(cx);
+        div()
+            .id("doc-tabs")
+            .test_support()
+            .w_full()
+            .relative()
+            .child(
+                TabBar::new("documents")
+                    .folder()
+                    .menu(many)
+                    .max_width(TAB)
+                    .track_scroll(&self.strip)
+                    .selected_index(tabs.active_index())
+                    .children(children.collect::<Vec<_>>())
+                    .on_click(move |i, window, cx| view.update(cx, |this, cx| this.activate(*i, window, cx)))
+                    .on_reorder(move |from, to, window, cx| {
+                        order_view.update(cx, |this, cx| {
+                            this.memory.tabs.move_tab(from, to);
+                            this.settle(window, cx);
+                        })
                     })
-                })
-                .context_menu(move |i, menu, _, _| {
-                    let Some(id) = ids.get(i).copied() else { return menu };
-                    let run = |act: fn(&mut Self, u64, &mut Window, &mut Context<Self>)| {
-                        let view = menu_view.clone();
-                        move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
-                            view.update(cx, |this, cx| act(this, id, window, cx))
-                        }
-                    };
-                    let last = i + 1 == ids.len();
-                    menu.item(PopupMenuItem::new("Rename…").on_click(run(Self::rename)))
-                        .separator()
-                        .item(
-                            PopupMenuItem::new("Close")
-                                .action(Box::new(CloseTab))
-                                .on_click(run(|t, id, w, cx| t.close(vec![id], w, cx))),
-                        )
-                        .item(
-                            PopupMenuItem::new("Close the others")
-                                .disabled(ids.len() < 2)
-                                .on_click(run(|t, id, w, cx| {
-                                    let ids = t.memory.tabs.others(id);
-                                    t.close(ids, w, cx);
-                                })),
-                        )
-                        .item(
-                            PopupMenuItem::new("Close those to the right")
-                                .disabled(last)
-                                .on_click(run(|t, id, w, cx| {
-                                    let ids = t.memory.tabs.right_of(id);
-                                    t.close(ids, w, cx);
-                                })),
-                        )
-                        .separator()
-                        .item(
-                            PopupMenuItem::new("Open the closed tab again")
-                                .action(Box::new(ReopenTab))
-                                .disabled(!can_reopen)
-                                .on_click(run(|t, _, w, cx| t.reopen(w, cx))),
-                        )
-                })
-                .suffix(
-                    div().px(space::XS).child(
-                        Button::new("new-query")
-                            .ghost()
-                            .small()
-                            .icon(IconName::Plus)
-                            .accessibility_label("New query")
-                            .tooltip_with_action("New query", &NewQuery, Some("Spanner"))
-                            .on_click(cx.listener(|this, _, window, cx| this.new_query(window, cx))),
+                    .context_menu(move |i, menu, _, _| {
+                        let Some(id) = ids.get(i).copied() else { return menu };
+                        let run = |act: fn(&mut Self, u64, &mut Window, &mut Context<Self>)| {
+                            let view = menu_view.clone();
+                            move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
+                                view.update(cx, |this, cx| act(this, id, window, cx))
+                            }
+                        };
+                        let last = i + 1 == ids.len();
+                        menu.item(PopupMenuItem::new("Rename…").on_click(run(Self::rename)))
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Close")
+                                    .action(Box::new(CloseTab))
+                                    .on_click(run(|t, id, w, cx| t.close(vec![id], w, cx))),
+                            )
+                            .item(
+                                PopupMenuItem::new("Close the others")
+                                    .disabled(ids.len() < 2)
+                                    .on_click(run(|t, id, w, cx| {
+                                        let ids = t.memory.tabs.others(id);
+                                        t.close(ids, w, cx);
+                                    })),
+                            )
+                            .item(
+                                PopupMenuItem::new("Close those to the right")
+                                    .disabled(last)
+                                    .on_click(run(|t, id, w, cx| {
+                                        let ids = t.memory.tabs.right_of(id);
+                                        t.close(ids, w, cx);
+                                    })),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Open the closed tab again")
+                                    .action(Box::new(ReopenTab))
+                                    .disabled(!can_reopen)
+                                    .on_click(run(|t, _, w, cx| t.reopen(w, cx))),
+                            )
+                    })
+                    .suffix(
+                        div().px(space::XS).child(
+                            Button::new("new-query")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Plus)
+                                .accessibility_label("New query")
+                                .tooltip_with_action("New query", &NewQuery, Some("Spanner"))
+                                .on_click(cx.listener(|this, _, window, cx| this.new_query(window, cx))),
+                        ),
                     ),
-                ),
+            )
+            .child(keep_in_sight)
+    }
+
+    /// Draws nothing. A smaller window, or a tab that gets wider, would else push the open tab out of view.
+    /// It stands behind the strip, so that it sees the widths of this very frame.
+    fn keep_in_sight(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (strip, seen) = (self.strip.clone(), self.strip_widths.clone());
+        let (open, view) = (self.memory.tabs.active_index(), cx.entity_id());
+        canvas(
+            move |_, window, _| {
+                let tab = strip.bounds_for_item(open).map(|b| b.size.width).unwrap_or_default();
+                let now = (strip.bounds().size.width, tab);
+                if seen.replace(now) != now {
+                    strip.scroll_to_item(open);
+                    window.on_next_frame(move |_, cx| cx.notify(view));
+                }
+            },
+            |_, _, _, _| (),
         )
+        .absolute()
+        .size_0()
     }
 
     fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

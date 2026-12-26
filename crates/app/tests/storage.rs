@@ -3595,6 +3595,12 @@ fn taking_away_the_last_protection_in_production_asks_for_the_bucket(cx: &mut Te
     ui.click_label("Off");
     ui.until_text("nothing that is deleted from now on can come back");
     assert_eq!(ui.find("edit-save").and_then(|e| e.disabled()), Some(true));
+    // All of it fits in a small window too, with the buttons in sight.
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    ui.settle();
+    let save = ui.find("edit-save").expect("Save").bounds();
+    assert!(save.bottom() < gpui_kit::px(690.), "out of sight: {save:?}");
     fill(&mut ui, "Type northwind-invoices-eu to go on", INVOICES);
     ui.settle();
     assert_ne!(ui.find("edit-save").and_then(|e| e.disabled()), Some(true));

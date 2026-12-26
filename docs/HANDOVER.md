@@ -22,7 +22,7 @@
 | Spanner | New look, findings fixed, not reviewed again | `docs/reviews/spanner-5.md`: Clarity and Keyboard 3 before the fixes, the rest 4 | `docs/screens/spanner/query-result-light-1440.png` |
 | Cloud Storage | New look, findings fixed, not reviewed again | `docs/reviews/storage-4.md`: Safety 3 before the fixes, the rest 4 | `docs/screens/storage/toolbar-light-1440.png` |
 
-The fixes were made after those reviews. Tests and breaks cover them, but the new photos were not looked at yet, and no reviewer has seen the fixes. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
+The fixes were made after those reviews. Tests and breaks cover them, and all new photos were looked at, but no reviewer has seen the fixes. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
 
 ## What to build next
 

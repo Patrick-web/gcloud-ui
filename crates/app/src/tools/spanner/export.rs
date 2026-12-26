@@ -394,7 +394,6 @@ impl Render for Question {
         v_flex()
             .gap(space::LG)
             .pt(space::SM)
-            .pb(space::LG)
             .when(self.rows.every.is_some(), |col| {
                 col.child(
                     v_flex().gap(space::SM).child(label("Rows")).child(

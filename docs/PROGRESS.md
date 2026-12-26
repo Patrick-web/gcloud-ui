@@ -6,11 +6,14 @@
 
 **Next action, in this order:**
 
-1. Look at the new photos. They were all taken after the fixes, but **nobody has looked at them yet**, so they are not committed. Use sheets (`zsh scripts/sheet.sh`), and first the ones that changed: `git status --short docs/screens`. Look especially for:
-   - Spanner: the open tab in light mode (the tab strip got a darker ground), tabs after the window got smaller, the value fields of a query (`query-params`), the filter line under the toolbar (`filter-column`), the question with the statement (`run-question`), selected and sorted rows of a result (`result-selected`, `result-sorted-part`), the tick box (`row-tick`), and the transaction bar at 150% text (`small-150-change`).
-   - Foundation: the shortcut list with its search (`shortcuts-found`).
-   - The uneven spacing at the foot of the question "Switch editing on" (Spanner's review, finding 10) was not worked on by itself.
-2. Fix what they show, take those photos again, and commit the photos.
+1. Done on 26 December: all changed photos were looked at. What they showed is fixed, each with a test that failed first:
+   - Every question had twice as much room below its buttons as beside them (Spanner's review, finding 10).
+   - The open tab was cut after the window got smaller (finding 9). It now stays whole, also when it gets "not saved".
+   - The line below a partly sorted result took three lines in a small window, with "Local time" alone on the last.
+   - The settings form of a bucket hid Save and Cancel in a small window, when it asked for the bucket's name.
+   - A note above the list "Choose a database" had square corners on a round card.
+   - "open for 1 s" was broken between the number and its unit.
+2. Done: those photos were taken again, looked at and committed.
 3. `zsh scripts/check.sh` has to end with "CHECK PASS", apart from the reviews. It has not run since the fixes.
 4. A review by fresh agents, kept small: only the findings of the last round and the scores below 4. Foundation is round 5, Cloud Storage 5, Spanner 6. The rule was four rounds, so after this one write down what is open instead of starting another.
 5. A short last round on Bridge (`a-design-system-for-the-google-cloud-app`), then `agent-progress finish`.
@@ -19,9 +22,9 @@
 
 | Tool | Step |
 |---|---|
-| foundation | fixes of round 4 done, photos to look at, then round 5 |
-| spanner | fixes of round 5 done, photos to look at, then round 6 |
-| storage | fixes of round 4 done, photos to look at, then round 5 |
+| foundation | fixes of round 4 done and seen in photos, next the full check, then round 5 |
+| spanner | fixes of round 5 done and seen in photos, next the full check, then round 6 |
+| storage | fixes of round 4 done and seen in photos, next the full check, then round 5 |
 
 ## Decisions for the user to check
 

@@ -524,6 +524,12 @@ fn a_failed_refresh_says_so_beside_the_old_data(cx: &mut TestAppContext) {
         ui.press("cmd-r");
         ui.until_text("Showing what was loaded");
         assert!(ui.shows("Commerce main"));
+        // It has corners of its own, so it stands apart from the card below it.
+        let note = ui.find("instances-stale").expect("the note").bounds();
+        let card = ui
+            .with(|w, _| w.find_all_by_label("Search databases").first().map(|e| e.bounds()))
+            .expect("the search");
+        assert!(card.top() > note.bottom() + gpui_kit::px(8.), "{note:?} {card:?}");
         ui.fake.clear_faults();
         ui.click("instances-stale-action");
         ui.until_gone("Showing what was loaded");
