@@ -1893,6 +1893,8 @@ fn changes_and_reads_join_one_transaction(cx: &mut TestAppContext) {
         "DELETE FROM LateRefunds WHERE true;\nUPDATE Customers SET Name = 'Renamed' WHERE CustomerId IS NOT NULL AND Country = 'IS'",
         "",
     );
+    // Any status may still be the one of the read before. Nothing else runs until this is done.
+    ui.until_text("rows in Customers");
     ui.press("cmd-shift-enter");
     // The UPDATE of just before is not made twice.
     ui.until_text("Some of this is in the open transaction already");
