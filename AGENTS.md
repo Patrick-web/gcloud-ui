@@ -27,7 +27,7 @@ A native macOS app in Rust with GPUI Kit: a fast interface for Google Cloud. You
 3. Break the code for a moment, or add a break to `scripts/mutants/<tool>.toml`, and see the test fail.
 4. Run all app tests and the lint.
 5. Drive the real app, take photos, **open every photo and look at it**: cut text, crowding, contrast, alignment, at both sizes and in dark. Fix what you see and take them again. Tests can't see these things, and photos found a fault in almost every group so far.
-6. Record the evidence with `scripts/behaviours.py pass`, update `docs/PROGRESS.md`, and commit all of it together. Small commits, in plain words.
+6. The photos in `docs/screens` stay on this Mac and out of Git (the user's decision): never `git add -f` them. Record the evidence with `scripts/behaviours.py pass`, update `docs/PROGRESS.md`, and commit all of it together. Small commits, in plain words.
 
 A tool then needs an independent review: a fresh agent that has not seen your reasoning, given only `docs/reviews/README.md`, the brief, the tool's document and the photos. If you can't start one yourself, write that in `docs/PROGRESS.md` as the next action, and let the user start a new session for it. **Never write the review of your own work yourself.** Every score must be 4 or higher; after 4 rounds, record what is open.
 

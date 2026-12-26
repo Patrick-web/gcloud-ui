@@ -17,6 +17,8 @@
 
 ## Where each tool stands
 
+The photos are only on this Mac, not in Git. In a fresh clone, make them with the scripts in `scripts/drive/`.
+
 | Tool | State | Latest review | Photo |
 |---|---|---|---|
 | Foundation | New look, findings fixed, not reviewed again | `docs/reviews/foundation-5.md`: Clarity 3 before the fixes, the rest 4 or more | `docs/screens/foundation/production-light-1440.png` |

@@ -3,3 +3,4 @@
 *.profraw
 /.run
 .claude/scheduled_tasks.lock
+/docs/screens

@@ -80,6 +80,7 @@
 49. Up and Down go to the next file while a preview covers the list. Beside the list they belong to what has the keyboard, and Option+Up and Option+Down always work.
 50. The app has the icon that the user chose on 26 December: a green cloud with a command line in it ("Console" in the colours "Green"). The page `docs/icon/index.html` keeps the other marks.
 51. All icons are Phosphor in two tones, as the user decided. Download, Upload, arrows and signs are plain lines, because the tint looked like a grey block there.
+52. The photos in `docs/screens` are no longer in Git, as the user decided: every new set added about 118 MB. They stay on this Mac. A fresh clone has none, so run the photo scripts there first. Older commits still hold the old ones.
 
 ## Open problems
 
