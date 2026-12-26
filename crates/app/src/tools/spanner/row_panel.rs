@@ -19,11 +19,13 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, ClickEvent, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
-    ListState, Pixels, Point, Role, SharedString, Subscription, TestSupportExt as _, Window, anchored, deferred, div,
-    list, px,
+    ListState, Pixels, Point, Role, SharedString, Subscription, TestSupportExt as _, Window, div, list, px,
 };
 use serde_json::Value;
 use std::collections::HashSet;
+
+/// Lines this far below what is in sight are drawn already.
+const AHEAD: Pixels = px(300.);
 
 pub enum PanelEvent {
     Close,
@@ -80,7 +82,7 @@ impl RowPanel {
             folded: HashSet::new(),
             folded_in_search: HashSet::new(),
             cursor: None,
-            scroll: ListState::new(0, ListAlignment::Top, px(300.)),
+            scroll: ListState::new(0, ListAlignment::Top, AHEAD),
             focus: cx.focus_handle(),
             open_menu: None,
             _subscriptions: subscriptions,
@@ -118,7 +120,7 @@ impl RowPanel {
         let top = at.filter(|i| *i > 6).unwrap_or(0);
         self.scroll.scroll_to(ListOffset {
             item_ix: top,
-            offset_in_item: px(0.),
+            offset_in_item: Pixels::ZERO,
         });
         cx.notify();
     }
@@ -139,7 +141,7 @@ impl RowPanel {
             cx.notify();
         });
         menu.focus_handle(cx).focus(window, cx);
-        self.open_menu = Some((menu, Point::new(b.left() + px(24.), b.bottom()), closed));
+        self.open_menu = Some((menu, b.bottom_left(), closed));
         cx.notify();
     }
 
@@ -431,14 +433,10 @@ impl Render for RowPanel {
                 )
                 .child(Scrollbar::vertical(&self.scroll))
             }))
-            .children(self.open_menu.as_ref().map(|(menu, at, _)| {
-                deferred(
-                    anchored()
-                        .position(*at)
-                        .snap_to_window_with_margin(px(8.))
-                        .child(menu.clone()),
-                )
-                .with_priority(1)
-            }))
+            .children(
+                self.open_menu
+                    .as_ref()
+                    .map(|(menu, at, _)| ui::popup(*at, menu.clone())),
+            )
     }
 }

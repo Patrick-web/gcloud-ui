@@ -1,0 +1,30 @@
+# One screen with an action, a chosen part and a selection, in each accent. Green is in all other photos.
+!project northwind-prod-4481
+!login in
+!until 20 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/
+key enter
+!until 10 label:"pier.jpg"
+key down
+key space
+!until 10 id:details
+key cmd-,
+!until 5 id:accent-blue
+click id:accent-blue
+!photo themes/settings-blue
+key escape
+wait 300
+!photo themes/blue
+key cmd-,
+click id:accent-violet
+key escape
+wait 300
+!photo themes/violet
+key cmd-,
+click id:accent-grey
+key escape
+wait 300
+!photo themes/grey

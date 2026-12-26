@@ -7,7 +7,7 @@ use fakecloud::FakeCloud;
 use gcloud_ui::shell::Shell;
 use gcloud_ui::state::AppState;
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{AnyWindowHandle, App, AppContext as _, Entity, Role, TestAppContext, Window};
+use gpui_kit::{AnyWindowHandle, App, AppContext as _, Entity, Role, TestAppContext, Window, point, px};
 use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -144,6 +144,15 @@ impl<'a> Ui<'a> {
         }
     }
 
+    /// Until the cloud was sent a request with this in it.
+    pub fn until_asked(&mut self, part: &str) {
+        let end = Instant::now() + Duration::from_secs(10);
+        while !self.fake.requests().iter().any(|r| r.contains(part)) {
+            assert!(Instant::now() < end, "nobody asked for {part}");
+            self.settle();
+        }
+    }
+
     pub fn until_label(&mut self, label: &str) {
         self.until(label, |w, _| w.find_all_by_label(label).iter().any(|e| e.visible()));
     }
@@ -208,6 +217,26 @@ impl<'a> Ui<'a> {
         });
     }
 
+    /// The width and the height of something, measured in the size of the text.
+    pub fn in_text_sizes(&mut self, id: &str) -> (f32, f32) {
+        self.settle();
+        let size = self.find(id).unwrap_or_else(|| panic!("no {id}")).bounds().size;
+        self.with(|w, _| (size.width / w.rem_size(), size.height / w.rem_size()))
+    }
+
+    /// Drags the line between two panes. It is where the side named `id` meets the other pane.
+    pub fn drag_edge(&mut self, id: &str, edge: Edge, by: f32) {
+        self.settle();
+        let b = self.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+        let (from, by) = match edge {
+            Edge::Left => (point(b.left(), b.center().y), point(px(by), px(0.))),
+            Edge::Right => (point(b.right(), b.center().y), point(px(by), px(0.))),
+            Edge::Bottom => (point(b.center().x, b.bottom()), point(px(0.), px(by))),
+        };
+        self.with(|w, cx| w.drag(from, from + by, cx));
+        self.settle();
+    }
+
     pub fn press(&mut self, key: &str) {
         self.with(|w, cx| w.press(key, cx));
     }
@@ -239,4 +268,11 @@ pub fn shows(window: &Window, part: &str) -> bool {
         .elements()
         .iter()
         .any(|e| e.visible() && e.label().is_some_and(|l| l.contains(part)))
+}
+
+#[derive(Clone, Copy)]
+pub enum Edge {
+    Left,
+    Right,
+    Bottom,
 }

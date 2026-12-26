@@ -6,8 +6,9 @@ use super::deeds::{DEEDS, Deed, Picked};
 use super::reads::{self, Read};
 use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
+use crate::ui::table::table;
 use crate::ui::text::{TEXT, ends, measure, middle};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::format::{bytes, date_time, parse_time, relative};
@@ -19,8 +20,8 @@ use gpui_kit::base::SelectionKey;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex, v_flex};
+use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, Context, Div, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, SharedString,
@@ -1020,7 +1021,7 @@ impl Files {
         };
         let stop = self.sorting(cx) || self.behind;
         h_flex()
-            .h_8()
+            .h(height::ROW)
             .flex_none()
             .px(space::MD)
             .gap(space::MD)
@@ -1200,13 +1201,8 @@ impl Render for Files {
                             .into_any_element(),
                         None => div()
                             .size_full()
-                            .when(self.behind, |d| d.opacity(0.6))
-                            .child(
-                                DataTable::new(&self.table)
-                                    .accessibility_label("Files")
-                                    .bordered(false)
-                                    .with_size(Size::Size(rem * 1.75)),
-                            )
+                            .map(|place| states::dimmed(place, self.behind))
+                            .child(table(&self.table, "Files", window, cx))
                             .into_any_element(),
                     }),
             )

@@ -16,9 +16,12 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Task, Window, div, rems};
+use gpui_kit::{App, Context, Entity, FocusHandle, Rems, SharedString, Subscription, Task, Window, div, rems};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+
+/// A link is some lines long.
+const LINK: Rems = rems(7.);
 
 const TIMES: [(&str, u32); 5] = [
     ("15 minutes", 15 * 60),
@@ -248,7 +251,7 @@ impl Link {
         let text = format!("Works until {}, for anybody who has it.", made.until);
         v_flex()
             .gap(space::SM)
-            .child(dialog::code("link-made", made.url.clone(), rems(7.), cx))
+            .child(dialog::code("link-made", made.url.clone(), LINK, cx))
             .child(dialog::says("link-until", Tone::Good, text, cx))
     }
 }

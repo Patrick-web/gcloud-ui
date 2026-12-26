@@ -7,11 +7,13 @@ use crate::ui::controls::{Tone, badge, icon_button, line_icon, production, searc
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog::{self};
 use crate::ui::form::Form;
+use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading};
+use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, notice, states};
@@ -40,12 +42,25 @@ pub struct Components {
     row: usize,
     selected: bool,
     on: bool,
+    split: Split,
+    listing: Entity<Listing>,
     /// What the last click did, so that it can be seen, and tested, that each one works.
     said: SharedString,
 }
 
 impl Components {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let listing = cx.new(|cx| {
+            let mut listing = Listing::new("Backups", backup_heads(), window, cx).whole();
+            listing.set_rows(backups(), cx);
+            listing
+        });
+        cx.subscribe(&listing, |this, _, event, cx| match event {
+            ListingEvent::Open { row } => this.say(format!("Opened {row}"), cx),
+            ListingEvent::Act { row, act } => this.say(format!("{act} {row}"), cx),
+            _ => {}
+        })
+        .detach();
         Self {
             focus: cx.focus_handle(),
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
@@ -55,6 +70,8 @@ impl Components {
             row: 1,
             selected: false,
             on: true,
+            split: Split::right("piece-split", cx),
+            listing,
             said: "Nothing was clicked yet".into(),
         }
     }
@@ -400,7 +417,54 @@ impl Components {
                         )
                         .title("These files cannot be restored")
                         .role(Role::Alert),
+                    )
+                    .child(
+                        Note::new(
+                            "note-code",
+                            Tone::Warning,
+                            "CREATE INDEX OrdersByStatus ON Orders(Status)",
+                        )
+                        .title("An index could make this faster")
+                        .code(),
                     ),
+            )
+    }
+
+    fn tables(&self, cx: &App) -> Section {
+        Section::new("Tables")
+            .about("Every column sorts and can be made wider. The names lead somewhere, and the arrow keys go through the lines.")
+            .child(specimen("Listing", cx).child(self.listing.clone()))
+    }
+
+    fn split(&mut self, window: &Window, cx: &mut Context<Self>) -> Section {
+        let pane = |id: &'static str, says: &'static str| {
+            div()
+                .id(id)
+                .test_support()
+                .size_full()
+                .p(space::MD)
+                .text_body()
+                .child(says)
+        };
+        let span = Span {
+            first: 20.,
+            range: 12.0..32.,
+            share: 0.5,
+            rest: 7.,
+        };
+        let (side, work) = (pane("split-side", "The side"), pane("split-work", "The work"));
+        let split = self.split.show(span, side, work, window, cx);
+        Section::new("Split")
+            .about("Drag the line. The side keeps the size it was given, also when the text gets larger.")
+            .child(
+                specimen("Split", cx).child(
+                    div()
+                        .w_full()
+                        .h(space::XXL * 4.)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(split),
+                ),
             )
     }
 
@@ -532,6 +596,48 @@ impl Components {
     }
 }
 
+fn backup_heads() -> Vec<listing::Head> {
+    let head = |name, number| listing::Head { name, number };
+    vec![head("Backup", false), head("Size", true), head("State", false)]
+}
+
+fn backups() -> Vec<listing::Row> {
+    [
+        (
+            "orders-daily",
+            4.2,
+            "4.2 GB",
+            "Ready",
+            IconName::CircleCheck,
+            Tone::Good,
+        ),
+        (
+            "orders-before-move",
+            3.9,
+            "3.9 GB",
+            "Being made",
+            IconName::Hourglass,
+            Tone::Busy,
+        ),
+        (LONG, 12., "12 GB", "Failed", IconName::CircleX, Tone::Danger),
+    ]
+    .into_iter()
+    .map(|(name, size, says, state, icon, tone)| listing::Row {
+        id: name.into(),
+        items: vec![
+            Item::text(name.to_string()).icon(IconName::Archive).opens(),
+            Item::number(size, says),
+            Item::text(state).icon(icon).tone(tone),
+        ],
+        acts: vec![Act {
+            id: "Delete",
+            label: "Delete…",
+            icon: IconName::Trash,
+        }],
+    })
+    .collect()
+}
+
 /// A piece with its name in the code above it.
 fn specimen(name: &'static str, cx: &App) -> Div {
     v_flex()
@@ -551,7 +657,7 @@ impl Focusable for Components {
 }
 
 impl Render for Components {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div().size_full().track_focus(&self.focus).key_context("Page").child(
             Page::new("components", "Components")
                 .about("Every shared piece of the interface, in every state it can have. Try them: nothing here touches Google Cloud.")
@@ -571,6 +677,8 @@ impl Render for Components {
                 .child(self.details(cx))
                 .child(self.toolbars(cx))
                 .child(self.notes(cx))
+                .child(self.tables(cx))
+                .child(self.split(window, cx))
                 .child(self.settings(cx))
                 .child(self.questions(cx))
                 .child(self.states(cx)),

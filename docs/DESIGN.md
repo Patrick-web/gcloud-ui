@@ -22,7 +22,7 @@ Sources: the live dashboard, tried out on 26 December 2026 (query editor, storag
 | Toolbar | Views of this thing on the left, actions on the right, the main action last |
 | Below a list | How much is loaded, how fresh it is |
 
-What this changes from the app of today:
+What this changed from the app before:
 
 1. The database card leaves the side column and becomes a part of the path at the top.
 2. The Tables, History and Saved switch goes. All three are groups in one column.
@@ -76,7 +76,8 @@ Nothing is measured by hand (the user's decision). A view says what a distance i
 3. All are in rem, so they follow Cmd + and Cmd -. The toolkit's own `spacing_tokens` are fixed pixels, so we don't use them.
 4. Corners come from the theme (`radius`, `radius_lg`), colours from the theme and `ui::roles`.
 5. A size that only one place needs, such as the width of one column, is a named constant at the top of that file.
-6. `reuse.rs` fails when a view writes `.px_3()`, `.text_sm()`, a weight or a colour of its own.
+6. A text style has its line height too: 32 for a page title, 26 for a section, 22 for everything at 14px, 18 for what is small and for code.
+7. `reuse.rs` fails when a view writes `.px_3()`, `.text_sm()`, a weight or a colour of its own.
 
 ## 2. Showing the details of one thing
 
@@ -154,6 +155,12 @@ All sizes are written in rem in the code.
 **Nothing there.** The first time: what this is and one button. After a search: the table stays, with one line that says nothing matches.
 
 **Unsaved work.** The tab of an open transaction says "not saved" in amber.
+
+**Two kinds of switch.** The parts of one thing, such as Data, Schema and DDL or Preview, Details and Versions, are words with a line below the open one (`controls::views`). Two ways of looking at the same thing, such as a table and its text, are buttons that touch (`controls::segments`).
+
+**A line that can be dragged** (`ui/split.rs`). The side keeps the size it was given, also when the text gets larger, and never starts with more than half of the window.
+
+**Tables** (`ui/table.rs`). Lines are 32px high everywhere. The focus ring is drawn inside, and only for the keyboard. The name of a line is plain text and gets a line below it under the pointer; a link in another column has the accent colour.
 
 **Preview tabs.** One click opens a table in a tab that the next one replaces. Working in it keeps it.
 

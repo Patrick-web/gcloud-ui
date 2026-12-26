@@ -15,7 +15,10 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Role, TestSupportExt as _, Window, div};
+use gpui_kit::{App, Context, Pixels, Role, TestSupportExt as _, Window, div};
+
+/// The red, yellow and green button of macOS. They don't grow with the text.
+const WINDOW_BUTTONS: Pixels = gpui_kit::px(80.);
 
 /// How the project is written.
 struct Named {
@@ -109,7 +112,7 @@ impl Shell {
         };
 
         // The path gets what is left over after everything that must stay visible.
-        let window_buttons = gpui_kit::px(80.) / window.rem_size();
+        let window_buttons = WINDOW_BUTTONS / window.rem_size();
         let waiting = match &elsewhere {
             None => 0.,
             _ if names_place => 23.,

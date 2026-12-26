@@ -5,6 +5,7 @@ use super::view::Shell;
 use crate::state::AppState;
 use crate::ui::controls;
 use crate::ui::dialog::searched;
+use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, dialog, states};
 use cloud_core::format::shorten_middle;
@@ -102,7 +103,6 @@ impl Switcher {
             let theme = cx.theme();
             let star = id.clone();
             h_flex()
-                .group("project-row")
                 .w_full()
                 .gap(space::MD)
                 .child(
@@ -131,34 +131,33 @@ impl Switcher {
                     )
                 })
                 .child(
-                    div()
-                        .flex_none()
-                        .when(!favourite, |d| {
-                            d.opacity(0.25).group_hover("project-row", |d| d.opacity(1.))
-                        })
-                        .child(
-                            Button::new(SharedString::from(format!("star-{id}")))
-                                .ghost()
-                                .xsmall()
-                                .tab_stop(false)
-                                .icon(Icon::new(IconName::Star).when(favourite, |i| i.text_color(theme.warning)))
-                                .accessibility_label(if favourite {
-                                    format!("Remove {name} from favourites")
-                                } else {
-                                    format!("Add {name} to favourites")
-                                })
-                                .tooltip(if favourite {
-                                    "Remove from favourites"
-                                } else {
-                                    "Add to favourites"
-                                })
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    AppState::edit_settings(cx, |s| {
-                                        s.toggle_favourite(&star);
-                                    });
-                                }),
-                        ),
+                    div().flex_none().child(
+                        Button::new(SharedString::from(format!("star-{id}")))
+                            .ghost()
+                            .xsmall()
+                            .tab_stop(false)
+                            .icon(Icon::new(IconName::Star).text_color(if favourite {
+                                theme.warning
+                            } else {
+                                roles(cx).quiet
+                            }))
+                            .accessibility_label(if favourite {
+                                format!("Remove {name} from favourites")
+                            } else {
+                                format!("Add {name} to favourites")
+                            })
+                            .tooltip(if favourite {
+                                "Remove from favourites"
+                            } else {
+                                "Add to favourites"
+                            })
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                AppState::edit_settings(cx, |s| {
+                                    s.toggle_favourite(&star);
+                                });
+                            }),
+                    ),
                 )
         })
     }

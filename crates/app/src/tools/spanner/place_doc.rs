@@ -13,7 +13,7 @@ use crate::ui::controls::{search_field, views};
 use crate::ui::form::Form;
 use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
 use crate::ui::prompt::Confirm;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{Handler, handler, notice, states};
 use cloud_core::format::{date_time, plural, short_name};
 use cloud_core::spanner::admin::{backup_id_problem, database_id_problem, expiry};
@@ -28,7 +28,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_fl
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Task,
-    TestSupportExt as _, Window, div, rems,
+    TestSupportExt as _, Window, div,
 };
 use std::future::Future;
 use std::time::Duration;
@@ -787,7 +787,7 @@ impl PlaceDoc {
             ))
             .child(div().flex_1())
             .when(self.part != Part::Ddl, |bar| {
-                bar.child(div().w(rems(12.)).child(search_field(&self.search, "Find", cx)))
+                bar.child(div().w(width::FIELD).child(search_field(&self.search, "Find", cx)))
             })
             .children(self.render_acts(cx))
     }

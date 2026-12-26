@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 /// Never outside `ui/`, and what to use instead.
-const NEVER: [(&str, &[&str]); 9] = [
+const NEVER: [(&str, &[&str]); 13] = [
     ("`segments` or `views`", &[".segmented()", ".underline()"]),
     ("`search_field`", &["Icon::new(IconName::Search)"]),
     ("`Row` or `RowStates`", &["list_hover", "list_active", ".ring)"]),
@@ -25,18 +25,16 @@ const NEVER: [(&str, &[&str]); 9] = [
         "a colour of the theme or of `roles`",
         &["rgb(", "rgba(", "hsla(", "oklch("],
     ),
+    ("`table`", &["DataTable::new"]),
+    ("`Split`", &["h_resizable", "v_resizable"]),
+    ("a role, or `dimmed` for what is old", &[".opacity("]),
+    ("`popup`", &["anchored()"]),
     ("a token of `space`", &[]),
 ];
 
 /// What the toolkit offers in fixed steps, which don't belong to our scale.
 const STEPS: [&str; 16] = [
     "p", "px", "py", "pt", "pb", "pl", "pr", "m", "mx", "my", "mt", "mb", "ml", "mr", "gap", "gap_x",
-];
-
-/// Still there from before. A number only ever goes down; at nothing, the line moves up to `NEVER`.
-const LEFT: [(&str, &str, usize); 2] = [
-    ("sizes in numbers instead of tokens", "size", 54),
-    ("see-through colours instead of roles", ".opacity(", 5),
 ];
 
 /// A picture of the user's file has the colours it has, and the Components screen shows ours by name.
@@ -88,6 +86,10 @@ fn has_step(line: &str) -> bool {
 
 /// `rems(12.)` and `.w_64()`: a size that has no name.
 fn has_size(line: &str) -> bool {
+    // This gives it a name.
+    if line.starts_with("const ") {
+        return false;
+    }
     let number = |start: &str| {
         line.match_indices(start)
             .any(|(i, _)| line[i + start.len()..].starts_with(|c: char| c.is_ascii_digit()))
@@ -118,28 +120,18 @@ fn no_tool_draws_its_own_version_of_a_shared_piece() {
 }
 
 #[test]
-fn what_is_left_from_before_only_becomes_less() {
-    let all = sources();
-    for (what, find, most) in LEFT {
-        let hit = |line: &&str| match find {
-            "size" => has_size(line),
-            word => line.contains(word),
-        };
-        let mut places = vec![];
-        for (file, text) in &all {
-            let n = text.lines().filter(hit).count();
-            if n > 0 {
-                places.push(format!("{n:4} {file}"));
-            }
+fn every_size_in_a_view_has_a_name() {
+    let mut found = vec![];
+    for (file, text) in sources() {
+        for (n, line) in text.lines().enumerate().filter(|(_, l)| has_size(l)) {
+            found.push(format!("{file}:{} {}", n + 1, line.trim()));
         }
-        let n: usize = all.iter().map(|(_, text)| text.lines().filter(hit).count()).sum();
-        assert!(
-            n <= most,
-            "{what}: {n}, and {most} before. Name a token.\n{}",
-            places.join("\n")
-        );
-        assert_eq!(n, most, "{what}: fewer than before, so write {n} here");
     }
+    assert!(
+        found.is_empty(),
+        "Use a token, or a constant at the top of the file:\n{}",
+        found.join("\n")
+    );
 }
 
 #[test]
@@ -148,6 +140,7 @@ fn the_check_itself_finds_what_it_should() {
     assert!(!has_step("div().p_0()"));
     assert!(!has_step("div().px(space::MD)") && !has_step("x.step_3()"));
     assert!(has_size(".w(rems(12.))") && has_size(".h_12()") && has_size("rounded(px(6.))"));
+    assert!(has_size("    .w(rems(8.))") && !has_size("const BAR: Rems = rems(8.);"));
     assert!(!has_size(".min_w_0()") && !has_size(".w(width::TEXT)") && !has_size("space::XXL * 2."));
     assert!(sources().len() > 40, "it reads the whole interface");
 }

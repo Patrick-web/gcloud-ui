@@ -251,6 +251,7 @@ impl Render for Versions {
                             .role(Role::List)
                             .aria_label("Versions of this file")
                             .size_full()
+                            .px(space::XS)
                             .track_scroll(&self.scroll)
                             .overflow_y_scroll()
                             .children(rows),

@@ -11,7 +11,7 @@ use crate::ui::controls::Tone;
 use crate::ui::note::Note;
 use crate::ui::prompt::Confirm;
 use crate::ui::tokens::height;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, notice, states};
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::component::button::Button;
@@ -398,7 +398,7 @@ impl Shell {
     /// Creates the current tool for the current project the first time it is needed.
     fn open_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // What a tool holds messages above goes with it.
-        crate::ui::notice::lift(gpui_kit::px(0.), cx);
+        crate::ui::notice::lift(gpui_kit::Pixels::ZERO, cx);
         if let Some(key) = self.current_key() {
             self.open_one(key, window, cx);
         }
@@ -695,7 +695,7 @@ impl Shell {
                     .pt(space::XXL)
                     .gap(space::LG)
                     .child(div().text_title().child("Choose a project"))
-                    .child(div().w_full().max_w(gpui_kit::rems(40.)).child(switcher))
+                    .child(div().w_full().max_w(width::LAYER).child(switcher))
                     .into_any_element()
             }
             Screen::Tool => match self.current() {

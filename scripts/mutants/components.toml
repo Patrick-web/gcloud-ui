@@ -91,3 +91,44 @@ file = "crates/app/src/ui/row.rs"
 find = '''(self.id.clone(), !(self.chosen || self.keyboard))'''
 replace = '''(self.id.clone(), true)'''
 tests = ['the_button_of_a_row_shows_under_the_pointer_and_keeps_its_place']
+
+# The split.
+
+[[mutant]]
+file = "crates/app/src/ui/split.rs"
+find = '''if self.laid_out != rem {'''
+replace = '''if self.laid_out == Pixels::ZERO {'''
+tests = ["a_split_is_dragged_between_its_least_and_its_most", "the_row_panel_keeps_the_width_it_was_given_also_with_larger_text", "the_sql_keeps_the_height_it_was_given_also_with_larger_text"]
+
+[[mutant]]
+file = "crates/app/src/ui/split.rs"
+find = '''self.dragged.get().unwrap_or(span.first)'''
+replace = '''span.first'''
+tests = ["a_split_is_dragged_between_its_least_and_its_most"]
+
+[[mutant]]
+file = "crates/app/src/ui/split.rs"
+find = '''keep(size, cx);'''
+replace = '''let _ = (&keep, &cx);'''
+tests = ["the_details_keep_the_width_they_were_given_also_after_a_restart", "the_explorer_keeps_the_width_it_was_given"]
+
+[[mutant]]
+file = "crates/app/src/ui/table.rs"
+find = ''' && window.last_input_was_keyboard()'''
+replace = ''''''
+tests = ["a_table_shows_all_of_its_focus_ring_only_to_the_keyboard"]
+
+[[mutant]]
+file = "crates/app/src/ui/table.rs"
+find = '''.when(by_keyboard,'''
+replace = '''.when(by_keyboard && false,'''
+tests = ["a_table_shows_all_of_its_focus_ring_only_to_the_keyboard"]
+
+[[mutant]]
+file = "crates/app/src/ui/states.rs"
+find = '''        .role(Role::Status)
+        .aria_label(label)
+        .w_full()'''
+replace = '''        .role(Role::Status)
+        .w_full()'''
+tests = ["a_place_without_data_says_why"]

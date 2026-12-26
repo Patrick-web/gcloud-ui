@@ -20,10 +20,19 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Role, SharedString, Subscription,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Rems, Role, SharedString, Subscription,
     TestSupportExt as _, Window, div, rems,
 };
+use std::ops::Range;
 use std::sync::Arc;
+
+/// The parts of one line of a filter.
+const COLUMN: Rems = rems(13.);
+const PATH: Rems = rems(11.);
+const OPERATOR: Rems = rems(9.);
+const VALUE: Range<Rems> = rems(12.)..rems(26.);
+/// A list with the names of all columns.
+const COLUMNS: Rems = rems(20.);
 
 /// So many fields are offered at once.
 const MOST: usize = 12;
@@ -440,18 +449,18 @@ impl Render for FilterEditor {
             .flex_wrap()
             .gap(space::SM)
             .child(
-                div().w(rems(13.)).on_key_down(cx.listener(Self::type_ahead)).child(
+                div().w(COLUMN).on_key_down(cx.listener(Self::type_ahead)).child(
                     Select::new(&self.column)
                         .id("filter-column")
                         .small()
                         .accessibility_label("Column")
                         .search_placeholder("Find a column")
-                        .menu_width(rems(20.)),
+                        .menu_width(COLUMNS),
                 ),
             )
             .when(self.has_fields(cx), |row| {
                 row.child(
-                    div().w(rems(11.)).child(
+                    div().w(PATH).child(
                         Input::new(&self.path)
                             .id("filter-path")
                             .small()
@@ -460,7 +469,7 @@ impl Render for FilterEditor {
                 )
             })
             .child(
-                div().on_key_down(cx.listener(Self::type_operator)).w(rems(9.)).child(
+                div().on_key_down(cx.listener(Self::type_operator)).w(OPERATOR).child(
                     Select::new(&self.op)
                         .id("filter-op")
                         .small()
@@ -470,9 +479,9 @@ impl Render for FilterEditor {
             .when(needs_value, |row| {
                 row.child(
                     v_flex()
-                        .min_w(rems(12.))
+                        .min_w(VALUE.start)
                         .flex_1()
-                        .max_w(rems(26.))
+                        .max_w(VALUE.end)
                         .gap(space::XS)
                         .child(
                             Input::new(&self.value)
@@ -562,7 +571,7 @@ impl Render for ColumnPicker {
             .collect();
         let none = found.is_empty();
         v_flex()
-            .w(rems(18.))
+            .w(COLUMNS)
             .gap(space::SM)
             .child(search_field(&self.search, "Find a column", cx).id("column-search"))
             .child(

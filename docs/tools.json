@@ -182,7 +182,8 @@
      "passes": true,
      "evidence": [
       "test:cmd_p_finds_a_project_by_part_of_its_name_or_id",
-      "test:regional_copies_stay_different_when_cut"
+      "test:regional_copies_stay_different_when_cut",
+      "test:with_little_room_the_path_is_cut_and_the_safety_signs_stay"
      ]
     },
     {
@@ -494,8 +495,12 @@
     {
      "id": "F055",
      "text": "No tool draws its own version of a shared piece",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:no_tool_draws_its_own_version_of_a_shared_piece",
+      "test:the_check_itself_finds_what_it_should",
+      "screen:docs/screens/components/2-controls-light-1440.png"
+     ]
     },
     {
      "id": "F056",
@@ -511,14 +516,28 @@
     {
      "id": "F057",
      "text": "Every shared component has tests of its own for its spoken name, a click, a key and very long text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_shared_piece_is_on_the_screen",
+      "test:a_button_without_words_says_its_name",
+      "test:a_row_says_what_it_shows_and_one_is_chosen",
+      "test:every_control_does_what_it_says_once",
+      "test:every_kind_of_control_works_by_keyboard",
+      "test:a_long_name_pushes_nothing_away_also_when_the_text_is_large",
+      "test:a_place_without_data_says_why",
+      "test:a_split_is_dragged_between_its_least_and_its_most",
+      "test:a_table_shows_all_of_its_focus_ring_only_to_the_keyboard",
+      "screen:docs/screens/components/3-details-light-1440.png"
+     ]
     },
     {
      "id": "F058",
      "text": "Distances, heights, widths and text styles come from one file of tokens, and no view writes a size of its own",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_size_in_a_view_has_a_name",
+      "screen:docs/screens/components/1-tokens-light-1440.png"
+     ]
     }
    ]
   },

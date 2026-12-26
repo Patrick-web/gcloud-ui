@@ -31,11 +31,14 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _,
-    Window, div,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Rems, Role, Subscription,
+    TestSupportExt as _, Window, div, rems,
 };
 use std::sync::Arc;
 use std::time::Instant;
+
+/// A filter that is on. As high as a small button.
+const CHIP: Rems = rems(1.5);
 
 const LOOKS: [(Look, &str); 3] = [(Look::Data, "Data"), (Look::Schema, "Schema"), (Look::Ddl, "DDL")];
 const PAGE_SIZES: [usize; 4] = [50, 100, 500, 1000];
@@ -611,7 +614,7 @@ impl TableDoc {
                 Some(w) => format!("{text}. {w}"),
                 None => text.clone(),
             })
-            .h_6()
+            .h(CHIP)
             .max_w_full()
             .min_w_0()
             .pl(space::SM)
@@ -966,7 +969,7 @@ impl TableDoc {
                             .flex_1()
                             .min_h_0()
                             // Old rows stay readable, but look old.
-                            .when(value.is_busy(), |g| g.opacity(0.55))
+                            .map(|place| states::dimmed(place, value.is_busy()))
                             .child(self.grid.clone()),
                     )
                     .into_any_element()

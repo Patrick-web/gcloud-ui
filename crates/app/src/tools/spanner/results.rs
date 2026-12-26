@@ -8,7 +8,7 @@ use super::table_doc::zone_button;
 use super::{plan_view, session};
 use crate::ui::controls::{Tone, segments, views};
 use crate::ui::note::Note;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, handler, on_click, states};
 use cloud_core::ErrorKind;
 use cloud_core::format::{duration_ms, plural, short_name, shorten_middle};
@@ -19,7 +19,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Role, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{AnyElement, Context, Role, TestSupportExt as _, Window, div};
 
 /// The statement on one line.
 fn line(sql: &str) -> String {
@@ -241,7 +241,7 @@ impl QueryDoc {
             (_, Some(grid)) => div()
                 .size_full()
                 // Rows of the run before stay readable, but look old.
-                .when(o.grid.is_none() || o.undone, |d| d.opacity(0.55))
+                .map(|place| states::dimmed(place, o.grid.is_none() || o.undone))
                 .child(grid)
                 .into_any_element(),
             (_, None) => div().into_any_element(),
@@ -278,7 +278,7 @@ impl QueryDoc {
                     .test_support()
                     .role(Role::Alert)
                     .aria_label(text.clone())
-                    .max_w(rems(60.))
+                    .max_w(width::SETTINGS)
                     .text_body()
                     .child(text),
             )

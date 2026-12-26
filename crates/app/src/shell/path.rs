@@ -9,7 +9,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, div, rems};
+use gpui_kit::{App, Div, div};
 
 /// All in rems. What a part takes beside its name: the slash before it, its icon, its arrow, its edges.
 const AROUND: f32 = 4.25;
@@ -104,7 +104,7 @@ pub(super) fn part(p: PathPart, room: f32, is_last: bool, cx: &App) -> Option<Di
             .gap(space::XS)
             .child(
                 div()
-                    .w(rems(0.5))
+                    .w(space::SM)
                     .text_center()
                     .text_body()
                     .text_color(quiet)
@@ -136,5 +136,20 @@ mod tests {
         assert_eq!(least, [14. - ICON_ONLY, 0., 0.]);
         assert_eq!(share(&[20., 8., 6.], 1.)[0], LEAST_PROJECT);
         assert_eq!(share(&[6.], 1.), [6.], "a short name stays whole");
+    }
+
+    #[test]
+    fn regional_copies_stay_different_when_cut() {
+        // In the least room a project gets, with letters as wide as they are on average.
+        let cut = |r| {
+            middle(
+                &format!("harbour-booking-widget-integration-{r}"),
+                LEAST_PROJECT,
+                |_| 0.5,
+            )
+        };
+        let [a, b] = ["eu-w1", "us-e4"].map(cut);
+        assert_ne!(a, b);
+        assert!(a.ends_with("eu-w1") && a.starts_with("harbour"), "{a}");
     }
 }

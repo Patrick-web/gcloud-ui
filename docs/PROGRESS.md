@@ -2,17 +2,17 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** step 5, Cloud Storage. It opens with a page of all buckets, a list that sorts by every column. Cmd+O or the path switches to another one from anywhere (`tools/storage/switcher.rs`). The bucket column and Cmd+B are gone. The pages of a bucket, the way, the search and the actions share one toolbar over files and details together, in two lines when the window is less wide. Several files, or a ticked one, turn it into their count with Download, Delete and the menu. File details, settings and access draw their fields with `ui/details.rs`. All photos of Cloud Storage are new.
+**Just finished:** step 6, finish. The last hand-drawn pieces are shared ones: the split (`ui/split.rs`), the table (`ui/table.rs`), the plan advice (`ui/note.rs`). No view holds a loose size or a fixed colour any more, and `crates/app/tests/reuse.rs` fails when one comes back. Every photo was taken again and looked at, with one set for each colour theme (`docs/screens/themes/`) and the smallest window with text at 150%.
 
-**Next action:** step 6, finish: the last hand-drawn pieces (plan advice in `spanner/plan_view.rs`, a shared split for the `h_resizable` uses), every waiting, failed, empty and old-data state in both tools, one photo per theme, `docs/HANDOVER.md`, `docs/DESIGN.md`, and `zsh scripts/check.sh` until it says "CHECK PASS". Then step 7, the independent review.
+**Next action:** step 7, the independent review of foundation (round 4), Spanner (round 5) and Cloud Storage (round 4) by fresh agents, with only `docs/reviews/README.md`, the brief, the document of the tool and the photos. No build may run meanwhile. Then fix what they find.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | closed, review passed in round 3 |
-| spanner | closed, review passed in round 4 |
-| storage | closed, review passed in round 3 |
+| foundation | in the new look, waits for review round 4 |
+| spanner | in the new look, waits for review round 5 |
+| storage | in the new look, waits for review round 4 |
 
 ## Decisions for the user to check
 
@@ -52,6 +52,9 @@
 34. Whether a bucket is public is asked for the buckets on screen, and for all of them only when one sorts by it: each needs a request of its own.
 35. A tick box shows under the pointer, in the place of the icon. One ticked file is a selection already, unlike one that was only clicked.
 36. The word "Public" stands once, in the path at the top, instead of a second time above the files.
+37. Names in lists are plain text and underlined under the pointer, because 42 green underlined names were hard to read. Links in other columns keep the colour.
+38. A line of data is 32px high in every table, as the design rules say. It was 28px before, so slightly fewer lines fit on the screen.
+39. The width of the row panel in Spanner and the height of the SQL follow the size of the text, like the other panels did already.
 
 ## Open problems
 

@@ -9,7 +9,7 @@ use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::prompt::Confirm;
 use crate::ui::text::{TEXT, measure, middle};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{self, notice};
 use cloud_core::CloudError;
 use cloud_core::format::plural;
@@ -23,8 +23,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Entity, EventEmitter, Role, SharedString, Task, TestSupportExt as _, Window, div,
-    rems,
+    AnyWindowHandle, App, Context, Entity, EventEmitter, Rems, Role, SharedString, Task, TestSupportExt as _, Window,
+    div, rems,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -32,6 +32,14 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
+
+const BAR: Rems = rems(8.);
+/// The file in a line that says why it failed.
+const NAME: Rems = rems(28.5);
+/// Those lines start where the name above them does, after its icon.
+const BELOW_THE_NAME: Rems = rems(2.75);
+/// More of them scroll.
+const SOME_LINES: Rems = rems(8.);
 
 pub enum TransfersEvent {
     /// Files of these buckets may be other ones now.
@@ -585,7 +593,7 @@ impl Transfers {
             .test_support()
             .role(Role::Status)
             .aria_label(label)
-            .min_h_9()
+            .min_h(height::ROW)
             .px(space::MD)
             .py(space::XS)
             .gap(space::MD)
@@ -610,7 +618,7 @@ impl Transfers {
                         let part = job.numbers().part() * 100.;
                         row.child(
                             Progress::new(ui::id(format!("transfer-bar-{}", job.id)))
-                                .w(rems(8.))
+                                .w(BAR)
                                 .flex_none()
                                 .value(part),
                         )
@@ -719,7 +727,7 @@ impl Transfers {
                     div()
                         .min_w_0()
                         .flex_shrink_0()
-                        .max_w(rems(28.5))
+                        .max_w(NAME)
                         .truncate()
                         .child(fits(&name)),
                 )
@@ -746,7 +754,7 @@ impl Transfers {
         }
         h_flex()
             .items_start()
-            .pl(rems(2.75))
+            .pl(BELOW_THE_NAME)
             .pr(space::MD)
             .pb(space::SM)
             .gap(space::MD)
@@ -756,7 +764,7 @@ impl Transfers {
                     .id(ui::id(format!("transfer-list-{}", job.id)))
                     .flex_1()
                     .min_w_0()
-                    .max_h(rems(8.))
+                    .max_h(SOME_LINES)
                     .overflow_y_scroll()
                     .gap(space::XS)
                     .children(rows)

@@ -6,12 +6,12 @@ use gcloud_ui::shell::components::LONG;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Bounds, Pixels, Role, TestAppContext, px, size};
-use support::Ui;
+use support::{Edge, Ui};
 
 /// The screen, in a window so high that nothing has to be scrolled to.
 fn components(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(6000.)));
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(8000.)));
     ui.press("cmd-k");
     ui.input("components");
     ui.press("enter");
@@ -54,6 +54,50 @@ fn the_screen_opens_by_name_and_escape_goes_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_table_shows_all_of_its_focus_ring_only_to_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click_label("Ready");
+    ui.settle();
+    assert!(ui.find("table-focus").is_none(), "after a click");
+    ui.press("down");
+    let (ring, around) = (place(&mut ui, "table-focus"), place(&mut ui, "Backups"));
+    assert!(
+        ring.left() >= around.left()
+            && ring.right() <= around.right()
+            && ring.top() >= around.top()
+            && ring.bottom() <= around.bottom(),
+        "{ring:?} is cut off by {around:?}"
+    );
+    ui.press("enter");
+    assert_eq!(said(&mut ui), "Opened orders-before-move");
+    // A long name ends before the next column.
+    let name = place(&mut ui, &format!("open-Backups-{LONG}-0"));
+    let size = place(&mut ui, "sort-Backups-Size");
+    assert!(name.right() <= size.left(), "{name:?} {size:?}");
+}
+
+#[gpui_kit::test]
+fn a_split_is_dragged_between_its_least_and_its_most(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let side = |ui: &mut Ui| ui.in_text_sizes("split-side").0;
+    assert!((side(&mut ui) - 20.).abs() < 0.2);
+    ui.drag_edge("split-side", Edge::Left, -80.);
+    let wide = side(&mut ui);
+    assert!(wide > 23., "{wide}");
+    // Larger text makes the side larger with it.
+    ui.press("cmd-=");
+    assert!((side(&mut ui) - wide).abs() < 0.2);
+    ui.press("cmd-0");
+    ui.drag_edge("split-side", Edge::Left, -2000.);
+    assert!((side(&mut ui) - 32.).abs() < 0.2, "the most");
+    ui.drag_edge("split-side", Edge::Left, 2000.);
+    assert!((side(&mut ui) - 12.).abs() < 0.2, "the least");
+    // What is beside it has all the rest.
+    let (work, side) = (place(&mut ui, "split-work"), place(&mut ui, "split-side"));
+    assert!((work.right() - side.left()).abs() <= px(1.), "{work:?} {side:?}");
+}
+
+#[gpui_kit::test]
 fn every_control_does_what_it_says_once(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     for (id, answer) in [
@@ -79,16 +123,40 @@ fn every_control_does_what_it_says_once(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_control_works_by_keyboard(cx: &mut TestAppContext) {
+fn every_kind_of_control_works_by_keyboard(cx: &mut TestAppContext) {
     let mut ui = components(cx);
-    for _ in 0..40 {
-        ui.press("tab");
-        if ui.find("copying").unwrap().focused() == Some(true) {
-            break;
+    for (id, answer) in [
+        ("main", "Upload"),
+        ("copying", "Copied"),
+        ("piece-close", "Close the details"),
+        ("note-help", "Try again"),
+        ("piece-switch", "Off"),
+        ("piece-error-action", "Again"),
+    ] {
+        for _ in 0..80 {
+            if ui.find(id).unwrap().focused() == Some(true) {
+                break;
+            }
+            ui.press("tab");
         }
+        assert_eq!(ui.find(id).unwrap().focused(), Some(true), "Tab never reaches {id}");
+        ui.press("space");
+        assert_eq!(said(&mut ui), answer, "{id}");
     }
-    ui.press("enter");
-    assert_eq!(said(&mut ui), "Copied");
+}
+
+#[gpui_kit::test]
+fn a_place_without_data_says_why(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for says in [
+        "Loading tables",
+        "No tables yet",
+        "Create one with a CREATE TABLE statement",
+        "Google Cloud had a problem",
+        "loaded 4 minutes ago",
+    ] {
+        assert!(ui.shows(says), "{says}: {:#?}", ui.labels());
+    }
 }
 
 #[gpui_kit::test]
@@ -267,6 +335,9 @@ fn every_shared_piece_is_on_the_screen() {
         "RowIcon",       // what `Row::icon` takes
         "cancel",        // the button of `Confirm`
         "searched",      // the list in a `layer`
+        "heads",         // several of `Head`
+        "table",         // what `Listing` is drawn with
+        "dimmed",        // makes something else paler
         "layer",         // what Cmd+K and Cmd+O open, which need a whole list
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -275,7 +346,8 @@ fn every_shared_piece_is_on_the_screen() {
     let words: Vec<&str> = screen.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
     let mut found = 0;
     for file in [
-        "controls", "details", "dialog", "form", "note", "page", "prompt", "row", "states", "toolbar",
+        "controls", "details", "dialog", "form", "note", "page", "prompt", "row", "split", "states", "table",
+        "toolbar", "listing",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {
             let after = |start: &str| line.strip_prefix(start);

@@ -1,19 +1,19 @@
 //! A table of things that are already here, such as columns or backups: sorted, resized and copied from.
 
 use super::actions::{CopyCell, OpenCursor};
+use super::table::table;
 use super::text::{CODE, TEXT, measure};
 use crate::ui;
 use crate::ui::controls::Tone;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, height, space};
 use cloud_core::format::{ago, date_time, parse_time};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
+use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, SharedString,
+    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, Role, SharedString,
     Subscription, TestSupportExt as _, Window, canvas, div, px,
 };
 use std::cell::Cell;
@@ -334,13 +334,18 @@ impl TableDelegate for Things {
             .child(match i.opens && !i.text.is_empty() {
                 true => {
                     let out = self.out.clone();
-                    Button::new(ui::id(format!("open-{}-{id}-{col}", self.name)))
-                        .link()
-                        .small()
-                        .text_body()
-                        .p_0()
-                        .label(i.text.clone())
-                        .accessibility_label(format!("Open {}", i.text))
+                    div()
+                        .id(ui::id(format!("open-{}-{id}-{col}", self.name)))
+                        .test_support()
+                        .role(Role::Link)
+                        .aria_label(format!("Open {}", i.text))
+                        .min_w_0()
+                        .truncate()
+                        .cursor_pointer()
+                        // The first one is the name of the line itself, the others lead elsewhere.
+                        .when(col > 0, |link| link.text_color(theme.link))
+                        .hover(|link| link.underline())
+                        .child(i.text)
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
                             out(ListingEvent::Open { row: id.clone() }, cx)
@@ -592,7 +597,7 @@ impl Listing {
     }
 
     fn line(&self) -> Pixels {
-        self.rem * 1.75
+        height::ROW.to_pixels(self.rem)
     }
 
     /// Goes where the row leads.
@@ -626,6 +631,7 @@ impl Render for Listing {
         let height = self.line() * (self.len(cx) as f32 + 1.) + px(2.);
         div()
             .id(name)
+            .test_support()
             .key_context("Listing")
             .relative()
             .w_full()
@@ -653,12 +659,7 @@ impl Render for Listing {
                     .absolute()
                     .size_full(),
             )
-            .child(
-                DataTable::new(&self.table)
-                    .accessibility_label(name)
-                    .bordered(false)
-                    .with_size(Size::Size(self.line())),
-            )
+            .child(table(&self.table, name, window, cx))
     }
 }
 

@@ -2,8 +2,9 @@
 
 ## TL;DR
 
-- The app shell and the Spanner tool are finished and passed their independent reviews.
-- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven. Its first two independent reviews found ways to lose files without a clear enough question; all are fixed, and it passed the third.
+- The whole interface has a new look, after the design of Supabase, in four colour themes, light and dark. It is built from shared pieces that are all on one screen of the app: press Cmd+K and type "Components".
+- Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. The review of the new look is still to come.
+- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
@@ -17,11 +18,11 @@
 
 | Tool | State | Latest review | Photo |
 |---|---|---|---|
-| Foundation | Finished | `docs/reviews/foundation-3.md`, all seven scores 4 | `docs/screens/foundation/production-light-1440.png` |
-| Spanner | Finished | `docs/reviews/spanner-4.md`, all seven scores 4 | `docs/screens/spanner/query-result-light-1440.png` |
-| Cloud Storage | Finished | `docs/reviews/storage-3.md`, all seven scores 4 | `docs/screens/storage/toolbar-light-1440.png` |
+| Foundation | New look built, review of it still to come | `docs/reviews/foundation-3.md`, all seven scores 4, in the old look | `docs/screens/foundation/production-light-1440.png` |
+| Spanner | New look built, review of it still to come | `docs/reviews/spanner-4.md`, all seven scores 4, in the old look | `docs/screens/spanner/query-result-light-1440.png` |
+| Cloud Storage | New look built, review of it still to come | `docs/reviews/storage-3.md`, all seven scores 4, in the old look | `docs/screens/storage/toolbar-light-1440.png` |
 
-The fixes for the findings of the last review of each tool, and the consistency changes in Spanner, were made after those reviews. Tests, breaks and photos cover them, but no reviewer has seen them.
+The new look was made after those reviews. Tests, breaks and photos cover it, but no reviewer has seen it yet. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
 
 ## What to build next
 
@@ -45,15 +46,15 @@ Written by `python3 scripts/handover.py`. Run it again after recording proof.
 
 <!-- open -->
 
-### Foundation: 46 of 46 recorded as passing
+### Foundation: 58 of 58 recorded as passing
 
 Nothing open.
 
-### Spanner: 138 of 138 recorded as passing
+### Spanner: 142 of 142 recorded as passing
 
 Nothing open.
 
-### Cloud Storage: 131 of 131 recorded as passing
+### Cloud Storage: 136 of 136 recorded as passing
 
 Nothing open.
 

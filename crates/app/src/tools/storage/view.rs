@@ -18,8 +18,9 @@ use crate::state::AppState;
 use crate::tools::PathPart;
 use crate::ui::controls::{Tone, icon_button, search_field, views};
 use crate::ui::roles::roles;
+use crate::ui::split::{Span, Split};
 use crate::ui::text::{TEXT, measure, middle};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, notice};
 use cloud_core::console;
@@ -29,15 +30,19 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Pixels, Rems, Role, Subscription, Task,
     TestSupportExt as _, Window, div, rems,
 };
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
+
+/// A longer name in the way is cut in the middle.
+const FOLDER: Rems = rems(18.);
+const SEARCH: Range<Rems> = rems(12.)..rems(36.);
 
 const SHEETS: [(Sheet, &str); 3] = [
     (Sheet::Files, "Files"),
@@ -68,9 +73,7 @@ pub struct StorageView {
     pub(super) planning: Option<Task<()>>,
     /// Waits until the typing pauses.
     typing: Option<Task<()>>,
-    panes: Entity<ResizableState>,
-    /// The text size and the panes that were laid out.
-    laid_out: (Pixels, bool),
+    split: Split,
     /// The details hide the files, for lack of room or because they fill the window.
     covered: bool,
     _subscriptions: Vec<Subscription>,
@@ -118,6 +121,14 @@ impl StorageView {
             cx.subscribe_in(&transfers, window, Self::on_transfers),
             cx.subscribe_in(&search, window, Self::on_search),
         ];
+        let view = cx.weak_entity();
+        let split = Split::right("storage-panes", cx).keep(move |width, cx| {
+            view.update(cx, |this, cx| {
+                this.memory.details_width = width;
+                this.save(cx);
+            })
+            .ok();
+        });
         let mut this = Self {
             project,
             catalog,
@@ -132,8 +143,7 @@ impl StorageView {
             search,
             planning: None,
             typing: None,
-            panes: cx.new(|_| ResizableState::default()),
-            laid_out: (window.rem_size(), false),
+            split,
             covered: false,
             _subscriptions: subscriptions,
         };
@@ -803,7 +813,7 @@ impl StorageView {
                 .ghost()
                 .small()
                 .px(space::XS)
-                .max_w(rems(18.))
+                .max_w(FOLDER)
                 .accessibility_label(label)
                 .map(|b| match i {
                     0 => b.icon(IconName::Archive).tooltip(name.to_string()),
@@ -894,21 +904,21 @@ impl StorageView {
                 _ => top,
             });
         }
-        let search = |width: Rems| div().flex_1().w(width).max_w(rems(36.));
+        let search = |least: Rems| div().flex_1().w(least).max_w(SEARCH.end);
         let field = search_field(&self.search, "Search this folder", cx);
         let actions = self.render_actions(cx);
         let selection = self.selection(cx);
         if one_line {
             let find = h_flex().key_context("SearchLine").gap(space::SM);
             let find = find
-                .child(search(rems(16.)).child(field))
+                .child(search(width::FIELD).child(field))
                 .children(self.render_kinds(cx));
             let bar = actions.into_iter().fold(top.right(find), Toolbar::right);
             return bars.child(bar.selection(selection));
         }
         let find = h_flex().key_context("SearchLine").flex_1().flex_wrap().gap(space::SM);
         let find = find
-            .child(search(rems(12.)).child(field))
+            .child(search(SEARCH.start).child(field))
             .children(self.render_kinds(cx));
         let bar = Toolbar::new("files-toolbar").left(find);
         let bar = actions.into_iter().fold(bar, Toolbar::right);
@@ -1112,7 +1122,7 @@ impl Render for StorageView {
         let room = window.viewport_size().width / window.rem_size() - RAIL;
         let bars = (self.has_place(cx) && !self.covered).then(|| self.render_bars(room, cx));
         if transfers.is_none() {
-            notice::lift(gpui_kit::px(0.), cx);
+            notice::lift(Pixels::ZERO, cx);
         }
         // Messages stay clear of the strip, whose buttons ask something.
         let transfers = transfers.map(|t| {
@@ -1181,35 +1191,13 @@ impl StorageView {
         if !shown {
             return self.render_work(cx);
         }
-        if self.laid_out != (rem, shown) {
-            // The panes keep pixels, and larger text needs wider details.
-            self.laid_out = (rem, shown);
-            self.panes = cx.new(|_| ResizableState::default());
-        }
-        let beside = self.memory.details_width.clamp(20., (room * 0.5).max(20.));
         let work = self.render_work(cx);
-        let view = cx.entity().downgrade();
-        let px = |w: f32| rems(w).to_pixels(rem);
-        h_resizable("storage-panes")
-            .with_state(&self.panes)
-            .child(resizable_panel().child(work))
-            .child(
-                resizable_panel()
-                    .fixed()
-                    .size(px(beside))
-                    .size_range(px(20.)..px(80.))
-                    .child(self.details.clone()),
-            )
-            .on_resize(move |state, window, cx| {
-                let width = state.read(cx).sizes().last().map(|w| *w / window.rem_size());
-                view.update(cx, |this, cx| {
-                    if let Some(w) = width {
-                        this.memory.details_width = w;
-                    }
-                    this.save(cx);
-                })
-                .ok();
-            })
-            .into_any_element()
+        let span = Span {
+            first: self.memory.details_width,
+            range: 20.0..80.,
+            share: 0.5,
+            rest: 7.,
+        };
+        self.split.show(span, self.details.clone(), work, window, cx)
     }
 }

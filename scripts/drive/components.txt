@@ -13,7 +13,9 @@ scroll id:components 0 -800
 !photo components/3-details
 scroll id:components 0 -800
 !photo components/4-notes
-scroll id:components 0 -800
+scroll id:components 0 -600
+!photo components/4-split
+scroll id:components 0 -700
 !photo components/5-questions
 scroll id:components 0 -800
 !photo components/6-states

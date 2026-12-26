@@ -6,7 +6,7 @@ use super::state::Doc;
 use crate::ui::controls::Tone;
 use crate::ui::controls::search_field;
 use crate::ui::listing::{Head, Item, Listing, ListingEvent, Row, heads};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::spanner::schema::{Index, KeyPart, Schema, Table, TableKind, fits};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -15,10 +15,13 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollHandle, Subscription,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Rems, Role, ScrollHandle, Subscription,
     TestSupportExt as _, Window, div, point, px, rems,
 };
 use std::sync::Arc;
+
+/// The names of the facts, below each other.
+const NAME: Rems = rems(8.5);
 
 pub struct SchemaView {
     common: Common,
@@ -369,7 +372,7 @@ impl SchemaView {
                     .gap_x(space::MD)
                     .flex_wrap()
                     .text_body()
-                    .child(div().w(rems(8.5)).flex_none().text_color(muted).child(name.to_string()))
+                    .child(div().w(NAME).flex_none().text_color(muted).child(name.to_string()))
                     .children(tables)
                     .when(!text.is_empty(), |r| r.child(div().min_w_0().child(text)))
             }))
@@ -458,7 +461,7 @@ impl Render for SchemaView {
                             .gap(space::LG)
                             .items_start()
                             .child(div().flex_1().min_w_0().child(self.render_facts(&schema, t, cx)))
-                            .child(div().w(rems(14.)).flex_none().child(search_field(
+                            .child(div().w(width::FIELD).flex_none().child(search_field(
                                 &self.search,
                                 "Find a column",
                                 cx,
@@ -486,7 +489,7 @@ impl Render for SchemaView {
                     .top_0()
                     .right_0()
                     .bottom_0()
-                    .w_4()
+                    .w(space::LG)
                     .child(Scrollbar::vertical(&self.scroll)),
             )
             .into_any_element()

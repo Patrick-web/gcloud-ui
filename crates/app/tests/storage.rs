@@ -7,7 +7,7 @@ use fakecloud::{FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, SharedString, TestAppContext};
 use serde_json::json;
-use support::{Ui, settings_for};
+use support::{Edge, Ui, settings_for};
 
 const MEDIA: &str = "northwind-media-assets";
 const INVOICES: &str = "northwind-invoices-eu";
@@ -2387,6 +2387,29 @@ fn a_column_of_files_is_made_wider_and_stays_so(cx: &mut TestAppContext) {
     assert!((edge(&mut ui).0 - wide).abs() < gpui_kit::px(2.));
 }
 
+#[gpui_kit::test]
+fn the_details_keep_the_width_they_were_given_also_after_a_restart(cx: &mut TestAppContext) {
+    let wide = |ui: &mut Ui| {
+        ui.until("the details", |w, _| w.try_find("details").is_some());
+        ui.in_text_sizes("details").0
+    };
+    let mut ui = folder(MEDIA, "photos/", cx);
+    select(&mut ui, "pier.jpg");
+    ui.press("space");
+    let before = wide(&mut ui);
+    ui.drag_edge("details", Edge::Left, -70.);
+    let after = wide(&mut ui);
+    assert!(after > before + 3., "{before} {after}");
+    ui.press("cmd-=");
+    let larger = wide(&mut ui);
+    assert!((larger - after).abs() < 0.2, "{after} {larger}");
+    ui.press("cmd-0");
+    let settings = ui.settings();
+    let mut again = Ui::start(settings, None, FakeCloud::start(), ui.cx);
+    let restarted = wide(&mut again);
+    assert!((restarted - after).abs() < 0.2, "{after} {restarted}");
+}
+
 /// The entries of the open menu.
 fn entries(ui: &mut Ui) -> Vec<String> {
     ui.until("a menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
@@ -2770,8 +2793,7 @@ fn a_public_bucket_is_marked_in_the_list_before_it_is_opened(cx: &mut TestAppCon
     ui.input("partner-exchange");
     let request = "/northwind-partner-exchange/iam";
     ui.until_label("Open northwind-partner-exchange");
-    ui.settle();
-    assert!(ui.fake.requests().iter().any(|r| r.contains(request)));
+    ui.until_asked(request);
 }
 
 #[gpui_kit::test]

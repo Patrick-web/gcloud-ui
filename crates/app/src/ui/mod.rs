@@ -13,13 +13,19 @@ pub mod page;
 pub mod prompt;
 pub mod roles;
 pub mod row;
+pub mod split;
 pub mod states;
+pub mod table;
 pub mod text;
 pub mod tokens;
 pub mod toolbar;
 
+use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{AnyView, App, AppContext as _, ClickEvent, Context, Empty, SharedString, Window};
+use gpui_kit::{
+    AnyView, App, AppContext as _, ClickEvent, Context, Empty, Entity, IntoElement, ParentElement as _, Pixels, Point,
+    SharedString, Window, anchored, deferred, px,
+};
 use std::rc::Rc;
 
 pub type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -63,6 +69,12 @@ pub fn id(name: impl Into<String>) -> SharedString {
 /// Digits of equal width, so that numbers under each other line up.
 pub fn tabular() -> gpui_kit::FontFeatures {
     gpui_kit::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}
+
+/// A menu that a key opened, at a place in the window.
+pub fn popup(at: Point<Pixels>, menu: Entity<PopupMenu>) -> impl IntoElement {
+    let menu = anchored().position(at).snap_to_window_with_margin(px(8.)).child(menu);
+    deferred(menu).with_priority(1)
 }
 
 /// As high as wanted, or as the window leaves room for beside the search field, a note and a help

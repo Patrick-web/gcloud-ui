@@ -28,12 +28,16 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, rems,
+    App, Context, Entity, FocusHandle, Rems, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div,
+    rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
+
+/// More of what will happen scrolls.
+const SOME_LINES: Rems = rems(12.5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -943,7 +947,7 @@ impl Ask {
             }
         }
         match &self.says {
-            Some(Ok(says)) => out.push(dialog::code("ask-says", says.lines.clone(), rems(12.5), cx).into_any_element()),
+            Some(Ok(says)) => out.push(dialog::code("ask-says", says.lines.clone(), SOME_LINES, cx).into_any_element()),
             Some(Err(why)) => {
                 let tone = if self.touched { Tone::Danger } else { Tone::Quiet };
                 out.push(dialog::says("ask-says", tone, why.clone(), cx).into_any_element())

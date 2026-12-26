@@ -13,9 +13,17 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, Focusable as _, Role, Subscription, TestSupportExt as _, Window, div, rems,
+    App, Context, Entity, EventEmitter, Focusable as _, Rems, Role, Subscription, TestSupportExt as _, Window, div,
+    rems,
 };
 use serde_json::Value;
+use std::ops::Range;
+
+/// The parts of one line.
+const NAME: Rems = rems(7.);
+const VALUE: Range<Rems> = rems(9.)..rems(18.);
+/// More of them scroll, so that the SQL keeps its room.
+const SOME_LINES: Rems = rems(12.);
 
 const TYPES: [&str; 13] = [
     "STRING",
@@ -222,7 +230,7 @@ impl Render for ParamForm {
             h_flex()
                 .gap(space::SM)
                 .flex_wrap()
-                .child(div().w(rems(7.)).truncate().text_code(cx).child(format!("@{name}")))
+                .child(div().w(NAME).truncate().text_code(cx).child(format!("@{name}")))
                 .child(
                     Button::new(ui::id(format!("param-type-{name}")))
                         .small()
@@ -249,7 +257,7 @@ impl Render for ParamForm {
                         }),
                 )
                 .child(
-                    div().flex_1().min_w(rems(9.)).max_w(rems(18.)).child(
+                    div().flex_1().min_w(VALUE.start).max_w(VALUE.end).child(
                         Input::new(&row.input)
                             .id(ui::id(format!("param-{name}")))
                             .small()
@@ -290,7 +298,7 @@ impl Render for ParamForm {
             .flex_none()
             .border_b_1()
             .border_color(cx.theme().border)
-            .max_h(rems(12.))
+            .max_h(SOME_LINES)
             .overflow_y_scroll()
             .children(rows.collect::<Vec<_>>())
     }

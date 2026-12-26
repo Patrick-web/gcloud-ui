@@ -18,6 +18,7 @@ pub struct Note {
     icon: Option<IconName>,
     role: Role,
     strip: bool,
+    code: bool,
     button: Option<AnyElement>,
 }
 
@@ -31,6 +32,7 @@ impl Note {
             icon: tone.icon(),
             role: Role::Note,
             strip: false,
+            code: false,
             button: None,
         }
     }
@@ -55,6 +57,12 @@ impl Note {
 
     pub fn strip(mut self) -> Self {
         self.strip = true;
+        self
+    }
+
+    /// The words are a statement to copy, not a sentence.
+    pub fn code(mut self) -> Self {
+        self.code = true;
         self
     }
 
@@ -106,7 +114,10 @@ impl RenderOnce for Note {
                             .flex_1()
                             .min_w_0()
                             .children(self.title.map(|t| div().text_heading().child(t)))
-                            .child(self.text),
+                            .child(match self.code {
+                                true => div().text_code(cx).child(self.text).into_any_element(),
+                                false => self.text.into_any_element(),
+                            }),
                     ),
             )
             .children(self.button.map(|b| div().flex_none().child(b)))

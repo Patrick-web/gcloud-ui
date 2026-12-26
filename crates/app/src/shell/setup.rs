@@ -2,14 +2,14 @@
 
 use super::view::Shell;
 use crate::ui;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Role, TestSupportExt as _, div, rems};
+use gpui_kit::{Context, Role, TestSupportExt as _, div};
 
 pub const INSTALL_URL: &str = "https://cloud.google.com/sdk/docs/install";
 const INSTALL_COMMAND: &str = "brew install --cask gcloud-cli";
@@ -44,7 +44,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                 .role(Role::Group)
                 .aria_label(title.clone())
                 .w_full()
-                .max_w(rems(30.))
+                .max_w(width::PROMPT)
                 .gap(space::LG)
                 .child(
                     Icon::new(if missing {
@@ -52,7 +52,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                     } else {
                         IconName::KeyRound
                     })
-                    .size_8()
+                    .size(space::XXL)
                     .text_color(theme.link),
                 )
                 .child(

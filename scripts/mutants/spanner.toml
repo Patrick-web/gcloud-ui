@@ -643,7 +643,7 @@ tests = ['a_large_answer_proves_that_the_connection_works']
 [[mutant]]
 file = "crates/app/src/tools/spanner/transaction_bar.rs"
 find = '''
-.when(low, |t| t.max_h(rems(6.5)).overflow_y_scroll())'''
+.when(low, |t| t.max_h(SOME_LINES).overflow_y_scroll())'''
 replace = '''
 .when(low, |t| t)'''
 tests = ['values_and_pages_fit_a_small_window_with_large_text']

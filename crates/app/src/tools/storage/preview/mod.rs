@@ -9,6 +9,7 @@ use super::actions::{EarlierPart, LaterPart, NextPage, PlayOrPause, PreviousPage
 use super::catalog::{Catalog, api};
 use crate::load::{self, Load};
 use crate::ui::controls::segments;
+use crate::ui::table::table;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
@@ -23,12 +24,12 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::table::{DataTable, TableState};
+use gpui_kit::component::table::TableState;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, ObjectFit, Role, Subscription, SvgRenderer,
-    Task, TestSupportExt as _, Window, div, img, relative,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, ObjectFit, Rems, Role, Subscription,
+    SvgRenderer, Task, TestSupportExt as _, Window, div, img, relative,
 };
 use picture::{Picture, Trouble};
 use player::{Playing, Ready};
@@ -38,6 +39,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use table::Csv;
+
+/// Stands for the picture that a sound doesn't have.
+const COVER: Rems = gpui_kit::rems(4.);
 
 /// The files that macOS plays from. The folder is private, and removed when the app closes.
 struct Shelf(Option<tempfile::TempDir>);
@@ -629,7 +633,7 @@ impl Preview {
             .text_body()
     }
 
-    fn render_words(&self, w: &Words, cx: &mut Context<Self>) -> AnyElement {
+    fn render_words(&self, w: &Words, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let names = match w.kind {
             Kind::Json if w.nice.is_some() => Some("Indented"),
@@ -731,12 +735,7 @@ impl Preview {
             )
             .child(div().flex_1().min_h_0().map(|area| {
                 match self.is_table() {
-                    true => area.child(
-                        DataTable::new(&self.table)
-                            .small()
-                            .bordered(false)
-                            .accessibility_label("The rows of the file"),
-                    ),
+                    true => area.child(table(&self.table, "The rows of the file", window, cx)),
                     false => area.child(
                         Editor::new(&self.text)
                             .appearance(false)
@@ -817,7 +816,7 @@ impl Preview {
             scene = scene.bg(gpui_kit::black()).child(gpui_kit::surface(frame).size_full());
         }
         if f.kind == Kind::Audio {
-            scene = scene.child(Icon::new(IconName::FileMusic).size_16().text_color(muted));
+            scene = scene.child(Icon::new(IconName::FileMusic).size(COVER).text_color(muted));
         }
         v_flex()
             .size_full()
@@ -875,7 +874,7 @@ impl Render for Preview {
                         .child(self.bar().text_color(cx.theme().muted_foreground).child(text))
                         .into_any_element()
                 }
-                Shown::Words(w) => self.render_words(w, cx),
+                Shown::Words(w) => self.render_words(w, window, cx),
                 Shown::Book(b) => self.render_book(b, cx),
                 Shown::Film(f) => self.render_film(f, window, cx),
                 Shown::Nothing(why) => self.render_nothing(*why, cx),

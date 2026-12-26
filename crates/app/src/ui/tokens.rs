@@ -70,6 +70,8 @@ pub mod height {
 pub mod width {
     use super::{Rems, pixels};
 
+    /// A search field in a bar, or a small list to choose from.
+    pub const FIELD: Rems = pixels(224.);
     /// A few lines of explanation.
     pub const TEXT: Rems = pixels(384.);
     /// A question with one field.
@@ -83,7 +85,8 @@ pub mod width {
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 6] = [
+    pub const ALL: [(&str, Rems); 7] = [
+        ("FIELD", FIELD),
         ("TEXT", TEXT),
         ("PROMPT", PROMPT),
         ("DIALOG", DIALOG),

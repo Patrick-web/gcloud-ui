@@ -1,13 +1,18 @@
 //! How Spanner answers a query, step by step.
 
-use crate::ui::roles::roles;
+use crate::ui::controls::Tone;
+use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::format::{count, duration_ms};
 use cloud_core::spanner::plan::{Plan, Step};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, TestSupportExt as _, div, relative, rems};
+use gpui_kit::{App, Rems, Role, TestSupportExt as _, div, relative, rems};
+
+/// The columns with what was measured.
+const FIGURE: Rems = rems(5.5);
+const SHARE: Rems = rems(6.);
 
 fn time(ms: f64) -> String {
     match ms {
@@ -31,7 +36,7 @@ fn spoken(s: &Step) -> String {
 /// A number under its heading. What was not measured stays empty.
 fn figure(text: Option<String>) -> gpui_kit::Div {
     div()
-        .w(rems(5.5))
+        .w(FIGURE)
         .flex_none()
         .text_right()
         .font_features(crate::ui::tabular())
@@ -53,7 +58,7 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
         .border_color(theme.border)
         .child(div().flex_1().child("Step"))
         .when(measured, |h| {
-            h.child(div().w(rems(6.)).child("Share of time"))
+            h.child(div().w(SHARE).child("Share of time"))
                 .child(figure(Some("Time".into())))
                 .child(figure(Some("CPU".into())))
                 .child(figure(Some("Rows".into())))
@@ -91,8 +96,8 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
                     ),
             )
             .when(measured, |row| {
-                row.child(div().w(rems(6.)).flex_none().pt(space::SM).children(share.map(|share| {
-                    div().h_1p5().w_full().rounded_full().bg(theme.muted).child(
+                row.child(div().w(SHARE).flex_none().pt(space::SM).children(share.map(|share| {
+                    div().h(space::XS).w_full().rounded_full().bg(theme.muted).child(
                         div()
                             .h_full()
                             .rounded_full()
@@ -117,18 +122,10 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
             .child(div().font_features(crate::ui::tabular()).child(value.clone()))
     });
     let advice = plan.advice.iter().map(|sql| {
-        v_flex()
-            .id("plan-advice")
-            .test_support()
-            .role(Role::Note)
-            .aria_label(format!("An index could make this faster: {sql}"))
-            .px(space::MD)
-            .py(space::SM)
-            .gap(space::XS)
-            .text_body()
-            .bg(roles(cx).warning_soft)
-            .child("An index could make this faster")
-            .child(div().text_code(cx).child(sql.clone()))
+        Note::new("plan-advice", Tone::Warning, sql.clone())
+            .title("An index could make this faster")
+            .code()
+            .strip()
     });
     v_flex()
         .size_full()

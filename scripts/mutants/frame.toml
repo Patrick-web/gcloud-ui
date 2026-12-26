@@ -47,3 +47,9 @@ file = "crates/app/src/shell/status.rs"
 find = '''for a in work {'''
 replace = '''for a in work.into_iter().take(0) {'''
 tests = ['account_and_running_work_stand_at_the_top_right']
+
+[[mutant]]
+file = "crates/app/src/ui/text.rs"
+find = "ends(text, room, 0.5, width)"
+replace = "ends(text, room, 1., width)"
+tests = ["regional_copies_stay_different_when_cut", "a_long_name_keeps_its_start_and_its_end"]

@@ -5,6 +5,8 @@ use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectR
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
 use crate::ui::roles::roles;
+use crate::ui::split::{Span, Split};
+use crate::ui::table::table;
 use crate::ui::text::{CODE, TEXT, measure};
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice};
@@ -19,13 +21,12 @@ use cloud_core::spanner::sql::{quote_name, quote_part};
 use cloud_core::spanner::value::{Shown, Type, Zone, compare, literal, plain};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
-use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
+use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, ClickEvent, Context, DismissEvent, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point,
-    SharedString, Subscription, TestSupportExt as _, Window, anchored, canvas, deferred, div, px, rems,
+    SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px, rems,
 };
 use serde_json::Value;
 use std::cell::Cell;
@@ -108,6 +109,8 @@ pub struct Cells {
     ask: OnAsk,
 }
 
+/// The row panel, until somebody makes it wider.
+const PANEL: f32 = 24.;
 const MIN_WIDTH: f32 = 4.;
 const MAX_WIDTH: f32 = 24.;
 /// The row numbers come first.
@@ -797,7 +800,7 @@ pub struct Grid {
     table: Entity<TableState<Cells>>,
     panel: Entity<RowPanel>,
     panel_open: bool,
-    panes: Entity<ResizableState>,
+    split: Split,
     menu: Option<Menu>,
     rem: Pixels,
     _subscriptions: Vec<Subscription>,
@@ -895,7 +898,7 @@ impl Grid {
             table,
             panel,
             panel_open: false,
-            panes: cx.new(|_| ResizableState::default()),
+            split: Split::right("grid-panes", cx),
             menu: None,
             _subscriptions: subscriptions,
         }
@@ -1384,21 +1387,8 @@ impl Render for Grid {
             .on_action(cx.listener(|this, _: &FirstRow, _, cx| this.go_to(0, cx)))
             .on_action(cx.listener(|this, _: &LastRow, _, cx| this.go_to(usize::MAX, cx)))
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| this.keyboard_menu(window, cx)))
-            .child(
-                DataTable::new(&self.table)
-                    .accessibility_label("Rows")
-                    .bordered(false)
-                    .with_size(Size::Size(rem * 1.75)),
-            );
-        let menu = self.menu.as_ref().map(|m| {
-            deferred(
-                anchored()
-                    .position(m.at)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(m.view.clone()),
-            )
-            .with_priority(1)
-        });
+            .child(table(&self.table, "Rows", window, cx));
+        let menu = self.menu.as_ref().map(|m| ui::popup(m.at, m.view.clone()));
         let narrow = window.viewport_size().width / rem < 76.;
         div()
             .relative()
@@ -1412,7 +1402,7 @@ impl Render for Grid {
                         .top_0()
                         .right_0()
                         .bottom_0()
-                        .w(rems(24.))
+                        .w(rems(PANEL))
                         .max_w_full()
                         .shadow_lg()
                         .border_l_1()
@@ -1421,18 +1411,18 @@ impl Render for Grid {
                         .occlude()
                         .child(self.panel.clone()),
                 ),
-                (true, false) => area.child(
-                    h_resizable("grid-panes")
-                        .with_state(&self.panes)
-                        .child(resizable_panel().child(table))
-                        .child(
-                            resizable_panel()
-                                .fixed()
-                                .size(rem * 24.)
-                                .size_range(rem * 16.0..rem * 48.)
-                                .child(self.panel.clone()),
-                        ),
-                ),
+                (true, false) => area.child(self.split.show(
+                    Span {
+                        first: PANEL,
+                        range: 16.0..48.,
+                        share: 0.5,
+                        rest: 7.,
+                    },
+                    self.panel.clone(),
+                    table,
+                    window,
+                    cx,
+                )),
             })
             .children(menu)
     }

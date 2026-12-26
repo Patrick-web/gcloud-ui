@@ -198,7 +198,7 @@ impl Render for Palette {
                         .when(e.production, |r| r.child(controls::production(cx)))
                         .child(
                             div()
-                                .max_w_72()
+                                .max_w(width::FIELD)
                                 .truncate()
                                 .text_body()
                                 .text_color(cx.theme().muted_foreground)

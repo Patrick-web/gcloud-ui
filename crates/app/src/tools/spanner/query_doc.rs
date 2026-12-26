@@ -13,6 +13,7 @@ use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::prompt::{self, Confirm, Later};
 use crate::ui::roles::roles;
+use crate::ui::split::{Span, Split};
 use crate::ui::tokens::space;
 use crate::ui::{self, notice};
 use cloud_core::format::{plural, short_name};
@@ -27,12 +28,11 @@ use gpui_kit::component::input::{
     Editor, EditorState, InputEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt as _,
 };
 use gpui_kit::component::menu::PopupMenuItem;
-use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizable};
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window, div,
-    relative,
+    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription,
+    TestSupportExt as _, Window, div, relative,
 };
 use std::collections::HashSet;
 use std::ops::Range;
@@ -55,7 +55,7 @@ pub struct QueryDoc {
     mistake: Option<Range<usize>>,
     listened: HashSet<gpui_kit::EntityId>,
     grids: Vec<Subscription>,
-    panes: Entity<ResizableState>,
+    split: Split,
     saved_as: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
@@ -136,7 +136,7 @@ impl QueryDoc {
             mistake: None,
             listened: HashSet::new(),
             grids: vec![],
-            panes: cx.new(|_| ResizableState::default()),
+            split: Split::top("query-panes", cx),
             saved_as,
             _subscriptions: subscriptions,
         };
@@ -892,7 +892,7 @@ impl Render for QueryDoc {
         let results = self.render_results(window, cx);
         let form = (!self.params.read(cx).is_empty()).then(|| self.params.clone());
         let editor = v_flex().size_full().child(
-            div().id(ui::id("editor")).flex_1().min_h_0().child(
+            div().id(ui::id("editor")).test_support().flex_1().min_h_0().child(
                 Editor::new(&self.editor)
                     .appearance(false)
                     .aria_label("SQL")
@@ -916,21 +916,20 @@ impl Render for QueryDoc {
             .child(self.render_toolbar(narrow, cx))
             // The values have their own place: the SQL may be only a few lines high.
             .children(form)
-            .child(div().flex_1().min_h_0().overflow_hidden().map(|area| {
-                match results {
-                    None => area.child(editor),
-                    Some(results) => area.child(
-                        v_resizable("query-panes")
-                            .with_state(&self.panes)
-                            .child(
-                                resizable_panel()
-                                    .size(rem * least.2)
-                                    .size_range(rem * least.0..rem * 80.)
-                                    .child(editor),
-                            )
-                            .child(resizable_panel().size_range(rem * least.1..rem * 200.).child(results)),
-                    ),
-                }
+            .child(div().flex_1().min_h_0().overflow_hidden().map(|area| match results {
+                None => area.child(editor),
+                Some(results) => area.child(self.split.show(
+                    Span {
+                        first: least.2,
+                        range: least.0..80.,
+                        share: 0.5,
+                        rest: least.1,
+                    },
+                    editor,
+                    results,
+                    window,
+                    cx,
+                )),
             }))
             .children(self.render_transaction(window, cx))
     }

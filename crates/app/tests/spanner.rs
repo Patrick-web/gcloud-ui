@@ -6,7 +6,7 @@ use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext, Window};
-use support::{Ui, settings_for};
+use support::{Edge, Ui, settings_for};
 
 const PROD: &str = fakecloud::PROD;
 const STAGING: &str = fakecloud::STAGING;
@@ -830,6 +830,41 @@ fn panel(ui: &mut Ui) -> Vec<String> {
     })
 }
 
+#[gpui_kit::test]
+fn the_row_panel_keeps_the_width_it_was_given_also_with_larger_text(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    customer(&mut ui);
+    let (before, _) = ui.in_text_sizes("row-panel");
+    ui.drag_edge("row-panel", Edge::Left, -70.);
+    let (wide, _) = ui.in_text_sizes("row-panel");
+    assert!(wide > before + 3., "{before} {wide}");
+    ui.press("cmd-=");
+    let (larger, _) = ui.in_text_sizes("row-panel");
+    assert!((larger - wide).abs() < 0.2, "{wide} {larger}");
+    // Closed and opened again it is as wide.
+    ui.press("space");
+    assert!(ui.find("row-panel").is_none());
+    ui.press("space");
+    let (again, _) = ui.in_text_sizes("row-panel");
+    assert!((again - wide).abs() < 0.2, "{wide} {again}");
+}
+
+#[gpui_kit::test]
+fn the_sql_keeps_the_height_it_was_given_also_with_larger_text(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-t");
+    ui.input("SELECT 42");
+    ui.press("cmd-enter");
+    ui.until_label("42");
+    let (_, before) = ui.in_text_sizes("editor");
+    ui.drag_edge("editor", Edge::Bottom, 60.);
+    let (_, high) = ui.in_text_sizes("editor");
+    assert!(high > before + 3., "{before} {high}");
+    ui.press("cmd-=");
+    let (_, larger) = ui.in_text_sizes("editor");
+    assert!((larger - high).abs() < 0.2, "{high} {larger}");
+}
+
 /// Opens the row panel on the second customer, who has an address and tags.
 fn customer(ui: &mut Ui) {
     open_table(ui, "Customers");
@@ -1539,6 +1574,8 @@ fn queries_run_while_the_schema_is_not_there(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("orders/ddl", FaultKind::Forbidden));
     let mut ui = Ui::start(with_database(PROD, "commerce-main", "orders"), None, fake, cx);
+    // Before that the app looks who is signed in, and there is nowhere to write.
+    ui.until_label("New query");
     ui.press("cmd-t");
     ui.input("SELECT 5 AS five");
     ui.press("cmd-enter");
@@ -4234,14 +4271,15 @@ fn a_refresh_keeps_the_place_and_the_rows(cx: &mut TestAppContext) {
         let status = status(ui).replace(',', "");
         status.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0)
     };
-    for _ in 0..200 {
-        if held(&mut ui) >= 400 {
-            break;
-        }
+    // Each time at the end the next 100 rows are asked for.
+    for more in [200, 300, 400] {
         ui.press("cmd-down");
-        ui.settle();
+        ui.until("the next rows", |w, _| {
+            let status = w.find("grid-status").label().unwrap_or_default().replace(',', "");
+            let held = status.split(' ').next().and_then(|n| n.parse::<usize>().ok());
+            held.is_some_and(|n| n >= more)
+        });
     }
-    ui.settle();
     let rows = held(&mut ui);
     assert!(rows >= 400, "{rows}");
     ui.press("cmd-c");

@@ -14,25 +14,28 @@ use super::{Common, DocEvent};
 use crate::state::AppState;
 use crate::tools::PathPart;
 use crate::ui::prompt::{self, Confirm};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::split::{Span, Split};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, notice, states};
 use cloud_core::console;
 use cloud_core::format::short_name;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::PopupMenuItem;
-use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, Role, ScrollHandle, Subscription,
-    TestSupportExt as _, Window, div, rems,
+    TestSupportExt as _, Window, div,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
+
+/// A longer name of a tab is cut.
+const TAB: Pixels = gpui_kit::px(260.);
 
 const ID: &str = "spanner";
 
@@ -71,9 +74,7 @@ pub struct SpannerView {
     picker: Option<Entity<Picker>>,
     /// Made when a tab is first looked at, then kept.
     pages: HashMap<u64, (Page, Subscription)>,
-    panes: Entity<ResizableState>,
-    /// The text size that the panes were laid out for.
-    rem: Pixels,
+    split: Split,
     strip: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -105,6 +106,14 @@ impl SpannerView {
                 this.save(cx);
             }),
         ];
+        let view = cx.weak_entity();
+        let split = Split::left("panes", cx).keep(move |width, cx| {
+            view.update(cx, |this, cx| {
+                this.memory.explorer_width = width;
+                this.save(cx);
+            })
+            .ok();
+        });
         let mut this = Self {
             common,
             memory,
@@ -112,8 +121,7 @@ impl SpannerView {
             explorer: None,
             picker: None,
             pages: HashMap::new(),
-            panes: cx.new(|_| ResizableState::default()),
-            rem: window.rem_size(),
+            split,
             strip: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
@@ -811,7 +819,7 @@ impl SpannerView {
             TabBar::new("documents")
                 .folder()
                 .menu(many)
-                .max_width(gpui_kit::px(260.))
+                .max_width(TAB)
                 .track_scroll(&self.strip)
                 .selected_index(tabs.active_index())
                 .children(children.collect::<Vec<_>>())
@@ -940,7 +948,7 @@ impl Render for SpannerView {
                 .child(
                     div()
                         .w_full()
-                        .max_w(rems(44.))
+                        .max_w(width::LAYER)
                         .px(space::LG)
                         .flex_1()
                         .min_h_0()
@@ -966,36 +974,13 @@ impl Render for SpannerView {
         let Some(explorer) = self.explorer.clone().filter(|_| self.memory.explorer) else {
             return root.child(work);
         };
-        let rem = window.rem_size();
-        if rem != self.rem {
-            // The panes keep pixels, and larger text needs a wider list.
-            self.rem = rem;
-            self.panes = cx.new(|_| ResizableState::default());
-        }
-        let room = window.viewport_size().width / rem;
-        let view = cx.entity().downgrade();
-        root.child(
-            h_resizable("panes")
-                .with_state(&self.panes)
-                .child(
-                    resizable_panel()
-                        .fixed()
-                        // The list leaves most of a small window to the work.
-                        .size(rems(self.memory.explorer_width.min((room * 0.36).max(14.))).to_pixels(rem))
-                        .size_range(rems(14.).to_pixels(rem)..rems(32.).to_pixels(rem))
-                        .child(explorer),
-                )
-                .child(resizable_panel().child(work))
-                .on_resize(move |state, window, cx| {
-                    let Some(width) = state.read(cx).sizes().first().map(|w| *w / window.rem_size()) else {
-                        return;
-                    };
-                    view.update(cx, |this, cx| {
-                        this.memory.explorer_width = width;
-                        this.save(cx);
-                    })
-                    .ok();
-                }),
-        )
+        let span = Span {
+            first: self.memory.explorer_width,
+            range: 14.0..32.,
+            // The list leaves most of a small window to the work.
+            share: 0.36,
+            rest: 7.,
+        };
+        root.child(self.split.show(span, explorer, work, window, cx))
     }
 }

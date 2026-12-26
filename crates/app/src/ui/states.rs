@@ -16,6 +16,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, relative};
 use time::OffsetDateTime;
 
+/// Looks old, but stays readable: what was here before, while the new is on its way.
+pub fn dimmed<E: Styled>(place: E, old: bool) -> E {
+    match old {
+        true => place.opacity(0.55),
+        false => place,
+    }
+}
+
 /// Placeholder rows in the shape of what is coming.
 pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
     v_flex()
