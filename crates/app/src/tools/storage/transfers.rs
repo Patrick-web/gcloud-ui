@@ -4,9 +4,11 @@
 use super::ask::typed_for;
 use super::catalog::{Catalog, api};
 use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, is_folder, is_left, keep_both, there_now};
+use super::undo::Undo;
 use super::upload::some_names;
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::controls::Tone;
 use crate::ui::prompt::Confirm;
 use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::tokens::{TextStyle as _, height, space};
@@ -29,6 +31,7 @@ use gpui_kit::{
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -81,6 +84,9 @@ struct Job {
     speed: Speed,
     began: Instant,
     outcome: Outcome,
+    /// When its first file can have gone.
+    since: OffsetDateTime,
+    undo: Option<Rc<Undo>>,
     /// The files that need a decision are listed.
     open: bool,
     activity: Option<u64>,
@@ -106,7 +112,21 @@ impl Job {
         Numbers::of(&self.meter)
     }
 
+    fn undo(&self) -> Option<&Rc<Undo>> {
+        self.undo.as_ref().filter(|u| self.stage.is_over() && u.is_open())
+    }
+
     fn text(&self) -> String {
+        let said = self.result();
+        match self.undo() {
+            // The title says it already.
+            Some(undo) if said == "Done" => undo.text(),
+            Some(undo) => format!("{said}. {}", undo.text()),
+            None => said,
+        }
+    }
+
+    fn result(&self) -> String {
         let n = self.numbers();
         if !self.stage.is_over() && self.meter.held.load(Relaxed) {
             return "Waits for your answer".into();
@@ -143,6 +163,32 @@ impl Transfers {
             window: window.window_handle(),
             ticking: None,
         }
+    }
+
+    pub(super) fn project(&self) -> &str {
+        &self.project
+    }
+
+    /// It is being restored, so nothing of it is left to bring back.
+    pub(super) fn forget(&mut self, undo: &Rc<Undo>) {
+        let same = |j: &&mut Job| j.undo.as_ref().is_some_and(|u| Rc::ptr_eq(u, undo));
+        if let Some(job) = self.jobs.iter_mut().find(same) {
+            job.undo = None;
+            job.outcome.removed.clear();
+        }
+    }
+
+    /// What a job deleted can come back, as far as the bucket keeps it.
+    fn may_undo(&mut self, id: u64, cx: &mut Context<Self>) {
+        let about = self.about(id, cx);
+        let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) else {
+            return;
+        };
+        let removed = &job.outcome.removed;
+        let name = removed.first().map(|(at, _)| at.bucket.clone()).unwrap_or_default();
+        let whole = job.stage == Stage::Ended && job.outcome.is_clean() && job.outcome.done == removed.len();
+        let what = whole.then_some(job.what.as_str());
+        job.undo = Undo::of(removed, what, self.catalog.read(cx).bucket(&name), job.since, about);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -193,6 +239,8 @@ impl Transfers {
             speed: Speed::default(),
             began: Instant::now(),
             outcome: Outcome::default(),
+            since: OffsetDateTime::now_utc(),
+            undo: None,
             open: false,
             activity: None,
             task: None,
@@ -277,6 +325,10 @@ impl Transfers {
         job.task = None;
         job.outcome.add(job.meter.report(), n.bytes_done);
         job.outcome.error = error;
+        self.may_undo(id, cx);
+        let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) else {
+            return;
+        };
         job.open = !job.outcome.is_clean() && job.outcome.error.is_none();
         if let Some(a) = job.activity.take() {
             AppState::end_activity(cx, a);
@@ -292,20 +344,29 @@ impl Transfers {
             self.jobs.retain(|j| j.id != id);
         } else if !on_screen {
             // Nobody sees the strip.
-            let text = match clean {
-                true => job.title(),
-                false => format!("{}: {}", job.title(), job.text()),
+            let undo = job.undo().cloned();
+            let text = match (clean, &undo) {
+                (true, None) => job.title(),
+                (true, Some(undo)) => format!("{}. {}", job.title(), undo.text()),
+                (false, _) => format!("{}: {}", job.title(), job.text()),
             };
             let text = match AppState::settings(cx).last_project.as_ref() == Some(&self.project) {
                 true => text,
                 false => format!("{text}. In {}", self.project),
             };
-            let (window, about) = (self.window, self.about(id, cx));
+            let (window, about, view) = (self.window, self.about(id, cx), cx.entity());
             cx.defer(move |cx| {
                 window
-                    .update(cx, |_, window, cx| match clean {
-                        true => notice::done(text, window, cx),
-                        false => notice::important_about(about, text, window, cx),
+                    .update(cx, |_, window, cx| match (undo, clean) {
+                        (Some(undo), _) => {
+                            let tone = if clean { Tone::Good } else { Tone::Warning };
+                            let run = move |window: &mut Window, cx: &mut App| {
+                                view.update(cx, |this, cx| this.undo(undo.clone(), window, cx));
+                            };
+                            notice::offer(about, (tone, text), ("Restore", run), window, cx);
+                        }
+                        (None, true) => notice::done(text, window, cx),
+                        (None, false) => notice::important_about(about, text, window, cx),
                     })
                     .ok();
             });
@@ -344,6 +405,7 @@ impl Transfers {
                 AppState::end_activity(cx, a);
             }
         }
+        self.may_undo(id, cx);
         self.tell(id, cx);
         cx.notify();
     }
@@ -690,7 +752,12 @@ impl Transfers {
             line.child(self.button("stop-transfer", job, "Cancel", cx, |t, id, _, cx| t.stop(id, cx)))
         } else {
             let o = &job.outcome;
-            line.when(!o.existing.is_empty(), |row| {
+            line.when_some(job.undo().cloned(), |row, undo| {
+                row.child(self.button("undo", job, "Restore", cx, move |t, _, window, cx| {
+                    t.undo(undo.clone(), window, cx)
+                }))
+            })
+            .when(!o.existing.is_empty(), |row| {
                 row.when(!o.existing.iter().all(is_folder), |row| {
                     row.child(self.button("replace", job, "Replace", cx, Self::ask_replace))
                 })

@@ -154,6 +154,7 @@ All sizes are written in rem in the code.
 - One that needs no answer goes after 5 seconds. That time waits while the pointer or the keyboard is there, or another app is in front.
 - Every one has a cross that is always in sight. Its button stands below the text.
 - Option+T goes to the messages and back, Up and Down go between them, and Escape closes one. After the last one the keyboard is where it was.
+- What can be taken back offers it in the message and where the work is shown: "Deleted 2 files. Can be restored until 2 Jan 2027, 14:05", with "Restore". One click does it.
 - They lie above a dialog and below an open menu.
 
 **Failures.** In the place where the result would be: what is wrong in plain words, what to do, a button that does it when we can, then Google's own text to copy.

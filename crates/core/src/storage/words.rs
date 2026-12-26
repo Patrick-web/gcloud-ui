@@ -1,8 +1,10 @@
 //! Settings of a bucket, said in words.
 
 use super::{Bucket, Object};
-use crate::format::{bytes, count, plural};
+use crate::format::{at_time, bytes, count, plural};
 use serde_json::Value;
+use std::time::Duration;
+use time::{OffsetDateTime, UtcOffset};
 
 /// Regions as they are written everywhere else, such as europe-west1. EU and US stay large.
 pub fn location(name: &str) -> String {
@@ -166,6 +168,41 @@ pub fn after_delete(bucket: &Bucket, files: usize) -> String {
     }
 }
 
+/// How files that were just deleted are kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept {
+    Versions,
+    Until(OffsetDateTime),
+}
+
+impl Kept {
+    /// Nothing when they are gone for good, or when nobody knows.
+    pub fn of(bucket: Option<&Bucket>, deleted: OffsetDateTime) -> Option<Self> {
+        let bucket = bucket?;
+        match (
+            bucket.versioning.enabled,
+            bucket.soft_delete_policy.retention_duration_seconds,
+        ) {
+            (true, _) => Some(Kept::Versions),
+            (false, 0) => None,
+            (false, n) => Some(Kept::Until(deleted + Duration::from_secs(n))),
+        }
+    }
+
+    pub fn is_over(self, now: OffsetDateTime) -> bool {
+        matches!(self, Kept::Until(t) if t <= now)
+    }
+
+    /// "Can be restored until 2 Jan 2027, 14:05".
+    pub fn text(self, files: usize, zone: UtcOffset) -> String {
+        match (self, files) {
+            (Kept::Versions, 1) => "Kept as an older version".into(),
+            (Kept::Versions, _) => "Kept as older versions".into(),
+            (Kept::Until(t), _) => format!("Can be restored until {}", at_time(t, zone)),
+        }
+    }
+}
+
 /// What becomes of files that others take the place of. The bucket may be unknown.
 pub fn after_replace(bucket: Option<&Bucket>, files: usize) -> String {
     let (are, they) = match files {
@@ -324,6 +361,24 @@ mod tests {
         assert_eq!(after_delete(&b, 1), "It can be restored for 7 days.");
         b.versioning.enabled = true;
         assert!(after_delete(&b, 1).contains("old versions"));
+    }
+
+    #[test]
+    fn it_says_until_when_deleted_files_are_kept() {
+        let now = crate::format::parse_time("2026-12-26T14:05:00Z").unwrap();
+        let mut b = Bucket::default();
+        assert_eq!(Kept::of(None, now), None);
+        assert_eq!(Kept::of(Some(&b), now), None);
+        b.soft_delete_policy.retention_duration_seconds = 604_800;
+        let kept = Kept::of(Some(&b), now).unwrap();
+        assert_eq!(kept.text(2, UtcOffset::UTC), "Can be restored until 2 Jan 2027, 14:05");
+        assert!(!kept.is_over(now + Duration::from_secs(604_799)));
+        assert!(kept.is_over(now + Duration::from_secs(604_800)));
+        b.versioning.enabled = true;
+        let kept = Kept::of(Some(&b), now).unwrap();
+        assert_eq!(kept.text(1, UtcOffset::UTC), "Kept as an older version");
+        assert_eq!(kept.text(2, UtcOffset::UTC), "Kept as older versions");
+        assert!(!kept.is_over(now + Duration::from_secs(604_800)));
     }
 
     #[test]

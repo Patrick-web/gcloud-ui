@@ -198,6 +198,8 @@ pub struct Outcome {
     pub bytes: u64,
     pub failed: Vec<(Work, CloudError)>,
     pub existing: Vec<Existing>,
+    /// What a delete took so far.
+    pub removed: Vec<(At, Object)>,
     /// It could not even begin.
     pub error: Option<CloudError>,
 }
@@ -208,6 +210,7 @@ impl Outcome {
         self.bytes += bytes + report.copied_before;
         self.failed.extend(report.failed);
         self.existing.extend(report.existing);
+        self.removed.extend(report.removed);
         // They come in the order in which they ended.
         self.failed.sort_by(|a, b| a.0.name().cmp(b.0.name()));
         self.existing.sort_by(|a, b| a.work.name().cmp(b.work.name()));

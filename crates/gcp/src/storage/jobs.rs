@@ -222,6 +222,8 @@ pub struct Report {
     pub copied_before: u64,
     pub failed: Vec<(Work, CloudError)>,
     pub existing: Vec<Existing>,
+    /// The live files that were deleted, so that exactly these can come back.
+    pub removed: Vec<(At, Object)>,
 }
 
 /// Read by the interface while the job runs.
@@ -313,6 +315,11 @@ pub async fn run(
                     report.done += 1;
                     if let Work::Finish { object, .. } = &w {
                         report.copied_before += object.size;
+                    }
+                    if let Work::Delete { at, object } = w
+                        && object.is_live()
+                    {
+                        report.removed.push((at, object));
                     }
                     meter.files_done.fetch_add(1, Relaxed);
                     return;

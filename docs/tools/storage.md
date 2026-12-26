@@ -27,7 +27,7 @@ A page with all buckets, and a page for one bucket. The path at the top leads fr
   - *Settings*: location, class, versioning, soft delete, lifecycle rules in words, labels, CORS, retention.
   - *Access*: who has which role, with public access marked.
 - **Details** (right of the files, Space or Enter on a file): *Preview*, *Details* (metadata and editing) and *Versions*. Up and Down go to the next file while it is open. Preview can fill the window.
-- **Transfers** (a strip at the bottom, only when there is something in it): every upload, download, copy, move and delete with its progress, Cancel, and what failed.
+- **Transfers** (a strip at the bottom, only when there is something in it): every upload, download, copy, move and delete with its progress, Cancel, and what failed. After a delete it says until when the files are kept, with Restore.
 
 ### Two layouts considered
 
@@ -73,6 +73,7 @@ With files selected, the toolbar shows how many, and what can be done with them.
 | Delete | Counts what is inside, with the size, and says whether it can come back: "Old versions stay", "Can be restored for 7 days", or "This cannot be undone". Only what was counted is deleted. In production the name has to be typed |
 | Edit metadata or settings | Shows old and new values side by side. If someone changed it meanwhile, nothing is saved and it says so |
 | Restore | Shows which version comes back, and that the current one stays as an older version, or is replaced |
+| Restore, right after a delete | Asks nothing: exactly the files of that delete come back. A name that exists again is left alone, and the strip asks what to do with it. Offered in the strip, and in the message when another screen is open, but never for something gone for good |
 
 All of these need editing to be switched on. Looking, downloading and making a link do not.
 

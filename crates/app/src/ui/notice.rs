@@ -384,6 +384,20 @@ pub fn done_with(
     new.push(window, cx);
 }
 
+/// How something went that can still be taken back, until `settled` is called for what it is about.
+pub fn offer(
+    about: SharedString,
+    (tone, text): (Tone, String),
+    (label, run): (&'static str, impl Fn(&mut Window, &mut App) + 'static),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let mut new = New::plain(tone, text.into()).stays();
+    new.about = Some(about);
+    new.action = Some((label.into(), Rc::new(run)));
+    new.push(window, cx);
+}
+
 /// Why the last command did nothing. Goes away by itself.
 pub fn warn(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
     New::plain(Tone::Warning, text.into()).push(window, cx);

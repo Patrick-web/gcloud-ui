@@ -1,0 +1,41 @@
+# Restore after a delete: in the strip, after a part failed, and in the message on another screen.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-invoices-eu/2026/
+key enter
+!until 10 label:"summary.csv"
+wait 300
+click role:Row label:"summary.csv"
+key cmd-backspace
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+!until 10 id:ask-ok
+wait 500
+click id:ask-ok
+!until 10 id:undo-1
+wait 400
+!photo storage/undo-strip
+!fault DELETE forbidden 1
+click role:Row label:"02/"
+key cmd-backspace
+!until 10 id:ask-ok
+wait 800
+click id:ask-ok
+!until 10 id:undo-2
+wait 400
+!photo storage/undo-part
+!faults
+!fault DELETE slow=3000 1
+click role:Row label:"03/"
+key cmd-backspace
+!until 10 id:ask-ok
+wait 800
+click id:ask-ok
+wait 500
+key cmd-1
+!until 15 id:notice-action
+wait 600
+!photo storage/undo-message

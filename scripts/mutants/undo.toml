@@ -1,0 +1,54 @@
+# Breaks in restoring what a delete just took. The tests have to notice every one.
+
+[[mutant]]
+file = "crates/app/src/tools/storage/undo.rs"
+find = '''Kept::Until(_) => object.soft_delete_time = deleted.clone(),'''
+replace = '''Kept::Until(_) => object.time_deleted = deleted.clone(),'''
+tests = ["deleted_files_come_back_from_the_strip_with_one_click"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/undo.rs"
+find = '''Kept::Versions => object.time_deleted = deleted.clone(),'''
+replace = '''Kept::Versions => object.soft_delete_time = deleted.clone(),'''
+tests = ["an_older_version_comes_back_from_the_strip"]
+
+[[mutant]]
+file = "crates/core/src/storage/words.rs"
+find = '''(false, 0) => None,'''
+replace = '''(false, 0) => Some(Kept::Versions),'''
+package = "gcloud-ui"
+tests = ["nothing_is_offered_for_a_file_that_is_gone_for_good"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/undo.rs"
+find = '''        self.forget(&undo);
+'''
+replace = ''''''
+tests = ["a_delete_that_partly_worked_brings_back_what_it_took"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/undo.rs"
+find = '''if !questions::may_change(self.project(), again, window, cx) {'''
+replace = '''if !questions::may_change(self.project(), again, window, cx) && false {'''
+tests = ["restoring_asks_first_when_editing_was_switched_off"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''notice::offer(about, (tone, text), ("Restore", run), window, cx);'''
+replace = '''let _ = (&about, &text, tone, run);'''
+tests = ["deleted_files_come_back_from_the_message_in_another_project"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/jobs.rs"
+find = '''self.removed.extend(report.removed);'''
+replace = '''self.removed = report.removed.into_iter().take(1).collect();'''
+tests = ["deleted_files_come_back_from_the_strip_with_one_click"]
+
+[[mutant]]
+file = "crates/gcp/src/storage/mod.rs"
+find = '''            .query("generation", generation.to_string())
+            .query("ifGenerationMatch", over.unwrap_or(0).to_string());'''
+replace = '''            .query("generation", generation.to_string());
+        let _ = over;'''
+package = "gcloud-ui"
+tests = ["restoring_never_replaces_a_newer_file_without_a_question"]

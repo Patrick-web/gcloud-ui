@@ -3733,3 +3733,161 @@ fn the_columns_stay_while_one_looks_for_a_bucket(cx: &mut TestAppContext) {
     ui.settle();
     assert_eq!(place(&mut ui), before);
 }
+
+// Restore after a delete
+
+/// What the line in the strip says about the newest job.
+fn strip(ui: &mut Ui, id: &str) -> String {
+    ui.find(id)
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn delete(ui: &mut Ui, name: &str) {
+    select(ui, name);
+    ui.press("cmd-backspace");
+    ready(ui, "ready to delete");
+    submit(ui);
+    over(ui);
+}
+
+#[gpui_kit::test]
+fn deleted_files_come_back_from_the_strip_with_one_click(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    let before = ui.fake.names(INVOICES, "2026/01/");
+    delete(&mut ui, "summary.csv");
+    ui.until_text("Deleted summary.csv");
+    delete(&mut ui, "01/");
+    ui.until_text("Deleted 01");
+    ui.until_label("Restore");
+    let says = strip(&mut ui, "transfer-2");
+    assert!(says.contains("Can be restored until "), "{says}");
+    assert!(ui.fake.names(INVOICES, "2026/01/").is_empty());
+
+    ui.click_label("Restore");
+    ui.until_text("Restored 01");
+    assert!(ui.find("confirm-ok").is_none(), "nothing is asked");
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/"), before);
+    assert!(
+        ui.fake.content(INVOICES, "2026/summary.csv").is_none(),
+        "only what this delete took"
+    );
+    ui.settle();
+    assert!(!ui.labels().iter().any(|l| l == "Restore"), "a restore offers none");
+}
+
+#[gpui_kit::test]
+fn an_older_version_comes_back_from_the_strip(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    let before = ui.fake.content(MEDIA, "robots.txt");
+    delete(&mut ui, "robots.txt");
+    ui.until_label("Restore");
+    let says = strip(&mut ui, "transfer-1");
+    assert!(says.contains("Kept as an older version"), "{says}");
+    ui.click_label("Restore");
+    ui.until_text("Restored robots.txt");
+    assert_eq!(ui.fake.content(MEDIA, "robots.txt"), before);
+}
+
+#[gpui_kit::test]
+fn nothing_is_offered_for_a_file_that_is_gone_for_good(cx: &mut TestAppContext) {
+    let mut ui = folder(RAW, "", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    ui.fake.put(RAW, "a-note.txt", "text/plain", "hello");
+    ui.press("cmd-r");
+    ui.until_label("a-note.txt");
+    delete(&mut ui, "a-note.txt");
+    ui.until_text("Deleted a-note.txt");
+    let says = strip(&mut ui, "transfer-1");
+    assert!(!says.contains("restored") && !says.contains("Kept"), "{says}");
+    assert!(!ui.labels().iter().any(|l| l == "Restore"));
+}
+
+#[gpui_kit::test]
+fn a_delete_that_partly_worked_brings_back_what_it_took(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    let before = ui.fake.names(INVOICES, "2026/01/");
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    delete(&mut ui, "01/");
+    ui.until_text("Deleted 23 files");
+    ui.until_text("1 failed");
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/").len(), 1);
+    ui.click_label("Restore");
+    ui.until_text("Restored 23 files");
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/"), before);
+    // It has been used, and what failed can still be tried.
+    ui.settle();
+    assert!(!ui.labels().iter().any(|l| l == "Restore"));
+    ui.click_label("Try again");
+    ui.until_label("Restore");
+    ui.click_label("Restore");
+    ui.until_text("Restored 1 file");
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/"), before);
+    let again = ui.labels().into_iter().find(|l| l.contains("already"));
+    assert_eq!(again, None, "what came back before is not tried again");
+}
+
+#[gpui_kit::test]
+fn restoring_never_replaces_a_newer_file_without_a_question(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    delete(&mut ui, "summary.csv");
+    ui.until_label("Restore");
+    ui.fake.put(INVOICES, "2026/summary.csv", "text/csv", "newer");
+    ui.click_label("Restore");
+    ui.until_text("1 name exists already, and was left alone");
+    assert_eq!(
+        ui.fake.content(INVOICES, "2026/summary.csv").as_deref(),
+        Some(&b"newer"[..])
+    );
+    ui.click_label("Replace");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+#[gpui_kit::test]
+fn deleted_files_come_back_from_the_message_in_another_project(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    let before = ui.fake.names(INVOICES, "2026/01/");
+    // Long enough to be in the other project before it ends, also on a busy machine.
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Slow(4000)).times(1));
+    delete(&mut ui, "01/");
+    ui.until_text("Deleting 01");
+    ui.press("cmd-p");
+    ui.input(STAGING);
+    ui.press("enter");
+    ui.until_text("Deleted 01. Can be restored until ");
+    ui.until_text("In northwind-prod-4481");
+    assert!(ui.fake.names(INVOICES, "2026/01/").is_empty());
+    ui.click("notice-action");
+    ui.until_text("Restored 01");
+    assert_eq!(ui.fake.names(INVOICES, "2026/01/"), before);
+    assert!(ui.find("confirm-ok").is_none(), "nothing is asked");
+}
+
+#[gpui_kit::test]
+fn restoring_asks_first_when_editing_was_switched_off(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    delete(&mut ui, "summary.csv");
+    ui.until_label("Restore");
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, false));
+    ui.settle();
+    ui.click_label("Restore");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_none());
+    ui.click_label("Switch editing on");
+    ui.until_text("Restored summary.csv");
+    assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_some());
+}

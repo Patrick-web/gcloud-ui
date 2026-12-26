@@ -47,9 +47,11 @@ pub fn parse_time(rfc3339: &str) -> Option<OffsetDateTime> {
 
 /// `24 Dec 2026, 08:03`, in the given offset.
 pub fn date_time(rfc3339: &str, offset: UtcOffset) -> String {
-    let Some(t) = parse_time(rfc3339) else {
-        return rfc3339.to_string();
-    };
+    parse_time(rfc3339).map_or_else(|| rfc3339.to_string(), |t| at_time(t, offset))
+}
+
+/// The same, of a time that was calculated.
+pub fn at_time(t: OffsetDateTime, offset: UtcOffset) -> String {
     let t = t.to_offset(offset);
     format!(
         "{} {} {}, {:02}:{:02}",

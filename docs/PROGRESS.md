@@ -19,7 +19,8 @@
 5. Done: the last round on Bridge. The user then decided for the Phosphor two-tone icons, and all icons were switched. App tests and lint passed; the full check (`scripts/check.sh`) was skipped after this change, as the user asked.
 6. Now: five parts that the user chose on Bridge from the Supabase ideas. Each has its own commit. The independent reviews come after all five, by a fresh agent.
    - Done: the messages in the corner form a deck.
-   - Next: Restore after deleting files; two buttons in the header; second pages in the command palette; a picture of the schema.
+   - Done: Restore after deleting files, in the strip and in the message.
+   - Next: two buttons in the header; second pages in the command palette; a picture of the schema.
 7. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
@@ -87,6 +88,8 @@
 53. The messages are a list of our own instead of the one of the toolkit, because that one tells nobody its order, its count or whether it is open. The deck, the count and the keyboard need all three.
 54. Only the same message without a button counts up ("2 times"). Two with a button stay apart, or one of the two buttons would be lost.
 55. An open menu lies above the messages, so that a menu in the corner can be clicked. A dialog lies below them.
+56. Restore after a delete stands in the strip of Cloud Storage. The message in the corner has it only when another screen is open, so the same button is never on the screen twice.
+57. When a Restore is cancelled half-way, the rest is no longer offered in the strip. Those files are in the Deleted view, as before.
 
 ## Open problems
 
