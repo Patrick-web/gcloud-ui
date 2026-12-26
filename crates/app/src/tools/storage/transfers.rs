@@ -1,12 +1,19 @@
 //! Every upload, download, copy, move and delete of one project, and the strip that shows them.
 //! They go on while other folders, tools and projects are looked at.
 
-use super::catalog::api;
+use super::ask::typed_for;
+use super::catalog::{Catalog, api};
 use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, keep_both};
+use super::upload::some_names;
+use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::prompt::Confirm;
+use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::{self, notice};
 use cloud_core::CloudError;
 use cloud_core::format::plural;
+use cloud_core::storage::place::leaf;
+use cloud_core::storage::words;
 use cloud_gcp::storage::jobs::{Meter, Work, run};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -15,7 +22,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, EventEmitter, Role, SharedString, Task, TestSupportExt as _, Window, div, rems,
+    AnyWindowHandle, App, Context, Entity, EventEmitter, Role, SharedString, Task, TestSupportExt as _, Window, div,
+    rems,
 };
 use std::future::Future;
 use std::path::PathBuf;
@@ -26,7 +34,11 @@ use std::time::{Duration, Instant};
 
 pub enum TransfersEvent {
     /// Files of these buckets may be other ones now.
-    Changed(Vec<String>),
+    Changed {
+        buckets: Vec<String>,
+        /// The selected files went, or have these names now.
+        gone: Option<Vec<String>>,
+    },
 }
 
 type Prepare = Pin<Box<dyn Future<Output = Result<Vec<Work>, CloudError>> + Send>>;
@@ -39,6 +51,8 @@ pub struct Order {
     /// Lists the files first, counting them in the meter.
     pub prepare: Box<dyn FnOnce(Arc<Meter>) -> Prepare>,
     pub buckets: Vec<String>,
+    /// The new names of renamed rows.
+    pub becomes: Vec<String>,
     /// Shown in the Finder, or opened, when all of it worked.
     pub folder: Option<PathBuf>,
     /// Allow overwriting names that already exist.
@@ -50,6 +64,7 @@ struct Job {
     verb: Verb,
     what: String,
     buckets: Vec<String>,
+    becomes: Vec<String>,
     folder: Option<PathBuf>,
     stage: Stage,
     meter: Arc<Meter>,
@@ -73,7 +88,7 @@ impl Job {
             self.stage.is_over(),
             self.outcome.is_clean() && self.stage == Stage::Ended,
         ) {
-            (true, false) => self.what.clone(),
+            (true, false) => format!("{} {}", self.verb.plain(), self.what),
             _ => format!("{verb} {}", self.what),
         }
     }
@@ -89,6 +104,7 @@ impl Job {
             Stage::Counting => format!("{} found so far", plural(n.files, "file", "files")),
             Stage::Running => n.progress(self.speed.now()),
             Stage::Stopped => self.outcome.summary(self.verb, true),
+            Stage::Ended if self.outcome.is_clean() => self.outcome.amount(&self.what),
             Stage::Ended => self.outcome.summary(self.verb, false),
         }
     }
@@ -98,6 +114,7 @@ pub struct Transfers {
     project: String,
     jobs: Vec<Job>,
     next: u64,
+    catalog: Entity<Catalog>,
     window: AnyWindowHandle,
     ticking: Option<Task<()>>,
 }
@@ -105,11 +122,12 @@ pub struct Transfers {
 impl EventEmitter<TransfersEvent> for Transfers {}
 
 impl Transfers {
-    pub fn new(project: String, window: &Window) -> Self {
+    pub fn new(project: String, catalog: Entity<Catalog>, window: &Window) -> Self {
         Self {
             project,
             jobs: vec![],
             next: 1,
+            catalog,
             window: window.window_handle(),
             ticking: None,
         }
@@ -138,6 +156,7 @@ impl Transfers {
             verb: order.verb,
             what: order.what,
             buckets: order.buckets,
+            becomes: order.becomes,
             folder: order.folder,
             stage: Stage::Counting,
             meter: Arc::default(),
@@ -264,7 +283,11 @@ impl Transfers {
     fn tell(&self, id: u64, cx: &mut Context<Self>) {
         let job = self.jobs.iter().find(|j| j.id == id && j.verb.changes());
         if let Some(job) = job {
-            cx.emit(TransfersEvent::Changed(job.buckets.clone()));
+            let gone = matches!(job.verb, Verb::Delete | Verb::Move | Verb::Rename);
+            cx.emit(TransfersEvent::Changed {
+                buckets: job.buckets.clone(),
+                gone: gone.then(|| job.becomes.clone()),
+            });
         }
     }
 
@@ -296,6 +319,91 @@ impl Transfers {
             job.open = false;
         }
         self.go(id, Box::new(move |_| Box::pin(async move { Ok(work) })), replace, cx);
+    }
+
+    /// True when this job may go on now. It only began while editing was on.
+    fn may_go_on(
+        &self,
+        id: u64,
+        again: impl Fn(&mut Self, u64, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.jobs.iter().any(|j| j.id == id && j.verb.changes()) {
+            return true;
+        }
+        let view = cx.weak_entity();
+        let again = move |window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| again(this, id, window, cx)).ok();
+        };
+        questions::may_change(&self.project, again, window, cx)
+    }
+
+    /// Files on this Mac are replaced at once, as the strip names them. In a bucket it asks first.
+    fn ask_replace(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.may_go_on(id, Self::ask_replace, window, cx) {
+            return;
+        }
+        let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
+            return;
+        };
+        let work = &job.outcome.existing;
+        let Some(bucket) = work.first().and_then(|w| w.into_bucket()) else {
+            self.existing(id, true, cx);
+            return;
+        };
+        let known = self.catalog.read(cx).bucket(bucket);
+        let after = words::after_replace(known, work.len());
+        let names: Vec<String> = work.iter().map(Work::goes_to).collect();
+        let what = match &names[..] {
+            [one] => leaf(one).to_string(),
+            all => plural(all.len() as i128, "file", "files"),
+        };
+        let is_final = words::is_final(known);
+        let production = AppState::settings(cx).is_production(&self.project);
+        let mut question = Confirm::new(format!("Replace {what}?"), "Replace").code(some_names(names.iter()));
+        question = match is_final {
+            true => question.danger().warning(after),
+            false => question.text(after),
+        };
+        if is_final && production {
+            question = question.typed(typed_for(bucket, &names));
+        }
+        let view = cx.weak_entity();
+        let done = move |_: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.existing(id, true, cx)).ok();
+        };
+        question.ask(done, window, cx);
+    }
+
+    fn ask_again(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        // Switching editing on says nothing about these files: then they are named once more.
+        if self.may_go_on(id, Self::ask_once_more, window, cx) {
+            self.try_failed(id, cx);
+        }
+    }
+
+    fn ask_once_more(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
+            return;
+        };
+        let names: Vec<String> = job.outcome.failed.iter().map(|(w, _)| w.goes_to()).collect();
+        let verb = job.verb.plain();
+        let action = verb.split(' ').next().unwrap_or(verb);
+        let files = plural(names.len() as i128, "file", "files");
+        let mut question = Confirm::new(format!("{verb} {files}?"), action).code(some_names(names.iter()));
+        if job.verb == Verb::Delete {
+            question = question.danger();
+            let bucket = job.buckets.first().map_or("", String::as_str);
+            if AppState::settings(cx).is_production(&self.project) {
+                question = question.typed(typed_for(bucket, &names));
+            }
+        }
+        let view = cx.weak_entity();
+        let done = move |_: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.try_failed(id, cx)).ok();
+        };
+        question.ask(done, window, cx);
     }
 
     fn try_failed(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -346,14 +454,14 @@ impl Transfers {
         job: &Job,
         label: &'static str,
         cx: &mut Context<Self>,
-        run: impl Fn(&mut Self, u64, &mut Context<Self>) + 'static,
+        run: impl Fn(&mut Self, u64, &mut Window, &mut Context<Self>) + 'static,
     ) -> Button {
         let id = job.id;
         Button::new(ui::id(format!("{name}-{id}")))
             .small()
             .outline()
             .label(label)
-            .on_click(cx.listener(move |this, _, _, cx| run(this, id, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| run(this, id, window, cx)))
     }
 
     fn render_job(&self, job: &Job, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -368,6 +476,12 @@ impl Transfers {
         };
         let text = job.text();
         let title = job.title();
+        let short = {
+            let mut wide = measure(&theme.font_family, TEXT, cx);
+            let mut buffer = [0; 4];
+            // Measured a little narrow: the title is bolder.
+            middle(&title, 32., |c| wide(c.encode_utf8(&mut buffer)) * 1.06)
+        };
         let label = format!("{title}: {text}");
         let line = h_flex()
             .id(ui::id(format!("transfer-{}", job.id)))
@@ -390,10 +504,10 @@ impl Transfers {
             .child(
                 div()
                     .min_w_0()
-                    .max_w(rems(24.))
+                    .max_w(rems(33.))
                     .truncate()
                     .font_weight(gpui_kit::FontWeight::MEDIUM)
-                    .child(title.clone()),
+                    .child(short),
             )
             .when(job.stage == Stage::Running, |row| {
                 let part = job.numbers().part() * 100.;
@@ -407,29 +521,32 @@ impl Transfers {
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    // What happened is worth more than the end of a long title.
+                    .min_w(rems(10.))
                     .truncate()
                     .font_features(ui::tabular())
                     .text_color(muted)
                     .child(text),
             );
         let line = if !over {
-            line.child(self.button("stop-transfer", job, "Cancel", cx, Self::stop))
+            line.child(self.button("stop-transfer", job, "Cancel", cx, |t, id, _, cx| t.stop(id, cx)))
         } else {
             let o = &job.outcome;
             line.when(!o.existing.is_empty(), |row| {
-                row.child(self.button("replace", job, "Replace", cx, |t, id, cx| t.existing(id, true, cx)))
+                row.child(self.button("replace", job, "Replace", cx, Self::ask_replace))
                     .when(job.verb == Verb::Download, |row| {
-                        row.child(self.button("keep-both", job, "Keep both", cx, |t, id, cx| t.existing(id, false, cx)))
+                        row.child(self.button("keep-both", job, "Keep both", cx, |t, id, _, cx| {
+                            t.existing(id, false, cx)
+                        }))
                     })
-                    .child(self.button("skip", job, "Skip", cx, Self::skip))
+                    .child(self.button("skip", job, "Skip", cx, |t, id, _, cx| t.skip(id, cx)))
             })
             .when(!o.failed.is_empty(), |row| {
                 let label = match o.failed.len() {
                     1 => "Try again",
                     _ => "Try these again",
                 };
-                row.child(self.button("try-failed", job, label, cx, Self::try_failed))
+                row.child(self.button("try-failed", job, label, cx, Self::ask_again))
             })
             .when(!o.failed.is_empty() || !o.existing.is_empty(), |row| {
                 let (label, icon) = match job.open {
@@ -487,7 +604,12 @@ impl Transfers {
         let all = job.outcome.lines();
         let more = all.len().saturating_sub(MOST);
         let whole: String = all.iter().map(|(n, why)| format!("{n}\t{why}\n")).collect();
-        let row = |i: usize, name: String, why: String| {
+        let mut wide = measure(&cx.theme().font_family, TEXT, cx);
+        let mut fits = |name: &str| {
+            let mut buffer = [0; 4];
+            middle(name, 28., |c| wide(c.encode_utf8(&mut buffer)))
+        };
+        let mut row = |i: usize, name: String, why: String| {
             h_flex()
                 .id(ui::id(format!("transfer-file-{i}")))
                 .test_support()
@@ -495,7 +617,14 @@ impl Transfers {
                 .aria_label(format!("{name}: {why}"))
                 .items_start()
                 .gap_3()
-                .child(div().min_w_0().flex_shrink_0().max_w(rems(24.)).truncate().child(name))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_shrink_0()
+                        .max_w(rems(28.5))
+                        .truncate()
+                        .child(fits(&name)),
+                )
                 .child(div().flex_1().min_w_0().text_color(muted).child(why))
         };
         h_flex()

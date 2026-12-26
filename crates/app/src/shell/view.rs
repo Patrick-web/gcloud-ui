@@ -159,7 +159,7 @@ impl Shell {
         on::<OpenPalette>(window, cx, Self::open_palette);
         on::<SwitchProject>(window, cx, Self::open_switcher);
         on::<OpenSettings>(window, cx, |_, window, cx| settings_view::open(window, cx));
-        on::<ShowShortcuts>(window, cx, |_, window, cx| shortcuts::open(window, cx));
+        on::<ShowShortcuts>(window, cx, |s, window, cx| shortcuts::open(s.state.tool, window, cx));
         on::<Quit>(window, cx, Self::quit);
         on::<ZoomIn>(window, cx, |s, _, cx| s.zoom(Some(1), cx));
         on::<ZoomOut>(window, cx, |s, _, cx| s.zoom(Some(-1), cx));
@@ -387,6 +387,8 @@ impl Shell {
 
     /// Creates the current tool for the current project the first time it is needed.
     fn open_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // What a tool holds messages above goes with it.
+        crate::ui::notice::lift(gpui_kit::px(0.), cx);
         if let Some(key) = self.current_key() {
             self.open_one(key, window, cx);
         }

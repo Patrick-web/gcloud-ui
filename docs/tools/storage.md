@@ -126,12 +126,12 @@ The kind comes from the content type, or from the name when the type says nothin
 
 | Risk | Cost | Answer |
 |---|---|---|
-| A folder is deleted that holds more than expected | Data loss | Counted first, the name typed in production, and only what was counted goes |
-| An upload or a copy replaces a file | Data loss | Every write says "only if it does not exist". Replacing is a choice of its own |
+| A folder is deleted that holds more than expected | Data loss | Counted first, the name of the folder typed in production, and only what was counted goes |
+| An upload or a copy replaces a file | Data loss | Every write says "only if it does not exist". Replacing is a choice of its own: in a bucket it asks first, says whether the old file can come back, and in production wants the name typed when it cannot. Editing has to be on for it, also when it was switched off after the upload |
 | A move is interrupted | Files missing or double | Each file is copied, checked, then removed. Never the other way round |
 | A damaged download is used | Wrong data | The checksum is compared; the file gets its name only after that |
 | A link is shared for too long | Data leak | One hour is the default, the end is shown as a date |
-| A public bucket is not noticed | Data leak | A mark beside the bucket's name and in Access |
+| A public bucket is not noticed | Data leak | A mark in the list of buckets without opening them, beside the bucket's name, and in Access. The list looks up who has access only for the buckets on screen that allow public access at all |
 | Two people edit the same metadata | A lost change | Saved only if nothing changed since it was read |
 
 ## Left out, and why

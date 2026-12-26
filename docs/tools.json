@@ -2181,6 +2181,7 @@
      "evidence": [
       "test:every_change_asks_to_switch_editing_on_first",
       "test:settings_are_only_changed_when_editing_is_on",
+      "test:replace_and_try_again_need_editing_to_be_on",
       "screen:docs/screens/storage/copy-ready-light-1440.png"
      ]
     },
@@ -2495,6 +2496,68 @@
      "passes": true,
      "evidence": [
       "test:a_bucket_that_charges_the_reader_works_and_says_who_pays"
+     ]
+    },
+    {
+     "id": "A106",
+     "text": "Replacing a file in a bucket asks first, says where it is and whether the old one can come back; for good in production, its name is typed",
+     "passes": true,
+     "evidence": [
+      "test:replacing_a_file_says_first_what_is_lost",
+      "screen:docs/screens/storage/replace-question-light-1440.png"
+     ]
+    },
+    {
+     "id": "A107",
+     "text": "A public bucket is marked in the list before it is opened",
+     "passes": true,
+     "evidence": [
+      "test:a_public_bucket_is_marked_in_the_list_before_it_is_opened",
+      "screen:docs/screens/storage/bucket-light-1440.png"
+     ]
+    },
+    {
+     "id": "A108",
+     "text": "In a search below the folder, results are told apart by the end of their folder",
+     "passes": true,
+     "evidence": [
+      "test:a_long_way_keeps_its_end",
+      "screen:docs/screens/storage/search-below-light-1440.png"
+     ]
+    },
+    {
+     "id": "A109",
+     "text": "Messages never lie over the buttons of the transfer strip",
+     "passes": true,
+     "evidence": [
+      "test:messages_stay_clear_of_the_buttons_of_the_strip",
+      "screen:docs/screens/storage/strip-and-message-light-1000.png"
+     ]
+    },
+    {
+     "id": "A110",
+     "text": "The menus of files show the keys of each action",
+     "passes": true,
+     "evidence": [
+      "test:every_action_on_a_file_is_in_its_menu_by_mouse_and_by_key",
+      "screen:docs/screens/storage/row-menu-light-1440.png"
+     ]
+    },
+    {
+     "id": "A111",
+     "text": "The selection follows a renamed file, and stays near what was deleted",
+     "passes": true,
+     "evidence": [
+      "test:the_selection_follows_a_rename_and_stays_near_a_delete"
+     ]
+    },
+    {
+     "id": "A112",
+     "text": "Switching editing on goes on with what was asked for",
+     "passes": true,
+     "evidence": [
+      "test:uploading_needs_editing_and_says_what_goes_where",
+      "test:deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"
      ]
     }
    ]

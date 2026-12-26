@@ -3,9 +3,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::{Notification, NotificationType};
-use gpui_kit::component::{Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, Theme, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{App, Pixels, Role, SharedString, TestSupportExt as _, Window, div, px};
 use std::rc::Rc;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -13,6 +13,19 @@ type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Without the kit's own message, whose empty line would push the text below its icon.
 fn plain(kind: NotificationType) -> Notification {
     Notification::new().with_type(kind)
+}
+
+/// Above the bars at the bottom of every window.
+pub fn floor(font_size: f32) -> Pixels {
+    px(font_size * 5.)
+}
+
+/// Messages stay above something as high as this, such as a strip with buttons.
+pub fn lift(by: Pixels, cx: &mut App) {
+    let floor = floor(cx.theme().font_size.as_f32());
+    if (cx.theme().notification.margins.bottom - floor - by).abs() > px(0.5) {
+        cx.defer(move |cx| Theme::update(cx, |theme| theme.notification.margins.bottom = floor + by));
+    }
 }
 
 fn push(

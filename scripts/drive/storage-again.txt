@@ -1,0 +1,83 @@
+# What the first review asked for: replacing, marks, search below, menus with keys.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!pick notes.txt=mine
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-data-lake-raw/
+key enter
+!until 10 label:"models/"
+wait 300
+key cmd-shift-f
+type part-0
+!until 10 id:files-loaded
+wait 900
+!photo storage/search-below
+key escape
+wait 400
+key cmd-f
+type gs://northwind-media-assets/photos/pier.jpg
+key enter
+!until 10 label:"pier.jpg"
+wait 600
+key shift-f10
+wait 400
+!photo storage/row-menu
+key escape
+wait 200
+click id:more-actions
+wait 400
+!photo storage/more-menu
+key escape
+wait 200
+key cmd-f
+type nothing like this
+wait 900
+!photo storage/nothing-found
+key escape
+wait 300
+key cmd-/
+wait 400
+!photo storage/shortcuts
+key escape
+wait 300
+key cmd-shift-e
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 400
+key cmd-f
+type gs://northwind-data-lake-raw/models/
+key enter
+!until 10 label:"berth-forecast.bin"
+wait 300
+key cmd-u
+!until 10 id:confirm-ok
+click id:confirm-ok
+wait 1500
+key cmd-u
+!until 10 id:confirm-ok
+click id:confirm-ok
+!until 10 label:"Replace"
+wait 600
+key escape
+key f2
+wait 300
+key escape
+wait 300
+!photo storage/strip-and-message
+click label:"Replace"
+!until 10 id:confirm-ok
+wait 300
+!photo storage/replace-question
+click id:confirm-cancel
+wait 400
+resize 1000 700
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 500
+!snap storage/small-150-production

@@ -7,7 +7,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -307,9 +306,7 @@ impl TableDelegate for Things {
         let colour = i.tone.colour(cx);
         h_flex()
             .id("cell")
-            .when_some(i.exact.clone(), |c, exact| {
-                c.tooltip(move |window, cx| Tooltip::new(exact.clone()).build(window, cx))
-            })
+            .when_some(i.exact.clone(), |c, exact| c.tooltip(ui::tip(exact)))
             .size_full()
             .min_w_0()
             .px_2()

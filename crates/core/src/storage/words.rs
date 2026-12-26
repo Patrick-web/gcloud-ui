@@ -157,6 +157,38 @@ pub fn after_delete(bucket: &Bucket) -> String {
     }
 }
 
+/// What becomes of files that others take the place of. The bucket may be unknown.
+pub fn after_replace(bucket: Option<&Bucket>, files: usize) -> String {
+    let (are, they) = match files {
+        1 => ("The file that is there now", "It"),
+        _ => ("The files that are there now", "They"),
+    };
+    let s = if files == 1 { "s" } else { "" };
+    let last = if files == 1 {
+        "an older version"
+    } else {
+        "older versions"
+    };
+    match bucket.map(|b| (b.versioning.enabled, b.soft_delete_policy.retention_duration_seconds)) {
+        Some((true, _)) => format!("{are} stay{s} as {last}."),
+        Some((false, 0)) => format!(
+            "{are} go{} for good. This cannot be undone: the bucket keeps no old versions.",
+            if files == 1 { "es" } else { "" }
+        ),
+        Some((false, n)) => format!(
+            "{are} go{} away. {they} can be restored for {}.",
+            if files == 1 { "es" } else { "" },
+            seconds(n)
+        ),
+        None => format!("{are} may go for good: the settings of this bucket are not known."),
+    }
+}
+
+/// Whether a file that is replaced or deleted is gone for good, as far as one can tell.
+pub fn is_final(bucket: Option<&Bucket>) -> bool {
+    bucket.is_none_or(|b| !b.versioning.enabled && b.soft_delete_policy.retention_duration_seconds == 0)
+}
+
 /// Whether a version that is removed on purpose can come back.
 pub fn after_version_delete(bucket: &Bucket) -> String {
     match bucket.soft_delete_policy.retention_duration_seconds {

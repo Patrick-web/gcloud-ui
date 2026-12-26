@@ -93,8 +93,8 @@ impl StorageView {
             cx.new(|cx| About::new(catalog, cx))
         };
         let transfers = {
-            let project = project.clone();
-            cx.new(|_| Transfers::new(project, window))
+            let (project, catalog) = (project.clone(), catalog.clone());
+            cx.new(|_| Transfers::new(project, catalog, window))
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search this folder"));
         let subscriptions = vec![
@@ -328,6 +328,11 @@ impl StorageView {
                 self.fill_details(window, cx);
             }
             FilesEvent::Do(deed) => self.do_it(*deed, window, cx),
+            FilesEvent::ClearSearch => self.clear_search(window, cx),
+            FilesEvent::SearchDeeper => {
+                self.set_deep(true, window, cx);
+                self.focus_files(window, cx);
+            }
         }
         cx.notify();
     }
@@ -355,17 +360,19 @@ impl StorageView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let TransfersEvent::Changed(buckets) = event;
-        self.changed(buckets, window, cx);
+        let TransfersEvent::Changed { buckets, gone } = event;
+        self.changed(buckets, gone.clone(), window, cx);
     }
 
     /// Files of these buckets may be other ones: nothing old is shown for them.
-    fn changed(&mut self, buckets: &[String], _: &mut Window, cx: &mut Context<Self>) {
+    fn changed(&mut self, buckets: &[String], gone: Option<Vec<String>>, _: &mut Window, cx: &mut Context<Self>) {
         let here = buckets.contains(&self.spot(cx).place.bucket);
         self.files.update(cx, |f, cx| {
             f.forget_others();
-            if here {
-                f.reload(cx);
+            match gone {
+                Some(becomes) if here => f.reload_near(becomes, cx),
+                None if here => f.reload(cx),
+                _ => {}
             }
         });
         if here {
@@ -517,7 +524,8 @@ impl StorageView {
             notice::warn("Select one file to edit", window, cx);
             return;
         };
-        if !self.may_change(window, cx) {
+        let again = picked.clone();
+        if !self.may_change(move |v, w, cx| v.edit_details(again.clone(), w, cx), window, cx) {
             return;
         }
         let view = cx.weak_entity();
@@ -525,8 +533,10 @@ impl StorageView {
         let name = cloud_core::storage::place::leaf(&object.name).to_string();
         let done = move |_: Subject, window: &mut Window, cx: &mut App| {
             notice::done(format!("Saved {name}"), window, cx);
-            view.update(cx, |this, cx| this.changed(std::slice::from_ref(&bucket), window, cx))
-                .ok();
+            view.update(cx, |this, cx| {
+                this.changed(std::slice::from_ref(&bucket), None, window, cx)
+            })
+            .ok();
         };
         Edit::open(self.at(cx), Subject::File(object.into()), done, window, cx);
     }
@@ -540,7 +550,8 @@ impl StorageView {
             notice::warn("Restore deleted files first", window, cx);
             return;
         }
-        if !self.may_change(window, cx) {
+        let again = picked.clone();
+        if !self.may_change(move |v, w, cx| v.ask(kind, again.clone(), w, cx), window, cx) {
             return;
         }
         let req = ask::Request {
@@ -826,6 +837,7 @@ impl StorageView {
                 .disabled(!on)
         };
         let view = cx.entity();
+        let keys = self.files.focus_handle(cx);
         let arrow = |id: &'static str, icon, label: &'static str, on: bool| {
             Button::new(id)
                 .ghost()
@@ -894,15 +906,20 @@ impl StorageView {
                         .tooltip("More actions for the selected rows")
                         .disabled(picked.is_empty())
                         .dropdown_menu(move |menu, _, _| {
+                            // Some keys only work in the list, so they are looked up there.
+                            let menu = menu.action_context(keys.clone());
                             let mut first = true;
                             DEEDS.iter().filter(|d| (d.fits)(&picked)).fold(menu, |menu, d| {
                                 let (view, deed) = (view.clone(), d.deed);
                                 let menu = if d.part && !first { menu.separator() } else { menu };
                                 first = false;
                                 menu.item(
-                                    PopupMenuItem::new(d.label).icon(d.icon).on_click(move |_, window, cx| {
-                                        view.update(cx, |v, cx| v.do_it(deed, window, cx))
-                                    }),
+                                    PopupMenuItem::new(d.label)
+                                        .icon(d.icon)
+                                        .when_some(deed.action(), PopupMenuItem::action)
+                                        .on_click(move |_, window, cx| {
+                                            view.update(cx, |v, cx| v.do_it(deed, window, cx))
+                                        }),
                                 )
                             })
                         }),
@@ -1057,6 +1074,18 @@ impl Render for StorageView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let transfers = Some(self.transfers.clone()).filter(|t| !t.read(cx).is_empty());
         let panes = self.render_panes(window, cx);
+        if transfers.is_none() {
+            notice::lift(gpui_kit::px(0.), cx);
+        }
+        // Messages stay clear of the strip, whose buttons ask something.
+        let transfers = transfers.map(|t| {
+            let measured = gpui_kit::canvas(|b, _, cx| notice::lift(b.size.height, cx), |_, _, _, _| {});
+            div()
+                .relative()
+                .flex_none()
+                .child(measured.absolute().size_full())
+                .child(t)
+        });
         v_flex()
             .id("storage")
             .key_context("Storage")

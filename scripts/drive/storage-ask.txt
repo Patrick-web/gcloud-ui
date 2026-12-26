@@ -13,9 +13,7 @@ wait 300
 key alt-cmd-c
 !until 10 label:"Switch editing on"
 click label:"Switch editing on"
-wait 300
-# Copy dialog (same place refused).
-key alt-cmd-c
+# Then the question about the copy comes by itself (same place refused).
 !until 10 id:ask-ok
 wait 200
 !photo storage/copy-same-place

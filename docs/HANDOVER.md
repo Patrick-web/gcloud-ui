@@ -3,7 +3,7 @@
 ## TL;DR
 
 - The app shell and the Spanner tool are finished and passed their independent reviews.
-- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven. It had no independent review yet.
+- Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven. Its first independent review found two ways to change production without a question; both are fixed, and a second review is next.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Foundation | Finished | `docs/reviews/foundation-3.md`, all seven scores 4 | `docs/screens/foundation/` |
 | Spanner | Finished | `docs/reviews/spanner-4.md`, all seven scores 4 | `docs/screens/spanner/` |
-| Cloud Storage | Step 6 of 7, waits for its first review | none yet | `docs/screens/storage/toolbar-light-1440.png` |
+| Cloud Storage | Step 6 of 7, waits for its second review | `docs/reviews/storage-1.md`, Safety 2, the others 4 | `docs/screens/storage/toolbar-light-1440.png` |
 
 ## Next steps for Cloud Storage, in order
 
@@ -57,7 +57,7 @@ Nothing open.
 
 Nothing open.
 
-### Cloud Storage: 105 of 105 recorded as passing
+### Cloud Storage: 112 of 112 recorded as passing
 
 Nothing open.
 

@@ -1,8 +1,10 @@
 //! What can be done with the selected rows: one list for the toolbar, the menu, the keys and Cmd+K.
 
+use super::actions::*;
 use cloud_core::storage::Object;
 use cloud_core::storage::place::leaf;
 use cloud_core::storage::words::things;
+use gpui_kit::Action;
 use gpui_kit::assets::IconName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +28,30 @@ pub enum Deed {
     Delete,
 }
 
+impl Deed {
+    /// Its command, by which a menu finds the keys.
+    pub fn action(self) -> Option<Box<dyn Action>> {
+        Some(match self {
+            Deed::Open => Box::new(OpenCursor),
+            Deed::Download => Box::new(Download),
+            Deed::DownloadTo => Box::new(DownloadTo),
+            Deed::CopyAddress => Box::new(CopyAddress),
+            Deed::MakeLink => Box::new(MakeLink),
+            Deed::CopyTo => Box::new(CopyTo),
+            Deed::MoveTo => Box::new(MoveTo),
+            Deed::Rename => Box::new(Rename),
+            Deed::EditDetails => Box::new(EditDetails),
+            Deed::Delete => Box::new(Delete),
+            Deed::OpenElsewhere
+            | Deed::CopyPublic
+            | Deed::ChangeClass
+            | Deed::Measure
+            | Deed::Restore
+            | Deed::DeleteVersion => return None,
+        })
+    }
+}
+
 /// The rows that something is done with.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Picked {
@@ -33,6 +59,8 @@ pub struct Picked {
     pub files: Vec<Object>,
     /// Rows of deleted files.
     pub deleted: bool,
+    /// Of a bucket that nobody outside can ever read.
+    pub private: bool,
 }
 
 impl Picked {
@@ -142,7 +170,7 @@ pub const DEEDS: &[About] = &[
         "Copy the public address",
         IconName::Globe,
         None,
-        |p| p.is_live() && p.one_file().is_some(),
+        |p| p.is_live() && p.one_file().is_some() && !p.private,
     ),
     a(
         Deed::MakeLink,

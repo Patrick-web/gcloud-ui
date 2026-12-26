@@ -26,6 +26,21 @@ pub enum Verb {
 }
 
 impl Verb {
+    /// As it is asked for: "Copy".
+    pub fn plain(self) -> &'static str {
+        match self {
+            Verb::Download => "Download",
+            Verb::Open => "Open",
+            Verb::Upload => "Upload",
+            Verb::Copy => "Copy",
+            Verb::Move => "Move",
+            Verb::Rename => "Rename",
+            Verb::Delete => "Delete",
+            Verb::Class => "Change class of",
+            Verb::Restore => "Restore",
+        }
+    }
+
     pub fn doing(self) -> &'static str {
         match self {
             Verb::Download => "Downloading",
@@ -203,6 +218,17 @@ impl Outcome {
     pub fn trouble(&self) -> Option<&CloudError> {
         let all = self.error.iter().chain(self.failed.iter().map(|(_, e)| e));
         all.into_iter().find(|e| e.is_login() || e.kind == ErrorKind::Offline)
+    }
+
+    /// All of it went well, and the title says what: how much it was, unless `said` tells that already.
+    pub fn amount(&self, said: &str) -> String {
+        let files = plural(self.done as i128, "file", "files");
+        match (self.bytes, said.starts_with(&files)) {
+            (0, false) => files,
+            (0, true) => "Done".into(),
+            (b, false) => words::amount(self.done, b),
+            (b, true) => bytes(b),
+        }
     }
 
     /// "Downloaded 212 files, 1.9 GB. 2 failed".

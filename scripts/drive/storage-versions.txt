@@ -25,8 +25,6 @@ wait 200
 click id:version-restore
 !until 10 label:"Switch editing on"
 click label:"Switch editing on"
-wait 400
-click id:version-restore
 !until 10 id:confirm-ok
 wait 300
 !photo storage/version-restore

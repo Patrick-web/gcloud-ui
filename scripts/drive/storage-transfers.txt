@@ -32,8 +32,6 @@ wait 300
 key cmd-u
 !until 10 label:"Switch editing on"
 click label:"Switch editing on"
-wait 400
-key cmd-u
 !until 10 id:confirm-ok
 !photo storage/upload-question
 click id:confirm-ok

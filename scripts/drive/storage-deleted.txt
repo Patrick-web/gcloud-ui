@@ -15,13 +15,11 @@ click role:Row label:"01/"
 key cmd-backspace
 !until 10 label:"Switch editing on"
 click label:"Switch editing on"
-wait 400
-key cmd-backspace
 !until 10 id:ask-typed
 wait 300
-type northwind-invoices-eu
+type 01
 click id:ask-ok
-!until 10 label:"Deleted 01: Deleted 24 files"
+!until 10 label:"Deleted 01: 24 files"
 click id:deleted
 !until 10 label:"01/"
 wait 300

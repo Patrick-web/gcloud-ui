@@ -102,19 +102,15 @@ tests = ['deleting_counts_first_warns_properly_and_deletes_only_what_was_counted
 [[mutant]]
 file = "crates/app/src/tools/storage/view.rs"
 find = '''
-        if !self.may_change(window, cx) {
-            return;
-        }
-        let req'''
-replace = '''
-        let req'''
+        if !self.may_change(move |v, w, cx| v.ask(kind, again.clone(), w, cx), window, cx) {'''
+replace = '''        if { let _ = &again; false } {'''
 tests = ['files_and_folders_are_copied_and_the_same_place_is_refused', 'deleting_counts_first_warns_properly_and_deletes_only_what_was_counted']
 
 # Editing metadata.
 [[mutant]]
 file = "crates/app/src/tools/storage/edit.rs"
-find = '''            if input.read(cx).value().trim() == old {'''
-replace = '''            if input.read(cx).value().trim() != "x" {'''
+find = '''            if control.value(cx).trim() == old.value {'''
+replace = '''            if control.value(cx).trim() != "x" {'''
 tests = ["metadata_changed_by_somebody_else_is_shown_and_not_overwritten"]
 
 [[mutant]]
@@ -128,8 +124,8 @@ tests = ["metadata_changed_by_somebody_else_is_shown_and_not_overwritten"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/edit.rs"
-find = '''        if old != new {'''
-replace = '''        if old != new && *label != "Caching" {'''
+find = '''        if field.value != new {'''
+replace = '''        if field.value != new && field.label != "Caching" {'''
 tests = ["metadata_is_edited_with_old_and_new_shown_first"]
 
 # Links and who can open a file.
@@ -208,8 +204,9 @@ tests = ["a_lifecycle_rule_is_added_after_saying_what_it_deletes"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/manage.rs"
-find = '''        self.may_change(window, cx).then_some(b)'''
-replace = '''        Some(b)'''
+find = '''        self.may_change(again, window, cx).then_some(b)'''
+replace = '''        { let _ = (again, window, cx); }
+        Some(b)'''
 tests = ["settings_are_only_changed_when_editing_is_on"]
 
 [[mutant]]
@@ -241,3 +238,81 @@ file = "crates/app/src/tools/storage/view.rs"
 find = '''            Some(o) => console::storage_object(&self.project, &place.bucket, &o.name),'''
 replace = '''            Some(_) => console::storage_folder(&self.project, &place.bucket, &place.folder),'''
 tests = ["the_console_link_opens_the_same_bucket_folder_or_file"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''        questions::may_change(&self.project, again, window, cx)'''
+replace = '''        { let _ = (again, window, cx); true }'''
+tests = ["replace_and_try_again_need_editing_to_be_on"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''        if is_final && production {'''
+replace = '''        if false && is_final && production {'''
+tests = ["replacing_a_file_says_first_what_is_lost"]
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''                window.defer(cx, move |window, cx| then(window, cx));'''
+replace = '''                let _ = then;'''
+tests = ["uploading_needs_editing_and_says_what_goes_where"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''        1 => picked.name(),'''
+replace = '''        1 => bucket.to_string(),'''
+tests = ["deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/buckets.rs"
+find = '''catalog.update(cx, |c, cx| c.check(&seen, cx))'''
+replace = '''{ let _ = (&catalog, &seen, cx); }'''
+tests = ["a_public_bucket_is_marked_in_the_list_before_it_is_opened"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/buckets.rs"
+find = '''            self.scroll.scroll_to_item(c, ScrollStrategy::Center);'''
+replace = '''            let _ = c;'''
+tests = ["the_open_bucket_is_in_view_after_a_restart"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''        self.near = self.table.read(cx).delegate().selected.first().copied();'''
+replace = ''''''
+tests = ["the_selection_follows_a_rename_and_stays_near_a_delete"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''        (self.want, self.hunt) = (becomes, false);'''
+replace = '''        let _ = becomes;'''
+tests = ["the_selection_follows_a_rename_and_stays_near_a_delete"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''t.scroll_to_row(row.unwrap_or(0), cx)'''
+replace = '''{ let _ = (t, cx, row); }'''
+tests = ["a_new_order_shows_the_selected_row_or_the_start"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/deeds.rs"
+find = '''p.one_file().is_some() && !p.private'''
+replace = '''p.one_file().is_some()'''
+tests = ["the_public_address_is_offered_only_where_it_can_work"]
+
+[[mutant]]
+file = "crates/app/src/shell/shortcuts.rs"
+find = '''here.chain(SHORTCUTS).chain(others)'''
+replace = '''SHORTCUTS.iter().chain(others).chain(here)'''
+tests = ["the_shortcut_list_starts_with_the_tool_in_use"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''notice::lift(b.size.height, cx)'''
+replace = '''{ let _ = (b, cx); }'''
+tests = ["messages_stay_clear_of_the_buttons_of_the_strip"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''                            .when(!deep, |row| {'''
+replace = '''                            .when(false && !deep, |row| {'''
+tests = ["a_search_that_finds_nothing_offers_what_to_do"]

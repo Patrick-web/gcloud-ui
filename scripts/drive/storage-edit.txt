@@ -12,8 +12,6 @@ wait 300
 key cmd-i
 !until 10 label:"Switch editing on"
 click label:"Switch editing on"
-wait 300
-key cmd-i
 !until 10 id:edit-save
 wait 200
 !photo storage/metadata-unchanged

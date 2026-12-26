@@ -17,10 +17,6 @@ wait 300
 click label:"Class, soft delete, public access and labels…"
 !until 10 label:"Switch editing on"
 click label:"Switch editing on"
-wait 400
-click id:change-bucket
-wait 200
-click label:"Class, soft delete, public access and labels…"
 !until 10 id:edit-choice-1
 click id:edit-choice-0
 wait 200

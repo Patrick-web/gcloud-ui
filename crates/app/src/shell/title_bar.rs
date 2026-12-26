@@ -5,6 +5,7 @@ use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::tools::TOOLS;
+use crate::ui::text::{TEXT, measure, middle};
 use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -60,10 +61,20 @@ impl Shell {
             waiting + window_buttons + 9.5 + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
         let left = (room - taken).max(4.);
         let shows_id = shows_name && left > 22.;
+        // Without room for both, the id: only that names one project for sure.
+        let only_id = shows_name && !shows_id && open;
+        let first = if only_id { project.as_deref() } else { name.as_deref() }.unwrap_or("Choose a project");
         let (name_width, id_width) = if shows_id {
             ((left * 0.55).min(24.), (left * 0.45).min(20.))
         } else {
             (left.min(28.), 0.)
+        };
+
+        let first = {
+            let mut wide = measure(&theme.font_family, TEXT, cx);
+            let mut buffer = [0; 4];
+            // The bold letters are a little wider than the measured ones.
+            middle(first, name_width, |c| wide(c.encode_utf8(&mut buffer)) * 1.06)
         };
 
         TitleBar::new()
@@ -100,7 +111,7 @@ impl Shell {
                                             .min_w_0()
                                             .truncate()
                                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child(fit(name.as_deref().unwrap_or("Choose a project"), name_width)),
+                                            .child(first),
                                     )
                                     .when(shows_id, |row| {
                                         row.child(

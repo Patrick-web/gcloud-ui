@@ -9,7 +9,8 @@ pub mod prompt;
 pub mod states;
 pub mod text;
 
-use gpui_kit::{App, ClickEvent, Context, SharedString, Window};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::{AnyView, App, AppContext as _, ClickEvent, Context, Empty, SharedString, Window};
 use std::rc::Rc;
 
 pub type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -35,6 +36,15 @@ pub fn local_offset() -> time::UtcOffset {
 
 pub fn copy(text: impl Into<String>, cx: &mut App) {
     cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.into()));
+}
+
+/// What a cell says in full. Nothing while a menu is open: the tip would lie over its first line.
+pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |window, cx| match window.context_stack().iter().any(|c| c.contains("PopupMenu")) {
+        true => cx.new(|_| Empty).into(),
+        false => Tooltip::new(text.clone()).build(window, cx),
+    }
 }
 
 pub fn id(name: impl Into<String>) -> SharedString {

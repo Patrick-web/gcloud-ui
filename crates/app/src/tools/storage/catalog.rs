@@ -6,9 +6,11 @@ use crate::state::AppState;
 use cloud_core::storage::{Bucket, Policy};
 use cloud_gcp::StorageApi;
 use cloud_gcp::storage::At;
-use gpui_kit::{App, Context};
+use futures::StreamExt as _;
+use gpui_kit::{App, Context, Task};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use time::OffsetDateTime;
 
 pub struct Catalog {
     project: String,
@@ -16,6 +18,9 @@ pub struct Catalog {
     /// Asked for one by one: newer than the list, or of another project.
     about: HashMap<String, Load<Bucket>>,
     access: HashMap<String, Load<Policy>>,
+    /// Buckets whose access was looked up for the list, so that nobody has to open them to know.
+    checked: HashSet<String>,
+    checks: Vec<Task<()>>,
     /// Buckets that said the one who asks has to pay, before the list told it.
     pays: HashSet<String>,
 }
@@ -31,6 +36,8 @@ impl Catalog {
             buckets: Load::default(),
             about: HashMap::new(),
             access: HashMap::new(),
+            checked: HashSet::new(),
+            checks: vec![],
             pays: HashSet::new(),
         };
         this.load_buckets(cx);
@@ -38,6 +45,8 @@ impl Catalog {
     }
 
     pub fn load_buckets(&mut self, cx: &mut Context<Self>) {
+        self.checked.clear();
+        self.checks.clear();
         let (api, project) = (api(cx), self.project.clone());
         load::start(self, cx, |v| &mut v.buckets, async move { api.buckets(&project).await });
     }
@@ -114,6 +123,46 @@ impl Catalog {
     pub fn is_public(&self, bucket: &str) -> bool {
         let policy = self.access.get(bucket).and_then(Load::get);
         policy.is_some_and(Policy::is_public)
+    }
+
+    /// Looks up who can read these buckets, a few at a time and without a word: a failure is told
+    /// on the page about access. One that prevents public access is never public.
+    pub fn check(&mut self, buckets: &[String], cx: &mut Context<Self>) {
+        const SIDE_BY_SIDE: usize = 4;
+        let open = |b: &Bucket| b.iam_configuration.public_access_prevention != "enforced";
+        let new: Vec<At> = buckets
+            .iter()
+            .filter(|b| !self.checked.contains(*b) && self.bucket(b).is_some_and(open))
+            .map(|b| self.at(b))
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        self.checked.extend(new.iter().map(|at| at.bucket.clone()));
+        let api = api(cx);
+        let call = AppState::cloud(cx).runtime.run(async move {
+            let ask = |at: At| {
+                let api = api.clone();
+                async move { (at.bucket.clone(), api.policy(&at).await) }
+            };
+            let answers = futures::stream::iter(new).map(ask).buffer_unordered(SIDE_BY_SIDE);
+            Ok(answers.collect::<Vec<_>>().await)
+        });
+        self.checks.push(cx.spawn(async move |this, cx| {
+            let answers = call.await.unwrap_or_default();
+            this.update(cx, |this, cx| {
+                for (bucket, answer) in answers {
+                    let load = this.access.entry(bucket).or_default();
+                    // The page about access asks for itself, and its answer is the better one.
+                    if let (Ok(policy), false) = (answer, load.value.is_busy()) {
+                        load.value.finish(Ok(policy));
+                        load.at = OffsetDateTime::now_utc();
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     pub fn is_busy(&self) -> bool {

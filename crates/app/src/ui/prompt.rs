@@ -235,6 +235,8 @@ impl Confirm {
                     })
                     .child(
                         v_flex()
+                            .flex_1()
+                            .min_w_0()
                             .children(
                                 self.warning
                                     .clone()

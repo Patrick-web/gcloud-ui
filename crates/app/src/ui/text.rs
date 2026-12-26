@@ -47,9 +47,31 @@ pub fn middle(text: &str, room: f32, mut width: impl FnMut(char) -> f32) -> Stri
     format!("{}…{}", &text[..start], &text[end..])
 }
 
+/// The text, or only its end after "…".
+pub fn end(text: &str, room: f32, mut width: impl FnMut(char) -> f32) -> String {
+    if text.chars().map(&mut width).sum::<f32>() <= room {
+        return text.to_string();
+    }
+    let mut left = room - width('…');
+    let fits = text.char_indices().rev().take_while(|(_, c)| {
+        left -= width(*c);
+        left >= 0.
+    });
+    let from = fits.last().map_or(text.len(), |(i, _)| i);
+    format!("…{}", &text[from..])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::middle;
+    use super::{end, middle};
+
+    #[test]
+    fn a_long_way_keeps_its_end() {
+        let one = |_| 1.;
+        assert_eq!(end("a/b/", 4., one), "a/b/");
+        assert_eq!(end("year=2026/day=03/", 8., one), "…day=03/");
+        assert_eq!(end("abc", 0.5, one), "…");
+    }
 
     #[test]
     fn a_long_name_keeps_its_start_and_its_end() {

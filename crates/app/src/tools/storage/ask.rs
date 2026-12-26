@@ -207,15 +207,28 @@ pub fn aims(kind: Kind, objects: &[Object], picked: &Picked, base: &str, to: &st
     }
 }
 
-/// The name that must be typed before deleting in a production project.
-pub fn typed_name(production: bool, bucket: &str, picked: &Picked) -> Option<String> {
+/// The name that must be typed before deleting in a production project: of the file, of the folder,
+/// or of the place that holds all of it.
+pub fn typed_name(production: bool, bucket: &str, base: &str, picked: &Picked) -> Option<String> {
     if !production {
         return None;
     }
-    match picked.one_file() {
-        Some(o) => Some(leaf(&o.name).to_string()),
-        None => Some(bucket.to_string()),
-    }
+    let one = match picked.len() {
+        1 => picked.name(),
+        _ => leaf(base).to_string(),
+    };
+    Some(one.trim_end_matches('/').to_string()).map(|n| if n.is_empty() { bucket.into() } else { n })
+}
+
+/// The same for files that are known by their whole gs:// addresses.
+pub fn typed_for(bucket: &str, addresses: &[String]) -> String {
+    let place = |a: &String| parent(a).to_string();
+    let word = match addresses {
+        [one] => leaf(one).to_string(),
+        [first, others @ ..] if others.iter().all(|a| place(a) == place(first)) => leaf(&place(first)).to_string(),
+        _ => bucket.to_string(),
+    };
+    word.trim_end_matches('/').to_string()
 }
 
 enum Counting {
@@ -307,7 +320,7 @@ impl Ask {
         let what = req.picked.name();
         let production = AppState::settings(cx).is_production(&req.project);
         let typed = match req.kind {
-            Kind::Delete => typed_name(production, &req.at.bucket, &req.picked),
+            Kind::Delete => typed_name(production, &req.at.bucket, &req.base, &req.picked),
             _ => None,
         };
         let bucket = req.catalog.read(cx).bucket(&req.at.bucket).cloned();
@@ -591,10 +604,15 @@ impl Ask {
                 (out, true)
             }
         };
+        let what = self.what.trim_end_matches('/');
         let order = Order {
             verb: self.kind.verb(),
-            what: self.what.trim_end_matches('/').to_string(),
+            what: match self.kind {
+                Kind::Copy | Kind::Move => format!("{what} to {}", self.target_value(cx).trim()),
+                _ => what.to_string(),
+            },
             buckets,
+            becomes: self.renamed(cx),
             folder: None,
             replace,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
@@ -604,6 +622,19 @@ impl Ask {
         window.defer(cx, move |_, cx| {
             transfers.update(cx, |t, cx| t.start(order, cx));
         });
+    }
+
+    /// The row that is there afterwards, when this gives one another name.
+    fn renamed(&self, cx: &App) -> Vec<String> {
+        if self.kind != Kind::Rename {
+            return vec![];
+        }
+        let name = self.target_value(cx).trim().to_string();
+        match (&self.picked.folders[..], self.picked.one_file()) {
+            ([folder], _) => vec![format!("{}{name}/", parent(folder))],
+            (_, Some(o)) => vec![format!("{}{name}", parent(&o.name))],
+            _ => vec![],
+        }
     }
 
     fn pick_bucket(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -948,7 +979,7 @@ mod tests {
         let picked = Picked {
             folders: vec![],
             files: vec![f.clone()],
-            deleted: false,
+            ..Picked::default()
         };
         assert_eq!(
             aims(
@@ -987,7 +1018,7 @@ mod tests {
         let picked = Picked {
             folders: vec!["docs/".into()],
             files: vec![],
-            deleted: false,
+            ..Picked::default()
         };
         assert_eq!(
             aims(Kind::Copy, &[a.clone(), b.clone()], &picked, "", "gs://media/docs/"),
@@ -1017,7 +1048,7 @@ mod tests {
         let one = Picked {
             folders: vec![],
             files: vec![f.clone()],
-            deleted: false,
+            ..Picked::default()
         };
         assert!(aims(Kind::Rename, std::slice::from_ref(&f), &one, "docs/", "x/y.pdf").is_err());
         assert!(aims(Kind::Rename, std::slice::from_ref(&f), &one, "docs/", "a.pdf").is_err());
@@ -1030,7 +1061,7 @@ mod tests {
         let folder = Picked {
             folders: vec!["a/docs/".into()],
             files: vec![],
-            deleted: false,
+            ..Picked::default()
         };
         let out = aims(Kind::Rename, &[d1, d2], &folder, "a/", "papers").unwrap();
         assert_eq!(
@@ -1045,16 +1076,29 @@ mod tests {
         let one = Picked {
             folders: vec![],
             files: vec![f.clone()],
-            deleted: false,
+            ..Picked::default()
         };
         let dir = Picked {
             folders: vec!["docs/".into()],
             files: vec![],
-            deleted: false,
+            ..Picked::default()
         };
-        assert_eq!(typed_name(false, "media", &one), None);
-        assert_eq!(typed_name(true, "media", &one), Some("a.pdf".into()));
-        assert_eq!(typed_name(true, "media", &dir), Some("media".into()));
+        assert_eq!(typed_name(false, "media", "", &one), None);
+        assert_eq!(typed_name(true, "media", "", &one), Some("a.pdf".into()));
+        // Each folder has its own word, and several rows take the one of the place they are in.
+        assert_eq!(typed_name(true, "media", "", &dir), Some("docs".into()));
+        let both = Picked {
+            folders: dir.folders.clone(),
+            files: one.files.clone(),
+            ..Picked::default()
+        };
+        assert_eq!(typed_name(true, "media", "a/b/", &both), Some("b".into()));
+        assert_eq!(typed_name(true, "media", "", &both), Some("media".into()));
+        let word = |all: &[&str]| typed_for("media", &all.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert_eq!(word(&["gs://media/a/b.txt"]), "b.txt");
+        assert_eq!(word(&["gs://media/a/b.txt", "gs://media/a/c.txt"]), "a");
+        assert_eq!(word(&["gs://media/b.txt", "gs://media/c.txt"]), "media");
+        assert_eq!(word(&["gs://media/a/b.txt", "gs://media/b/b.txt"]), "media");
         assert!(aims(Kind::Class, std::slice::from_ref(&f), &one, "docs/", "STANDARD").is_err());
         // Only what is not in that class yet is written again.
         let cold = obj("media", "docs/b.pdf", "NEARLINE");

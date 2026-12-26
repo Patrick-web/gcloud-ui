@@ -6,18 +6,18 @@ use super::deeds::{DEEDS, Deed, Picked};
 use super::reads::{self, Read};
 use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
-use crate::ui::text::{TEXT, measure, middle};
+use crate::ui::text::{TEXT, end, measure, middle};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::format::{bytes, date_time, parse_time, relative};
 use cloud_core::storage::kind::{Kind, kind};
+use cloud_core::storage::place::{leaf, parent};
 use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectionKey;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -35,6 +35,9 @@ pub enum FilesEvent {
     Do(Deed),
     /// The folder is loaded, or could not be.
     Loaded,
+    ClearSearch,
+    /// The same search in the folders below as well.
+    SearchDeeper,
 }
 
 enum Ask {
@@ -95,6 +98,8 @@ pub fn icon(k: Kind) -> IconName {
 struct Table {
     rows: Rows,
     deleted: bool,
+    /// The bucket prevents public access.
+    private: bool,
     chosen: HashMap<usize, f32>,
     /// The width of the table, in rems.
     room: f32,
@@ -119,15 +124,23 @@ impl Table {
         (self.room - others - 0.8).max(HEADS[0].width)
     }
 
-    /// The name, cut in the middle where it does not fit: its end says the most.
-    fn fitted(&mut self, name: &str, cx: &App) -> String {
+    /// The name, cut in the middle where it does not fit: its end says the most. A file of a folder
+    /// below is told apart by its folder, which gets a good part of the room and keeps its end.
+    fn fitted(&mut self, path: &str, cx: &App) -> (String, String) {
         let room = self.width(0) - 2.4;
         let mut one = measure(&cx.theme().font_family, TEXT, cx);
         let mut buffer = [0; 4];
         let letters = &mut self.letters;
-        middle(name, room, |c| {
-            *letters.entry(c).or_insert_with(|| one(c.encode_utf8(&mut buffer)))
-        })
+        let mut wide = |c: char| *letters.entry(c).or_insert_with(|| one(c.encode_utf8(&mut buffer)));
+        let folder = parent(path);
+        if folder.is_empty() {
+            return (middle(path, room, wide), String::new());
+        }
+        let mut width = |s: &str| s.chars().map(&mut wide).sum::<f32>();
+        let (name, room) = (leaf(path), room - 0.6);
+        let for_folder = (room - width(name)).max(room * 0.45);
+        let for_name = room - width(folder).min(for_folder);
+        (middle(name, for_name, &mut wide), end(folder, for_folder, &mut wide))
     }
 
     fn cell(&self, row: usize, col: usize) -> (String, Option<String>) {
@@ -152,6 +165,7 @@ impl Table {
     fn picked(&self) -> Picked {
         let mut out = Picked {
             deleted: self.deleted,
+            private: self.private,
             ..Picked::default()
         };
         for row in &self.selected {
@@ -262,26 +276,31 @@ impl TableDelegate for Table {
             };
             let theme = cx.theme();
             let colour = if folder { theme.info } else { theme.muted_foreground };
-            let shown = self.fitted(&text, cx);
+            let muted = theme.muted_foreground;
+            let (name, below) = match folder {
+                // Folders are always in this one.
+                true => (self.fitted(text.trim_end_matches('/'), cx).0 + "/", String::new()),
+                false => self.fitted(&text, cx),
+            };
+            let whole = format!("{below}{name}") == text;
             return base
-                .when(shown != text, |c| {
-                    c.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
-                })
+                .when(!whole, |c| c.tooltip(ui::tip(text)))
                 .child(Icon::new(k).small().flex_none().text_color(colour))
-                .child(div().min_w_0().truncate().child(shown))
+                .child(div().min_w_0().truncate().child(name))
+                .when(!below.is_empty(), |c| {
+                    c.child(div().flex_none().text_color(muted).child(below))
+                })
                 .into_any_element();
         }
-        base.when_some(exact, |c, exact| {
-            c.tooltip(move |window, cx| Tooltip::new(exact.clone()).build(window, cx))
-        })
-        .when(HEADS[col].by == By::Size, |c| c.justify_end())
-        .when(col < 3, |c| c.font_features(ui::tabular()))
-        .text_color(match col {
-            1 => cx.theme().foreground,
-            _ => cx.theme().muted_foreground,
-        })
-        .child(div().min_w_0().truncate().child(text))
-        .into_any_element()
+        base.when_some(exact, |c, exact| c.tooltip(ui::tip(exact)))
+            .when(HEADS[col].by == By::Size, |c| c.justify_end())
+            .when(col < 3, |c| c.font_features(ui::tabular()))
+            .text_color(match col {
+                1 => cx.theme().foreground,
+                _ => cx.theme().muted_foreground,
+            })
+            .child(div().min_w_0().truncate().child(text))
+            .into_any_element()
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
@@ -331,6 +350,7 @@ impl TableDelegate for Table {
             menu.item(
                 PopupMenuItem::new(d.label)
                     .icon(d.icon)
+                    .when_some(deed.action(), PopupMenuItem::action)
                     .on_click(move |_, _, cx| out(Ask::Do(deed, row), cx)),
             )
         })
@@ -364,6 +384,8 @@ pub struct Files {
     hunt: bool,
     /// The row to scroll back to.
     top: usize,
+    /// Where the selected rows were before they were deleted or renamed.
+    near: Option<usize>,
     sort_stopped: bool,
     table: Entity<TableState<Table>>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -385,6 +407,7 @@ impl Files {
         let table = Table {
             rows: Rows::default(),
             deleted: false,
+            private: false,
             chosen: HashMap::new(),
             room: 60.,
             rem: window.rem_size(),
@@ -410,6 +433,7 @@ impl Files {
             want: vec![],
             hunt: false,
             top: 0,
+            near: None,
             sort_stopped: false,
             bounds: Rc::default(),
             _subscriptions: vec![
@@ -502,6 +526,7 @@ impl Files {
         self.load.cancel();
         self.load.value = Default::default();
         self.sort_stopped = false;
+        self.near = None;
         (self.want, self.hunt, self.top) = (spot.selected.clone(), hunt, 0);
         self.spot = Spot {
             selected: vec![],
@@ -578,6 +603,13 @@ impl Files {
 
     // Loading
 
+    /// After files went or got other names: selects these, or else what is now where the old ones were.
+    pub fn reload_near(&mut self, becomes: Vec<String>, cx: &mut Context<Self>) {
+        (self.want, self.hunt) = (becomes, false);
+        self.near = self.table.read(cx).delegate().selected.first().copied();
+        self.reload(cx);
+    }
+
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         if self.spot.place.bucket.is_empty() {
             return;
@@ -631,6 +663,14 @@ impl Files {
         });
         self.on_selection(self.table.clone(), cx);
         self.select_wanted(true, cx);
+        let near = self
+            .near
+            .take()
+            .filter(|_| self.table.read(cx).delegate().selected.is_empty());
+        if let (Some(near), Some(last)) = (near, self.rows(cx).len().checked_sub(1)) {
+            self.table.update(cx, |t, cx| t.set_selected_rows([near.min(last)], cx));
+            self.on_selection(self.table.clone(), cx);
+        }
         self.load_for_sort(cx);
         cx.emit(FilesEvent::Loaded);
     }
@@ -701,6 +741,9 @@ impl Files {
                     t.refresh(cx);
                 });
                 this.on_selection(this.table.clone(), cx);
+                if this.rows(cx).sort.is_some() && this.rows(cx).complete() {
+                    this.show_selected(cx);
+                }
                 let view = cx.weak_entity();
                 cx.defer(move |cx| {
                     view.update(cx, Self::load_for_sort).ok();
@@ -719,7 +762,6 @@ impl Files {
 
     pub fn sort_by(&mut self, by: By, cx: &mut Context<Self>) {
         self.sort_stopped = false;
-        let first = self.table.read(cx).delegate().selected.first().copied();
         self.table.update(cx, |t, cx| {
             let rows = &mut t.delegate_mut().rows;
             rows.sort = match rows.sort {
@@ -729,13 +771,17 @@ impl Files {
             };
             rows.arrange();
             t.refresh(cx);
-            if first.is_none() {
-                t.scroll_to_row(0, cx);
-            }
         });
         self.on_selection(self.table.clone(), cx);
+        self.show_selected(cx);
         self.load_for_sort(cx);
         cx.notify();
+    }
+
+    /// After a new order, the old place in the list means nothing.
+    fn show_selected(&mut self, cx: &mut Context<Self>) {
+        let row = self.table.read(cx).delegate().selected.first().copied();
+        self.table.update(cx, |t, cx| t.scroll_to_row(row.unwrap_or(0), cx));
     }
 
     fn sorting(&self, cx: &App) -> bool {
@@ -935,7 +981,29 @@ impl Files {
                     true => "No name below this folder has this text in it. Upper and lower case count.",
                     false => "No name in this folder starts with this text. Upper and lower case count.",
                 };
-                states::empty("Nothing found", text, cx).into_any_element()
+                let deep = self.spot.deep;
+                states::empty("Nothing found", text, cx)
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .when(!deep, |row| {
+                                row.child(
+                                    Button::new("search-deeper")
+                                        .small()
+                                        .outline()
+                                        .label("Look in subfolders too")
+                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(FilesEvent::SearchDeeper))),
+                                )
+                            })
+                            .child(
+                                Button::new("clear-search")
+                                    .small()
+                                    .outline()
+                                    .label("Clear the search")
+                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FilesEvent::ClearSearch))),
+                            ),
+                    )
+                    .into_any_element()
             }
             _ => states::empty(
                 "This folder is empty",
@@ -958,10 +1026,12 @@ impl Render for Files {
         let rem = window.rem_size();
         let room = self.bounds.get().size.width / rem;
         let d = self.table.read(cx).delegate();
-        if d.rem != rem || (room > 0. && (d.room - room).abs() > 0.05) {
+        let bucket = self.catalog.read(cx).bucket(&self.spot.place.bucket);
+        let private = bucket.is_some_and(|b| b.iam_configuration.public_access_prevention == "enforced");
+        if d.private != private || d.rem != rem || (room > 0. && (d.room - room).abs() > 0.05) {
             self.table.update(cx, |t, cx| {
                 let d = t.delegate_mut();
-                d.rem = rem;
+                (d.rem, d.private) = (rem, private);
                 if room > 0. {
                     d.room = room;
                 }

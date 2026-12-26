@@ -76,16 +76,21 @@ impl StorageView {
         self.catalog.read(cx).bucket(&self.spot(cx).place.bucket).cloned()
     }
 
-    fn bucket_to_change(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Bucket> {
+    fn bucket_to_change(
+        &mut self,
+        again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Bucket> {
         let Some(b) = self.shown_bucket(cx) else {
             notice::warn("The settings of this bucket are not known yet", window, cx);
             return None;
         };
-        self.may_change(window, cx).then_some(b)
+        self.may_change(again, window, cx).then_some(b)
     }
 
     pub(super) fn edit_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.bucket_to_change(window, cx) else {
+        let Some(b) = self.bucket_to_change(Self::edit_settings, window, cx) else {
             return;
         };
         let view = cx.weak_entity();
@@ -100,7 +105,7 @@ impl StorageView {
     }
 
     pub(super) fn switch_versioning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.bucket_to_change(window, cx) else {
+        let Some(b) = self.bucket_to_change(Self::switch_versioning, window, cx) else {
             return;
         };
         let on = !b.versioning.enabled;
@@ -130,7 +135,7 @@ impl StorageView {
     }
 
     pub(super) fn add_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.bucket_to_change(window, cx) else {
+        let Some(b) = self.bucket_to_change(Self::add_rule, window, cx) else {
             return;
         };
         let what = [DELETE, DELETE_OLD]
@@ -232,7 +237,7 @@ impl StorageView {
     }
 
     pub(super) fn remove_rule(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.bucket_to_change(window, cx) else {
+        let Some(b) = self.bucket_to_change(move |v, w, cx| v.remove_rule(index, w, cx), window, cx) else {
             return;
         };
         let mut rules = b.lifecycle.rule.clone();

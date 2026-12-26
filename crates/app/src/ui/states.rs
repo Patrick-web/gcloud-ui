@@ -265,10 +265,25 @@ pub fn stale_bar(
             .px_3()
             .py_1()
             .gap_2()
+            // In a narrow list the button goes below the words.
+            .flex_wrap()
+            .justify_end()
             .text_sm()
             .bg(cx.theme().warning.opacity(0.12))
-            .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning))
-            .child(div().flex_1().min_w_0().child(text))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .flex_basis(gpui_kit::rems(14.))
+                    .min_w_0()
+                    .gap_2()
+                    .items_start()
+                    .child(
+                        div()
+                            .pt_0p5()
+                            .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning)),
+                    )
+                    .child(div().flex_1().min_w_0().child(text)),
+            )
             .children(remedy_button(format!("{id}-action"), error, &retry)),
     )
 }

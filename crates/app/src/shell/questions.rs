@@ -34,7 +34,28 @@ pub fn ask(
     *opening.0.borrow_mut() = window.focused(cx);
 }
 
+/// What was asked for, once editing is on.
+type Then = Rc<dyn Fn(&mut Window, &mut App)>;
+
 pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx: &mut App) {
+    ask_for_editing(project, name, Rc::new(|_, _| {}), window, cx);
+}
+
+/// True when the project may be changed. Otherwise asks to switch editing on, and then does `again`.
+pub fn may_change(
+    project: &str,
+    again: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    if AppState::can_edit(cx, project) {
+        return true;
+    }
+    ask_for_editing(project.into(), project.into(), Rc::new(again), window, cx);
+    false
+}
+
+fn ask_for_editing(project: String, name: String, then: Then, window: &mut Window, cx: &mut App) {
     ask(window, cx, move |dialog, opening, _, cx| {
         let opening = opening.clone();
         let production = AppState::settings(cx).is_production(&project);
@@ -45,6 +66,7 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
             "Every change still shows what it will do first. Editing switches off when you quit."
         };
         let (target, marked, marked_name) = (project.clone(), project.clone(), name.clone());
+        let (then, marked_then) = (then.clone(), then.clone());
         dialog
             .confirm()
             .title(format!("Switch editing on for {project}?"))
@@ -74,8 +96,10 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
                                     mark_as_production(&marked, cx);
                                     // A new question, so that it starts on Cancel again.
                                     window.close_dialog(cx);
-                                    let (project, name) = (marked.clone(), marked_name.clone());
-                                    window.defer(cx, move |window, cx| switch_editing_on(project, name, window, cx));
+                                    let (project, name, then) =
+                                        (marked.clone(), marked_name.clone(), marked_then.clone());
+                                    window
+                                        .defer(cx, move |window, cx| ask_for_editing(project, name, then, window, cx));
                                 }),
                         ),
                 )
@@ -85,6 +109,8 @@ pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx:
                     return false;
                 }
                 AppState::set_editing(cx, &target, true);
+                let then = then.clone();
+                window.defer(cx, move |window, cx| then(window, cx));
                 true
             })
     });

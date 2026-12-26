@@ -8,9 +8,9 @@ use super::state::Sheet;
 use super::transfers::Order;
 use super::view::StorageView;
 use crate::shell::questions;
-use crate::state::AppState;
 use crate::ui::prompt::Confirm;
 use crate::ui::{disk, notice};
+use cloud_core::format::count;
 use cloud_core::storage::place::leaf;
 use cloud_core::storage::{local, words};
 use cloud_gcp::storage::jobs::{Work, everything, files_on_disk};
@@ -30,19 +30,24 @@ pub fn some_names(names: impl ExactSizeIterator<Item = impl Into<String>>) -> St
     let more = names.len().saturating_sub(MOST);
     let mut lines: Vec<String> = names.take(MOST).map(Into::into).collect();
     if more > 0 {
-        lines.push(format!("and {more} more"));
+        lines.push(format!("and {} more", count(more as i128)));
     }
     lines.join("\n")
 }
 
 impl StorageView {
-    /// False when the question to switch editing on has to be answered first.
-    pub(super) fn may_change(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if AppState::can_edit(cx, &self.project) {
-            return true;
-        }
-        questions::switch_editing_on(self.project.clone(), self.project.clone(), window, cx);
-        false
+    /// False when the question to switch editing on has to be answered first. After it comes `again`.
+    pub(super) fn may_change(
+        &self,
+        again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let view = cx.weak_entity();
+        let again = move |window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| again(this, window, cx)).ok();
+        };
+        questions::may_change(&self.project, again, window, cx)
     }
 
     pub(super) fn at(&self, cx: &App) -> At {
@@ -81,6 +86,7 @@ impl StorageView {
             verb: Verb::Download,
             what: format!("{} to {}", what.trim_end_matches('/'), folder_name(&dir)),
             buckets: vec![],
+            becomes: vec![],
             folder: Some(show),
             replace: false,
             prepare: Box::new(move |meter| {
@@ -138,6 +144,7 @@ impl StorageView {
             verb: Verb::Open,
             what: picked.name(),
             buckets: vec![],
+            becomes: vec![],
             folder: path,
             replace: false,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
@@ -156,7 +163,7 @@ impl StorageView {
             notice::warn("Open the folder to upload into first", window, cx);
             return;
         }
-        if !self.may_change(window, cx) {
+        if !self.may_change(Self::choose_uploads, window, cx) {
             return;
         }
         let answer = disk::pick(true, true, true, "Choose", cx);
@@ -171,7 +178,8 @@ impl StorageView {
 
     /// Says what goes where before anything is sent.
     pub(super) fn ask_upload(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_change(window, cx) {
+        let again = paths.clone();
+        if !self.may_change(move |v, w, cx| v.ask_upload(again.clone(), w, cx), window, cx) {
             return;
         }
         let place = self.spot(cx).place.clone();
@@ -208,8 +216,8 @@ impl StorageView {
                     })
                     .collect();
                 let transfers = this.transfers.clone();
-                let (count, bucket) = (work.len(), place.bucket.clone());
-                Confirm::new(format!("Upload {}?", words::amount(count, size)), "Upload")
+                let (files, bucket) = (work.len(), place.bucket.clone());
+                Confirm::new(format!("Upload {}?", words::amount(files, size)), "Upload")
                     .text(format!("To {}", place.gs()))
                     .code(names)
                     .text("A file whose name exists there already is not replaced: you are asked about it.")
@@ -220,6 +228,7 @@ impl StorageView {
                                 verb: Verb::Upload,
                                 what: format!("{what} to {}", place.gs()),
                                 buckets: vec![bucket.clone()],
+                                becomes: vec![],
                                 folder: None,
                                 replace: false,
                                 prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),

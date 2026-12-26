@@ -69,9 +69,20 @@ impl Work {
     pub fn goes_to(&self) -> String {
         match self {
             Work::Download { to, .. } => to.display().to_string(),
-            Work::Upload { name, .. } => name.clone(),
-            Work::Copy { to, .. } => to.name.clone(),
-            Work::Delete { object, .. } | Work::Restore { object, .. } => object.name.clone(),
+            Work::Upload { at, name, .. } => format!("gs://{}/{name}", at.bucket),
+            Work::Copy { to, .. } => format!("gs://{}/{}", to.bucket, to.name),
+            Work::Delete { at, object } | Work::Restore { at, object, .. } => {
+                format!("gs://{}/{}", at.bucket, object.name)
+            }
+        }
+    }
+
+    /// The bucket whose file goes when it is replaced. None for files on this Mac.
+    pub fn into_bucket(&self) -> Option<&str> {
+        match self {
+            Work::Download { .. } => None,
+            Work::Copy { to, .. } => Some(&to.bucket),
+            Work::Upload { at, .. } | Work::Delete { at, .. } | Work::Restore { at, .. } => Some(&at.bucket),
         }
     }
 

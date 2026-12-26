@@ -81,7 +81,8 @@ impl StorageView {
             notice::warn("Select deleted files or an older version to restore", window, cx);
             return;
         }
-        if !self.may_change(window, cx) {
+        let again = picked.clone();
+        if !self.may_change(move |v, w, cx| v.restore(again.clone(), w, cx), window, cx) {
             return;
         }
         let at = self.at(cx);
@@ -180,6 +181,7 @@ impl StorageView {
             verb,
             what,
             buckets: vec![bucket.into()],
+            becomes: vec![],
             folder: None,
             replace: false,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
@@ -191,7 +193,8 @@ impl StorageView {
         let Some(o) = picked.one_file().filter(|o| !o.is_live()).cloned() else {
             return;
         };
-        if !self.may_change(window, cx) {
+        let again = picked.clone();
+        if !self.may_change(move |v, w, cx| v.delete_version(&again, w, cx), window, cx) {
             return;
         }
         let at = self.at(cx);

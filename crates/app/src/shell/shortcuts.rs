@@ -7,9 +7,13 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Keystroke, Role, TestSupportExt as _, Window, div, rems};
 
-pub fn open(window: &mut Window, cx: &mut App) {
-    crate::state::open_layer(window, cx, |dialog, window, cx| {
-        let all: Vec<&'static Shortcut> = SHORTCUTS.iter().chain(TOOLS.iter().flat_map(|t| t.shortcuts)).collect();
+/// Those of the tool in use come first, then the ones that work everywhere.
+pub fn open(tool: usize, window: &mut Window, cx: &mut App) {
+    crate::state::open_layer(window, cx, move |dialog, window, cx| {
+        let here = TOOLS.get(tool).into_iter().flat_map(|t| t.shortcuts);
+        let others = TOOLS.iter().enumerate().filter(|(i, _)| *i != tool);
+        let others = others.flat_map(|(_, t)| t.shortcuts);
+        let all: Vec<&'static Shortcut> = here.chain(SHORTCUTS).chain(others).collect();
         let mut sections: Vec<&'static str> = vec![];
         for s in &all {
             if !sections.contains(&s.section) {
@@ -31,6 +35,8 @@ pub fn open(window: &mut Window, cx: &mut App) {
                     .pb_4()
                     .children(sections.into_iter().map(|section| {
                         v_flex()
+                            .id(crate::ui::id(format!("shortcuts-{section}")))
+                            .test_support()
                             .gap_2()
                             .child(div().text_sm().text_color(muted).child(section))
                             .children(

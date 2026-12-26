@@ -1,5 +1,6 @@
 //! The app's colours and type, light and dark. Views read them through `cx.theme()`.
 
+use crate::ui::notice::floor;
 use cloud_core::settings::Appearance;
 use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
 use gpui_kit::{Anchor, App, SharedString, px};
@@ -46,7 +47,7 @@ pub fn apply(appearance: Appearance, font_size: f32, cx: &mut App) {
         theme.font_size = px(font_size);
         // Notices can stay for a while: they lie over content, never over a toolbar or the bars below.
         theme.notification.placement = Anchor::BottomRight;
-        theme.notification.margins.bottom = px(font_size * 5.);
+        theme.notification.margins.bottom = floor(font_size);
         // Code sits a little smaller than text and follows the same zoom.
         theme.mono_font_size = px(font_size * 13.0 / 16.0);
     });

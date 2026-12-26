@@ -114,7 +114,12 @@ impl Buckets {
             found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
             found.into_iter().map(|(_, n)| n.clone()).collect()
         };
+        let was = at.is_some();
+        let at = at.or_else(|| self.shown.clone().filter(|_| query.is_empty()));
         self.cursor = at.and_then(|name| self.rows.iter().position(|r| *r == name));
+        if let Some(c) = self.cursor.filter(|_| !was) {
+            self.scroll.scroll_to_item(c, ScrollStrategy::Center);
+        }
     }
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
@@ -250,6 +255,9 @@ impl Buckets {
             "buckets-list",
             self.rows.len(),
             cx.processor(|this, range: Range<usize>, window, cx| {
+                let seen = this.rows[range.clone()].to_vec();
+                let catalog = this.catalog.clone();
+                cx.defer(move |cx| catalog.update(cx, |c, cx| c.check(&seen, cx)));
                 range.map(|i| this.render_row(i, window, cx)).collect::<Vec<_>>()
             }),
         )
