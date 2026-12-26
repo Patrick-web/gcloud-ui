@@ -884,15 +884,17 @@ impl StorageView {
             (true, true) => 24.,
         };
         let beside = VIEWS + mark + if one_line { ACTIONS } else { 0. };
-        let top = Toolbar::new(if one_line { "files-toolbar" } else { "bucket-toolbar" })
-            .left(views(
-                "bucket-pages",
-                SHEETS,
-                sheet,
-                cx.listener(|this, sheet: &Sheet, window, cx| this.show_sheet(*sheet, window, cx)),
-            ))
-            .left(self.render_steps(cx))
-            .left(self.render_way(room - beside, cx));
+        let top = Toolbar::new(if one_line { "files-toolbar" } else { "bucket-toolbar" }).left(views(
+            "bucket-pages",
+            SHEETS,
+            sheet,
+            cx.listener(|this, sheet: &Sheet, window, cx| this.show_sheet(*sheet, window, cx)),
+        ));
+        // The other pages are about the whole bucket, not about a folder.
+        let top = match files {
+            true => top.left(self.render_steps(cx)).left(self.render_way(room - beside, cx)),
+            false => top,
+        };
         let top = match pays {
             true => top.left(self.render_payer(pays_said, cx)),
             false => top,
@@ -1006,19 +1008,18 @@ impl StorageView {
             ],
         };
         actions.push(self.render_more("more-actions", picked, cx).into_any_element());
-        if !self.spot(cx).deleted {
-            actions.push(
-                Button::new("upload")
-                    .outline()
-                    .small()
-                    .icon(IconName::Upload)
-                    .label("Upload")
-                    .disabled(!self.can_upload(cx))
-                    .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
-                    .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx)))
-                    .into_any_element(),
-            );
-        }
+        // Stays with the deleted files too, or everything beside it would move under the pointer.
+        actions.push(
+            Button::new("upload")
+                .outline()
+                .small()
+                .icon(IconName::Upload)
+                .label("Upload")
+                .disabled(self.spot(cx).deleted || !self.can_upload(cx))
+                .tooltip_with_action("Upload into this folder", &Upload, Some("Storage"))
+                .on_click(cx.listener(|this, _, window, cx| this.choose_uploads(window, cx)))
+                .into_any_element(),
+        );
         actions
     }
 

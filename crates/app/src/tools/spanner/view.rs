@@ -584,6 +584,22 @@ impl SpannerView {
         }
     }
 
+    /// From the table list to the rows, and from the rows of a table back. A query does it itself.
+    fn swap_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let list = self.explorer.as_ref().filter(|_| self.memory.explorer);
+        let in_list = list.is_some_and(|e| e.focus_handle(cx).contains_focused(window, cx));
+        match (in_list, self.page()) {
+            (true, Some(Page::Table(doc))) => doc.clone().update(cx, |d, cx| d.enter(window, cx)),
+            (true, Some(Page::Query(doc))) => doc.clone().update(cx, |d, cx| d.enter_rows(window, cx)),
+            (true, _) => self.focus_page(window, cx),
+            (false, _) => {
+                if let Some(e) = list {
+                    e.update(cx, |e, cx| e.focus_search(window, cx));
+                }
+            }
+        }
+    }
+
     fn look(&mut self, look: Look, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Page::Table(doc)) = self.page() {
             doc.clone().update(cx, |d, cx| d.show(look, window, cx));
@@ -924,6 +940,7 @@ impl Render for SpannerView {
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step(1, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step(-1, window, cx)))
+            .on_action(cx.listener(|this, _: &SwapPane, window, cx| this.swap_pane(window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.show_panel(Panel::Tables, window, cx)))
             .on_action(cx.listener(|this, _: &ShowHistory, window, cx| this.show_panel(Panel::History, window, cx)))
             .on_action(cx.listener(|this, _: &ShowSaved, window, cx| this.show_panel(Panel::Saved, window, cx)))

@@ -43,14 +43,12 @@ tests = ['a_filter_is_built_checked_switched_off_and_cleared']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/table_doc.rs"
-find = '''
-        cx.emit(DocEvent::Keep);
+find = '''        cx.emit(DocEvent::Keep);
         cx.emit(DocEvent::Changed);
-        self.reload(cx);'''
-replace = '''
-        cx.emit(DocEvent::Changed);
-        self.reload(cx);'''
-tests = ['a_click_on_a_header_sorts_and_keeps_the_tab']
+        self.anew = true;'''
+replace = '''        cx.emit(DocEvent::Changed);
+        self.anew = true;'''
+tests = ["a_click_on_a_header_sorts_and_keeps_the_tab"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/grid.rs"
@@ -642,11 +640,9 @@ tests = ['a_large_answer_proves_that_the_connection_works']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/transaction_bar.rs"
-find = '''
-.when(low, |t| t.max_h(SOME_LINES).overflow_y_scroll())'''
-replace = '''
-.when(low, |t| t)'''
-tests = ['values_and_pages_fit_a_small_window_with_large_text']
+find = '''let text = match low {'''
+replace = '''let text = match low && false {'''
+tests = ["values_and_pages_fit_a_small_window_with_large_text"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/grid.rs"
@@ -780,10 +776,10 @@ replace = '''.children(message.map(|m| div().flex_1().min_h_0().child(m)))'''
 tests = ['queries_and_pages_are_there_while_the_tables_are_not']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/table_doc.rs"
-find = '''chosen.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect()'''
+file = "crates/app/src/tools/spanner/selected.rs"
+find = '''rows.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect()'''
 replace = '''cells.rows.clone()'''
-tests = ['several_rows_turn_the_toolbar_into_their_count']
+tests = ["several_rows_turn_the_toolbar_into_their_count"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/grid.rs"
@@ -793,9 +789,9 @@ tests = ['several_rows_turn_the_toolbar_into_their_count']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/table_doc.rs"
-find = '''.selection(self.selection(cx))'''
-replace = ''''''
-tests = ['several_rows_turn_the_toolbar_into_their_count']
+find = '''.selection(selection(&self.grid, &self.exporter, &self.name, &self.database, cx))'''
+replace = '''.selection(selection(&self.grid, &self.exporter, &self.name, &self.database, cx).filter(|_| false))'''
+tests = ["several_rows_turn_the_toolbar_into_their_count"]
 
 [[mutant]]
 file = "crates/app/src/ui/toolbar.rs"
@@ -814,3 +810,92 @@ file = "crates/app/src/ui/toolbar.rs"
 find = '''h_flex().min_h(line).flex_wrap()'''
 replace = '''h_flex().min_h(line).min_w_0().flex_wrap()'''
 tests = ['values_and_pages_fit_a_small_window_with_large_text']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''self.ids.get(row).map(|id| (*id).into())'''
+replace = '''self.ids.get(row).map(|_| (row as u64).into())'''
+tests = ["selected_rows_of_a_result_stay_the_same_ones_in_another_order", "a_refresh_keeps_the_rows_selected_when_others_are_gone"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''Some(row) => t.set_selected_cell(row, col, cx),'''
+replace = '''Some(_) => {}'''
+tests = ["selected_rows_of_a_result_stay_the_same_ones_in_another_order"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''None => t.clear_selection(cx),
+    }'''
+replace = '''None => {}
+    }'''
+tests = ["a_refresh_keeps_the_rows_selected_when_others_are_gone"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''            // The same rows may stand in other places now, and who shows them has to hear that.
+            cx.notify();'''
+replace = ''''''
+tests = ["a_refresh_keeps_the_rows_selected_when_others_are_gone"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''        self.anew = true;
+'''
+replace = ''''''
+tests = ["a_table_in_another_order_starts_at_its_first_row_with_nothing_selected"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/results.rs"
+find = '''.when(held && sorted, |f| {'''
+replace = '''.when(held && sorted && false, |f| {'''
+tests = ["sorting_a_part_of_a_result_says_that_it_is_a_part"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/explorer.rs"
+find = '''s.set_selected_range(all, cx);'''
+replace = '''let _ = all;'''
+tests = ["a_search_for_a_table_takes_the_place_of_the_last_one"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/actions.rs"
+find = '''        KeyBinding::new("cmd-j", SwapPane, tool),
+'''
+replace = ''''''
+tests = ["one_key_goes_between_the_table_list_and_the_rows"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/transaction.rs"
+find = '''.any(|table| !tables.insert(table))'''
+replace = '''.any(|table| !tables.insert(table) && false)'''
+tests = ["a_table_changed_twice_says_that_rows_may_count_twice"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''keys.platform = !keys.shift;'''
+replace = '''keys.platform = false;'''
+tests = ["rows_are_picked_with_their_tick_boxes"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''s.value.error().is_some()'''
+replace = '''s.value.error().is_none()'''
+tests = ["a_retry_beside_the_rows_brings_the_table_list_back_too"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/params.rs"
+find = '''div().w(KIND).flex_none()'''
+replace = '''div().flex_none()'''
+tests = ["the_values_of_a_query_start_below_each_other"]
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''Some(_) => "Switch on and run",'''
+replace = '''Some(_) => "Switch editing on",'''
+tests = ["a_change_is_refused_while_editing_is_off"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''false => questions::may_run(&self.common.project, runs, again, window, cx),'''
+replace = '''false => questions::may_run(&self.common.project, String::new(), again, window, cx),'''
+tests = ["a_change_is_refused_while_editing_is_off"]

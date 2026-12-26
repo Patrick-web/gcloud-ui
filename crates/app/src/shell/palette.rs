@@ -6,11 +6,12 @@ use super::view::Shell;
 use crate::state::PaletteEntry;
 use crate::tools::TOOLS;
 use crate::ui::controls;
-use crate::ui::dialog::{Frame as _, searched};
+use crate::ui::dialog::Frame as _;
+use crate::ui::search_list::SearchList;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::fuzzy;
-use gpui_kit::component::command::{CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::command::{CommandGroup, CommandItem};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -24,10 +25,9 @@ const LIMIT: usize = 60;
 const AT_FIRST: usize = 12;
 
 pub struct Palette {
-    command: Entity<CommandState>,
+    list: SearchList<PaletteEntry>,
     shell: Entity<Shell>,
     query: String,
-    rows: Vec<Vec<PaletteEntry>>,
     /// The tools were asked to load what they offer.
     fed: bool,
     changes: Vec<Subscription>,
@@ -40,9 +40,8 @@ impl Palette {
             cx.notify();
         })];
         let mut this = Self {
-            command: cx.new(|cx| CommandState::new(window, cx)),
+            list: SearchList::new(window, cx),
             query: String::new(),
-            rows: vec![],
             fed: false,
             changes,
             shell,
@@ -69,7 +68,7 @@ impl Palette {
         let first = std::cell::Cell::new(true);
         crate::state::open_layer(window, cx, move |dialog, window, cx| {
             if first.replace(false) {
-                this.read(cx).command.clone().update(cx, |c, cx| c.focus(window, cx));
+                this.update(cx, |this, cx| this.list.focus(window, cx));
             }
             let content = this.clone();
             dialog
@@ -81,7 +80,7 @@ impl Palette {
     }
 
     fn run(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.rows.get(index.section).and_then(|g| g.get(index.row)).cloned() else {
+        let Some(entry) = self.list.at(index) else {
             return;
         };
         window.close_dialog(cx);
@@ -155,7 +154,12 @@ impl Render for Palette {
             );
         }
         let incomplete = !notes.is_empty();
-        self.rows = groups.iter().map(|(_, g)| g.clone()).collect();
+        let key = |group: &str, e: &PaletteEntry| format!("{group}: {}, {}", e.label, e.detail).into();
+        let rows = groups.iter().map(|(group, entries)| {
+            let entries = entries.iter().map(|e| (key(group, e), e.clone()));
+            entries.collect()
+        });
+        self.list.set(&self.query, rows.collect(), window, cx);
         let view = cx.entity().downgrade();
         let on_query = {
             let view = view.clone();
@@ -167,26 +171,23 @@ impl Render for Palette {
                 .ok();
             }
         };
-        let mut command = searched(
-            &self.command,
-            "Find a table, bucket, project or action",
-            "Find anything",
-            false,
-            cx,
-        )
-        .max_h(ui::list_height(27.5, incomplete, window))
-        .empty(move |_, _, cx| match incomplete {
-            true => states::empty(
-                "Nothing matches yet",
-                "Not everything is here yet, so this may be incomplete.",
-                cx,
-            ),
-            false => states::empty("Nothing matches", "Try fewer letters.", cx),
-        })
-        .on_query(on_query)
-        .on_confirm(move |index, window, cx| {
-            view.update(cx, |this, cx| this.run(index, window, cx)).ok();
-        });
+        let words = "Find a table, bucket, project or action";
+        let mut command = self
+            .list
+            .command(words, "Find anything", false, cx)
+            .max_h(ui::list_height(27.5, incomplete, window))
+            .empty(move |_, _, cx| match incomplete {
+                true => states::empty(
+                    "Nothing matches yet",
+                    "Not everything is here yet, so this may be incomplete.",
+                    cx,
+                ),
+                false => states::empty("Nothing matches", "Try fewer letters.", cx),
+            })
+            .on_query(on_query)
+            .on_confirm(move |index, window, cx| {
+                view.update(cx, |this, cx| this.run(index, window, cx)).ok();
+            });
         for (name, entries) in groups {
             command = command.group(CommandGroup::new().label(name).items(entries.into_iter().map(|e| {
                 CommandItem::new().label(described(&e)).child(move |_, cx| {
@@ -208,7 +209,7 @@ impl Render for Palette {
                 })
             })));
         }
-        v_flex().w_full().children(notes).child(command)
+        v_flex().w_full().children(notes).child(self.list.frame(command))
     }
 }
 

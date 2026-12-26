@@ -8,15 +8,15 @@ use super::filters::{ColumnPicker, FilterEditor, FilterEvent, label};
 use super::grid::{Grid, GridEvent, Source, zone};
 use super::read_as;
 use super::schema_view::SchemaView;
+use super::selected::selection;
 use super::state::{Doc, Look};
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::ui::controls::views;
 use crate::ui::tokens::{TextStyle as _, space};
-use crate::ui::toolbar::{Selection, Toolbar};
+use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, handler, states};
 use cloud_core::format::{count, duration_ms, plural};
-use cloud_core::spanner::export::Format;
 use cloud_core::spanner::filter::{Bound, Filter, condition, ops_for};
 use cloud_core::spanner::page::{self, Sort, View};
 use cloud_core::spanner::schema::{Table, ddl_of};
@@ -67,6 +67,8 @@ pub struct TableDoc {
     picker: Entity<ColumnPicker>,
     picking: bool,
     /// The first page, with how long it took. Its rows are in the grid.
+    /// The rows that come next are in another order, or other ones.
+    anew: bool,
     first: Load<u64>,
     next: Load<()>,
     total: Load<i64>,
@@ -131,6 +133,7 @@ impl TableDoc {
             filters: shown.filters,
             sort: shown.sort,
             grid,
+            anew: false,
             first: Load::default(),
             next: Load::default(),
             total: Load::default(),
@@ -245,6 +248,13 @@ impl TableDoc {
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
+        // What failed beside it is tried again too, or its message would stay.
+        let database = self.database.clone();
+        self.common.catalog.update(cx, |c, cx| {
+            if c.schema(&database).is_some_and(|s| s.value.error().is_some()) {
+                c.load_schema(&database, cx);
+            }
+        });
         let page = self.common.prefs.read(cx).page_size;
         self.read_first(page, cx);
     }
@@ -271,8 +281,13 @@ impl TableDoc {
             work,
             move |this, (answer, ms), cx| {
                 let more = answer.rows.len() >= view.page_size;
-                this.grid
-                    .update(cx, |g, cx| g.show(answer.fields, answer.rows, more, cx));
+                let anew = std::mem::take(&mut this.anew);
+                this.grid.update(cx, |g, cx| {
+                    if anew {
+                        g.start_over(cx);
+                    }
+                    g.show(answer.fields, answer.rows, more, cx)
+                });
                 ms
             },
         );
@@ -344,6 +359,7 @@ impl TableDoc {
     fn read_anew(&mut self, cx: &mut Context<Self>) {
         cx.emit(DocEvent::Keep);
         cx.emit(DocEvent::Changed);
+        self.anew = true;
         self.reload(cx);
     }
 
@@ -432,6 +448,14 @@ impl TableDoc {
         }
     }
 
+    /// The keyboard comes to the rows, on one of them.
+    pub fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_handle(cx).focus(window, cx);
+        if self.look == Look::Data && self.grid.focus_handle(cx).is_focused(window) {
+            self.grid.update(cx, |g, cx| g.enter(window, cx));
+        }
+    }
+
     /// The columns that this table can be ordered by.
     pub fn sortable(&self, cx: &App) -> Vec<String> {
         self.grid.read(cx).cells(cx).sortable()
@@ -472,60 +496,6 @@ impl TableDoc {
             types: cells.types.clone(),
         };
         export::ask(&self.exporter, rows, window, cx);
-    }
-
-    fn export_rows(&self, chosen: &[usize], window: &mut Window, cx: &mut Context<Self>) {
-        let cells = self.grid.read(cx).cells(cx);
-        let rows = Rows {
-            title: format!("{} of {}", plural(chosen.len() as i128, "row", "rows"), self.name),
-            name: self.name.clone(),
-            database: self.database.clone(),
-            fields: cells.fields.clone(),
-            loaded: chosen.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect(),
-            every: None,
-            every_label: String::new(),
-            types: cells.types.clone(),
-        };
-        export::ask(&self.exporter, rows, window, cx);
-    }
-
-    /// Several selected rows, and what can be done with them.
-    fn selection(&self, cx: &mut Context<Self>) -> Option<Selection> {
-        let rows = self.grid.read(cx).several(cx)?;
-        let clear = handler(cx, |this: &mut Self, window, cx| {
-            this.grid.update(cx, |g, cx| g.let_go(window, cx))
-        });
-        let (grid, copies) = (self.grid.clone(), rows.clone());
-        let copy = Button::new("copy-rows")
-            .small()
-            .outline()
-            .icon(IconName::Copy)
-            .label("Copy")
-            .dropdown_menu(move |menu, _, _| {
-                let formats = [Format::Text].into_iter().chain(Format::ALL);
-                formats.fold(menu, |menu, format| {
-                    let (grid, rows) = (grid.clone(), copies.clone());
-                    menu.item(PopupMenuItem::new(format!("Copy as {}", format.label())).on_click(
-                        move |_, window, cx| {
-                            let rows = rows.clone();
-                            grid.update(cx, |g, cx| g.copy_rows(rows, format, window, cx))
-                        },
-                    ))
-                })
-            });
-        let words = format!("{} selected", plural(rows.len() as i128, "row", "rows"));
-        let export = Button::new("export-rows")
-            .small()
-            .outline()
-            .icon(IconName::Download)
-            .label("Export…")
-            .disabled(self.exporter.read(cx).is_busy())
-            .on_click(cx.listener(move |this, _, window, cx| this.export_rows(&rows, window, cx)));
-        Some(
-            Selection::new(words, clear)
-                .actions([copy.into_any_element()])
-                .actions([export]),
-        )
     }
 
     fn open_as_query(&mut self, cx: &mut Context<Self>) {
@@ -712,7 +682,7 @@ impl TableDoc {
             .collect();
         let many = chips.len() > 1;
         let mut bar = Toolbar::new("table-toolbar")
-            .selection(self.selection(cx))
+            .selection(selection(&self.grid, &self.exporter, &self.name, &self.database, cx))
             .left(self.render_looks(cx))
             .left(
                 Button::new("add-filter")
@@ -1046,7 +1016,7 @@ impl Render for TableDoc {
             .children(
                 self.editor
                     .as_ref()
-                    .map(|(_, e, _)| div().px(space::MD).pb(space::SM).child(e.clone())),
+                    .map(|(_, e, _)| div().px(space::MD).py(space::SM).child(e.clone())),
             )
             .children(self.render_sql(cx))
             .child(div().flex_1().min_h_0().child(self.render_rows(window, cx)))

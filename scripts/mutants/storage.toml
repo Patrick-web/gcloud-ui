@@ -265,8 +265,8 @@ tests = ["the_public_address_is_offered_only_where_it_can_work"]
 
 [[mutant]]
 file = "crates/app/src/shell/shortcuts.rs"
-find = '''here.chain(SHORTCUTS).chain(others)'''
-replace = '''SHORTCUTS.iter().chain(others).chain(here)'''
+find = '''.chain(here).chain(others)'''
+replace = '''.chain(others).chain(here)'''
 tests = ["the_shortcut_list_starts_with_the_tool_in_use"]
 
 [[mutant]]
@@ -326,7 +326,7 @@ tests = ["a_bucket_that_does_not_exist_is_told_before_anything_starts"]
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
 package = "gcloud-ui"
-find = '''Work::Copy { at, object, .. } => (Work::Delete { at, object }, e),
+find = '''Work::Copy { at, object, to, .. } => (Work::Finish { at, object, to }, e),
 '''
 replace = ''''''
 tests = ["a_move_that_left_the_old_file_says_so_and_only_removes_that"]
@@ -396,7 +396,7 @@ tests = ["files_go_into_a_folder_that_exists_only_after_a_word_about_it", "a_fil
 
 [[mutant]]
 file = "crates/app/src/tools/storage/transfers.rs"
-find = '''let only_old = job.verb != Verb::Delete && left == failed.len();'''
+find = '''let only_old = left == failed.len();'''
 replace = '''let only_old = false;'''
 tests = ["half_a_move_is_asked_about_as_what_is_left_of_it"]
 
@@ -451,9 +451,9 @@ tests = ['every_page_of_buckets_is_listed_and_one_is_found_by_typing']
 
 [[mutant]]
 file = "crates/app/src/tools/storage/switcher.rs"
-find = '''c.set_selected_index(Some(IndexPath::new(row)), window, cx)'''
-replace = '''{ let _ = (row, c, window, cx); }'''
-tests = ['the_open_bucket_is_in_view_after_a_restart']
+find = '''.start_at(current.clone())'''
+replace = ''''''
+tests = ["the_open_bucket_is_in_view_after_a_restart"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/view.rs"
@@ -504,3 +504,65 @@ find = '''        self.files.update(cx, |f, cx| f.let_go(cx));
         if let'''
 replace = '''        if let'''
 tests = ['selected_files_turn_the_toolbar_into_their_count']
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''Work::Finish { at, object, to } => match holds_copy(api, at, object, to).await? {'''
+replace = '''Work::Finish { at, object, to } => match holds_copy(api, at, object, to).await? || true {'''
+tests = ["the_last_copy_of_a_file_is_never_removed_by_trying_a_move_again"]
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+package = "gcloud-ui"
+find = '''Work::Finish { at, object, to } => match holds_copy(api, at, object, to).await? {'''
+replace = '''Work::Finish { at, object, to } => match holds_copy(api, at, object, to).await? || true {'''
+tests = ["a_move_never_removes_the_only_copy_when_it_is_tried_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''match removes && AppState::settings(cx).is_production(&self.project) {'''
+replace = '''match removes && false {'''
+tests = ["in_production_trying_a_move_again_asks_before_the_old_file_goes"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''matches!(job.verb, Verb::Delete | Verb::Move | Verb::Rename) && job.outcome.done > 0'''
+replace = '''matches!(job.verb, Verb::Delete | Verb::Move | Verb::Rename)'''
+tests = ["a_refused_rename_leaves_its_file_selected"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''if !mine.is_empty() {'''
+replace = '''if mine.len() > 99 {'''
+tests = ["a_file_on_the_mac_is_not_replaced_without_asking"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/actions.rs"
+find = '''        KeyBinding::new("f2", Rename, details),
+'''
+replace = ''''''
+tests = ["the_keys_for_a_file_work_from_its_details_when_they_cover_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/jobs.rs"
+find = '''self.failed.iter().filter(|(_, e)| e.kind != ErrorKind::Conflict)'''
+replace = '''self.failed.iter()'''
+tests = ["a_large_copy_shows_progress_and_a_move_keeps_a_changed_file"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/edit.rs"
+find = '''is_none_or(|name| self.typed.read(cx).value().trim() == name)'''
+replace = '''is_none_or(|_| true)'''
+tests = ["taking_away_the_last_protection_in_production_asks_for_the_bucket"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/manage.rs"
+find = '''true => last.typed(b.name.clone()),'''
+replace = '''true => last,'''
+tests = ["versioning_goes_off_in_production_only_with_the_name"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''name.max(self.fitting.get(c).copied().unwrap_or_default())'''
+replace = '''name'''
+tests = ["the_columns_stay_while_one_looks_for_a_bucket"]

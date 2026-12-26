@@ -83,6 +83,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
 pub fn bind_keys(cx: &mut App) {
     let tool = Some("Storage");
     let files = Some("Files");
+    let details = Some("Details");
     let table = Some("Files > DataTable");
     cx.bind_keys([
         KeyBinding::new("cmd-o", FindBucket, tool),
@@ -111,14 +112,18 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-backspace", Delete, files),
         KeyBinding::new("cmd-shift-r", Restore, files),
         KeyBinding::new("cmd-c", CopyCell, files),
+        // In a small window the details cover the files, and are about the same ones.
+        KeyBinding::new("f2", Rename, details),
+        KeyBinding::new("cmd-backspace", Delete, details),
+        KeyBinding::new("cmd-shift-r", Restore, details),
         // Before the table's own Escape, which only lets go of the selection.
         KeyBinding::new("escape", Stop, table),
         // The table's own Cmd+A also takes rows that arrive later.
         KeyBinding::new("cmd-a", SelectLoaded, table),
         KeyBinding::new("up", CursorUp, Some("Buckets > Input")),
         KeyBinding::new("down", CursorDown, Some("Buckets > Input")),
-        KeyBinding::new("alt-down", NextFile, Some("Details")),
-        KeyBinding::new("alt-up", PreviousFile, Some("Details")),
+        KeyBinding::new("alt-down", NextFile, details),
+        KeyBinding::new("alt-up", PreviousFile, details),
         KeyBinding::new("left", PreviousPage, Some("Pages")),
         KeyBinding::new("right", NextPage, Some("Pages")),
         KeyBinding::new("space", PlayOrPause, Some("Playing")),

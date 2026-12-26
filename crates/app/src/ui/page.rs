@@ -1,9 +1,15 @@
 //! A page: something with parts of its own, such as a bucket or the settings.
 
+use crate::shell::actions::ClosePage;
+use crate::ui::actions::ScrollList;
+use crate::ui::controls::icon_button;
 use crate::ui::tokens::{TextStyle as _, space, width};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Rems, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, FocusHandle, Rems, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, div,
+};
 
 /// A name, a line about it, and its sections below each other. It scrolls as a whole.
 #[derive(IntoElement)]
@@ -13,6 +19,8 @@ pub struct Page {
     about: Option<SharedString>,
     width: Rems,
     buttons: Vec<AnyElement>,
+    /// Set when it stands over something else, and leads back there.
+    keyboard: Option<FocusHandle>,
     sections: Vec<AnyElement>,
 }
 
@@ -25,6 +33,7 @@ impl Page {
             about: None,
             width: width::SETTINGS,
             buttons: vec![],
+            keyboard: None,
             sections: vec![],
         }
     }
@@ -36,6 +45,13 @@ impl Page {
 
     pub fn wide(mut self) -> Self {
         self.width = width::LIST;
+        self
+    }
+
+    /// It stands over something else, and leads back there.
+    /// It takes the keyboard, for scrolling and for Escape.
+    pub fn closes(mut self, keyboard: &FocusHandle) -> Self {
+        self.keyboard = Some(keyboard.clone());
         self
     }
 
@@ -53,11 +69,24 @@ impl ParentElement for Page {
 }
 
 impl RenderOnce for Page {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
+        let close = icon_button("close-page", IconName::X, "Close")
+            .tooltip_with_action("Close", &ClosePage, Some("Page"))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(ClosePage), cx));
+        let scroll = window
+            .use_keyed_state(self.id, cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
         div()
             .id(self.id)
             .test_support()
+            .track_scroll(&scroll)
+            .when_some(self.keyboard.clone(), |page, keyboard| {
+                page.track_focus(&keyboard)
+                    .key_context("Page")
+                    .on_action(move |step: &ScrollList, window, _| step.run(&scroll, window))
+            })
             .role(Role::Region)
             .aria_label(self.name.clone())
             .size_full()
@@ -81,7 +110,13 @@ impl RenderOnce for Page {
                                     .child(div().w_full().truncate().text_title().child(self.name))
                                     .children(self.about.map(|a| div().text_body().text_color(muted).child(a))),
                             )
-                            .child(h_flex().flex_none().gap(space::SM).children(self.buttons)),
+                            .child(
+                                h_flex()
+                                    .flex_none()
+                                    .gap(space::SM)
+                                    .children(self.buttons)
+                                    .when(self.keyboard.is_some(), |row| row.child(close)),
+                            ),
                     )
                     .children(self.sections),
             )

@@ -13,7 +13,7 @@ use gpui_kit::{App, Div, div};
 
 /// All in rems. What a part takes beside its name: the slash before it, its icon, its arrow, its edges.
 const AROUND: f32 = 4.25;
-/// The last part without its name.
+/// The last part without its name: only when nothing else is left to give.
 const ICON_ONLY: f32 = 3.75;
 /// Shorter than this, a name says nothing.
 const LEAST: f32 = 4.;
@@ -50,11 +50,15 @@ pub(super) fn share(wants: &[f32], room: f32) -> Vec<f32> {
             give(&mut out, last, LEAST);
         }
     }
-    if last > 0 && over(&out) > 0. {
-        out[last] = 0.;
+    // Which project and which database it is, both can be read as long as they fit at all.
+    if last > 0 {
+        give(&mut out, 0, LEAST_PROJECT);
+        if over(&out) > 0. {
+            (out[0], out[last]) = (wants[0], 0.);
+        }
     }
-    if let Some(first) = wants.first() {
-        out[0] = (first - over(&out).max(0.)).max(LEAST_PROJECT.min(*first));
+    if !out.is_empty() {
+        give(&mut out, 0, LEAST_PROJECT);
     }
     out
 }
@@ -136,6 +140,13 @@ mod tests {
         assert_eq!(least, [14. - ICON_ONLY, 0., 0.]);
         assert_eq!(share(&[20., 8., 6.], 1.)[0], LEAST_PROJECT);
         assert_eq!(share(&[6.], 1.), [6.], "a short name stays whole");
+    }
+
+    #[test]
+    fn the_last_name_stays_while_the_project_can_still_give() {
+        let cut = share(&[20., 8., 6.], 20.);
+        assert_eq!((cut[1], cut[2]), (0., LEAST));
+        assert!((cut[0] - (20. - AROUND - LEAST)).abs() < 0.01 && cut[0] > LEAST_PROJECT);
     }
 
     #[test]

@@ -15,9 +15,8 @@ key escape
 key cmd-enter
 !until 5 label:"Switch editing on for northwind-prod-4481?"
 wait 400
-click label:"Switch editing on"
-wait 500
-key cmd-enter
+!photo spanner/run-question
+click label:"Switch on and run"
 !until 10 id:commit
 wait 400
 !photo spanner/transaction

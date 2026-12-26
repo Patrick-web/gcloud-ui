@@ -1,8 +1,49 @@
 //! Commands that lists of every tool share.
 
-use gpui_kit::{App, KeyBinding, actions};
+use super::tokens::height;
+use gpui_kit::{Action, App, KeyBinding, Pixels, ScrollHandle, Window, actions, point};
 
 actions!(lists, [CursorUp, CursorDown, OpenCursor, CopyCell, Stop, Find,]);
+
+/// Scrolls something that is only read, by the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Action)]
+#[action(namespace = lists, no_json)]
+pub enum ScrollList {
+    LineUp,
+    LineDown,
+    PageUp,
+    PageDown,
+    Start,
+    End,
+}
+
+impl ScrollList {
+    const KEYS: [(&'static str, ScrollList); 6] = [
+        ("up", ScrollList::LineUp),
+        ("down", ScrollList::LineDown),
+        ("pageup", ScrollList::PageUp),
+        ("pagedown", ScrollList::PageDown),
+        ("home", ScrollList::Start),
+        ("end", ScrollList::End),
+    ];
+
+    pub fn run(self, scroll: &ScrollHandle, window: &mut Window) {
+        let line = height::ROW.to_pixels(window.rem_size());
+        // One line stays in view, to read on from.
+        let page = (scroll.bounds().size.height - line).max(line);
+        let (now, most) = (-scroll.offset().y, scroll.max_offset().y);
+        let to = match self {
+            ScrollList::LineUp => now - line,
+            ScrollList::LineDown => now + line,
+            ScrollList::PageUp => now - page,
+            ScrollList::PageDown => now + page,
+            ScrollList::Start => Pixels::ZERO,
+            ScrollList::End => most,
+        };
+        scroll.set_offset(point(scroll.offset().x, -to.min(most).max(Pixels::ZERO)));
+        window.refresh();
+    }
+}
 
 pub fn bind_keys(cx: &mut App) {
     let listing = Some("Listing");
@@ -10,4 +51,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", OpenCursor, listing),
         KeyBinding::new("cmd-c", CopyCell, listing),
     ]);
+    // A search field on top of the list hears them first.
+    for context in ["Page", "Shortcuts", "Shortcuts > Input"] {
+        cx.bind_keys(ScrollList::KEYS.map(|(key, step)| KeyBinding::new(key, step, Some(context))));
+    }
 }

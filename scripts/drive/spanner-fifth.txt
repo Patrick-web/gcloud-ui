@@ -1,0 +1,36 @@
+# What the fifth review asked for: selected rows of a result, a sorted part, one tick box.
+!project northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+key cmd-t
+type "SELECT * FROM Events"
+key cmd-enter
+!until 10 id:load-more
+key cmd-j
+wait 200
+key shift-space
+key shift-down
+key shift-down
+wait 300
+!photo spanner/result-selected
+key escape
+click id:header-EventId
+wait 400
+!photo spanner/result-sorted-part
+click id:table-Group
+!until 10 role:GridCell label:"Group 1"
+wait 300
+move role:GridCell label:"Group 3"
+wait 300
+!snap spanner/row-tick
+key cmd-/
+wait 400
+type "table"
+wait 200
+!photo foundation/shortcuts-found

@@ -3,7 +3,7 @@
 //! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
 //! that test fails when a public piece of `ui/` is missing here.
 
-use crate::ui::controls::{Tone, badge, icon_button, line_icon, production, search_field, segments, views};
+use crate::ui::controls::{Tick, Tone, badge, icon_button, line_icon, production, search_field, segments, views};
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog::{self};
 use crate::ui::form::Form;
@@ -12,7 +12,7 @@ use crate::ui::note::Note;
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::roles::roles;
-use crate::ui::row::{Row, group_heading};
+use crate::ui::row::{Row, group_heading, group_name};
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
@@ -40,6 +40,7 @@ pub struct Components {
     way: usize,
     part: usize,
     row: usize,
+    ticked: [bool; 3],
     selected: bool,
     on: bool,
     split: Split,
@@ -68,6 +69,7 @@ impl Components {
             way: 0,
             part: 0,
             row: 1,
+            ticked: [false; 3],
             selected: false,
             on: true,
             split: Split::right("piece-split", cx),
@@ -275,17 +277,43 @@ impl Components {
                     }))
             })
             .collect();
+        let ticks = self.ticked.iter().enumerate().map(|(i, on)| {
+            let view = cx.entity();
+            div()
+                .id(("piece-tick", i))
+                .test_support()
+                .group("piece-tick")
+                .size(height::ROW)
+                .child(
+                    Tick::new(
+                        i,
+                        format!("Select row {}", i + 1),
+                        div().text_body().child((i + 1).to_string()),
+                    )
+                    .group("piece-tick")
+                    .selected(*on, self.ticked.iter().filter(|t| **t).count() > 1)
+                    .on_click(move |_, cx| {
+                        view.update(cx, |this, cx| {
+                            this.ticked[i] = !this.ticked[i];
+                            cx.notify();
+                        })
+                    }),
+                )
+        });
+        let ticks: Vec<_> = ticks.collect();
         Section::new("Rows")
             .about("Click one: it is chosen, and the ring shows where the keyboard is.")
             .child(
-                specimen("Row and group_heading", cx).child(
+                specimen("Row, group_name and group_heading", cx).child(
                     v_flex()
                         .w_full()
                         .max_w(width::TEXT)
+                        .child(group_name("Yours", cx))
                         .child(group_heading("Tables", cx))
                         .children(rows),
                 ),
             )
+            .child(specimen("Tick", cx).child(h_flex().gap(space::LG).children(ticks)))
     }
 
     fn details(&self, cx: &mut Context<Self>) -> Section {
@@ -658,8 +686,9 @@ impl Focusable for Components {
 
 impl Render for Components {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().track_focus(&self.focus).key_context("Page").child(
+        div().size_full().child(
             Page::new("components", "Components")
+                .closes(&self.focus)
                 .about("Every shared piece of the interface, in every state it can have. Try them: nothing here touches Google Cloud.")
                 .button(
                     div()

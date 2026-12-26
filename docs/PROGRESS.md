@@ -2,17 +2,26 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** step 6, finish. The last hand-drawn pieces are shared ones: the split (`ui/split.rs`), the table (`ui/table.rs`), the plan advice (`ui/note.rs`). No view holds a loose size or a fixed colour any more, and `crates/app/tests/reuse.rs` fails when one comes back. Every photo was taken again and looked at, with one set for each colour theme (`docs/screens/themes/`) and the smallest window with text at 150%.
+**Just finished:** the fixes for the first review of the new look (`docs/reviews/foundation-4.md`, `spanner-5.md`, `storage-4.md`). None of the three passed: Keyboard 3 in foundation, Safety 3 in Cloud Storage, Clarity 3 and Keyboard 3 in Spanner. Every fix has a test, and a break in `scripts/mutants/` that the test catches. All app and client tests and the lint pass.
 
-**Next action:** step 7, the independent review of foundation (round 4), Spanner (round 5) and Cloud Storage (round 4) by fresh agents, with only `docs/reviews/README.md`, the brief, the document of the tool and the photos. No build may run meanwhile. Then fix what they find.
+**Next action, in this order:**
+
+1. Look at the new photos. They were all taken after the fixes, but **nobody has looked at them yet**, so they are not committed. Use sheets (`zsh scripts/sheet.sh`), and first the ones that changed: `git status --short docs/screens`. Look especially for:
+   - Spanner: the open tab in light mode (the tab strip got a darker ground), tabs after the window got smaller, the value fields of a query (`query-params`), the filter line under the toolbar (`filter-column`), the question with the statement (`run-question`), selected and sorted rows of a result (`result-selected`, `result-sorted-part`), the tick box (`row-tick`), and the transaction bar at 150% text (`small-150-change`).
+   - Foundation: the shortcut list with its search (`shortcuts-found`).
+   - The uneven spacing at the foot of the question "Switch editing on" (Spanner's review, finding 10) was not worked on by itself.
+2. Fix what they show, take those photos again, and commit the photos.
+3. `zsh scripts/check.sh` has to end with "CHECK PASS", apart from the reviews. It has not run since the fixes.
+4. A review by fresh agents, kept small: only the findings of the last round and the scores below 4. Foundation is round 5, Cloud Storage 5, Spanner 6. The rule was four rounds, so after this one write down what is open instead of starting another.
+5. A short last round on Bridge (`a-design-system-for-the-google-cloud-app`), then `agent-progress finish`.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | in the new look, waits for review round 4 |
-| spanner | in the new look, waits for review round 5 |
-| storage | in the new look, waits for review round 4 |
+| foundation | fixes of round 4 done, photos to look at, then round 5 |
+| spanner | fixes of round 5 done, photos to look at, then round 6 |
+| storage | fixes of round 4 done, photos to look at, then round 5 |
 
 ## Decisions for the user to check
 
@@ -29,12 +38,12 @@
 11. A new lifecycle rule first counts what it would delete or move now, in at most 20,000 files. Rules that delete need the bucket's name typed in a production project.
 12. The Access page shows the roles given on the bucket itself. Roles given on the whole project are only mentioned, not listed.
 13. After "Switch editing on" the app goes on with the action you asked for. A delete or an overwrite still has its own question. Commit in Spanner is the exception: you press it once more, because often no question would follow.
-14. Replacing a file in a bucket always asks first. Replacing a file in your Downloads folder does not: the strip names the file and you press Replace.
+14. Replacing a file in a bucket always asks first. Replacing a file on this Mac asks too, since the fourth review: it goes for good.
 15. In production you type the name of the folder you delete, not of its bucket. For several rows at once it is the folder they are in.
 16. After a delete the next row is selected, so that you can go on with the keyboard. Nothing happens to it without a new question.
 17. Making a project read-only while a change is still running asks whether to stop it, starting on "Stop it". The change waits while the question is open, and closing the question means "Stop it". "Let it finish" is there too, because stopping half way can be worse.
 18. Replacing and restoring only take the file that the question showed. If it changed meanwhile, it is left alone and you are asked again.
-19. Trying a failed delete again asks no second question, unless the project was read-only in between.
+19. Trying a failed delete again asks no second question, unless the project was read-only in between, or is a production project.
 20. Copying, moving or renaming a folder to a name that a folder has already is allowed, after a warning and a second press. If the app can't find out whether the folder exists, it goes on without the warning; files are still never replaced without a question.
 21. Cmd+Shift+R restores the selected deleted files.
 22. Green is the theme at the start. The others are in the settings.
@@ -55,6 +64,11 @@
 37. Names in lists are plain text and underlined under the pointer, because 42 green underlined names were hard to read. Links in other columns keep the colour.
 38. A line of data is 32px high in every table, as the design rules say. It was 28px before, so slightly fewer lines fit on the screen.
 39. The width of the row panel in Spanner and the height of the SQL follow the size of the text, like the other panels did already.
+40. Switching editing on for a statement also runs it. The question shows the statement, and its button says "Switch on and run". Nothing is saved until you commit.
+41. A new order or a new filter starts a table at its first row, with nothing selected. A refresh keeps the place and the selected rows.
+42. What failed because something changed meanwhile is listed, but not offered under "Try again": it would only fail again.
+43. Turning off the last protection of a bucket (soft delete without versions, or versions without soft delete) asks for the bucket's name in a production project.
+44. Cmd+J goes from the table list to the rows and back, as it does between the SQL and its rows.
 
 ## Open problems
 

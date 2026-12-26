@@ -6,7 +6,7 @@ use crate::ui::{Handler, on_click};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{AnyElement, App, Div, Role, SharedString, TestSupportExt as _, Window, div};
 
 /// While something is selected, the bar shows what can be done with that instead. It keeps its
 /// height, also when it has several lines, so nothing below it moves.
@@ -96,6 +96,13 @@ impl RenderOnce for Toolbar {
         let Some(s) = self.selection else {
             return bar.into_any_element();
         };
+        s.over(bar, cx).into_any_element()
+    }
+}
+
+impl Selection {
+    /// Takes the place of a bar. That gives the height, and is neither seen nor reached.
+    pub fn over(self, bar: impl Styled + IntoElement, cx: &App) -> Div {
         let selected = h_flex()
             .absolute()
             .inset_0()
@@ -107,28 +114,26 @@ impl RenderOnce for Toolbar {
             .child(
                 icon_button("clear-selection", IconName::X, "Clear the selection")
                     .tooltip("Clear the selection (Esc)")
-                    .on_click(on_click(&s.clear)),
+                    .on_click(on_click(&self.clear)),
             )
             .child(
                 div()
                     .id("selected")
                     .test_support()
                     .role(Role::Status)
-                    .aria_label(s.words.clone())
+                    .aria_label(self.words.clone())
                     .flex_1()
                     .min_w_0()
                     .truncate()
                     .text_label()
-                    .child(s.words),
+                    .child(self.words),
             )
-            .child(h_flex().flex_none().gap(space::SM).children(s.actions));
-        // The bar below gives the height, and is neither seen nor reached.
+            .child(h_flex().flex_none().gap(space::SM).children(self.actions));
         div()
             .relative()
             .flex_none()
             .w_full()
             .child(bar.invisible())
             .child(selected)
-            .into_any_element()
     }
 }

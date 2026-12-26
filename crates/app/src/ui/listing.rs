@@ -226,12 +226,14 @@ impl Things {
         self.fitting = (0..self.heads.len())
             .map(|c| {
                 let name = plain(self.heads[c].name) + 2.75;
+                // Never narrower than before: a search would else move the columns while one types.
+                let least = name.max(self.fitting.get(c).copied().unwrap_or_default());
                 let widest = self.rows.iter().take(200).map(|r| {
                     let i = &r.items[c];
                     let text = if i.code { code(&i.text) } else { plain(&i.text) };
                     text + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
                 });
-                widest.fold(name, f32::max).clamp(4., 30.)
+                widest.fold(least, f32::max).clamp(4., 30.)
             })
             .collect();
     }

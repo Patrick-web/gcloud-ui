@@ -2,6 +2,7 @@
 
 use crate::load::{self, Load};
 use crate::state::AppState;
+use cloud_core::CloudError;
 use cloud_core::spanner::proto::Types;
 use cloud_core::spanner::schema::Schema;
 use cloud_gcp::SpannerApi;
@@ -10,6 +11,7 @@ use gpui_kit::{App, Context};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use time::OffsetDateTime;
 
 /// The statements of a database and the protobuf types it brings.
 #[derive(Debug, Clone, Default)]
@@ -99,6 +101,13 @@ impl Catalog {
         if self.databases.get(instance).is_none_or(|d| d.value.is_idle()) {
             self.load_databases(instance, cx);
         }
+    }
+
+    /// Why databases that are on screen are not the newest, and when the oldest of them came.
+    pub fn stale_databases(&self) -> Option<(CloudError, OffsetDateTime)> {
+        let old = self.databases.values().filter(|d| d.get().is_some());
+        old.filter_map(|d| Some((d.value.error()?.clone(), d.at)))
+            .min_by_key(|(_, at)| *at)
     }
 
     /// Asks again for every list of databases.

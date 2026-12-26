@@ -217,6 +217,19 @@ impl Outcome {
         self.failed.is_empty() && self.existing.is_empty() && self.error.is_none()
     }
 
+    /// The files that failed for a reason that can pass. What changed or went away since it was
+    /// counted stays as it is, however often it is tried.
+    pub fn repeatable(&self) -> impl Iterator<Item = &(Work, CloudError)> {
+        self.failed.iter().filter(|(_, e)| e.kind != ErrorKind::Conflict)
+    }
+
+    pub fn take_repeatable(&mut self) -> Vec<Work> {
+        let all = std::mem::take(&mut self.failed);
+        let (hopeless, again) = all.into_iter().partition(|(_, e)| e.kind == ErrorKind::Conflict);
+        self.failed = hopeless;
+        again.into_iter().map(|(work, _)| work).collect()
+    }
+
     /// Something every tool should know: the login or the connection is gone.
     pub fn trouble(&self) -> Option<&CloudError> {
         let all = self.error.iter().chain(self.failed.iter().map(|(_, e)| e));
@@ -250,7 +263,7 @@ impl Outcome {
             };
             out.push(format!("{} {amount}", verb.done()));
         }
-        let left = self.failed.iter().filter(|(w, _)| is_left(verb, w)).count();
+        let left = self.failed.iter().filter(|(w, _)| is_left(w)).count();
         if left > 0 {
             let files = match left {
                 1 => "1 file was copied, but the old one is".into(),
@@ -279,7 +292,7 @@ impl Outcome {
     }
 
     /// One line for each file that needs a decision.
-    pub fn lines(&self, verb: Verb) -> Vec<(String, String)> {
+    pub fn lines(&self) -> Vec<(String, String)> {
         let existing = self.existing.iter().map(|e| {
             let why = match (e.changed, &e.there) {
                 (false, _) => "exists already",
@@ -294,7 +307,7 @@ impl Outcome {
             _ => format!("{}. {}", e.title(), e.explanation()),
         };
         let failed = self.failed.iter().map(|(w, e)| {
-            let why = match is_left(verb, w) && e.kind != ErrorKind::Conflict {
+            let why = match is_left(w) && e.kind != ErrorKind::Conflict {
                 true => format!("Copied, but the old file could not be removed. {}", why(e)),
                 false => why(e),
             };
@@ -305,8 +318,8 @@ impl Outcome {
 }
 
 /// The copy of a move is made, and the old file is still there.
-fn is_left(verb: Verb, work: &Work) -> bool {
-    matches!(verb, Verb::Move | Verb::Rename) && matches!(work, Work::Delete { .. })
+pub fn is_left(work: &Work) -> bool {
+    matches!(work, Work::Finish { .. })
 }
 
 /// How large and how new the files are that go away. Nothing when none is known.
@@ -413,6 +426,7 @@ pub fn keep_both(work: Vec<Work>) -> Vec<Work> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cloud_gcp::storage::Target;
 
     fn at() -> At {
         At {
@@ -497,19 +511,49 @@ mod tests {
             o.summary(Verb::Download, true)
                 .starts_with("Stopped. Downloaded 2 files")
         );
-        assert_eq!(o.lines(Verb::Download).len(), 2);
+        assert_eq!(o.lines().len(), 2);
         // The second half of a move: the copy is there.
+        let Work::Delete { at, object } = o.failed.remove(0).0 else {
+            unreachable!()
+        };
+        let to = Target {
+            bucket: "b".into(),
+            name: "moved".into(),
+            class: None,
+            over: None,
+        };
+        let half = Work::Finish { at, object, to };
+        o.failed.push((half, CloudError::invalid("no")));
         let text = o.summary(Verb::Move, false);
         assert!(
             text.contains("1 file was copied, but the old one is still there"),
             "{text}"
         );
         assert!(!text.contains("failed"), "{text}");
-        let (_, why) = o.lines(Verb::Move).pop().unwrap();
+        let (_, why) = o.lines().pop().unwrap();
         assert!(
             why.starts_with("Copied, but the old file could not be removed"),
             "{why}"
         );
+    }
+
+    #[test]
+    fn what_changed_meanwhile_is_not_tried_again() {
+        let work = |name: &str| Work::Delete {
+            at: at(),
+            object: Object {
+                name: name.into(),
+                ..Object::default()
+            },
+        };
+        let mut o = Outcome::default();
+        o.failed
+            .push((work("a"), CloudError::new(ErrorKind::Conflict, "It changed")));
+        o.failed.push((work("b"), CloudError::new(ErrorKind::Offline, "")));
+        assert_eq!(o.repeatable().count(), 1);
+        let again = o.take_repeatable();
+        assert_eq!((again.len(), again[0].name()), (1, "b"));
+        assert_eq!((o.failed.len(), o.failed[0].0.name()), (1, "a"), "it stays in the list");
     }
 
     #[test]
@@ -528,7 +572,7 @@ mod tests {
             ..Report::default()
         };
         o.add(report, 0);
-        let names: Vec<_> = o.lines(Verb::Delete).into_iter().map(|(n, _)| n).collect();
+        let names: Vec<_> = o.lines().into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["a", "b", "c"]);
     }
 

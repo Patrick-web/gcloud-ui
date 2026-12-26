@@ -43,7 +43,7 @@
     "sidebar.background": "page", "sidebar.foreground": "muted", "sidebar.border": "line", "sidebar.accent.background": "selected", "sidebar.accent.foreground": "text",
     "sidebar.primary.background": "accent-fill", "sidebar.primary.foreground": "on-accent-fill",
     "title_bar.background": "page", "title_bar.border": "line", "status_bar.background": "page", "status_bar.border": "line",
-    "tab_bar.background": "page", "tab_bar.segmented.background": "well", "tab.background": "clear", "tab.foreground": "muted", "tab.active.background": "card", "tab.active.foreground": "text",
+    "tab_bar.background": "well", "tab_bar.segmented.background": "well", "tab.background": "clear", "tab.foreground": "muted", "tab.active.background": "card", "tab.active.foreground": "text",
     "table.background": "page", "table.even.background": "page", "table.head.background": "page", "table.head.foreground": "muted",
     "table.hover.background": "hover", "table.active.background": "selected", "table.active.border": "focus", "table.row.border": "line",
     "list.background": "clear", "list.even.background": "clear", "list.head.background": "clear",

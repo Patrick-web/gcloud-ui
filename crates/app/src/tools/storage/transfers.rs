@@ -3,7 +3,7 @@
 
 use super::ask::typed_for;
 use super::catalog::{Catalog, api};
-use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, keep_both, there_now};
+use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, is_left, keep_both, there_now};
 use super::upload::some_names;
 use crate::shell::questions;
 use crate::state::AppState;
@@ -27,11 +27,13 @@ use gpui_kit::{
     div, rems,
 };
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 const BAR: Rems = rems(8.);
 /// The file in a line that says why it failed.
@@ -320,7 +322,8 @@ impl Transfers {
     fn tell(&self, id: u64, cx: &mut Context<Self>) {
         let job = self.jobs.iter().find(|j| j.id == id && j.verb.changes());
         if let Some(job) = job {
-            let gone = matches!(job.verb, Verb::Delete | Verb::Move | Verb::Rename);
+            // After a rename that was refused, the file still has its old name and stays selected.
+            let gone = matches!(job.verb, Verb::Delete | Verb::Move | Verb::Rename) && job.outcome.done > 0;
             cx.emit(TransfersEvent::Changed {
                 buckets: job.buckets.clone(),
                 gone: gone.then(|| job.becomes.clone()),
@@ -390,7 +393,6 @@ impl Transfers {
         questions::may_change(&self.project, again, window, cx)
     }
 
-    /// Files on this Mac are replaced at once, as the strip names them. In a bucket it asks first.
     fn ask_replace(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         if !self.may_go_on(id, Self::ask_replace, window, cx) {
             return;
@@ -399,7 +401,16 @@ impl Transfers {
             return;
         };
         let there: Vec<&Existing> = job.outcome.existing.iter().filter(|e| e.there.is_some()).collect();
-        // None is known for files on this Mac, and for those that went away meanwhile.
+        let mine: Vec<&Path> = job
+            .outcome
+            .existing
+            .iter()
+            .filter_map(|e| e.work.on_this_mac())
+            .collect();
+        if !mine.is_empty() {
+            return self.ask_replace_here(id, &mine, window, cx);
+        }
+        // None is known for those that went away meanwhile.
         let Some(bucket) = there.first().and_then(|e| e.work.into_bucket()) else {
             self.existing(id, true, cx);
             return;
@@ -430,10 +441,42 @@ impl Transfers {
         question.ask(done, window, cx);
     }
 
+    /// Files on this Mac have no older versions.
+    fn ask_replace_here(&self, id: u64, files: &[&Path], window: &mut Window, cx: &mut Context<Self>) {
+        let there: Vec<Object> = files.iter().filter_map(|path| on_disk(path)).collect();
+        let names: Vec<String> = files.iter().map(|path| path.display().to_string()).collect();
+        let what = match files {
+            [one] => one.file_name().unwrap_or_default().to_string_lossy().to_string(),
+            all => plural(all.len() as i128, "file", "files"),
+        };
+        let after = match files.len() {
+            1 => "The file on this Mac goes for good.",
+            _ => "The files on this Mac go for good.",
+        };
+        let question = Confirm::new(format!("Replace {what} on this Mac?"), "Replace")
+            .danger()
+            .warning(after)
+            .code(some_names(names.iter()));
+        let lost = there_now(there.iter(), ui::local_offset());
+        let question = lost.into_iter().fold(question, Confirm::text);
+        let view = cx.weak_entity();
+        let done = move |_: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.existing(id, true, cx)).ok();
+        };
+        question.ask(done, window, cx);
+    }
+
     fn ask_again(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         // Switching editing on says nothing about these files: then they are named once more.
-        if self.may_go_on(id, Self::ask_once_more, window, cx) {
-            self.try_failed(id, cx);
+        if !self.may_go_on(id, Self::ask_once_more, window, cx) {
+            return;
+        }
+        // Time has passed since the move was asked about, and now a file goes for good.
+        let job = self.jobs.iter().find(|j| j.id == id);
+        let removes = job.is_some_and(|j| j.outcome.repeatable().any(|(w, _)| is_left(w)));
+        match removes && AppState::settings(cx).is_production(&self.project) {
+            true => self.ask_once_more(id, window, cx),
+            false => self.try_failed(id, cx),
         }
     }
 
@@ -441,14 +484,14 @@ impl Transfers {
         let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
             return;
         };
-        let failed = &job.outcome.failed;
+        let failed: Vec<_> = job.outcome.repeatable().collect();
         let names: Vec<String> = failed.iter().map(|(w, _)| w.goes_to()).collect();
         let verb = job.verb.plain();
         let action = verb.split(' ').next().unwrap_or(verb);
         let files = plural(names.len() as i128, "file", "files");
         // The second half of a move: the copies are there.
-        let left = failed.iter().filter(|(w, _)| matches!(w, Work::Delete { .. })).count();
-        let only_old = job.verb != Verb::Delete && left == failed.len();
+        let left = failed.iter().filter(|(w, _)| is_left(w)).count();
+        let only_old = left == failed.len();
         let mut question = match only_old {
             true => Confirm::new(
                 format!("Remove {}?", plural(left as i128, "old file", "old files")),
@@ -462,7 +505,7 @@ impl Transfers {
             )),
             false => Confirm::new(format!("{verb} {files}?"), action),
         };
-        if left > 0 && !only_old && job.verb != Verb::Delete {
+        if left > 0 && !only_old {
             question = question.text(format!(
                 "{} copied already: there only the old file is removed.",
                 match left {
@@ -471,7 +514,7 @@ impl Transfers {
                 }
             ));
         }
-        let line = |(w, _): &(Work, CloudError)| match w {
+        let line = |(w, _): &&(Work, CloudError)| match w {
             Work::Copy { at, object, to, .. } if to.class.is_none() => {
                 format!("gs://{}/{} → {}", at.bucket, object.name, w.goes_to())
             }
@@ -488,7 +531,7 @@ impl Transfers {
                 false => known.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0),
             };
             let after = match known {
-                Some(b) if objects.clone().all(Object::is_live) => words::after_delete(b),
+                Some(b) if objects.clone().all(Object::is_live) => words::after_delete(b, names.len()),
                 Some(b) => words::after_version_delete(b),
                 None => "The settings of this bucket are not known, so take it as final.".into(),
             };
@@ -510,8 +553,8 @@ impl Transfers {
 
     fn try_failed(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
-            let work = std::mem::take(&mut job.outcome.failed);
-            self.again(id, work.into_iter().map(|(w, _)| w).collect(), false, cx);
+            let work = job.outcome.take_repeatable();
+            self.again(id, work, false, cx);
         }
     }
 
@@ -644,8 +687,8 @@ impl Transfers {
                     })
                     .child(self.button("skip", job, "Skip", cx, |t, id, _, cx| t.skip(id, cx)))
             })
-            .when(!o.failed.is_empty(), |row| {
-                let label = match o.failed.len() {
+            .when(o.repeatable().next().is_some(), |row| {
+                let label = match o.repeatable().count() {
                     1 => "Try again",
                     _ => "Try these again",
                 };
@@ -704,7 +747,7 @@ impl Transfers {
     fn render_files(&self, job: &Job, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const MOST: usize = 100;
         let muted = cx.theme().muted_foreground;
-        let all = job.outcome.lines(job.verb);
+        let all = job.outcome.lines();
         let more = all.len().saturating_sub(MOST);
         let whole: String = all.iter().map(|(n, why)| format!("{n}\t{why}\n")).collect();
         let mut wide = measure(&cx.theme().font_family, TEXT, cx);
@@ -783,6 +826,17 @@ impl Transfers {
                     .on_click(move |_, _, cx: &mut App| ui::copy(whole.clone(), cx)),
             )
     }
+}
+
+/// What is known of a file on this Mac, in the words of a bucket.
+fn on_disk(path: &Path) -> Option<Object> {
+    let known = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    let changed = OffsetDateTime::from(known.modified().ok()?);
+    Some(Object {
+        size: known.len(),
+        updated: changed.format(&Rfc3339).ok()?,
+        ..Object::default()
+    })
 }
 
 impl Render for Transfers {

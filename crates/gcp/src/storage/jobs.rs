@@ -44,6 +44,13 @@ pub enum Work {
         /// Then removes the original.
         and_remove: bool,
     },
+    /// The second half of a move whose original could not be removed.
+    Finish {
+        at: At,
+        object: Object,
+        /// Where the copy was made.
+        to: Target,
+    },
     Delete {
         at: At,
         object: Object,
@@ -62,6 +69,7 @@ impl Work {
             Work::Upload { name, .. } => name,
             Work::Download { object, .. }
             | Work::Copy { object, .. }
+            | Work::Finish { object, .. }
             | Work::Delete { object, .. }
             | Work::Restore { object, .. } => &object.name,
         }
@@ -73,7 +81,7 @@ impl Work {
             Work::Download { to, .. } => to.display().to_string(),
             Work::Upload { at, name, .. } => format!("gs://{}/{name}", at.bucket),
             Work::Copy { to, .. } => format!("gs://{}/{}", to.bucket, to.name),
-            Work::Delete { at, object } | Work::Restore { at, object, .. } => {
+            Work::Finish { at, object, .. } | Work::Delete { at, object } | Work::Restore { at, object, .. } => {
                 format!("gs://{}/{}", at.bucket, object.name)
             }
         }
@@ -84,7 +92,17 @@ impl Work {
         match self {
             Work::Download { .. } => None,
             Work::Copy { to, .. } => Some(&to.bucket),
-            Work::Upload { at, .. } | Work::Delete { at, .. } | Work::Restore { at, .. } => Some(&at.bucket),
+            Work::Upload { at, .. } | Work::Finish { at, .. } | Work::Delete { at, .. } | Work::Restore { at, .. } => {
+                Some(&at.bucket)
+            }
+        }
+    }
+
+    /// The file on this Mac that it writes.
+    pub fn on_this_mac(&self) -> Option<&Path> {
+        match self {
+            Work::Download { to, .. } => Some(to),
+            _ => None,
         }
     }
 
@@ -94,6 +112,7 @@ impl Work {
             Work::Upload { .. } => None,
             Work::Download { object, .. }
             | Work::Copy { object, .. }
+            | Work::Finish { object, .. }
             | Work::Delete { object, .. }
             | Work::Restore { object, .. } => Some(object),
         }
@@ -104,7 +123,7 @@ impl Work {
         match self {
             Work::Copy { to, .. } => to.over,
             Work::Upload { over, .. } | Work::Restore { over, .. } => *over,
-            Work::Download { .. } | Work::Delete { .. } => None,
+            Work::Download { .. } | Work::Finish { .. } | Work::Delete { .. } => None,
         }
     }
 
@@ -114,7 +133,9 @@ impl Work {
             Work::Download { .. } => return Ok(None),
             Work::Upload { at, name, .. } => api.object(at, name, None).await,
             Work::Copy { at, to, .. } => api.object(&at.other(&to.bucket), &to.name, None).await,
-            Work::Delete { at, object } | Work::Restore { at, object, .. } => api.object(at, &object.name, None).await,
+            Work::Finish { at, object, .. } | Work::Delete { at, object } | Work::Restore { at, object, .. } => {
+                api.object(at, &object.name, None).await
+            }
         };
         match found {
             Ok(o) => Ok(Some(o)),
@@ -135,7 +156,7 @@ impl Work {
         match self {
             Work::Download { object, .. } | Work::Copy { object, .. } => object.size,
             Work::Upload { size, .. } => *size,
-            Work::Delete { .. } | Work::Restore { .. } => 0,
+            Work::Finish { .. } | Work::Delete { .. } | Work::Restore { .. } => 0,
         }
     }
 }
@@ -158,7 +179,7 @@ impl Existing {
         match &mut work {
             Work::Copy { to, .. } => to.over = found,
             Work::Upload { over, .. } | Work::Restore { over, .. } => *over = found,
-            Work::Download { .. } | Work::Delete { .. } => {}
+            Work::Download { .. } | Work::Finish { .. } | Work::Delete { .. } => {}
         }
         work
     }
@@ -215,6 +236,8 @@ enum End {
     Taken,
     /// The copy is there, and the original could not be removed.
     Left(CloudError),
+    /// The copy that was made is not there any more. The original is the only one, so it stays.
+    Lost,
 }
 
 impl End {
@@ -275,9 +298,27 @@ pub async fn run(
                 },
                 // Only the second half is left to do.
                 Ok(End::Left(e)) => match w {
-                    Work::Copy { at, object, .. } => (Work::Delete { at, object }, e),
+                    Work::Copy { at, object, to, .. } => (Work::Finish { at, object, to }, e),
                     other => (other, e),
                 },
+                // Then the whole move is left to do.
+                Ok(End::Lost) => {
+                    let e = CloudError::invalid("The copy is no longer there, so this file was kept.");
+                    match w {
+                        Work::Finish { at, object, mut to } => {
+                            // Nothing that has the name now may be replaced for it.
+                            to.over = None;
+                            let again = Work::Copy {
+                                at,
+                                object,
+                                to,
+                                and_remove: true,
+                            };
+                            (again, e)
+                        }
+                        other => (other, e),
+                    }
+                }
                 Err(e) => (w, e),
             };
             count.set(0);
@@ -328,17 +369,13 @@ async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>
             if !*and_remove {
                 return Ok(End::Done);
             }
-            // Only the version that was copied goes. One that was written meanwhile stays.
-            Ok(match api.delete(at, &object.name, object.generation, true).await {
-                Ok(()) => End::Done,
-                Err(e) if e.kind == ErrorKind::NotFound => End::Done,
-                Err(e) if e.kind == ErrorKind::Conflict => End::Left(CloudError::new(
-                    ErrorKind::Conflict,
-                    "It was copied, but the original changed meanwhile and was kept.",
-                )),
-                Err(e) => End::Left(e),
-            })
+            Ok(remove_original(api, at, object).await)
         }
+        // Since the copy was made, somebody may have deleted it or written something else there.
+        Work::Finish { at, object, to } => match holds_copy(api, at, object, to).await? {
+            true => Ok(remove_original(api, at, object).await),
+            false => Ok(End::Lost),
+        },
         Work::Delete { at, object } => {
             let live = object.is_live();
             match api.delete(at, &object.name, object.generation, live).await {
@@ -367,6 +404,19 @@ async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>
             };
             back.map(End::new)
         }
+    }
+}
+
+/// Only the version that was copied goes. One that was written meanwhile stays.
+async fn remove_original(api: &dyn StorageApi, at: &At, o: &Object) -> End {
+    match api.delete(at, &o.name, o.generation, true).await {
+        Ok(()) => End::Done,
+        Err(e) if e.kind == ErrorKind::NotFound => End::Done,
+        Err(e) if e.kind == ErrorKind::Conflict => End::Left(CloudError::new(
+            ErrorKind::Conflict,
+            "It was copied, but the original changed meanwhile and was kept.",
+        )),
+        Err(e) => End::Left(e),
     }
 }
 
@@ -423,9 +473,17 @@ async fn copy(api: &dyn StorageApi, at: &At, o: &Object, to: &Target, count: &Co
 }
 
 async fn same_as(api: &dyn StorageApi, at: &At, o: &Object, to: &Target) -> bool {
-    let found = api.object(&at.other(&to.bucket), &to.name, None).await;
+    holds_copy(api, at, o, to).await.unwrap_or(false)
+}
+
+/// Whether the file at `to` has the same content as `o`. Fails when it can't be looked at.
+async fn holds_copy(api: &dyn StorageApi, at: &At, o: &Object, to: &Target) -> Result<bool, CloudError> {
     let class = |f: &Object| to.class.as_ref().is_none_or(|c| *c == f.storage_class);
-    found.is_ok_and(|f| f.size == o.size && f.crc32c == o.crc32c && !f.crc32c.is_empty() && class(&f))
+    match api.object(&at.other(&to.bucket), &to.name, None).await {
+        Ok(f) => Ok(f.size == o.size && f.crc32c == o.crc32c && !f.crc32c.is_empty() && class(&f)),
+        Err(e) if e.kind == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 fn worth_repeating(e: &CloudError) -> bool {
@@ -440,6 +498,10 @@ fn disk(e: &std::io::Error) -> CloudError {
         std::io::ErrorKind::StorageFull => "The disk of this Mac is full.".to_string(),
         std::io::ErrorKind::PermissionDenied => "This Mac does not allow it here.".to_string(),
         std::io::ErrorKind::NotFound => "The file is no longer on this Mac.".to_string(),
+        std::io::ErrorKind::IsADirectory => "A folder on this Mac has this name. It was kept.".to_string(),
+        std::io::ErrorKind::NotADirectory => {
+            "A file on this Mac has the name of the folder it should go into.".to_string()
+        }
         _ => format!("This Mac says: {e}"),
     })
 }

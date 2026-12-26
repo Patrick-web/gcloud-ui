@@ -215,9 +215,15 @@ pub fn group_heading(name: &'static str, cx: &App) -> ObservedElement<Stateful<D
         .flex_none()
         .px(space::SM)
         .gap(space::SM)
+        .child(group_name(name, cx).flex_1().min_w_0().truncate())
+}
+
+/// How the name of a group of ours is written. A name from somebody's data never is.
+pub fn group_name(name: &str, cx: &App) -> Div {
+    div()
         .text_small()
         .text_color(roles(cx).quiet)
-        .child(div().flex_1().min_w_0().truncate().child(name.to_uppercase()))
+        .child(name.to_uppercase())
 }
 
 /// Corners of a line that goes from edge to edge.

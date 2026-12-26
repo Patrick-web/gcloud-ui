@@ -6,6 +6,7 @@ use super::deeds::{DEEDS, Deed, Picked};
 use super::reads::{self, Read};
 use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
+use crate::ui::controls::Tick;
 use crate::ui::table::table;
 use crate::ui::text::{TEXT, ends, measure, middle};
 use crate::ui::tokens::{TextStyle as _, height, space};
@@ -18,7 +19,6 @@ use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectionKey;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -133,43 +133,21 @@ impl Table {
     /// The icon, or the box to select the row with the mouse alone. All around it works too.
     fn render_tick(&self, row: usize, name: &str, icon: Icon) -> impl IntoElement + use<> {
         let selected = self.selected.contains(&row);
-        let stays = selected && self.is_several();
         let (around, out) = (self.out.clone(), self.out.clone());
         h_flex()
             .id(ui::id(format!("mark-{row}")))
             .test_support()
-            .relative()
             .h_full()
             .flex_none()
-            .px(space::SM)
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 around(Ask::Tick(row), cx)
             })
             .child(
-                div()
-                    .when(stays, |d| d.invisible())
-                    .group_hover(ROW, |s| s.invisible())
-                    .child(icon.small()),
-            )
-            .child(
-                h_flex()
-                    .absolute()
-                    .inset_0()
-                    .justify_center()
-                    .when(!stays, |d| d.invisible())
-                    .group_hover(ROW, |s| s.visible())
-                    .child(
-                        Checkbox::new(ui::id(format!("tick-{row}")))
-                            .small()
-                            .checked(selected)
-                            .accessibility_label(format!("Select {name}"))
-                            .tab_stop(false)
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                out(Ask::Tick(row), cx)
-                            }),
-                    ),
+                Tick::new(row, format!("Select {name}"), icon.small())
+                    .group(ROW)
+                    .selected(selected, self.is_several())
+                    .on_click(move |_, cx| out(Ask::Tick(row), cx)),
             )
     }
 
@@ -352,9 +330,7 @@ impl TableDelegate for Table {
                 Some(Line::File(f)) => icon(kind(&f.object.content_type, &f.object.name)),
                 _ => IconName::Folder,
             };
-            let theme = cx.theme();
-            let colour = if folder { theme.info } else { theme.muted_foreground };
-            let muted = theme.muted_foreground;
+            let muted = cx.theme().muted_foreground;
             let (name, below) = match folder {
                 // Folders are always in this one.
                 true => (self.fitted(text.trim_end_matches('/'), cx).0 + "/", String::new()),
@@ -362,7 +338,7 @@ impl TableDelegate for Table {
             };
             let whole = format!("{below}{name}") == text;
             return base
-                .child(self.render_tick(row, &text, Icon::new(k).text_color(colour)))
+                .child(self.render_tick(row, &text, Icon::new(k).text_color(muted)))
                 .when(!whole, |c| c.tooltip(ui::tip(text)))
                 .child(div().min_w_0().truncate().child(name))
                 .when(!below.is_empty(), |c| {

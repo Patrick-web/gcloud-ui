@@ -108,6 +108,7 @@ An open transaction holds locks, so the bar counts how long it has been open. Go
 | Cmd+Shift+F | Format the SQL |
 | Cmd+F | Filter: tables in the side column, rows in a table |
 | Cmd+B | Show or hide the side column |
+| Cmd+J | To the rows, and from there back to the SQL or the side column |
 | Space, Enter | Open the row panel |
 | Cmd+C | Copy the cell; with rows selected, the rows |
 | Cmd+Option+C | Copy the row as JSON |

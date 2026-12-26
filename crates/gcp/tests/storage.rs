@@ -389,6 +389,38 @@ fn what_is_missing_is_named() {
 }
 
 #[test]
+fn the_last_copy_of_a_file_is_never_removed_by_trying_a_move_again() {
+    let s = setup();
+    let o = s.object(MEDIA, "robots.txt");
+    let bytes = s.fake.content(MEDIA, "robots.txt").unwrap();
+    s.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    let mut report = s.run(vec![copy(o, MEDIA, INVOICES, "robots.txt", true)], false);
+    let (left, _) = report.failed.remove(0);
+    // Meanwhile someone removes the copy.
+    let stray = s.object(INVOICES, "robots.txt");
+    let work = Work::Delete {
+        at: at(INVOICES),
+        object: stray,
+    };
+    assert_eq!(s.run(vec![work], false).done, 1);
+
+    let mut report = s.run(vec![left], false);
+    assert_eq!(report.done, 0);
+    let (left, e) = report.failed.remove(0);
+    let said = format!("{} {}", e.title(), e.detail);
+    assert!(said.contains("The copy is no longer there"), "{said}");
+    assert_eq!(
+        s.fake.content(MEDIA, "robots.txt").unwrap(),
+        bytes,
+        "the only copy stays"
+    );
+    // The next time it is a whole move again.
+    assert_eq!(s.run(vec![left], false).done, 1);
+    assert_eq!(s.fake.content(INVOICES, "robots.txt").unwrap(), bytes);
+    assert!(s.fake.content(MEDIA, "robots.txt").is_none());
+}
+
+#[test]
 fn a_move_that_stops_half_way_only_has_the_old_file_left_to_remove() {
     let s = setup();
     let o = s.object(MEDIA, "robots.txt");
@@ -396,7 +428,7 @@ fn a_move_that_stops_half_way_only_has_the_old_file_left_to_remove() {
     let mut report = s.run(vec![copy(o, MEDIA, INVOICES, "robots.txt", true)], false);
     let (left, e) = report.failed.remove(0);
     assert!(matches!(e.kind, ErrorKind::PermissionDenied { .. }));
-    assert!(matches!(left, Work::Delete { .. }));
+    assert!(matches!(left, Work::Finish { .. }));
     assert!(s.fake.content(INVOICES, "robots.txt").is_some());
     assert_eq!(s.run(vec![left], false).done, 1);
     assert!(s.fake.content(MEDIA, "robots.txt").is_none());

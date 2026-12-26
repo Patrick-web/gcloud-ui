@@ -127,6 +127,28 @@ fn a_failed_database_list_is_told_in_its_place_and_can_be_repeated(cx: &mut Test
 }
 
 #[gpui_kit::test]
+fn one_failed_refresh_is_told_once_and_the_databases_stay(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("orders in Commerce main");
+    ui.until_text("web-events in Analytics replica");
+    // The instances load again, only their databases do not.
+    ui.fake.fault(Fault::new("/databases", FaultKind::Forbidden));
+    ui.press("cmd-r");
+    ui.until_text("Showing what was loaded");
+    ui.settle();
+    assert!(ui.shows("orders in Commerce main") && !ui.shows("did not load"));
+    let bars = ui
+        .labels()
+        .iter()
+        .filter(|l| l.contains("Showing what was loaded"))
+        .count();
+    assert_eq!(bars, 1);
+    ui.fake.clear_faults();
+    ui.click("instances-stale-action");
+    ui.until_gone("Showing what was loaded");
+}
+
+#[gpui_kit::test]
 fn a_project_without_instances_says_so(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("/instances", FaultKind::Empty));
@@ -1813,8 +1835,13 @@ fn a_change_is_refused_while_editing_is_off(cx: &mut TestAppContext) {
     ui.press("cmd-enter");
     ui.until_text("Switch editing on for northwind-prod-4481?");
     assert_eq!(ui.fake.count(SQL), before, "nothing was sent");
-    // Then it goes on with the change, which waits for Commit.
-    ui.click_label("Switch editing on");
+    // The question shows what runs then, and its button says so. The change waits for Commit.
+    assert!(
+        ui.labels_of(Role::Code)
+            .iter()
+            .any(|l| l.contains("UPDATE Customers SET Name = 'x'"))
+    );
+    ui.click_label("Switch on and run");
     ui.until_text("0 rows changed");
     assert!(ui.fake.count(SQL) > before);
 }
@@ -4387,4 +4414,208 @@ fn looking_at_another_result_keeps_the_keyboard_in_the_sql(cx: &mut TestAppConte
     assert_eq!(first_value(&mut ui), "1");
     replace_sql(&mut ui, "SELECT 3 AS Three");
     assert_eq!(sql(&mut ui), "SELECT 3 AS Three");
+}
+
+// After the fifth review
+
+/// The selected rows, as they would be pasted.
+fn copied_rows(ui: &mut Ui) -> Vec<String> {
+    ui.click("copy-rows");
+    pick(ui, "Copy as CSV");
+    let mut lines: Vec<String> = clipboard(ui).lines().skip(1).map(str::to_string).collect();
+    lines.sort();
+    lines
+}
+
+fn selected_row(ui: &mut Ui) -> Option<String> {
+    ui.settle();
+    ui.find("selected").and_then(|e| e.label().map(str::to_string))
+}
+
+#[gpui_kit::test]
+fn selected_rows_of_a_result_stay_the_same_ones_in_another_order(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT Name, `Order` FROM `Group` ORDER BY GroupId");
+    ui.press("cmd-enter");
+    until_result(&mut ui, "12 rows");
+    ui.click_role(Role::GridCell, "Group 1");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    // The rows of a query can be copied and exported like those of a table.
+    assert_eq!(selected_row(&mut ui).as_deref(), Some("2 rows selected"));
+    let rows = copied_rows(&mut ui);
+    assert_eq!(rows.len(), 2);
+    header(&mut ui, "Order");
+    ui.settle();
+    assert_eq!(column(&mut ui, "Order")[0], "1", "it is another order now");
+    assert_eq!(copied_rows(&mut ui), rows);
+    ui.click("export-rows");
+    ui.until_text("Export 2 rows of query");
+    ui.press("escape");
+    ui.until_gone("Export 2 rows of query");
+    // One cell goes with its row as well.
+    ui.click_role(Role::GridCell, "Group 1");
+    header(&mut ui, "Order");
+    ui.settle();
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "Group 1");
+}
+
+#[gpui_kit::test]
+fn a_table_in_another_order_starts_at_its_first_row_with_nothing_selected(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click_role(Role::GridCell, "ORD-1000001");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    assert!(selected_row(&mut ui).is_some());
+    ui.press("cmd-down");
+    let top = |ui: &mut Ui| ui.with(|w, _| w.try_find(("row-number", 0usize)).is_some_and(|r| r.visible()));
+    ui.settle();
+    assert!(!top(&mut ui), "far below the first row");
+    header(&mut ui, "OrderId");
+    ui.until_text("Sorted by OrderId, ascending");
+    header(&mut ui, "OrderId");
+    ui.until_text("ORDER BY OrderId DESC");
+    ui.until("the first row", |w, _| {
+        w.try_find(("row-number", 0usize)).is_some_and(|r| r.visible())
+    });
+    assert_eq!(selected_row(&mut ui), None);
+}
+
+#[gpui_kit::test]
+fn a_refresh_keeps_the_rows_selected_when_others_are_gone(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    open_table(&mut ui, "Group");
+    ui.click_role(Role::GridCell, "Group 3");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    let rows = copied_rows(&mut ui);
+    assert!(rows[0].contains("Group 3") && rows[1].contains("Group 4"), "{rows:?}");
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, "DELETE FROM `Group` WHERE GroupId = 1", "1 row changed");
+    ui.press("ctrl-cmd-enter");
+    ui.until_text("Saved at");
+    ui.press("ctrl-shift-tab");
+    ui.press("cmd-r");
+    ui.until_text("11 rows, all loaded");
+    assert_eq!(copied_rows(&mut ui), rows);
+    // A row that is gone takes its selection with it.
+    ui.click_role(Role::GridCell, "Group 2");
+    ui.press("ctrl-tab");
+    run_and_wait(&mut ui, "DELETE FROM `Group` WHERE GroupId = 2", "1 row changed");
+    ui.press("ctrl-cmd-enter");
+    ui.until_text("Saved at");
+    ui.press("ctrl-shift-tab");
+    ui.press("cmd-r");
+    ui.until_text("10 rows, all loaded");
+    ui.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string("before".into()));
+    ui.press("cmd-c");
+    assert_eq!(
+        clipboard(&mut ui),
+        "before",
+        "nothing is selected, so nothing is copied"
+    );
+}
+
+#[gpui_kit::test]
+fn sorting_a_part_of_a_result_says_that_it_is_a_part(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(&mut ui, "SELECT * FROM Events");
+    ui.press("cmd-enter");
+    ui.until_text("First 10,000 rows");
+    assert!(ui.find("sorted-part").is_none());
+    let first = ui
+        .labels_of(Role::ColumnHeader)
+        .into_iter()
+        .find(|h| h.starts_with("EventId"));
+    header(&mut ui, &first.expect("a column"));
+    ui.until_text("Only these rows are sorted");
+}
+
+#[gpui_kit::test]
+fn a_search_for_a_table_takes_the_place_of_the_last_one(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-f");
+    ui.input("Customers");
+    ui.until_gone("SensorReadings");
+    ui.press("cmd-f");
+    ui.input("Sensor");
+    ui.until_text("SensorReadings");
+}
+
+#[gpui_kit::test]
+fn one_key_goes_between_the_table_list_and_the_rows(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("cmd-f");
+    ui.press("cmd-j");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "ORD-1000000");
+    ui.press("cmd-j");
+    ui.input("Sensor");
+    ui.until_gone("table-Customers");
+    ui.until_gone("RawMessages");
+}
+
+#[gpui_kit::test]
+fn a_table_changed_twice_says_that_rows_may_count_twice(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    assert!(!bar(&mut ui, "transaction").contains("counted twice"));
+    replace_sql(
+        &mut ui,
+        "UPDATE Orders SET Note = 'again' WHERE OrderId = 'ORD-1000001'",
+    );
+    ui.press("cmd-enter");
+    ui.until_text("2 rows in Orders");
+    ui.until_text("A row that two statements change is counted twice");
+}
+
+#[gpui_kit::test]
+fn rows_are_picked_with_their_tick_boxes(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    let tick = |ui: &mut Ui, row: usize| {
+        ui.with(|w, cx| w.hover(("row-number", row), cx));
+        ui.settle();
+        let id = gpui_kit::SharedString::from(format!("tick-{row}"));
+        ui.with(|w, cx| w.click(id, cx));
+        selected_row(ui)
+    };
+    assert_eq!(tick(&mut ui, 0), None, "one row leaves the toolbar as it is");
+    assert_eq!(tick(&mut ui, 2).as_deref(), Some("2 rows selected"));
+    let rows = copied_rows(&mut ui);
+    assert!(rows[0].contains("Group 0") && rows[1].contains("Group 2"), "{rows:?}");
+    assert_eq!(tick(&mut ui, 2), None, "a second time takes it out");
+}
+
+#[gpui_kit::test]
+fn a_retry_beside_the_rows_brings_the_table_list_back_too(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Forbidden));
+    ui.press("cmd-r");
+    ui.until("both messages", |w, _| {
+        w.try_find("rows-stale").is_some() && w.try_find("schema-stale").is_some()
+    });
+    ui.fake.clear_faults();
+    ui.click("rows-stale-action");
+    ui.until("no message", |w, _| {
+        w.try_find("rows-stale").is_none() && w.try_find("schema-stale").is_none()
+    });
+}
+
+#[gpui_kit::test]
+fn the_values_of_a_query_start_below_each_other(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    write(
+        &mut ui,
+        "SELECT * FROM OrderLines WHERE Sku = @sku AND Quantity >= @least",
+    );
+    ui.until_label("Type of @least, INT64");
+    let left = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds().left();
+    assert_eq!(left(&mut ui, "param-sku"), left(&mut ui, "param-least"));
 }

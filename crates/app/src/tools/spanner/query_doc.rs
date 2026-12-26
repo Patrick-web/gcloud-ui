@@ -284,8 +284,10 @@ impl QueryDoc {
     }
 
     /// True when the project may be changed. Otherwise asks to switch editing on, and then does `again`.
+    /// `runs` are the statements that run then without another question.
     fn may_change(
         &self,
+        runs: &[Job],
         again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -294,7 +296,11 @@ impl QueryDoc {
         let again = move |window: &mut Window, cx: &mut App| {
             view.update(cx, |this, cx| again(this, window, cx)).ok();
         };
-        questions::may_change(&self.common.project, again, window, cx)
+        let runs = runs.iter().map(|j| j.sql.trim()).collect::<Vec<_>>().join(";\n\n");
+        match runs.is_empty() {
+            true => questions::may_change(&self.common.project, again, window, cx),
+            false => questions::may_run(&self.common.project, runs, again, window, cx),
+        }
     }
 
     /// Everything that runs comes through here: nothing changes without its question or transaction.
@@ -318,7 +324,10 @@ impl QueryDoc {
         }
         if !planning && jobs.iter().any(|j| j.kind.is_change()) {
             let again = jobs.clone();
-            if !self.may_change(move |this, w, cx| this.submit(again.clone(), w, cx), window, cx) {
+            // The others have a question of their own.
+            let asks = schema > 0 || jobs.iter().any(|j| j.how == How::Pieces);
+            let runs = if asks { &[] } else { &jobs[..] };
+            if !self.may_change(runs, move |this, w, cx| this.submit(again.clone(), w, cx), window, cx) {
                 return;
             }
         }
@@ -527,7 +536,7 @@ impl QueryDoc {
         }
         let (tables, summary) = (open.deletes_from(), open.summary());
         // Often no question follows, so Commit is pressed once more.
-        if !self.may_change(|_, _, _| {}, window, cx) {
+        if !self.may_change(&[], |_, _, _| {}, window, cx) {
             return;
         }
         if tables.is_empty() || !self.is_production(cx) {
@@ -605,8 +614,9 @@ impl QueryDoc {
             notice::warn("Wait until the statement before it is done, or stop it", window, cx);
             return;
         }
-        let changes = session.outcomes.iter().skip(from).any(|o| o.job.kind.is_change());
-        if changes && !self.may_change(move |this, w, cx| this.go_on(from, w, cx), window, cx) {
+        let rest: Vec<Job> = session.outcomes.iter().skip(from).map(|o| o.job.clone()).collect();
+        let changes = rest.iter().any(|j| j.kind.is_change());
+        if changes && !self.may_change(&rest, move |this, w, cx| this.go_on(from, w, cx), window, cx) {
             return;
         }
         self.clear_mistake(cx);
@@ -617,7 +627,15 @@ impl QueryDoc {
     fn swap_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let writing =
             self.editor.focus_handle(cx).contains_focused(window, cx) || self.params.read(cx).has_keyboard(window, cx);
-        match self.session.read(cx).grid().cloned().filter(|_| writing) {
+        match writing {
+            true => self.enter_rows(window, cx),
+            false => self.write_on(window, cx),
+        }
+    }
+
+    /// The rows of the result, or the SQL when there are none.
+    pub(super) fn enter_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.session.read(cx).grid().cloned() {
             Some(grid) => grid.update(cx, |g, cx| g.enter(window, cx)),
             None => self.write_on(window, cx),
         }

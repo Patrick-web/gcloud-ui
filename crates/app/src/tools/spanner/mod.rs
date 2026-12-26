@@ -19,6 +19,7 @@ mod results;
 mod row_panel;
 mod saved;
 mod schema_view;
+mod selected;
 mod session;
 mod state;
 mod table_doc;

@@ -132,3 +132,9 @@ find = '''        .role(Role::Status)
 replace = '''        .role(Role::Status)
         .w_full()'''
 tests = ["a_place_without_data_says_why"]
+
+[[mutant]]
+file = "crates/app/src/ui/controls.rs"
+find = '''let stays = self.selected && self.several;'''
+replace = '''let stays = false;'''
+tests = ["a_tick_box_stays_while_several_are_selected"]

@@ -21,6 +21,8 @@ use std::ops::Range;
 
 /// The parts of one line.
 const NAME: Rems = rems(7.);
+/// As wide as TIMESTAMP with its arrow.
+const KIND: Rems = rems(8.5);
 const VALUE: Range<Rems> = rems(9.)..rems(18.);
 /// More of them scroll, so that the SQL keeps its room.
 const SOME_LINES: Rems = rems(12.);
@@ -205,14 +207,14 @@ impl ParamForm {
 fn hint(kind: &Type) -> &'static str {
     match kind {
         Type::String => "text",
-        Type::Int64 => "123",
+        Type::Int64 => "such as 123",
         Type::Bool => "true or false",
-        Type::Float64 | Type::Float32 | Type::Numeric => "12.5",
-        Type::Date => "2024-05-31",
-        Type::Timestamp => "2024-05-31T08:00:00Z",
-        Type::Json => "{\"name\": 1}",
+        Type::Float64 | Type::Float32 | Type::Numeric => "such as 12.5",
+        Type::Date => "such as 2024-05-31",
+        Type::Timestamp => "such as 2024-05-31T08:00:00Z",
+        Type::Json => "such as {\"name\": 1}",
         Type::Bytes => "base64",
-        Type::Array(_) => "[\"one\", \"two\"]",
+        Type::Array(_) => "such as [\"one\", \"two\"]",
         _ => "value",
     }
 }
@@ -232,29 +234,32 @@ impl Render for ParamForm {
                 .flex_wrap()
                 .child(div().w(NAME).truncate().text_code(cx).child(format!("@{name}")))
                 .child(
-                    Button::new(ui::id(format!("param-type-{name}")))
-                        .small()
-                        .outline()
-                        .label(kind.clone())
-                        .accessibility_label(format!("Type of @{name}, {kind}"))
-                        .dropdown_caret(true)
-                        .dropdown_menu(move |menu, _, _| {
-                            let item = |label: String, value: String, on: bool| {
-                                let (view, name) = (menu_view.clone(), menu_name.clone());
-                                PopupMenuItem::new(label).checked(on).on_click(move |_, window, cx| {
-                                    view.update(cx, |this, cx| {
-                                        this.edit(&name, cx, |p| p.kind = value.clone());
-                                        this.read_types(window, cx);
+                    // All of one width, so that the fields begin below each other.
+                    div().w(KIND).flex_none().child(
+                        Button::new(ui::id(format!("param-type-{name}")))
+                            .small()
+                            .outline()
+                            .label(kind.clone())
+                            .accessibility_label(format!("Type of @{name}, {kind}"))
+                            .dropdown_caret(true)
+                            .dropdown_menu(move |menu, _, _| {
+                                let item = |label: String, value: String, on: bool| {
+                                    let (view, name) = (menu_view.clone(), menu_name.clone());
+                                    PopupMenuItem::new(label).checked(on).on_click(move |_, window, cx| {
+                                        view.update(cx, |this, cx| {
+                                            this.edit(&name, cx, |p| p.kind = value.clone());
+                                            this.read_types(window, cx);
+                                        })
                                     })
+                                };
+                                let menu = menu
+                                    .item(item("As the query needs".into(), String::new(), !chosen))
+                                    .separator();
+                                TYPES.iter().fold(menu, |menu, t| {
+                                    menu.item(item(t.to_string(), t.to_string(), chosen && *t == shown))
                                 })
-                            };
-                            let menu = menu
-                                .item(item("As the query needs".into(), String::new(), !chosen))
-                                .separator();
-                            TYPES.iter().fold(menu, |menu, t| {
-                                menu.item(item(t.to_string(), t.to_string(), chosen && *t == shown))
-                            })
-                        }),
+                            }),
+                    ),
                 )
                 .child(
                     div().flex_1().min_w(VALUE.start).max_w(VALUE.end).child(

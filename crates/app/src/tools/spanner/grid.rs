@@ -4,6 +4,7 @@ use super::Common;
 use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectRow, ToggleRow};
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
+use crate::ui::controls::Tick;
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
 use crate::ui::table::table;
@@ -20,17 +21,19 @@ use cloud_core::spanner::schema::{Schema, Table};
 use cloud_core::spanner::sql::{quote_name, quote_part};
 use cloud_core::spanner::value::{Shown, Type, Zone, compare, literal, plain};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::SelectionKey;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, ClickEvent, Context, DismissEvent, Edges, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point,
-    SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px, rems,
+    App, Bounds, ClickEvent, Context, DismissEvent, Div, Edges, Entity, EventEmitter, FocusHandle, Focusable,
+    Modifiers, Pixels, Point, SharedString, Stateful, Subscription, TestSupportExt as _, Window, canvas, div, px, rems,
 };
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -95,6 +98,8 @@ pub struct Cells {
     sort_held: bool,
     /// In which place each row arrived, to undo that.
     arrived: Vec<usize>,
+    /// Which row each one is, wherever it stands: the selection follows this.
+    ids: Vec<u64>,
     pub more: bool,
     source: Option<Source>,
     /// Widths in rems: what the user chose, else what fits the first rows.
@@ -115,6 +120,8 @@ const MIN_WIDTH: f32 = 4.;
 const MAX_WIDTH: f32 = 24.;
 /// The row numbers come first.
 const NUMBER: usize = 0;
+/// The pointer is somewhere on the row.
+const ROW: &str = "grid-row";
 
 /// Values with a structure are drawn like code.
 fn is_code(f: &Field) -> bool {
@@ -133,6 +140,36 @@ impl Cells {
     fn value(&self, row: usize, col: usize) -> Option<(&Field, &Value)> {
         let (place, f) = self.field(col)?;
         Some((f, self.rows.get(row)?.get(place)?))
+    }
+
+    /// Rows of a table are known by their key. Those of a view only by all their values, and those
+    /// of a query by when they arrived. Names the rows that have no name yet.
+    fn name_rows(&mut self) {
+        let start = self.ids.len();
+        let Some(source) = &self.source else {
+            self.ids.extend(self.arrived[start..].iter().map(|n| *n as u64));
+            return;
+        };
+        let place = |k: &str| self.fields.iter().position(|f| f.name == k);
+        let key: Option<Vec<usize>> = source.table.key.iter().map(|k| place(&k.column)).collect();
+        let key = key.filter(|k| !k.is_empty());
+        let mut times: HashMap<u64, u64> = HashMap::new();
+        if key.is_none() {
+            self.ids.clear();
+        }
+        let start = self.ids.len();
+        for row in &self.rows[start..] {
+            let mut hash = DefaultHasher::new();
+            match &key {
+                Some(key) => key.iter().for_each(|i| row[*i].hash(&mut hash)),
+                None => row.hash(&mut hash),
+            }
+            let id = hash.finish();
+            // Rows that are the same in every value are told apart by their order.
+            let before = times.entry(id).or_default();
+            self.ids.push(id.wrapping_add(*before));
+            *before += 1;
+        }
     }
 
     fn order_held(&mut self) {
@@ -156,6 +193,7 @@ impl Cells {
             }),
         }
         (self.arrived, self.rows) = all.into_iter().unzip();
+        self.ids = self.arrived.iter().map(|n| *n as u64).collect();
     }
 
     /// Wide enough for the name and the first rows, measured in the font they are drawn in.
@@ -583,7 +621,56 @@ impl Cells {
     }
 }
 
+impl Cells {
+    /// Selects the row. With Shift everything up to it, and with Command one more or one less.
+    fn render_number(&self, row: usize, cx: &mut Context<TableState<Self>>) -> impl IntoElement + use<> {
+        let selected = self.selected_rows.contains(&row);
+        let table = cx.entity();
+        let number = div()
+            .text_small()
+            .font_features(ui::tabular())
+            .text_color(cx.theme().muted_foreground)
+            .child((row + 1).to_string());
+        div()
+            .id(("row-number", row))
+            .test_support()
+            .aria_label(format!("Row {}", row + 1))
+            .size_full()
+            .child(
+                Tick::new(row, format!("Select row {}", row + 1), number)
+                    .group(ROW)
+                    .selected(selected, self.selected_rows.len() > 1)
+                    .on_click(move |window, cx| {
+                        let mut keys = window.modifiers();
+                        keys.platform = !keys.shift;
+                        table.update(cx, |t, cx| pick(t, row, keys, cx))
+                    }),
+            )
+            .on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                pick(t, row, e.modifiers(), cx)
+            }))
+    }
+}
+
+fn pick(t: &mut TableState<Cells>, row: usize, keys: Modifiers, cx: &mut Context<TableState<Cells>>) {
+    let old = t.selected_rows(cx);
+    let from = t.selected_cell().map(|c| c.0).or(old.first().copied());
+    let rows: Vec<usize> = match from {
+        Some(from) if keys.shift && row >= from => (from..=row).collect(),
+        Some(from) if keys.shift => (row..=from).rev().collect(),
+        _ if keys.platform && old.contains(&row) => old.into_iter().filter(|r| *r != row).collect(),
+        _ if keys.platform => old.into_iter().chain([row]).collect(),
+        _ => vec![row],
+    };
+    t.set_selected_rows(rows, cx);
+}
+
 impl TableDelegate for Cells {
+    fn render_tr(&mut self, row: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> Stateful<Div> {
+        div().id(("row", row)).group(ROW)
+    }
+
     fn columns_count(&self, _: &App) -> usize {
         self.shown.len() + 1
     }
@@ -680,34 +767,10 @@ impl TableDelegate for Cells {
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let theme = cx.theme();
-        let base = h_flex().size_full().min_w_0().px(space::SM);
         if col == NUMBER {
-            return base
-                .id(("row-number", row))
-                .test_support()
-                .aria_label(format!("Row {}", row + 1))
-                .justify_end()
-                .text_small()
-                .font_features(ui::tabular())
-                .text_color(theme.muted_foreground)
-                .child((row + 1).to_string())
-                .on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
-                    cx.stop_propagation();
-                    let m = e.modifiers();
-                    let old = t.selected_rows(cx);
-                    let from = t.selected_cell().map(|c| c.0).or(old.first().copied());
-                    let rows: Vec<usize> = match from {
-                        Some(from) if m.shift && row >= from => (from..=row).collect(),
-                        Some(from) if m.shift => (row..=from).rev().collect(),
-                        _ if m.platform && old.contains(&row) => old.into_iter().filter(|r| *r != row).collect(),
-                        _ if m.platform => old.into_iter().chain([row]).collect(),
-                        _ => vec![row],
-                    };
-                    t.set_selected_rows(rows, cx);
-                }))
-                .into_any_element();
+            return self.render_number(row, cx).into_any_element();
         }
+        let base = h_flex().size_full().min_w_0().px(space::SM);
         let Some((f, v)) = self.value(row, col) else {
             return base.into_any_element();
         };
@@ -766,6 +829,10 @@ impl TableDelegate for Cells {
         // Opened with the keyboard while whole rows are selected. Cells have a menu of their own.
         let _ = (window, cx);
         self.row_items(row, None, &self.selected_rows, menu)
+    }
+
+    fn row_key(&self, row: usize, _: &App) -> Option<SelectionKey> {
+        self.ids.get(row).map(|id| (*id).into())
     }
 
     fn has_more(&self, _: &App) -> bool {
@@ -838,6 +905,7 @@ impl Grid {
             sortable,
             sort_held: false,
             arrived: vec![],
+            ids: vec![],
             more: false,
             source: None,
             chosen: HashMap::new(),
@@ -938,15 +1006,23 @@ impl Grid {
     /// Takes the place of what was there. The selection stays when the row is still there.
     pub fn show(&mut self, fields: Vec<(String, Type)>, rows: Vec<Vec<Value>>, more: bool, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
+            let cell = t.selected_cell();
             let d = t.delegate_mut();
             let same = d.fields.len() == fields.len() && d.fields.iter().zip(&fields).all(|(a, b)| a.name == b.0);
             d.fields = fields.into_iter().map(|(n, k)| Field::new(n, k)).collect();
+            let at = cell.and_then(|(row, col)| Some((*d.ids.get(row)?, col)));
             d.arrived = (0..rows.len()).collect();
             d.rows = rows;
             d.more = more;
+            d.ids.clear();
+            d.name_rows();
             if !same || d.fitting.is_empty() {
                 d.fit(cx);
             }
+            t.refresh(cx);
+            follow(t, at, cx);
+            // The same rows may stand in other places now, and who shows them has to hear that.
+            cx.notify();
         });
         self.arrange(cx);
     }
@@ -958,6 +1034,7 @@ impl Grid {
             let start = d.arrived.len();
             d.arrived.extend(start..start + rows.len());
             d.rows.extend(rows);
+            d.name_rows();
             d.more = more;
             if !more && d.sort_held {
                 d.order_held();
@@ -973,13 +1050,25 @@ impl Grid {
         cx.notify();
     }
 
+    /// Other rows come, or in another order: from the top, and nothing is selected.
+    pub fn start_over(&mut self, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| {
+            t.clear_selection(cx);
+            t.scroll_to_row(0, cx);
+        });
+    }
+
     /// Orders the rows that are held, for results that cannot be read again in another order.
     pub fn sort_held(&mut self, sort: Option<Sort>, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
+            let cell = t.selected_cell();
             let d = t.delegate_mut();
+            let at = cell.and_then(|(row, col)| Some((*d.ids.get(row)?, col)));
             d.sort = sort;
             d.order_held();
             t.refresh(cx);
+            follow(t, at, cx);
+            t.scroll_to_row(0, cx);
         });
         self.update_panel(cx);
         cx.notify();
@@ -1351,6 +1440,16 @@ impl Grid {
         shown
             .chain(hidden.map(|p| (cells.fields[p].name.clone(), false)))
             .collect()
+    }
+}
+
+/// The selected cell goes with its row. Without the row nothing is selected.
+fn follow(t: &mut TableState<Cells>, at: Option<(u64, usize)>, cx: &mut Context<TableState<Cells>>) {
+    let Some((id, col)) = at else { return };
+    match t.delegate().ids.iter().position(|i| *i == id) {
+        Some(row) if t.selected_cell() == Some((row, col)) => {}
+        Some(row) => t.set_selected_cell(row, col, cx),
+        None => t.clear_selection(cx),
     }
 }
 

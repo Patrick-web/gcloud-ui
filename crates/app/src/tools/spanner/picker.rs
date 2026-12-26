@@ -1,7 +1,7 @@
 //! Choosing a database: in a dialog, or in the work area when none is open.
 
 use super::catalog::Catalog;
-use crate::ui::dialog::searched;
+use crate::ui::search_list::SearchList;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, dialog, states};
 use cloud_core::console;
@@ -9,11 +9,11 @@ use cloud_core::format::{plural, short_name};
 use cloud_core::spanner::schema::fits;
 use cloud_gcp::spanner::Instance;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::command::{CommandItem, CommandState};
+use gpui_kit::component::command::CommandItem;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, FocusHandle, Subscription, Window, div};
+use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, div};
 use std::rc::Rc;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +31,8 @@ enum Line {
     },
     /// Spanner databases that speak PostgreSQL open in the web console.
     Postgres(String),
-    Loading,
+    /// The databases of this instance.
+    Loading(String),
     /// The user stopped it.
     Stopped {
         instance: String,
@@ -45,10 +46,23 @@ enum Line {
     },
 }
 
+impl Line {
+    fn key(&self) -> SharedString {
+        let (kind, name) = match self {
+            Line::Instance(i) => ("instance", &i.name),
+            Line::Database { name, .. } | Line::Postgres(name) => ("database", name),
+            Line::Loading(instance) => ("loading", instance),
+            Line::Stopped { instance, .. } | Line::Failed { instance, .. } => ("again", instance),
+            Line::None(title) => ("none", title),
+        };
+        format!("{kind} {name}").into()
+    }
+}
+
 pub struct Picker {
     project: String,
     catalog: Entity<Catalog>,
-    command: Entity<CommandState>,
+    list: SearchList<Line>,
     /// Holds the keyboard while there is no list yet.
     focus: FocusHandle,
     listed: bool,
@@ -57,7 +71,6 @@ pub struct Picker {
     /// Not an event: the picker is gone with its dialog before anybody could hear one.
     done: Done,
     query: String,
-    lines: Vec<Line>,
     _catalog: Subscription,
 }
 
@@ -73,7 +86,7 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let command = cx.new(|cx| CommandState::new(window, cx));
+        let list = SearchList::new(window, cx);
         let focus = cx.focus_handle();
         // The databases are asked for as soon as the instances are known.
         let _catalog = cx.observe(&catalog, |_, catalog, cx| {
@@ -84,14 +97,13 @@ impl Picker {
         Self {
             project,
             catalog,
-            command,
+            list,
             focus,
             listed: false,
             current,
             in_dialog,
             done: Rc::new(done),
             query: String::new(),
-            lines: vec![],
             _catalog,
         }
     }
@@ -99,7 +111,7 @@ impl Picker {
     /// Moves the keyboard to the search field, or keeps it here until there is one.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         match self.listed {
-            true => self.command.update(cx, |c, cx| c.focus(window, cx)),
+            true => self.list.focus(window, cx),
             false => self.focus.focus(window, cx),
         }
     }
@@ -115,7 +127,7 @@ impl Picker {
     }
 
     fn choose(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(line) = self.lines.get(index.row).cloned() else {
+        let Some(line) = self.list.at(index) else {
             return;
         };
         let picked = match line {
@@ -131,7 +143,7 @@ impl Picker {
                 self.catalog.update(cx, |c, cx| c.load_databases(&instance, cx));
                 return;
             }
-            Line::Loading | Line::None(_) => return,
+            Line::Loading(_) | Line::None(_) => return,
         };
         if self.in_dialog {
             window.close_dialog(cx);
@@ -151,7 +163,8 @@ impl Picker {
             let mut inside = vec![];
             match catalog.databases(&i.name) {
                 Some(d) => {
-                    if let Some(e) = d.value.error() {
+                    // With older ones on screen, the bar above says it once for all.
+                    if let (Some(e), None) = (d.value.error(), d.get()) {
                         inside.push(Line::Failed {
                             instance: i.name.clone(),
                             title: title.clone(),
@@ -170,7 +183,7 @@ impl Picker {
                         inside.push(Line::None(title.clone()));
                     }
                     match &d.value {
-                        cloud_core::Remote::Loading => inside.push(Line::Loading),
+                        cloud_core::Remote::Loading => inside.push(Line::Loading(i.name.clone())),
                         cloud_core::Remote::Idle => inside.push(Line::Stopped {
                             instance: i.name.clone(),
                             title: title.clone(),
@@ -178,7 +191,7 @@ impl Picker {
                         _ => {}
                     }
                 }
-                None => inside.push(Line::Loading),
+                None => inside.push(Line::Loading(i.name.clone())),
             }
             inside.retain(fit);
             let instance = Line::Instance(i.clone());
@@ -217,7 +230,7 @@ fn words(line: &Line, instance: &str) -> String {
             "{} in {instance}, PostgreSQL, opens in the web console",
             short_name(name)
         ),
-        Line::Loading => format!("Loading the databases of {instance}"),
+        Line::Loading(_) => format!("Loading the databases of {instance}"),
         Line::Stopped { title, .. } => format!("The databases of {title} were not loaded. Load them"),
         Line::None(title) => format!("No databases in {title}"),
         Line::Failed { title, reason, .. } => {
@@ -230,7 +243,7 @@ impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.listed = self.catalog.read(cx).instances.get().is_some_and(|i| !i.is_empty());
         if self.listed && self.focus.is_focused(window) {
-            self.command.update(cx, |c, cx| c.focus(window, cx));
+            self.list.focus(window, cx);
         }
         let content = self.render_content(window, cx);
         div().w_full().track_focus(&self.focus).child(content)
@@ -241,7 +254,10 @@ impl Picker {
     fn render_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let instances = &self.catalog.read(cx).instances;
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
-            this.catalog.update(cx, |c, cx| c.load_instances(cx));
+            this.catalog.update(cx, |c, cx| {
+                c.load_instances(cx);
+                c.reload_databases(cx);
+            });
         });
         match &instances.value {
             cloud_core::Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
@@ -269,12 +285,13 @@ impl Picker {
             _ => {}
         }
         let stale = instances.value.error().cloned().zip(Some(instances.at));
+        let stale = stale.or_else(|| self.catalog.read(cx).stale_databases());
         let stale = stale.and_then(|(e, at)| states::stale_bar("instances-stale", &e, at, retry));
-        self.lines = self.arrange(cx);
+        let lines = self.arrange(cx);
         let catalog = self.catalog.read(cx);
         let mut title = String::new();
         let mut items = vec![];
-        for line in &self.lines {
+        for line in &lines {
             if let Line::Instance(i) = line {
                 title = catalog.instance_title(&i.name);
             }
@@ -304,23 +321,26 @@ impl Picker {
                 .ok();
             }
         };
-        let mut command = searched(
-            &self.command,
-            "Search databases and instances",
-            "Search databases",
-            !self.in_dialog,
-            cx,
-        )
-        .max_h(crate::ui::list_height(26., false, window))
-        .empty(|_, _, cx| states::empty("No database matches", "Try fewer letters.", cx))
-        .on_query(on_query)
-        .on_confirm(move |index, window, cx| {
-            view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
-        });
+        let lines = lines.into_iter().map(|line| (line.key(), line)).collect();
+        self.list.set(&self.query, vec![lines], window, cx);
+        let words = "Search databases and instances";
+        let mut command = self
+            .list
+            .command(words, "Search databases", !self.in_dialog, cx)
+            .max_h(crate::ui::list_height(26., false, window))
+            .empty(|_, _, cx| states::empty("No database matches", "Try fewer letters.", cx))
+            .on_query(on_query)
+            .on_confirm(move |index, window, cx| {
+                view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
+            });
         for i in items {
             command = command.item(i);
         }
-        div().w_full().children(stale).child(command).into_any_element()
+        div()
+            .w_full()
+            .children(stale)
+            .child(self.list.frame(command))
+            .into_any_element()
     }
 }
 
@@ -358,7 +378,7 @@ fn item(line: Line, title: String, current: bool, searching: bool) -> CommandIte
                 .child(div().flex_1().min_w_0().truncate().child(short_name(name).to_string()))
                 .child(quiet("PostgreSQL, opens in the web console".into()))
                 .child(icon(IconName::ExternalLink)),
-            Line::Loading => row
+            Line::Loading(_) => row
                 .child(Spinner::new().xsmall())
                 .child(quiet("Loading databases".into())),
             Line::Stopped { .. } => row

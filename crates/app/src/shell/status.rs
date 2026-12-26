@@ -94,7 +94,7 @@ impl Shell {
         let words = |e: &CloudError| match e.kind {
             ErrorKind::Offline => "no connection",
             ErrorKind::SessionExpired => "session expired",
-            ErrorKind::GcloudMissing => "gcloud not installed",
+            ErrorKind::GcloudMissing => "gcloud is not installed",
             _ => "not signed in",
         };
         let trouble = AppState::trouble(cx).filter(|e| e.is_login() || e.kind == ErrorKind::Offline);
@@ -104,6 +104,8 @@ impl Shell {
             (Some(a), Some(e)) => format!("{}, {}", a.email, words(e)),
             (Some(a), None) => a.email.clone(),
             _ if self.state.account.is_busy() => "Checking your login".into(),
+            // The name of a command keeps its small letter.
+            (None, Some(e)) if e.kind == ErrorKind::GcloudMissing => words(e).into(),
             (None, Some(e)) => cloud_core::format::sentence(words(e)),
             (None, None) => "Not signed in".into(),
         };

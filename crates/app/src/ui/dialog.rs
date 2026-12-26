@@ -4,9 +4,8 @@ use crate::ui::controls::Tone;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::command::{Command, CommandState};
 use gpui_kit::component::dialog::Dialog;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Entity, Rems, Role, SharedString, Stateful, TestSupportExt as _, Window, div};
 use std::cell::Cell;
@@ -45,24 +44,6 @@ pub fn layer<V: Render>(
             .framed(width::LAYER, window)
             .content(move |c, _, _| c.child(content.clone()))
     });
-}
-
-/// The list with a search on top that stands in a `layer`, or in a page with a frame of its own.
-pub fn searched(
-    state: &Entity<CommandState>,
-    words: &'static str,
-    name: &'static str,
-    framed: bool,
-    cx: &App,
-) -> Command {
-    Command::new(state)
-        .large()
-        .bordered(framed)
-        // It paints its own ground, which would else show its corners outside those of the layer.
-        .rounded(cx.theme().radius_lg)
-        .filterable(false)
-        .placeholder(words)
-        .aria_label(name)
 }
 
 /// Everything below the title.

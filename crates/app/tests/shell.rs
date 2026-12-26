@@ -6,7 +6,7 @@ use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};
 use gcloud_ui::state::AppState;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{Role, TestAppContext};
+use gpui_kit::{InputEvent as _, Role, TestAppContext};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use support::{Ui, gcloud, settings_for};
@@ -249,11 +249,11 @@ fn appearance_is_chosen_in_settings(cx: &mut TestAppContext) {
     use gpui_kit::component::ActiveTheme;
     let mut ui = Ui::open(PROD, cx);
     ui.press("cmd-,");
-    ui.click("appearance-dark");
+    ui.click_role(Role::Tab, "Dark");
     assert!(ui.with(|_, cx| cx.theme().mode.is_dark()));
-    ui.click("appearance-light");
+    ui.click_role(Role::Tab, "Light");
     assert!(!ui.with(|_, cx| cx.theme().mode.is_dark()));
-    ui.click("appearance-system");
+    ui.click_role(Role::Tab, "System");
     assert_eq!(ui.settings().appearance, cloud_core::settings::Appearance::System);
 }
 
@@ -264,11 +264,11 @@ fn a_theme_is_chosen_works_in_both_modes_and_comes_back(cx: &mut TestAppContext)
     let mut ui = Ui::open(PROD, cx);
     let green = ui.with(|_, cx| cx.theme().primary);
     ui.press("cmd-,");
-    ui.click("accent-violet");
+    ui.click_role(Role::Tab, "Violet");
     assert_eq!(ui.settings().accent, Accent::Violet);
     let light = ui.with(|_, cx| cx.theme().primary);
     assert_ne!(light, green);
-    ui.click("appearance-dark");
+    ui.click_role(Role::Tab, "Dark");
     let dark = ui.with(|_, cx| cx.theme().primary);
     assert_ne!(dark, light);
     ui.with(|_, cx| AppState::save_now(cx));
@@ -342,13 +342,47 @@ fn every_shortcut_is_listed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_shortcut_list_starts_with_what_works_everywhere_and_scrolls_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Commerce main, instance");
+    ui.press("cmd-/");
+    ui.settle();
+    let top = |ui: &mut Ui, id: &str| f32::from(ui.find(id).unwrap().bounds().top());
+    let first = "shortcuts-Everywhere";
+    let list = ui.find("shortcuts").unwrap().bounds();
+    let start = top(&mut ui, first);
+    assert!(start >= f32::from(list.top()) && start < f32::from(list.center().y));
+    ui.press("down");
+    let line = start - top(&mut ui, first);
+    assert!(line > 0., "an arrow scrolls a line");
+    ui.press("pagedown");
+    assert!(start - top(&mut ui, first) > line * 3., "and a page key more");
+    ui.press("home");
+    assert_eq!(top(&mut ui, first), start);
+    ui.press("end");
+    let end = top(&mut ui, first);
+    ui.press("down");
+    assert_eq!(top(&mut ui, first), end, "it stops at the end");
+    assert!(end < start);
+    // Typing finds one, from the top again.
+    ui.input("switch project");
+    assert_eq!(top(&mut ui, first), start);
+    assert!(ui.find("shortcuts-Cloud Storage").is_none());
+    ui.press("cmd-a");
+    ui.input("nothing like it");
+    assert!(ui.find(first).is_none());
+    ui.press("escape");
+    assert!(ui.find("shortcuts").is_none());
+}
+
+#[gpui_kit::test]
 fn one_layer_takes_the_place_of_another_but_never_of_a_question(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.until_text("Commerce main, instance");
     ui.press("cmd-k");
     ui.input("half a word");
     ui.press("cmd-,");
-    assert!(ui.find("appearance-dark").is_some());
+    assert!(ui.labels_of(Role::Tab).contains(&"Dark".to_string()));
     ui.press("escape");
     ui.press("cmd-shift-e");
     ui.until_label("Switch editing on");
@@ -828,6 +862,8 @@ fn there_is_one_login_for_every_project(cx: &mut TestAppContext) {
     ui.press("cmd-p");
     ui.press("enter");
     assert_eq!(ui.project().as_deref(), Some(PROD));
+    assert!(ui.shows("Waiting for your browser"), "what happens is text");
+    assert_eq!(ui.find("trouble-cancel").unwrap().label(), Some("Cancel"));
     ui.click("trouble-cancel");
     assert!(ui.find("trouble-action").is_some());
 }
@@ -870,6 +906,7 @@ fn without_gcloud_the_palette_offers_help_and_no_sign_in(cx: &mut TestAppContext
     let missing = PathBuf::from("/nowhere/gcloud");
     let mut ui = Ui::start(settings_for(PROD), Some(missing), FakeCloud::start(), cx);
     ui.until_text("gcloud is not installed");
+    assert!(!ui.shows("Gcloud"), "a command keeps its small letter everywhere");
     ui.press("cmd-k");
     let offered = ui.labels_of(Role::ListBoxOption);
     assert!(!offered.iter().any(|l| l.starts_with("Sign in")), "{offered:?}");
@@ -1262,9 +1299,13 @@ fn settings_are_a_page_and_escape_leads_back(cx: &mut TestAppContext) {
     ui.input("settings");
     ui.press("enter");
     assert!(there(&mut ui));
-    for theme in ["green", "blue", "violet", "grey"] {
-        assert!(ui.find(&format!("accent-{theme}")).is_some(), "{theme}");
+    let choices = ui.labels_of(Role::Tab);
+    for theme in ["Green", "Blue", "Violet", "Grey"] {
+        assert!(choices.iter().any(|c| c == theme), "{theme} in {choices:?}");
     }
+    // A way out that can be seen.
+    ui.click("close-page");
+    assert!(ui.find("settings").is_none() && ui.find("table-Orders").is_some());
 }
 
 #[gpui_kit::test]
@@ -1299,4 +1340,106 @@ fn account_and_running_work_stand_at_the_top_right(cx: &mut TestAppContext) {
         chip.is_some_and(|c| c.top() < bar.bottom()),
         "it stands in the bar: {chip:?}"
     );
+}
+
+/// The line of the layer that Enter would act on, when it can be seen.
+fn chosen(ui: &mut Ui) -> Option<String> {
+    ui.settle();
+    ui.with(|w, _| {
+        let area = w.try_find("surface").map(|s| s.bounds());
+        let all = w.find_all_by_role(Role::ListBoxOption);
+        let in_sight = |e: &&gpui_kit::test::ElementSnapshot| {
+            let within = |a: gpui_kit::Bounds<gpui_kit::Pixels>| {
+                e.bounds().top() >= a.top() && e.bounds().bottom() <= a.bottom()
+            };
+            e.selected() == Some(true) && e.visible() && area.is_none_or(within)
+        };
+        all.iter().find(in_sight).and_then(|e| e.label().map(str::to_string))
+    })
+}
+
+#[gpui_kit::test]
+fn the_selected_line_stays_the_same_and_in_sight_when_more_lines_arrive(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("storage/v1/b", FaultKind::Slow(700)));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until_text("Commerce main, instance");
+    ui.press("cmd-k");
+    let before = ui.labels_of(Role::ListBoxOption).len();
+    for _ in 0..11 {
+        ui.press("down");
+    }
+    let line = chosen(&mut ui).expect("a selected line");
+    ui.until("the buckets", |w, _| w.try_find("palette-gap-0").is_none());
+    assert_eq!(chosen(&mut ui), Some(line), "{before} lines were there before");
+}
+
+#[gpui_kit::test]
+fn a_resting_pointer_chooses_nothing(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Commerce main, instance");
+    // Without the list of databases behind it.
+    ui.press("cmd-2");
+    ui.until_gone("Commerce main, instance");
+    let move_to = |ui: &mut Ui, position| {
+        let moved = gpui_kit::MouseMoveEvent {
+            position,
+            ..Default::default()
+        };
+        ui.with(|w, cx| w.dispatch_event(moved.to_platform_input(), cx));
+        ui.settle();
+    };
+    ui.press("cmd-p");
+    let first = chosen(&mut ui).expect("a selected line");
+    let [(third, at), (fourth, below)] = [3, 4].map(|i| {
+        ui.with(|w, _| {
+            let line = &w.find_all_by_role(Role::ListBoxOption)[i];
+            (line.label().unwrap().to_string(), line.bounds().center())
+        })
+    });
+    assert_ne!(first, third);
+    move_to(&mut ui, at);
+    assert_eq!(chosen(&mut ui).as_ref(), Some(&third), "a pointer that moves chooses");
+    ui.press("escape");
+    ui.settle();
+    // The list appears under the pointer, which lies still.
+    ui.press("cmd-p");
+    assert_eq!(chosen(&mut ui).as_ref(), Some(&first));
+    move_to(&mut ui, at);
+    assert_eq!(chosen(&mut ui).as_ref(), Some(&first), "it did not move");
+    move_to(&mut ui, below);
+    assert_eq!(chosen(&mut ui), Some(fourth));
+}
+
+#[gpui_kit::test]
+fn a_star_leaves_every_line_in_its_place_until_the_list_is_opened_again(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Commerce main, instance");
+    ui.press("cmd-p");
+    ui.settle();
+    let star = "star-atlas-services-prod";
+    let place = ui.find(star).unwrap().bounds();
+    ui.click(star);
+    ui.settle();
+    assert_eq!(ui.settings().favourites, ["atlas-services-prod"]);
+    assert_eq!(ui.find(star).unwrap().bounds(), place);
+    ui.press("escape");
+    ui.press("cmd-p");
+    ui.settle();
+    assert!(
+        ui.find(star).unwrap().bounds().top() < place.top(),
+        "now it comes first"
+    );
+}
+
+#[gpui_kit::test]
+fn copying_the_project_id_says_so(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Commerce main, instance");
+    ui.press("cmd-k");
+    ui.input("copy the project id");
+    ui.press("enter");
+    ui.until_text(&format!("Copied {PROD}"));
+    let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
+    assert_eq!(copied.as_deref(), Some(PROD));
 }

@@ -190,8 +190,8 @@ tests = ['the_safety_signs_stay_visible_when_space_is_short']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/picker.rs"
-find = '''div().w_full().children(stale).child(command)'''
-replace = '''div().w_full().children(stale.filter(|_| false)).child(command)'''
+find = '''            .children(stale)'''
+replace = '''            .children(stale.filter(|_| false))'''
 tests = ["a_failed_refresh_says_so_beside_the_old_data"]
 
 [[mutant]]

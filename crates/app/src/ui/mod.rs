@@ -13,6 +13,7 @@ pub mod page;
 pub mod prompt;
 pub mod roles;
 pub mod row;
+pub mod search_list;
 pub mod split;
 pub mod states;
 pub mod table;

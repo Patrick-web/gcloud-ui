@@ -153,12 +153,16 @@ pub fn rule(rule: &Value) -> String {
 }
 
 /// Whether deleted files of this bucket can come back.
-pub fn after_delete(bucket: &Bucket) -> String {
+pub fn after_delete(bucket: &Bucket, files: usize) -> String {
+    let (they, the_files) = match files {
+        1 => ("It", "the file"),
+        _ => ("They", "the files"),
+    };
     let soft = bucket.soft_delete_policy.retention_duration_seconds;
     match (bucket.versioning.enabled, soft) {
-        (true, _) => "This bucket keeps old versions, so the files can be restored.".into(),
+        (true, _) => format!("This bucket keeps old versions, so {the_files} can be restored."),
         (false, 0) => "This cannot be undone: the bucket keeps no old versions.".into(),
-        (false, n) => format!("They can be restored for {}.", seconds(n)),
+        (false, n) => format!("{they} can be restored for {}.", seconds(n)),
     }
 }
 
@@ -314,11 +318,12 @@ mod tests {
     #[test]
     fn it_says_whether_files_can_come_back() {
         let mut b = Bucket::default();
-        assert!(after_delete(&b).starts_with("This cannot be undone"));
+        assert!(after_delete(&b, 1).starts_with("This cannot be undone"));
         b.soft_delete_policy.retention_duration_seconds = 604_800;
-        assert_eq!(after_delete(&b), "They can be restored for 7 days.");
+        assert_eq!(after_delete(&b, 2), "They can be restored for 7 days.");
+        assert_eq!(after_delete(&b, 1), "It can be restored for 7 days.");
         b.versioning.enabled = true;
-        assert!(after_delete(&b).contains("old versions"));
+        assert!(after_delete(&b, 1).contains("old versions"));
     }
 
     #[test]

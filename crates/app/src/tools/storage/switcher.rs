@@ -3,12 +3,12 @@
 use super::catalog::Catalog;
 use super::state::{Spot, go_to};
 use crate::ui::controls::{Tone, badge};
-use crate::ui::dialog::searched;
+use crate::ui::search_list::SearchList;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, dialog, states};
 use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::command::{Command, CommandItem, CommandState};
+use gpui_kit::component::command::{Command, CommandItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, Subscription, Window, div};
@@ -19,13 +19,10 @@ type Done = Rc<dyn Fn(Spot, &mut Window, &mut App)>;
 
 pub struct Switcher {
     catalog: Entity<Catalog>,
-    command: Entity<CommandState>,
+    /// Where the lines lead.
+    list: SearchList<Spot>,
     current: String,
     query: String,
-    /// Where the lines on screen lead.
-    lines: Vec<Spot>,
-    /// Still has to select the open bucket.
-    preselect: bool,
     done: Done,
     _catalog: Subscription,
 }
@@ -46,26 +43,24 @@ impl Switcher {
         cx: &mut App,
     ) {
         let this = cx.new(|cx| Self {
-            command: cx.new(|cx| CommandState::new(window, cx)),
+            list: SearchList::new(window, cx).start_at(current.clone()),
             current,
             query: String::new(),
-            lines: vec![],
-            preselect: true,
             done: Rc::new(done),
             _catalog: cx.observe(&catalog, |_, _, cx| cx.notify()),
             catalog,
         });
-        let command = this.read(cx).command.clone();
+        let switcher = this.clone();
         dialog::layer(
             this,
-            move |window, cx| command.update(cx, |c, cx| c.focus(window, cx)),
+            move |window, cx| switcher.update(cx, |this, cx| this.list.focus(window, cx)),
             window,
             cx,
         );
     }
 
     fn choose(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(spot) = self.lines.get(index.row).cloned() else {
+        let Some(spot) = self.list.at(index) else {
             return;
         };
         window.close_dialog(cx);
@@ -99,18 +94,17 @@ fn item(line: Line) -> CommandItem {
 impl Render for Switcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let catalog = self.catalog.read(cx);
-        let mut items = vec![];
-        self.lines.clear();
+        let (mut items, mut lines) = (vec![], vec![]);
         if let Some(spot) = go_to(&self.query) {
             items.push(
                 CommandItem::new()
                     .icon(IconName::CornerDownRight)
                     .label(format!("Go to {}", spot.place.gs())),
             );
-            self.lines.push(spot);
+            lines.push((spot.place.gs().into(), spot));
         } else {
             for b in catalog.matching(self.query.trim()) {
-                self.lines.push(Spot::bucket(&b.name));
+                lines.push((b.name.clone().into(), Spot::bucket(&b.name)));
                 items.push(item(Line {
                     name: b.name.clone(),
                     about: words::about(b),
@@ -120,15 +114,7 @@ impl Render for Switcher {
             }
         }
         let missing = catalog.buckets.get().is_none();
-        if std::mem::take(&mut self.preselect)
-            && let Some(row) = self.lines.iter().position(|l| l.place.bucket == self.current)
-        {
-            let command = self.command.clone();
-            // The list knows its rows only once it is drawn.
-            window.defer(cx, move |window, cx| {
-                command.update(cx, |c, cx| c.set_selected_index(Some(IndexPath::new(row)), window, cx));
-            });
-        }
+        self.list.set(&self.query, vec![lines], window, cx);
         let view = cx.entity().downgrade();
         let on_query = {
             let view = view.clone();
@@ -140,26 +126,23 @@ impl Render for Switcher {
                 .ok();
             }
         };
-        let command = searched(
-            &self.command,
-            "Search buckets, or paste a gs:// address",
-            "Search buckets",
-            false,
-            cx,
-        )
-        .max_h(ui::list_height(26., false, window))
-        .empty(move |_, _, cx| match missing {
-            true => states::empty(
-                "The buckets are not loaded",
-                "One you know can still be opened: paste its gs:// address.",
-                cx,
-            ),
-            false => states::empty("No bucket matches", "Any part of a name finds it.", cx),
-        })
-        .on_query(on_query)
-        .on_confirm(move |index, window, cx| {
-            view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
-        });
-        div().w_full().child(items.into_iter().fold(command, Command::item))
+        let words = "Search buckets, or paste a gs:// address";
+        let command = self
+            .list
+            .command(words, "Search buckets", false, cx)
+            .max_h(ui::list_height(26., false, window))
+            .empty(move |_, _, cx| match missing {
+                true => states::empty(
+                    "The buckets are not loaded",
+                    "One you know can still be opened: paste its gs:// address.",
+                    cx,
+                ),
+                false => states::empty("No bucket matches", "Any part of a name finds it.", cx),
+            })
+            .on_query(on_query)
+            .on_confirm(move |index, window, cx| {
+                view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
+            });
+        self.list.frame(items.into_iter().fold(command, Command::item))
     }
 }

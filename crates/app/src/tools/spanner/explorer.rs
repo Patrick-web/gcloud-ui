@@ -159,7 +159,12 @@ impl Explorer {
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
         match self.in_history {
             true => self.history.update(cx, |h, cx| h.focus_search(window, cx)),
-            false => self.search.update(cx, |s, cx| s.focus(window, cx)),
+            false => self.search.update(cx, |s, cx| {
+                s.focus(window, cx);
+                // The next search takes the place of the last one.
+                let all = 0..s.value().len();
+                s.set_selected_range(all, cx);
+            }),
         }
     }
 
@@ -297,7 +302,7 @@ impl Explorer {
         match row {
             Row::Group { group, count: n, open } => {
                 let label = group.label();
-                let name = div().text_color(cx.theme().muted_foreground).child(label);
+                let name = ui::row::group_name(label, cx);
                 let spoken = match n {
                     Some(n) => format!("{label}, {n}"),
                     None => label.to_string(),

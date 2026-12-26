@@ -12,19 +12,19 @@ key down
 key space
 !until 10 id:details
 key cmd-,
-!until 5 id:accent-blue
-click id:accent-blue
+!until 5 label:Blue
+click label:Blue
 !photo themes/settings-blue
 key escape
 wait 300
 !photo themes/blue
 key cmd-,
-click id:accent-violet
+click label:Violet
 key escape
 wait 300
 !photo themes/violet
 key cmd-,
-click id:accent-grey
+click label:Grey
 key escape
 wait 300
 !photo themes/grey

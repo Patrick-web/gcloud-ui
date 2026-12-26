@@ -3,6 +3,7 @@
 use super::export::{self, Rows};
 use super::grid::zone;
 use super::query_doc::QueryDoc;
+use super::selected::selection;
 use super::session::{Outcome, Phase};
 use super::table_doc::zone_button;
 use super::{plan_view, session};
@@ -101,13 +102,18 @@ impl QueryDoc {
                     ))
                 })
         });
+        let grid = o.grid.as_ref().filter(|_| !(both && plan_shown));
+        let selected = grid.and_then(|g| selection(g, &self.exporter, "query", &o.database, cx));
         let body = self.render_outcome(window, cx);
         Some(
             v_flex()
                 .size_full()
                 .children(head)
                 .child(div().flex_1().min_h_0().overflow_hidden().child(body))
-                .child(self.render_status(window, cx))
+                .child(match selected {
+                    Some(s) => s.over(self.render_status(window, cx), cx).into_any_element(),
+                    None => self.render_status(window, cx).into_any_element(),
+                })
                 .into_any_element(),
         )
     }
@@ -306,7 +312,7 @@ impl QueryDoc {
             .into_any_element()
     }
 
-    fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::Div {
         let theme = cx.theme();
         let session = self.session.read(cx);
         let narrow = window.viewport_size().width / window.rem_size() < 76.;
@@ -316,6 +322,10 @@ impl QueryDoc {
             .unwrap_or_default();
         let ran = o.map(|o| line(&o.job.sql)).unwrap_or_default();
         let held = o.is_some_and(|o| matches!(o.phase, Phase::Held));
+        // The order was made here, so the smallest value of all may not be among them.
+        let sorted = o
+            .and_then(|o| o.grid.as_ref())
+            .is_some_and(|g| g.read(cx).cells(cx).sort.is_some());
         let has_rows = o.is_some_and(|o| o.held > 0 && !o.is_running());
         let tip = ran.clone();
         let utc = self.common.prefs.read(cx).utc;
@@ -344,6 +354,20 @@ impl QueryDoc {
                     })
                     .child(text),
             )
+            .when(held && sorted, |f| {
+                let text = "Only these rows are sorted. Add ORDER BY to sort all of them";
+                f.child(
+                    h_flex()
+                        .id("sorted-part")
+                        .test_support()
+                        .role(Role::Status)
+                        .aria_label(text)
+                        .gap(space::XS)
+                        .text_color(theme.warning)
+                        .child(Icon::new(IconName::TriangleAlert).small())
+                        .child(text),
+                )
+            })
             .when(held, |f| {
                 f.child(
                     Button::new("load-more")

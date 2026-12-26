@@ -334,7 +334,7 @@ fn every_shared_piece_is_on_the_screen() {
         "fold_icon",     // the arrow of `Row` and `Field`
         "RowIcon",       // what `Row::icon` takes
         "cancel",        // the button of `Confirm`
-        "searched",      // the list in a `layer`
+        "SearchList",    // the list in a `layer`
         "heads",         // several of `Head`
         "table",         // what `Listing` is drawn with
         "dimmed",        // makes something else paler
@@ -346,8 +346,20 @@ fn every_shared_piece_is_on_the_screen() {
     let words: Vec<&str> = screen.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
     let mut found = 0;
     for file in [
-        "controls", "details", "dialog", "form", "note", "page", "prompt", "row", "split", "states", "table",
-        "toolbar", "listing",
+        "controls",
+        "details",
+        "dialog",
+        "form",
+        "note",
+        "page",
+        "prompt",
+        "row",
+        "split",
+        "states",
+        "table",
+        "toolbar",
+        "listing",
+        "search_list",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {
             let after = |start: &str| line.strip_prefix(start);
@@ -363,4 +375,28 @@ fn every_shared_piece_is_on_the_screen() {
         }
     }
     assert!(found > 25, "only {found} pieces found");
+}
+
+#[gpui_kit::test]
+fn a_tick_box_stays_while_several_are_selected(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let seen = |ui: &mut Ui, row: usize| ui.find(&format!("tick-{row}")).is_some_and(|b| b.visible());
+    let tick = |ui: &mut Ui, row: usize| {
+        ui.with(|w, cx| w.hover(("piece-tick", row), cx));
+        ui.settle();
+        assert!(
+            ui.find(&format!("tick-{row}")).is_some(),
+            "it comes up under the pointer"
+        );
+        ui.click(&format!("tick-{row}"));
+        ui.settle();
+    };
+    tick(&mut ui, 0);
+    ui.with(|w, cx| w.hover("piece-says", cx));
+    ui.settle();
+    assert!(!seen(&mut ui, 0), "one is where the keyboard is, and shows its number");
+    tick(&mut ui, 1);
+    ui.with(|w, cx| w.hover("piece-says", cx));
+    ui.settle();
+    assert!(seen(&mut ui, 0) && seen(&mut ui, 1) && !seen(&mut ui, 2));
 }

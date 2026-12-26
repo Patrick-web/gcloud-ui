@@ -119,13 +119,23 @@ impl StorageView {
                         "Older versions cost as much as files, and no lifecycle rule of this bucket ever deletes them."
                     }
                 }),
-            false => Confirm::new(format!("Turn versioning off for {}?", b.name), "Turn off")
-                .text("From now on, a file that is replaced or deleted leaves no older version.")
-                .text(match b.soft_delete_policy.retention_duration_seconds {
-                    0 => "Soft delete is off too, so such a file is gone at once.".to_string(),
-                    n => format!("Such a file can still be restored for {}.", words::seconds(n)),
-                })
-                .text("The older versions that exist now stay, and still cost money."),
+            false => {
+                let question = Confirm::new(format!("Turn versioning off for {}?", b.name), "Turn off")
+                    .text("From now on, a file that is replaced or deleted leaves no older version.")
+                    .text("The older versions that exist now stay, and still cost money.");
+                match b.soft_delete_policy.retention_duration_seconds {
+                    0 => {
+                        let last = question
+                            .danger()
+                            .warning("Soft delete is off too, so such a file is gone at once, for good.");
+                        match AppState::settings(cx).is_production(&self.project) {
+                            true => last.typed(b.name.clone()),
+                            false => last,
+                        }
+                    }
+                    n => question.text(format!("Such a file can still be restored for {}.", words::seconds(n))),
+                }
+            }
         };
         let said = match on {
             true => format!("Versioning is on for {}", b.name),

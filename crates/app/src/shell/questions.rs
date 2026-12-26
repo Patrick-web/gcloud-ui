@@ -2,15 +2,19 @@
 
 use crate::state::AppState;
 use crate::ui::controls::Tone;
+use crate::ui::dialog;
 use crate::ui::note::Note;
 use cloud_core::projects::looks_like_production;
 use gpui_kit::component::button::{Button, ButtonVariant};
 use gpui_kit::component::dialog::AlertDialog;
 use gpui_kit::component::{Sizable as _, WindowExt as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, FocusHandle, Window};
+use gpui_kit::{App, FocusHandle, Rems, SharedString, Window, rems};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// Of the statements that will run. More of them scroll.
+const SOME_LINES: Rems = rems(9.);
 
 /// Knows whether a question was only just opened. Until one of its buttons has the keyboard, Enter
 /// reaches the question as a whole, which the kit takes as yes.
@@ -40,7 +44,7 @@ pub fn ask(
 type Then = Rc<dyn Fn(&mut Window, &mut App)>;
 
 pub fn switch_editing_on(project: String, name: String, window: &mut Window, cx: &mut App) {
-    ask_for_editing(project, name, Rc::new(|_, _| {}), window, cx);
+    ask_for_editing(project, name, None, Rc::new(|_, _| {}), window, cx);
 }
 
 /// True when the project may be changed. Otherwise asks to switch editing on, and then does `again`.
@@ -53,16 +57,50 @@ pub fn may_change(
     if AppState::can_edit(cx, project) {
         return true;
     }
-    ask_for_editing(project.into(), project.into(), Rc::new(again), window, cx);
+    ask_for_editing(project.into(), project.into(), None, Rc::new(again), window, cx);
     false
 }
 
-fn ask_for_editing(project: String, name: String, then: Then, window: &mut Window, cx: &mut App) {
+/// The same for statements that `again` runs at once. The question shows them, and says so.
+pub fn may_run(
+    project: &str,
+    sql: String,
+    again: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    if AppState::can_edit(cx, project) {
+        return true;
+    }
+    ask_for_editing(
+        project.into(),
+        project.into(),
+        Some(sql.into()),
+        Rc::new(again),
+        window,
+        cx,
+    );
+    false
+}
+
+fn ask_for_editing(
+    project: String,
+    name: String,
+    runs: Option<SharedString>,
+    then: Then,
+    window: &mut Window,
+    cx: &mut App,
+) {
     ask(window, cx, move |dialog, opening, _, cx| {
         let opening = opening.clone();
         let production = AppState::settings(cx).is_production(&project);
         let suggest = !production && looks_like_production(&name, &project);
-        let text = if production {
+        let runs = runs.clone();
+        let text = if runs.is_some() && production {
+            "This is a production project. The statement below runs right after, in a transaction: nothing is saved until you commit. Editing switches off when you quit."
+        } else if runs.is_some() {
+            "The statement below runs right after, in a transaction: nothing is saved until you commit. Editing switches off when you quit."
+        } else if production {
             "This is a production project. Every change still shows what it will do first, and deleting asks you to type the name. Editing switches off when you quit."
         } else {
             "Every change still shows what it will do first. Editing switches off when you quit."
@@ -73,8 +111,14 @@ fn ask_for_editing(project: String, name: String, then: Then, window: &mut Windo
             .confirm()
             .title(format!("Switch editing on for {project}?"))
             .description(text)
-            .ok_text("Switch editing on")
+            .ok_text(match runs {
+                Some(_) => "Switch on and run",
+                None => "Switch editing on",
+            })
             .when(production, |d| d.ok_variant(ButtonVariant::Danger))
+            .when_some(runs.clone(), |d, sql| {
+                d.child(dialog::code("runs-then", sql, SOME_LINES, cx))
+            })
             .when(suggest, |d| {
                 let hint = "This looks like a production project, but it is not marked as one.";
                 d.child(
@@ -87,8 +131,11 @@ fn ask_for_editing(project: String, name: String, then: Then, window: &mut Windo
                                 mark_as_production(&marked, cx);
                                 // A new question, so that it starts on Cancel again.
                                 window.close_dialog(cx);
-                                let (project, name, then) = (marked.clone(), marked_name.clone(), marked_then.clone());
-                                window.defer(cx, move |window, cx| ask_for_editing(project, name, then, window, cx));
+                                let (project, name, runs, then) =
+                                    (marked.clone(), marked_name.clone(), runs.clone(), marked_then.clone());
+                                window.defer(cx, move |window, cx| {
+                                    ask_for_editing(project, name, runs, then, window, cx)
+                                });
                             }),
                     ),
                 )

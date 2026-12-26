@@ -12,6 +12,7 @@ use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::ErrorKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Rems, Role, SharedString, TestSupportExt as _, Window, div, rems};
@@ -58,10 +59,13 @@ impl Bar {
             .id("transaction-text")
             .flex_1()
             .min_w_0()
-            // Many changes in a low window: the text scrolls, and the buttons stay.
-            .when(low, |t| t.max_h(SOME_LINES).overflow_y_scroll())
             .child(line(0, self.title).text_heading())
             .children(self.lines.into_iter().enumerate().map(|(i, l)| line(i + 1, l)));
+        // Many changes in a low window: the text scrolls, with a bar that says so, and the buttons stay.
+        let text = match low {
+            true => text.max_h(SOME_LINES).overflow_y_scrollbar().into_any_element(),
+            false => text.into_any_element(),
+        };
         let words = h_flex()
             .min_w_0()
             .gap(space::MD)
@@ -118,6 +122,9 @@ impl QueryDoc {
             true => "Nothing is changed yet".into(),
             false => format!("{}, open for {}", open.summary(), age(since)).into(),
         }];
+        if open.may_count_twice() {
+            lines[0] = format!("{}. A row that two statements change is counted twice", lines[0]).into();
+        }
         lines.extend(open.reaches_everything().into_iter().map(SharedString::from));
         let low = window.viewport_size().height / window.rem_size() < 40.;
         if since >= TOO_LONG && low {

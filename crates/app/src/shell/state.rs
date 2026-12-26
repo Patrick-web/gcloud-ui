@@ -103,9 +103,9 @@ impl ShellState {
     }
 
     /// The switcher's rows, and the typed text when it could be the id of a project that is not listed.
-    pub fn switcher(&self, settings: &Settings, query: &str) -> (Vec<Listed>, Option<String>) {
+    pub fn switcher(&self, settings: &Settings, favourites: &[String], query: &str) -> (Vec<Listed>, Option<String>) {
         let mut all = self.projects.value().cloned().unwrap_or_default();
-        for id in settings.recents.iter().chain(&settings.favourites) {
+        for id in settings.recents.iter().chain(favourites) {
             if let (Some(name), false) = (settings.name_of(id), all.iter().any(|p| &p.id == id)) {
                 all.push(Project {
                     id: id.clone(),
@@ -113,7 +113,7 @@ impl ShellState {
                 });
             }
         }
-        let mut rows = arrange(&all, &settings.favourites, &settings.recents, query);
+        let mut rows = arrange(&all, favourites, &settings.recents, query);
         // The project that is open already is the least likely wish.
         let current = |r: &Listed| Some(&r.project.id) == self.project.as_ref();
         rows.sort_by_key(|r| (r.section as u8, current(r)));
@@ -191,10 +191,10 @@ mod tests {
         let mut s = ShellState::default();
         let t = s.begin_projects();
         s.finish_projects(t, Err(CloudError::new(ErrorKind::Offline, "")));
-        let (rows, direct) = s.switcher(&Settings::default(), "my-own-project");
+        let (rows, direct) = s.switcher(&Settings::default(), &[], "my-own-project");
         assert!(rows.is_empty());
         assert_eq!(direct.as_deref(), Some("my-own-project"));
-        assert_eq!(s.switcher(&Settings::default(), "my own").1, None);
+        assert_eq!(s.switcher(&Settings::default(), &[], "my own").1, None);
     }
 
     #[test]

@@ -2,13 +2,14 @@
 
 use crate::state::AppState;
 use crate::theme::{ACCENTS, accent_colour, follow_settings};
+use crate::ui::controls::{Way, segments};
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::format::plural;
 use cloud_core::settings::{Accent, Appearance, DEFAULT_FONT_SIZE};
-use gpui_kit::component::button::{Button, ButtonGroup};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ClickEvent, Context, FocusHandle, Focusable, SharedString, Subscription, Window, div};
 
@@ -47,31 +48,16 @@ impl Settings {
     fn look(&self, cx: &App) -> Section {
         let s = AppState::settings(cx);
         let choices = [
-            ("System", Appearance::System),
-            ("Light", Appearance::Light),
-            ("Dark", Appearance::Dark),
+            (Appearance::System, "System"),
+            (Appearance::Light, "Light"),
+            (Appearance::Dark, "Dark"),
         ];
-        let appearance = ButtonGroup::new("appearance")
-            .small()
-            .children(choices.map(|(label, value)| {
-                Button::new(SharedString::from(format!("appearance-{}", label.to_lowercase())))
-                    .label(label)
-                    .outline()
-                    .selected(value == s.appearance)
-                    .on_click(move |_, _, cx| set_appearance(value, cx))
-            }));
-        let themes = ButtonGroup::new("accent")
-            .small()
-            .children(ACCENTS.map(|(value, label, ..)| {
-                let colour = accent_colour(value, cx.theme().mode.is_dark(), false);
-                let dot = div().size(space::SM).rounded_full().bg(colour);
-                Button::new(SharedString::from(format!("accent-{}", label.to_lowercase())))
-                    .accessibility_label(label)
-                    .child(h_flex().gap(space::SM).child(dot).child(label))
-                    .outline()
-                    .selected(value == s.accent)
-                    .on_click(move |_, _, cx| set_accent(value, cx))
-            }));
+        let appearance = segments("appearance", choices, s.appearance, |value, _, cx| {
+            set_appearance(*value, cx)
+        });
+        let dark = cx.theme().mode.is_dark();
+        let themes = ACCENTS.map(|(value, label, ..)| (value, Way::marked(label, accent_colour(value, dark, false))));
+        let themes = segments("accent", themes, s.accent, |value, _, cx| set_accent(*value, cx));
         let step = |id: &'static str, label: SharedString, steps: Option<i32>| {
             let button = Button::new(id).small().outline().label(label);
             button.on_click(move |_: &ClickEvent, _, cx| set_size(steps, cx))
@@ -132,8 +118,9 @@ impl Focusable for Settings {
 impl Render for Settings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let folder = AppState::data_dir(cx).display().to_string();
-        div().size_full().track_focus(&self.focus).key_context("Page").child(
+        div().size_full().child(
             Page::new("settings", "Settings")
+                .closes(&self.focus)
                 .child(self.look(cx))
                 .child(self.queries(cx))
                 .child(

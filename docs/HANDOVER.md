@@ -3,7 +3,7 @@
 ## TL;DR
 
 - The whole interface has a new look, after the design of Supabase, in four colour themes, light and dark. It is built from shared pieces that are all on one screen of the app: press Cmd+K and type "Components".
-- Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. The review of the new look is still to come.
+- Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. The first review of the new look found things to fix in all three. They are fixed and tested, and a short second look by reviewers is still to come.
 - Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
@@ -18,11 +18,11 @@
 
 | Tool | State | Latest review | Photo |
 |---|---|---|---|
-| Foundation | New look built, review of it still to come | `docs/reviews/foundation-3.md`, all seven scores 4, in the old look | `docs/screens/foundation/production-light-1440.png` |
-| Spanner | New look built, review of it still to come | `docs/reviews/spanner-4.md`, all seven scores 4, in the old look | `docs/screens/spanner/query-result-light-1440.png` |
-| Cloud Storage | New look built, review of it still to come | `docs/reviews/storage-3.md`, all seven scores 4, in the old look | `docs/screens/storage/toolbar-light-1440.png` |
+| Foundation | New look, findings fixed, not reviewed again | `docs/reviews/foundation-4.md`: Keyboard 3 before the fixes, the rest 4 or more | `docs/screens/foundation/production-light-1440.png` |
+| Spanner | New look, findings fixed, not reviewed again | `docs/reviews/spanner-5.md`: Clarity and Keyboard 3 before the fixes, the rest 4 | `docs/screens/spanner/query-result-light-1440.png` |
+| Cloud Storage | New look, findings fixed, not reviewed again | `docs/reviews/storage-4.md`: Safety 3 before the fixes, the rest 4 | `docs/screens/storage/toolbar-light-1440.png` |
 
-The new look was made after those reviews. Tests, breaks and photos cover it, but no reviewer has seen it yet. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
+The fixes were made after those reviews. Tests and breaks cover them, but the new photos were not looked at yet, and no reviewer has seen the fixes. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
 
 ## What to build next
 

@@ -5,6 +5,7 @@ use cloud_core::format::plural;
 use cloud_core::spanner::sql::{Kind, Reach, TokenKind, Verb, tokens};
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::spanner::Transaction;
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 /// Google ends a transaction that did nothing for ten seconds.
@@ -119,6 +120,18 @@ impl Open {
     /// "3 rows in Orders, 1 row in Payments", with one entry for each table.
     pub fn summary(&self) -> String {
         summary(&self.changes)
+    }
+
+    /// Whether a table was changed by more than one statement. Spanner counts for each statement, so
+    /// a row that two of them change is counted twice.
+    pub fn may_count_twice(&self) -> bool {
+        let mut tables = HashSet::new();
+        let changed = self
+            .changes
+            .iter()
+            .filter(|c| c.rows > 0)
+            .filter_map(|c| c.what.as_ref());
+        changed.map(|(_, table)| table).any(|table| !tables.insert(table))
     }
 
     /// Tables that lose rows. In production their names are typed.
@@ -281,6 +294,9 @@ mod tests {
             t.changes.push(Change::new(&classify(sql), n));
         }
         assert_eq!(t.summary(), "3 rows in Orders, 1,200 rows in Payments");
+        assert!(t.may_count_twice(), "Orders was changed twice");
+        t.changes.pop();
+        assert!(!t.may_count_twice());
         assert_eq!(t.deletes_from(), ["Payments"]);
         assert_eq!(t.reaches_everything(), ["The DELETE reaches every row of Payments"]);
     }

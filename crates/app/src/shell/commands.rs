@@ -259,9 +259,15 @@ impl Shell {
                 },
             ));
             let id = project.clone();
-            out.push(direct("Copy the project id", IconName::Copy, None, move |_, cx| {
-                crate::ui::copy(id.clone(), cx)
-            }));
+            out.push(direct(
+                "Copy the project id",
+                IconName::Copy,
+                None,
+                move |window, cx| {
+                    crate::ui::copy(id.clone(), cx);
+                    crate::ui::notice::done(format!("Copied {id}"), window, cx);
+                },
+            ));
         }
         out.push(command(
             "Refresh",
@@ -281,7 +287,8 @@ impl Shell {
         out.push(shortcuts);
         out.push(components);
         out.extend(looks());
-        for listed in self.state.switcher(AppState::settings(cx), "").0 {
+        let settings = AppState::settings(cx);
+        for listed in self.state.switcher(settings, &settings.favourites, "").0 {
             let (shell, id) = (shell.clone(), listed.project.id.clone());
             let production = AppState::settings(cx).is_production(&id);
             out.push((

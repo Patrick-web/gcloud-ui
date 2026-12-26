@@ -936,10 +936,17 @@ impl Ask {
             );
         }
         if self.kind == Kind::Delete && counted {
+            let folder = format!("gs://{}/{}", self.at.bucket, self.base);
+            out.push(dialog::says("ask-where", Tone::Quiet, format!("In {folder}"), cx).into_any_element());
             if let Some(bucket) = &self.bucket {
+                let files = match &self.counting {
+                    Counting::Ready(objects) => objects.len(),
+                    _ => 0,
+                };
+                let after = words::after_delete(bucket, files);
                 out.push(match words::is_final(Some(bucket)) {
-                    true => Note::new("ask-warning", Tone::Danger, words::after_delete(bucket)).into_any_element(),
-                    false => dialog::says("ask-after", Tone::Quiet, words::after_delete(bucket), cx).into_any_element(),
+                    true => Note::new("ask-warning", Tone::Danger, after).into_any_element(),
+                    false => dialog::says("ask-after", Tone::Quiet, after, cx).into_any_element(),
                 });
             }
             if let Some(text) = self.held.clone() {

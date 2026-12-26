@@ -4,15 +4,15 @@ use super::actions::ToggleFavourite;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::ui::controls;
-use crate::ui::dialog::searched;
 use crate::ui::roles::roles;
+use crate::ui::search_list::SearchList;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, dialog, states};
 use cloud_core::format::shorten_middle;
 use cloud_core::projects::{Listed, Section, id_problem};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::command::{CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::command::{CommandGroup, CommandItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -22,47 +22,60 @@ use std::rc::Rc;
 pub struct Switcher {
     shell: Entity<Shell>,
     in_dialog: bool,
-    command: Entity<CommandState>,
+    /// The project behind every line.
+    list: SearchList<String>,
     query: String,
-    /// What the rows on screen stand for, by group.
-    rows: Vec<Vec<String>>,
-    /// Still has to select the project that was open before.
-    preselect: bool,
+    /// As they were at the start: a line that moves away from its star would put another one there.
+    favourites: Vec<String>,
     _shell: Subscription,
 }
 
 impl Switcher {
-    pub fn new(shell: Entity<Shell>, in_dialog: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let command = cx.new(|cx| CommandState::new(window, cx));
-        // The shell's lock is held while this is created.
+    /// `current` is the open project: the shell can't be read while it makes this.
+    pub fn new(
+        shell: Entity<Shell>,
+        current: Option<String>,
+        in_dialog: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut list = SearchList::new(window, cx);
+        let settings = AppState::settings(cx);
+        let favourites = settings.favourites.clone();
+        if let Some(before) = settings
+            .recents
+            .iter()
+            .find(|p| in_dialog && Some(*p) != current.as_ref())
+        {
+            list = list.start_at(before.clone());
+        }
         let _shell = cx.observe(&shell, |_, _, cx| cx.notify());
         if !in_dialog {
             // In a dialog, the keyboard moves only once the dialog really opened.
-            command.update(cx, |c, cx| c.focus(window, cx));
+            list.focus(window, cx);
         }
         Self {
             shell,
             in_dialog,
-            command,
+            list,
             query: String::new(),
-            rows: vec![],
-            preselect: in_dialog,
+            favourites,
             _shell,
         }
     }
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut App) {
-        let command = this.read(cx).command.clone();
+        let switcher = this.clone();
         dialog::layer(
             this,
-            move |window, cx| command.update(cx, |c, cx| c.focus(window, cx)),
+            move |window, cx| switcher.update(cx, |this, cx| this.list.focus(window, cx)),
             window,
             cx,
         );
     }
 
     fn choose(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.rows.get(index.section).and_then(|g| g.get(index.row)).cloned() else {
+        let Some(id) = self.list.at(index) else {
             return;
         };
         if self.in_dialog {
@@ -75,8 +88,7 @@ impl Switcher {
     }
 
     fn toggle_favourite(&mut self, cx: &mut Context<Self>) {
-        let at = self.command.read(cx).selected_index();
-        if let Some(id) = at.and_then(|i| self.rows.get(i.section)?.get(i.row).cloned()) {
+        if let Some(id) = self.list.selected(cx) {
             AppState::edit_settings(cx, |s| {
                 s.toggle_favourite(&id);
             });
@@ -137,7 +149,7 @@ impl Switcher {
                             .xsmall()
                             .tab_stop(false)
                             .icon(Icon::new(IconName::Star).text_color(if favourite {
-                                theme.warning
+                                theme.link
                             } else {
                                 roles(cx).quiet
                             }))
@@ -161,6 +173,10 @@ impl Switcher {
                 )
         })
     }
+}
+
+fn keyed(id: &str) -> (SharedString, String) {
+    (id.to_string().into(), id.to_string())
 }
 
 /// Says that the project list is not complete, and why. Nothing when all is well.
@@ -209,15 +225,16 @@ pub fn projects_note(shell: &Entity<Shell>, cx: &App) -> Option<AnyElement> {
 impl Render for Switcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = self.shell.read(cx);
-        let (listed, direct) = shell.state.switcher(AppState::settings(cx), &self.query);
+        let (listed, direct) = shell
+            .state
+            .switcher(AppState::settings(cx), &self.favourites, &self.query);
         let projects = &shell.state.projects;
         let loading = projects.is_busy() && projects.value().is_none();
         let failed = projects.error().is_some();
         let current = shell.state.project.clone();
         let none_at_all = projects.value().is_some_and(Vec::is_empty);
 
-        let mut groups = vec![];
-        self.rows.clear();
+        let (mut groups, mut lines) = (vec![], vec![]);
         for section in [Section::Favourites, Section::Recent, Section::All] {
             let rows: Vec<_> = listed.iter().filter(|l| l.section == section).collect();
             if !rows.is_empty() {
@@ -227,7 +244,7 @@ impl Render for Switcher {
                             .map(|r| Self::item(r, Some(&r.project.id) == current.as_ref(), cx)),
                     ),
                 );
-                self.rows.push(rows.iter().map(|r| r.project.id.clone()).collect());
+                lines.push(rows.iter().map(|r| keyed(&r.project.id)).collect());
             }
         }
         if let Some(id) = direct {
@@ -238,28 +255,9 @@ impl Render for Switcher {
                         .label(format!("Open {id}")),
                 ),
             );
-            self.rows.push(vec![id]);
+            lines.push(vec![keyed(&id)]);
         }
-
-        if std::mem::take(&mut self.preselect)
-            && let Some(id) = AppState::settings(cx)
-                .recents
-                .iter()
-                .find(|p| Some(*p) != current.as_ref())
-            && let Some((section, row)) = self
-                .rows
-                .iter()
-                .enumerate()
-                .find_map(|(s, g)| Some((s, g.iter().position(|r| r == id)?)))
-        {
-            let command = self.command.clone();
-            // The list knows its rows only once it is drawn.
-            window.defer(cx, move |window, cx| {
-                command.update(cx, |c, cx| {
-                    c.set_selected_index(Some(IndexPath::new(row).section(section)), window, cx)
-                });
-            });
-        }
+        self.list.set(&self.query, lines, window, cx);
 
         let view = cx.entity().downgrade();
         let on_query = {
@@ -276,42 +274,39 @@ impl Render for Switcher {
         let nothing_typed = self.query.trim().is_empty();
         let problem = id_problem(&self.query);
         let has_rows = !groups.is_empty();
-        let mut command = searched(
-            &self.command,
-            "Search projects, or type a project id",
-            "Search projects",
-            !self.in_dialog,
-            cx,
-        )
-        .max_h(ui::list_height(26.25, note.is_some(), window))
-        .empty(move |_, _, cx| {
-            if let Some(problem) = &problem {
-                return states::empty("No project matches", problem, cx);
-            }
-            let (title, text) = if loading {
-                ("Loading projects", "You can already type a project id.")
-            } else if failed && nothing_typed {
-                (
-                    "Type a project id",
-                    "Any project can be opened by its id, also without the list.",
-                )
-            } else if none_at_all {
-                (
-                    "No projects",
-                    "This account can't see any project. If you know a project id, type it here.",
-                )
-            } else {
-                (
-                    "No project matches",
-                    "Check the spelling, or type a full project id. An id has no spaces or capitals.",
-                )
-            };
-            states::empty(title, text, cx)
-        })
-        .on_query(on_query)
-        .on_confirm(move |index, window, cx| {
-            view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
-        });
+        let words = "Search projects, or type a project id";
+        let mut command = self
+            .list
+            .command(words, "Search projects", !self.in_dialog, cx)
+            .max_h(ui::list_height(26.25, note.is_some(), window))
+            .empty(move |_, _, cx| {
+                if let Some(problem) = &problem {
+                    return states::empty("No project matches", problem, cx);
+                }
+                let (title, text) = if loading {
+                    ("Loading projects", "You can already type a project id.")
+                } else if failed && nothing_typed {
+                    (
+                        "Type a project id",
+                        "Any project can be opened by its id, also without the list.",
+                    )
+                } else if none_at_all {
+                    (
+                        "No projects",
+                        "This account can't see any project. If you know a project id, type it here.",
+                    )
+                } else {
+                    (
+                        "No project matches",
+                        "Check the spelling, or type a full project id. An id has no spaces or capitals.",
+                    )
+                };
+                states::empty(title, text, cx)
+            })
+            .on_query(on_query)
+            .on_confirm(move |index, window, cx| {
+                view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
+            });
         if has_rows {
             command = command.footer(|_, _, cx| {
                 h_flex()
@@ -338,6 +333,6 @@ impl Render for Switcher {
             .on_action(cx.listener(|this, _: &ToggleFavourite, _, cx| this.toggle_favourite(cx)))
             .w_full()
             .children(note)
-            .child(command)
+            .child(self.list.frame(command))
     }
 }

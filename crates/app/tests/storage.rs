@@ -1099,6 +1099,11 @@ fn a_file_on_the_mac_is_not_replaced_without_asking(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
     ui.press("cmd-d");
     ui.click_label("Replace");
+    // A file on the Mac has no old versions to go back to.
+    ui.until_text("Replace pier.jpg on this Mac?");
+    ui.until_text("The file on this Mac goes for good.");
+    assert_eq!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
+    ui.click("confirm-ok");
     ui.until_gone("exists already");
     ui.until_text("Downloaded pier.jpg to ");
     assert_ne!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
@@ -1411,6 +1416,7 @@ fn a_large_copy_shows_progress_and_a_move_keeps_a_changed_file(cx: &mut TestAppC
     submit(&mut ui);
     ui.until_text("1 file was copied, but the old one is still there");
     ui.until_text("404.html: It was copied, but the original changed meanwhile and was kept.");
+    assert!(!ui.shows("Try again"), "the same thing would only fail again");
     assert_eq!(ui.fake.content(MEDIA, "404.html").unwrap(), b"edited by a colleague");
 }
 
@@ -1500,7 +1506,7 @@ fn deleting_counts_first_warns_properly_and_deletes_only_what_was_counted(cx: &m
     at(&mut ui, "gs://northwind-media-assets/");
     select(&mut ui, "robots.txt");
     ui.press("cmd-backspace");
-    ui.until_text("This bucket keeps old versions, so the files can be restored.");
+    ui.until_text("This bucket keeps old versions, so the file can be restored.");
     ui.input("robots.txt");
     ready(&mut ui, "ready to delete");
     submit(&mut ui);
@@ -2718,7 +2724,7 @@ fn replace_and_try_again_need_editing_to_be_on(cx: &mut TestAppContext) {
     ui.until_label("gs://northwind-media-assets/docs/berth-prices.pdf");
     // It tells as much as the first question.
     ui.until_label("1 file, 5.5 KB");
-    ui.until_text("This bucket keeps old versions, so the files can be restored.");
+    ui.until_text("This bucket keeps old versions, so the file can be restored.");
     assert_eq!(ui.fake.content(MEDIA, "docs/berth-prices.pdf").unwrap(), before);
     ui.input("berth-prices.pdf");
     ui.click("confirm-ok");
@@ -3474,4 +3480,174 @@ fn files_settings_and_access_show_their_fields_in_one_way(cx: &mut TestAppContex
     ui.press("alt-cmd-3");
     ui.until_label("Who has access to this bucket");
     lines(&mut ui, "the access");
+}
+
+// After the fourth review
+
+#[gpui_kit::test]
+fn a_move_never_removes_the_only_copy_when_it_is_tried_again(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    let whole = ui.fake.content(INVOICES, "2026/summary.csv").unwrap();
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    select(&mut ui, "summary.csv");
+    move_to(&mut ui, "gs://northwind-data-lake-raw/models/");
+    submit(&mut ui);
+    ui.until_text("1 file was copied, but the old one is still there");
+    // Somebody writes something else in the place of the copy.
+    ui.fake.put(RAW, "models/summary.csv", "text/csv", "not the copy");
+    ui.click_label("Try again");
+    ui.until_text("The copy is no longer there, so this file was kept.");
+    assert_eq!(ui.fake.content(INVOICES, "2026/summary.csv").unwrap(), whole);
+    assert_eq!(ui.fake.content(RAW, "models/summary.csv").unwrap(), b"not the copy");
+}
+
+#[gpui_kit::test]
+fn in_production_trying_a_move_again_asks_before_the_old_file_goes(cx: &mut TestAppContext) {
+    let mut ui = production(INVOICES, "2026/", cx);
+    ui.until_label("42 buckets");
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    select(&mut ui, "summary.csv");
+    move_to(&mut ui, "gs://northwind-data-lake-raw/models/");
+    submit(&mut ui);
+    ui.until_text("1 file was copied, but the old one is still there");
+    ui.click_label("Try again");
+    ui.until_text("Remove 1 old file?");
+    assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_some());
+}
+
+#[gpui_kit::test]
+fn a_refused_rename_leaves_its_file_selected(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    edit(&mut ui);
+    ui.fake.put(INVOICES, "2026/export.json", "application/json", "{}");
+    ui.press("cmd-r");
+    ui.until("both files", |w, _| {
+        w.find_all_by_role(Role::Row)
+            .iter()
+            .any(|r| r.label() == Some("export.json"))
+    });
+    select(&mut ui, "summary.csv");
+    ui.press("f2");
+    ui.until("the rename question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("export.json");
+    ready(&mut ui, "ready to rename");
+    submit(&mut ui);
+    ui.until_text("1 name exists already");
+    loaded(&mut ui);
+    ui.settle();
+    // The next key would else be meant for one file and hit another.
+    assert_eq!(chosen(&mut ui), ["summary.csv"]);
+}
+
+#[gpui_kit::test]
+fn a_new_name_that_is_a_folder_is_told_first(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    edit(&mut ui);
+    select(&mut ui, "summary.csv");
+    ui.press("f2");
+    ui.until("the rename question", |w, _| w.try_find("ask-ok").is_some());
+    ui.press("cmd-a");
+    ui.input("03");
+    ready(&mut ui, "ready to rename");
+    ui.click("ask-ok");
+    ui.until_text("There is a folder named 03.");
+    assert!(ui.fake.content(INVOICES, "2026/03").is_none());
+}
+
+#[gpui_kit::test]
+fn the_keys_for_a_file_work_from_its_details_when_they_cover_the_list(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    for _ in 0..5 {
+        ui.press("cmd-=");
+    }
+    select(&mut ui, "pier.jpg");
+    ui.press("space");
+    ui.until("only the details", |w, _| {
+        w.try_find("details").is_some() && w.try_find("deep").is_none()
+    });
+    ui.press("f2");
+    ui.until_text("Rename pier.jpg");
+    ui.press("escape");
+    ui.settle();
+    ui.press("cmd-backspace");
+    ui.until_text("Delete pier.jpg?");
+    // Without the path behind it, the question says where the file is.
+    ui.until_text("In gs://northwind-media-assets/photos/");
+}
+
+#[gpui_kit::test]
+fn taking_away_the_last_protection_in_production_asks_for_the_bucket(cx: &mut TestAppContext) {
+    let settings_of = |ui: &mut Ui| {
+        ui.press("alt-cmd-2");
+        ui.until("the settings", |w, _| w.try_find("facts").is_some());
+    };
+    // Soft delete, in a bucket without versions.
+    let mut ui = production(INVOICES, "", cx);
+    settings_of(&mut ui);
+    change(&mut ui, "Class, soft delete, public access and labels…");
+    ui.click("edit-choice-1");
+    ui.click_label("Off");
+    ui.until_text("nothing that is deleted from now on can come back");
+    assert_eq!(ui.find("edit-save").and_then(|e| e.disabled()), Some(true));
+    fill(&mut ui, "Type northwind-invoices-eu to go on", INVOICES);
+    ui.settle();
+    assert_ne!(ui.find("edit-save").and_then(|e| e.disabled()), Some(true));
+}
+
+#[gpui_kit::test]
+fn versioning_goes_off_in_production_only_with_the_name_when_nothing_else_protects(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.change_bucket(MEDIA, json!({"softDeletePolicy": {"retentionDurationSeconds": "0"}}));
+    let mut s = settings(PROD, json!({"place": {"bucket": MEDIA, "folder": ""}}));
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, fake, cx);
+    loaded(&mut ui);
+    edit(&mut ui);
+    ui.press("alt-cmd-2");
+    ui.until("the settings", |w, _| w.try_find("facts").is_some());
+    change(&mut ui, "Turn versioning off…");
+    ui.until_text("Soft delete is off too, so such a file is gone at once, for good.");
+    assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(ui.fake.bucket(MEDIA)["versioning"]["enabled"], true);
+    ui.input(MEDIA);
+    ui.click("confirm-ok");
+    ui.until_text("Versioning: Off.");
+}
+
+#[gpui_kit::test]
+fn the_upload_button_and_the_columns_stay_where_they_are(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    edit(&mut ui);
+    let place = |ui: &mut Ui| ui.find("deleted").unwrap().bounds();
+    let before = place(&mut ui);
+    ui.click("deleted");
+    ui.settle();
+    assert_eq!(place(&mut ui), before, "a second click on the same place switches back");
+    assert_eq!(ui.find("upload").and_then(|e| e.disabled()), Some(true));
+}
+
+#[gpui_kit::test]
+fn the_columns_stay_while_one_looks_for_a_bucket(cx: &mut TestAppContext) {
+    let mut ui = bucket_page(cx);
+    let place = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let heads = w.find_all_by_role(Role::ColumnHeader);
+            let left = |h: &gpui_kit::test::ElementSnapshot| f32::from(h.bounds().left());
+            heads.iter().map(left).collect::<Vec<_>>()
+        })
+    };
+    let before = place(&mut ui);
+    // What is left has only short names.
+    ui.input("backups");
+    ui.until("fewer", |w, _| w.find_all_by_role(Role::Row).len() < 6);
+    ui.settle();
+    assert_eq!(place(&mut ui), before);
 }

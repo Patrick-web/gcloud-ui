@@ -53,3 +53,40 @@ file = "crates/app/src/ui/text.rs"
 find = "ends(text, room, 0.5, width)"
 replace = "ends(text, room, 1., width)"
 tests = ["regional_copies_stay_different_when_cut", "a_long_name_keeps_its_start_and_its_end"]
+
+[[mutant]]
+file = "crates/app/src/ui/search_list.rs"
+find = '''if !by_key && self.rest == Some(pointer) {'''
+replace = '''if !by_key && self.rest == Some(pointer) && false {'''
+tests = ["a_resting_pointer_chooses_nothing"]
+
+[[mutant]]
+file = "crates/app/src/shell/switcher.rs"
+find = '''list = list.start_at(before.clone());'''
+replace = '''let _ = before;
+            list = list.start_at("nowhere");'''
+tests = ["a_favourite_does_not_take_the_way_back"]
+
+[[mutant]]
+file = "crates/app/src/shell/shortcuts.rs"
+find = '''SHORTCUTS.iter().chain(here).chain(others)'''
+replace = '''here.chain(SHORTCUTS.iter()).chain(others)'''
+tests = ["the_shortcut_list_starts_with_what_works_everywhere"]
+
+[[mutant]]
+file = "crates/app/src/ui/actions.rs"
+find = '''let page = (scroll.bounds().size.height - line).max(line);'''
+replace = '''let page = line;'''
+tests = ["the_shortcut_list_starts_with_what_works_everywhere"]
+
+[[mutant]]
+file = "crates/app/src/ui/actions.rs"
+find = '''["Page", "Shortcuts", "Shortcuts > Input"]'''
+replace = '''["Page", "Shortcuts"]'''
+tests = ["the_shortcut_list_starts_with_what_works_everywhere"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picker.rs"
+find = '''let stale = stale.or_else(|| self.catalog.read(cx).stale_databases());'''
+replace = ''''''
+tests = ["one_failed_refresh_is_told_once_and_the_databases_stay"]

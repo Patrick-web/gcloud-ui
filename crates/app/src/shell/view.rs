@@ -486,8 +486,8 @@ impl Shell {
         if !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             return;
         }
-        let shell = cx.entity();
-        let switcher = cx.new(|cx| Switcher::new(shell, true, window, cx));
+        let (shell, current) = (cx.entity(), self.state.project.clone());
+        let switcher = cx.new(|cx| Switcher::new(shell, current, true, window, cx));
         Switcher::open(switcher, window, cx);
     }
 
@@ -619,12 +619,16 @@ impl Shell {
             true => Some(
                 Button::new("trouble-cancel")
                     .small()
-                    .label("Waiting for the browser… Cancel")
+                    .label("Cancel")
                     .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
             ),
             false => states::remedy_button("trouble-action", &error, &retry),
         };
-        let note = Note::new("trouble", Tone::Warning, error.explanation()).title(error.title());
+        let note = match self.state.signing_in {
+            true => Note::new("trouble", Tone::Warning, "Finish signing in in your browser.")
+                .title("Waiting for your browser"),
+            false => Note::new("trouble", Tone::Warning, error.explanation()).title(error.title()),
+        };
         let note = note.role(Role::Alert).strip();
         Some(match button {
             Some(button) => note.button(button),
@@ -687,7 +691,7 @@ impl Shell {
                 let shell = cx.entity();
                 let switcher = self
                     .switcher
-                    .get_or_insert_with(|| cx.new(|cx| Switcher::new(shell, false, window, cx)))
+                    .get_or_insert_with(|| cx.new(|cx| Switcher::new(shell, None, false, window, cx)))
                     .clone();
                 v_flex()
                     .size_full()

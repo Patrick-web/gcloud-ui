@@ -6,6 +6,7 @@ use crate::state::AppState;
 use crate::ui;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
+use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::storage::{Bucket, CLASSES, Object, words};
 use cloud_core::{CloudError, ErrorKind};
@@ -18,7 +19,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Role, Subscription, Task, TestSupportExt as _, Window, div, relative, rems};
+use gpui_kit::{
+    App, Context, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, relative, rems,
+};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -197,6 +200,12 @@ impl Subject {
         }
     }
 
+    /// Whether nothing brings a deleted file back any more after these changes.
+    fn takes_the_way_back(&self, list: &[Change]) -> bool {
+        let Subject::Bucket(b) = self else { return false };
+        !b.versioning.enabled && list.iter().any(|c| c.name == "Soft delete" && c.new == "Off")
+    }
+
     /// What follows from a change, when that is not plain from the values.
     fn follows(&self, c: &Change) -> Option<&'static str> {
         match (self, c.name.as_str(), c.new.as_str()) {
@@ -347,6 +356,8 @@ pub struct Edit {
     /// Somebody else changed it while it was edited.
     overtaken: bool,
     failed: Option<CloudError>,
+    /// The name of the bucket, before all protection goes.
+    typed: Entity<InputState>,
     saving: Option<Task<()>>,
     done: Done,
     _events: Vec<Subscription>,
@@ -391,8 +402,11 @@ impl Edit {
             false => Control::Choice(f.value),
         });
         let fixed = fixed.collect();
+        let typed = cx.new(|cx| InputState::new(window, cx));
+        events.push(Self::listen(&typed, window, cx));
         let mut this = Self {
             at,
+            typed,
             fixed,
             own: vec![],
             next: 0,
@@ -444,11 +458,22 @@ impl Edit {
         }
     }
 
+    /// The name to type first, in a production project.
+    fn to_type(&self, list: &[Change], cx: &App) -> Option<String> {
+        let ask = self.subject.takes_the_way_back(list) && AppState::settings(cx).is_production(&self.at.project);
+        ask.then(|| self.at.bucket.clone())
+    }
+
+    fn agreed(&self, list: &[Change], cx: &App) -> bool {
+        self.to_type(list, cx)
+            .is_none_or(|name| self.typed.read(cx).value().trim() == name)
+    }
+
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Ok((list, body)) = changes(&self.subject, &self.draft(cx)) else {
             return;
         };
-        if list.is_empty() || self.saving.is_some() {
+        if list.is_empty() || self.saving.is_some() || !self.agreed(&list, cx) {
             return;
         }
         self.failed = None;
@@ -643,7 +668,10 @@ impl Edit {
 impl Render for Edit {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let result = changes(&self.subject, &self.draft(cx));
-        let ready = result.as_ref().is_ok_and(|(list, _)| !list.is_empty());
+        let list: &[Change] = result.as_ref().map_or(&[], |(list, _)| list);
+        let ready = !list.is_empty();
+        let final_from_now = self.subject.takes_the_way_back(list);
+        let (to_type, agreed) = (self.to_type(list, cx), self.agreed(list, cx));
         let saving = self.saving.is_some();
         let title = |text: &'static str| div().text_heading().child(text);
         let mut fixed = vec![];
@@ -710,13 +738,21 @@ impl Render for Edit {
                     .filter(|r| !r.0.is_empty())
                     .map(|(list, _)| self.render_changes(&list, cx)),
             )
+            .when(final_from_now, |col| {
+                let text = "This bucket keeps no old versions, so nothing that is deleted from now on can come back.";
+                col.child(Note::new("edit-warning", Tone::Danger, text))
+            })
+            .children(to_type.map(|name| {
+                let label = SharedString::from(format!("Type {name} to go on"));
+                dialog::field(label.clone(), Input::new(&self.typed).aria_label(label))
+            }))
             .child(dialog::buttons(
                 dialog::cancel("edit-cancel"),
                 [Button::new("edit-save")
-                    .primary()
+                    .map(|b| if final_from_now { b.danger() } else { b.primary() })
                     .label("Save")
                     .loading(saving)
-                    .disabled(!ready || saving)
+                    .disabled(!ready || saving || !agreed)
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))],
             ))
     }
