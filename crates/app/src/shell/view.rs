@@ -487,12 +487,27 @@ impl Shell {
         }
     }
 
+    /// To where the open tool starts, or to the choice of a project when none is open.
+    pub(super) fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = None;
+        match self.current().filter(|_| self.screen() == Screen::Tool) {
+            Some(tool) => tool.home(window, cx),
+            None => self.open_switcher(window, cx),
+        }
+        cx.notify();
+    }
+
     pub(super) fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.switch_project(None, window, cx);
+    }
+
+    /// After a choice, the keyboard goes back to where it is told, or else into the tool.
+    pub(super) fn switch_project(&mut self, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
         if !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             return;
         }
         let (shell, current) = (cx.entity(), self.state.project.clone());
-        let switcher = cx.new(|cx| Switcher::new(shell, current, true, window, cx));
+        let switcher = cx.new(|cx| Switcher::new(shell, current, true, window, cx).back_to(back));
         Switcher::open(switcher, window, cx);
     }
 

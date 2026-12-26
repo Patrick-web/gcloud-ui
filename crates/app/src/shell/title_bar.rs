@@ -5,7 +5,7 @@ use super::path::{self, fit, share, wide};
 use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
-use crate::tools::TOOLS;
+use crate::tools::{Switch, TOOLS};
 use crate::ui::controls;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space};
@@ -16,6 +16,7 @@ use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Pixels, Role, TestSupportExt as _, Window, div};
+use std::rc::Rc;
 
 /// The red, yellow and green button of macOS. They don't grow with the text.
 const WINDOW_BUTTONS: Pixels = gpui_kit::px(80.);
@@ -74,13 +75,12 @@ impl Shell {
                         // Switched off, the whole button has one grey.
                         let id = div().min_w_0().truncate().text_body().child(id);
                         id.when(open, |d| d.text_color(muted))
-                    }))
-                    .child(Icon::new(IconName::ChevronsUpDown).xsmall()),
+                    })),
             )
-            .on_click(cx.listener(|this, _, window, cx| this.open_switcher(window, cx)))
+            .on_click(cx.listener(|this, _, window, cx| this.open_home(window, cx)))
     }
 
-    pub(super) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let project = self.state.project.clone();
         let production = project
             .as_deref()
@@ -124,7 +124,7 @@ impl Shell {
         let search = if search_text { 15. } else { 3. };
         // With large text the project gives its icon, so that the last name can stay.
         let tight = room < 56.;
-        let fixed = if tight { 9.25 } else { 14. };
+        let fixed = if tight { 9.5 } else { 14.25 };
         let taken = window_buttons + fixed + mark + search + waiting + status.room + marks;
         let left = room - taken;
 
@@ -156,9 +156,18 @@ impl Shell {
         let parts: Vec<_> = parts
             .into_iter()
             .zip(1..)
-            .filter_map(|(p, i)| path::part(p, rooms[i], i == last, cx))
+            .filter_map(|(p, i)| path::part(p, rooms[i], i == last, window, cx))
             .collect();
+        let shell = cx.weak_entity();
+        let switch = (open && project.is_some()).then(|| Switch {
+            id: "switch-project",
+            spoken: "Switch project",
+            open: Rc::new(move |back, window, cx| {
+                shell.update(cx, |s, cx| s.switch_project(Some(back), window, cx)).ok();
+            }),
+        });
         let project_button = self.render_project(named, open, !tight, cx);
+        let project_button = path::pair(project_button, switch, window, cx);
         let theme = cx.theme();
 
         TitleBar::new()

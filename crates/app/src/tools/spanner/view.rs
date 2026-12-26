@@ -5,14 +5,14 @@ use super::catalog::Catalog;
 use super::catalog::instance_of;
 use super::explorer::{Explorer, ExplorerEvent, Front, Panel};
 use super::history::QueryEvent;
-use super::picker::{Picked, Picker};
+use super::picker::{Offers, Picked, Picker};
 use super::place_doc::{PlaceDoc, page_of};
 use super::query_doc::QueryDoc;
 use super::state::{Doc, Look, Memory, Part, Tab as DocTab};
 use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
-use crate::state::AppState;
-use crate::tools::PathPart;
+use crate::state::{AppState, PaletteAction};
+use crate::tools::{PathPart, Switch, Switching};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space, width};
@@ -145,14 +145,21 @@ impl SpannerView {
 
     // The database
 
-    fn new_picker(&self, in_dialog: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<Picker> {
+    fn new_picker(&self, offers: Offers, window: &mut Window, cx: &mut Context<Self>) -> Entity<Picker> {
         let (project, catalog) = (self.common.project.to_string(), self.common.catalog.clone());
-        let current = self.memory.database.clone();
+        let current = match offers {
+            Offers::Instances(_) => self.instance(),
+            _ => self.memory.database.clone(),
+        };
+        let back = offers.back().cloned();
         let view = cx.weak_entity();
         let done = move |picked, window: &mut Window, cx: &mut App| {
             view.update(cx, |this, cx| this.on_picked(picked, window, cx)).ok();
+            if let Some(back) = &back {
+                back.focus(window, cx);
+            }
         };
-        cx.new(|cx| Picker::new(project, catalog, current, in_dialog, done, window, cx))
+        cx.new(|cx| Picker::new(project, catalog, current, &offers, done, window, cx))
     }
 
     pub(super) fn on_picked(&mut self, picked: Picked, window: &mut Window, cx: &mut Context<Self>) {
@@ -172,51 +179,82 @@ impl SpannerView {
     }
 
     fn show_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.picker = Some(self.new_picker(false, window, cx));
+        self.picker = Some(self.new_picker(Offers::Page, window, cx));
     }
 
-    /// The instance, whose page tells more, and the database, where another can be chosen.
+    /// All databases of the project, in the work area. The open tabs stay as they are behind it.
+    pub fn all_databases(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_picker(window, cx);
+        self.focus_inside(window, cx);
+        cx.notify();
+    }
+
+    /// The one on screen: of the page in front, or else of the open database.
+    fn instance(&self) -> Option<String> {
+        match self.memory.tabs.active().map(|t| &t.doc) {
+            Some(Doc::Instance { instance }) => Some(instance.clone()),
+            _ => Some(instance_of(self.memory.database.as_ref()?).to_string()),
+        }
+    }
+
+    /// The instance and the database. A page about another instance has no database.
     pub fn path(this: &Entity<Self>, cx: &App) -> Vec<PathPart> {
         let view = this.read(cx);
-        let Some(database) = view.memory.database.clone().filter(|_| view.picker.is_none()) else {
+        let Some(instance) = view.instance().filter(|_| view.picker.is_none()) else {
             return vec![];
         };
-        let instance = instance_of(&database).to_string();
         let title = view.common.catalog.read(cx).instance_title(&instance);
-        let name = short_name(&database).to_string();
-        let (to_page, to_picker) = (this.downgrade(), this.downgrade());
-        vec![
-            PathPart {
-                id: "path-instance",
-                spoken: format!("Instance {title}").into(),
-                name: title.clone().into(),
-                icon: IconName::Server,
-                mark: None,
-                choice: false,
-                open: Rc::new(move |window, cx| {
-                    let instance = instance.clone();
-                    to_page
-                        .update(cx, |v, cx| v.open_page(Doc::Instance { instance }, window, cx))
-                        .ok();
-                }),
-            },
+        let to = |doc: Doc| -> PaletteAction {
+            let view = this.downgrade();
+            Rc::new(move |window, cx| {
+                view.update(cx, |v, cx| v.open_page(doc.clone(), window, cx)).ok();
+            })
+        };
+        let choose = |offers: fn(FocusHandle) -> Offers| -> Switching {
+            let view = this.downgrade();
+            Rc::new(move |back, window, cx| {
+                view.update(cx, |v, cx| {
+                    Picker::open(v.new_picker(offers(back), window, cx), window, cx);
+                })
+                .ok();
+            })
+        };
+        let database = view.memory.database.clone().filter(|d| instance_of(d) == instance);
+        let mut path = vec![PathPart {
+            id: "path-instance",
+            spoken: format!("Instance {title}").into(),
+            name: title.clone().into(),
+            icon: IconName::Server,
+            mark: None,
+            open: to(Doc::Instance { instance }),
+            switch: Some(Switch {
+                id: "switch-instance",
+                spoken: "Switch instance",
+                open: choose(Offers::Instances),
+            }),
+        }];
+        path.extend(database.map(|database| {
+            let name = short_name(&database).to_string();
             PathPart {
                 id: "path-database",
                 spoken: format!("Database {name} in {title}").into(),
                 name: name.into(),
                 icon: IconName::Database,
                 mark: None,
-                choice: true,
-                open: Rc::new(move |window, cx| {
-                    to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();
+                open: to(Doc::Database { database }),
+                switch: Some(Switch {
+                    id: "switch-database",
+                    spoken: "Switch database",
+                    open: choose(|back| Offers::Databases(Some(back))),
                 }),
-            },
-        ]
+            }
+        }));
+        path
     }
 
     pub(super) fn pick_database(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.memory.database.is_some() {
-            let picker = self.new_picker(true, window, cx);
+            let picker = self.new_picker(Offers::Databases(None), window, cx);
             Picker::open(picker, window, cx);
         }
     }
@@ -325,6 +363,7 @@ impl SpannerView {
         let tabs = &self.memory.tabs;
         self.pages.retain(|id, _| tabs.get(*id).is_some());
         if let Some(tab) = tabs.active().cloned() {
+            self.picker = None;
             if !self.pages.contains_key(&tab.id) {
                 let page = self.make_page(&tab, window, cx);
                 self.pages.insert(tab.id, page);

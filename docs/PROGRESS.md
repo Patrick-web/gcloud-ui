@@ -20,7 +20,8 @@
 6. Now: five parts that the user chose on Bridge from the Supabase ideas. Each has its own commit. The independent reviews come after all five, by a fresh agent.
    - Done: the messages in the corner form a deck.
    - Done: Restore after deleting files, in the strip and in the message.
-   - Next: two buttons in the header; second pages in the command palette; a picture of the schema.
+   - Done: every part in the header is a name that goes there and a button that switches.
+   - Next: second pages in the command palette; a picture of the schema.
 7. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
@@ -90,6 +91,9 @@
 55. An open menu lies above the messages, so that a menu in the corner can be clicked. A dialog lies below them.
 56. Restore after a delete stands in the strip of Cloud Storage. The message in the corner has it only when another screen is open, so the same button is never on the screen twice.
 57. When a Restore is cancelled half-way, the rest is no longer offered in the strip. Those files are in the Deleted view, as before.
+58. A click on the name of the project goes to where the open tool starts: all databases, or all buckets. The open tabs stay as they are, and Enter in the list of databases leads back to the open one.
+59. The arrows beside an instance list only instances. The page of another instance shows no database in the path, because the open one is not in it.
+60. "Buckets" in the path has no arrows, since there is only one list of buckets.
 
 ## Open problems
 

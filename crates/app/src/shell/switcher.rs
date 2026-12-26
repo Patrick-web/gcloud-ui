@@ -16,12 +16,16 @@ use gpui_kit::component::command::{CommandGroup, CommandItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Entity, Role, SharedString, Subscription, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, Entity, FocusHandle, Role, SharedString, Subscription, TestSupportExt as _, Window, div,
+};
 use std::rc::Rc;
 
 pub struct Switcher {
     shell: Entity<Shell>,
     in_dialog: bool,
+    /// Where the keyboard goes after a choice, instead of into the tool.
+    back: Option<FocusHandle>,
     /// The project behind every line.
     list: SearchList<String>,
     query: String,
@@ -57,11 +61,17 @@ impl Switcher {
         Self {
             shell,
             in_dialog,
+            back: None,
             list,
             query: String::new(),
             favourites,
             _shell,
         }
+    }
+
+    pub fn back_to(mut self, back: Option<FocusHandle>) -> Self {
+        self.back = back;
+        self
     }
 
     pub fn open(this: Entity<Self>, window: &mut Window, cx: &mut App) {
@@ -81,9 +91,12 @@ impl Switcher {
         if self.in_dialog {
             window.close_dialog(cx);
         }
-        let shell = self.shell.clone();
+        let (shell, back) = (self.shell.clone(), self.back.clone());
         window.defer(cx, move |window, cx| {
             shell.update(cx, |s, cx| s.open_project(&id, window, cx));
+            if let Some(back) = &back {
+                back.focus(window, cx);
+            }
         });
     }
 

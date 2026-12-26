@@ -22,6 +22,27 @@ pub enum Picked {
     Instance(String),
 }
 
+/// What the list is for. From a dialog, the keyboard may go back to the button that opened it.
+#[derive(Clone)]
+pub enum Offers {
+    /// Databases with their instances, in the work area.
+    Page,
+    /// The same, in a dialog.
+    Databases(Option<FocusHandle>),
+    /// Only instances, in a dialog.
+    Instances(FocusHandle),
+}
+
+impl Offers {
+    pub fn back(&self) -> Option<&FocusHandle> {
+        match self {
+            Offers::Page => None,
+            Offers::Databases(back) => back.as_ref(),
+            Offers::Instances(back) => Some(back),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Line {
     Instance(Instance),
@@ -68,6 +89,7 @@ pub struct Picker {
     listed: bool,
     current: Option<String>,
     in_dialog: bool,
+    only_instances: bool,
     /// Not an event: the picker is gone with its dialog before anybody could hear one.
     done: Done,
     query: String,
@@ -81,12 +103,17 @@ impl Picker {
         project: String,
         catalog: Entity<Catalog>,
         current: Option<String>,
-        in_dialog: bool,
+        offers: &Offers,
         done: impl Fn(Picked, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let list = SearchList::new(window, cx);
+        let only_instances = matches!(offers, Offers::Instances(_));
+        let mut list = SearchList::new(window, cx);
+        if let Some(name) = &current {
+            let kind = if only_instances { "instance" } else { "database" };
+            list = list.start_at(format!("{kind} {name}"));
+        }
         let focus = cx.focus_handle();
         // The databases are asked for as soon as the instances are known.
         let _catalog = cx.observe(&catalog, |_, catalog, cx| {
@@ -101,7 +128,8 @@ impl Picker {
             focus,
             listed: false,
             current,
-            in_dialog,
+            in_dialog: !matches!(offers, Offers::Page),
+            only_instances,
             done: Rc::new(done),
             query: String::new(),
             _catalog,
@@ -160,6 +188,10 @@ impl Picker {
         for i in catalog.instances.get().into_iter().flatten() {
             let title = catalog.instance_title(&i.name);
             let fit = |line: &Line| self.query.trim().is_empty() || fits(&words(line, &title), &self.query);
+            if self.only_instances {
+                out.extend(Some(Line::Instance(i.clone())).filter(fit));
+                continue;
+            }
             let mut inside = vec![];
             match catalog.databases(&i.name) {
                 Some(d) => {
@@ -299,10 +331,14 @@ impl Picker {
                 Line::Database { name, .. } | Line::Postgres(name) => Some(name),
                 _ => None,
             };
+            let own = match line {
+                Line::Instance(i) if self.only_instances => Some(&i.name),
+                _ => name,
+            };
             if let Some(name) = name {
                 title = catalog.instance_title(super::catalog::instance_of(name));
             }
-            let current = name.is_some() && name == self.current.as_ref();
+            let current = own.is_some() && own == self.current.as_ref();
             items.push(item(
                 line.clone(),
                 title.clone(),
@@ -323,12 +359,19 @@ impl Picker {
         };
         let lines = lines.into_iter().map(|line| (line.key(), line)).collect();
         self.list.set(&self.query, vec![lines], window, cx);
-        let words = "Search databases and instances";
+        let (words, title, nothing) = match self.only_instances {
+            true => ("Search instances", "Search instances", "No instance matches"),
+            false => (
+                "Search databases and instances",
+                "Search databases",
+                "No database matches",
+            ),
+        };
         let mut command = self
             .list
-            .command(words, "Search databases", !self.in_dialog, cx)
+            .command(words, title, !self.in_dialog, cx)
             .max_h(crate::ui::list_height(26., false, window))
-            .empty(|_, _, cx| states::empty("No database matches", "Try fewer letters.", cx))
+            .empty(|_, _, cx| states::empty(nothing, "Try fewer letters.", cx))
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {
                 view.update(cx, |this, cx| this.choose(index, window, cx)).ok();
@@ -366,7 +409,8 @@ fn item(line: Line, title: String, current: bool, searching: bool) -> CommandIte
                 .child(div().flex_1().min_w_0().truncate().text_heading().child(title.clone()))
                 .when(i.state == "CREATING", |r| r.child(quiet("Being created".into())))
                 .child(quiet(short_name(&i.config).to_string()))
-                .child(quiet(size_of(i))),
+                .child(quiet(size_of(i)))
+                .when(current, |r| r.child(quiet("Open now".into()))),
             Line::Database { name, state } => row
                 .child(icon(IconName::Database))
                 .child(div().flex_1().min_w_0().truncate().child(short_name(name).to_string()))

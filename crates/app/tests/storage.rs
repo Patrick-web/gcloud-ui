@@ -220,11 +220,12 @@ fn the_way_leads_to_all_buckets_and_to_another_one(cx: &mut TestAppContext) {
     });
     ui.press("enter");
     at(&mut ui, "gs://northwind-invoices-eu/");
-    ui.click("path-bucket");
+    ui.click("switch-bucket");
     assert!(!offered_buckets(&mut ui).is_empty());
     ui.press("escape");
     assert!(offered_buckets(&mut ui).is_empty());
     assert!(ui.shows("Bucket northwind-invoices-eu"));
+    assert!(ui.has_keyboard("switch-bucket"), "the keyboard is back");
     ui.click("path-buckets");
     ui.until("the page", |w, _| w.try_find("bucket-count").is_some());
     assert!(ui.find("path-bucket").is_none() && ui.find("way").is_none());
@@ -1160,6 +1161,19 @@ fn up_and_down_go_through_the_files_behind_the_whole_window(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn the_name_of_the_bucket_leads_to_its_top_folder(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    ui.click("path-bucket");
+    at(&mut ui, "gs://northwind-invoices-eu/");
+    // Its list switches, and leaves the keyboard on the button.
+    ui.click("switch-bucket");
+    ui.input("media-assets");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-media-assets/");
+    assert!(ui.has_keyboard("switch-bucket"));
+}
+
+#[gpui_kit::test]
 fn a_public_bucket_keeps_its_name_with_large_text(cx: &mut TestAppContext) {
     let mut ui = folder(MEDIA, "photos/", cx);
     ui.cx
@@ -1169,7 +1183,8 @@ fn a_public_bucket_keeps_its_name_with_large_text(cx: &mut TestAppContext) {
     edit(&mut ui);
     for zoom in 0..6 {
         ui.settle();
-        let last = ui.find("path-bucket").expect("the bucket").bounds().size.width;
+        let name = ui.find("path-bucket").expect("the bucket").bounds();
+        let last = ui.find("switch-bucket").expect("its list").bounds().right() - name.left();
         let mark = ui.find("editing").expect("the switch").bounds();
         let more = ui.find("more").expect("the menu").bounds();
         let rem = ui.with(|w, _| w.rem_size());

@@ -1188,7 +1188,7 @@ fn the_path_shows_what_is_open_and_every_part_leads_on(cx: &mut TestAppContext) 
     let order = ["project", "path-instance", "path-database"].map(|id| left(&mut ui, id));
     assert!(order.is_sorted(), "{order:?}");
 
-    ui.click("path-database");
+    ui.click("switch-database");
     ui.until_label("warehouse in Commerce main");
     ui.press("escape");
     assert!(!ui.shows("warehouse in Commerce main"));
@@ -1199,6 +1199,58 @@ fn the_path_shows_what_is_open_and_every_part_leads_on(cx: &mut TestAppContext) 
     ui.until_gone("Database orders in Commerce main");
     ui.press("cmd-1");
     ui.until_label("Database orders in Commerce main");
+}
+
+#[gpui_kit::test]
+fn every_part_has_a_name_that_leads_there_and_a_button_that_switches(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    in_orders(&mut ui);
+    for (name, switch, spoken) in [
+        ("project", "switch-project", "Switch project"),
+        ("path-instance", "switch-instance", "Switch instance"),
+        ("path-database", "switch-database", "Switch database"),
+    ] {
+        let (n, s) = (ui.find(name).unwrap(), ui.find(switch).unwrap());
+        assert_eq!(s.label(), Some(spoken));
+        assert_ne!(n.label(), s.label());
+        assert!(n.bounds().right() <= s.bounds().left() && s.bounds().size.width >= gpui_kit::px(24.));
+        // Escape gives the keyboard back to the button that opened the list.
+        ui.click(switch);
+        ui.until("the list", gpui_kit::component::WindowExt::has_active_dialog);
+        ui.press("escape");
+        ui.settle();
+        assert!(ui.has_keyboard(switch), "{switch} after Escape");
+    }
+}
+
+#[gpui_kit::test]
+fn the_name_of_the_project_leads_to_where_the_tool_starts(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    in_orders(&mut ui);
+    ui.click("project");
+    ui.until_label("orders in Commerce main, open now");
+    // The open database is chosen, so that Enter leads back to it.
+    ui.press("enter");
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    assert!(ui.shows("Database orders in Commerce main"));
+    // From a page of the shell too.
+    ui.press("cmd-,");
+    ui.until("the settings", |w, _| w.try_find("settings").is_some());
+    ui.click("project");
+    ui.until_label("orders in Commerce main, open now");
+    assert!(ui.find("settings").is_none());
+}
+
+#[gpui_kit::test]
+fn after_switching_the_project_the_keyboard_is_on_its_button(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    in_orders(&mut ui);
+    ui.click("switch-project");
+    ui.input("staging");
+    ui.press("enter");
+    ui.settle();
+    assert_ne!(ui.project().as_deref(), Some(PROD));
+    assert!(ui.has_keyboard("switch-project"));
 }
 
 #[gpui_kit::test]
@@ -1229,9 +1281,12 @@ fn with_little_room_the_path_is_cut_and_the_safety_signs_stay(cx: &mut TestAppCo
             let ids = [
                 "refreshing",
                 "project",
+                "switch-project",
                 "production-mark",
                 "path-instance",
+                "switch-instance",
                 "path-database",
+                "switch-database",
                 "account",
                 "editing",
                 "palette",
@@ -1240,8 +1295,10 @@ fn with_little_room_the_path_is_cut_and_the_safety_signs_stay(cx: &mut TestAppCo
             let there: Vec<_> = ids.iter().filter_map(|id| Some((*id, ui.find(id)?.bounds()))).collect();
             for must in [
                 "project",
+                "switch-project",
                 "production-mark",
                 "path-database",
+                "switch-database",
                 "editing",
                 "palette",
                 "more",

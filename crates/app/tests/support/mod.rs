@@ -260,6 +260,12 @@ impl<'a> Ui<'a> {
         self.with(|w, _| w.try_find(id))
     }
 
+    /// Whether this button or field has the keyboard.
+    pub fn has_keyboard(&mut self, id: &str) -> bool {
+        self.settle();
+        self.find(id).is_some_and(|e| e.try_focused() == Ok(Some(true)))
+    }
+
     pub fn project(&mut self) -> Option<String> {
         self.shell.read_with(self.cx, |s, _| s.state().project.clone())
     }

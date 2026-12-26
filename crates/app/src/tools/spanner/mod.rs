@@ -67,6 +67,10 @@ impl Tool for Spanner {
         SpannerView::path(&self.0, cx)
     }
 
+    fn home(&self, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.all_databases(window, cx));
+    }
+
     fn focus(&self, window: &mut Window, cx: &mut App) {
         self.0.update(cx, |v, cx| v.focus_inside(window, cx));
     }

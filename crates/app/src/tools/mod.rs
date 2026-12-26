@@ -7,7 +7,8 @@ use crate::shell::actions::Shortcut;
 use crate::state::{PaletteAction, PaletteEntry};
 use crate::ui::controls::Tone;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyView, App, SharedString, Subscription, Window};
+use gpui_kit::{AnyView, App, FocusHandle, SharedString, Subscription, Window};
+use std::rc::Rc;
 use std::time::Duration;
 
 pub struct ToolInfo {
@@ -30,16 +31,30 @@ pub struct PathPart {
     pub icon: IconName,
     /// What one should know of it, such as that it is public.
     pub mark: Option<(Tone, &'static str)>,
-    /// A click lets one choose another. Otherwise it opens the page of this one.
-    pub choice: bool,
+    /// Goes to the page of this one.
     pub open: PaletteAction,
+    /// Where there are others of its kind.
+    pub switch: Option<Switch>,
 }
+
+/// The button beside a name in the path, which opens the list of the others.
+pub struct Switch {
+    pub id: &'static str,
+    /// Such as "Switch database".
+    pub spoken: &'static str,
+    pub open: Switching,
+}
+
+/// Opens the list. After a choice, the keyboard goes back to the button it is given.
+pub type Switching = Rc<dyn Fn(FocusHandle, &mut Window, &mut App)>;
 
 /// An open tool, in one project.
 pub trait Tool {
     fn view(&self) -> AnyView;
     /// The way to what is on screen, after the project.
     fn path(&self, cx: &App) -> Vec<PathPart>;
+    /// Goes to where the tool starts: everything of its kind in the project.
+    fn home(&self, window: &mut Window, cx: &mut App);
     /// Moves the keyboard into the tool.
     fn focus(&self, window: &mut Window, cx: &mut App);
     /// Loads again what is on screen.

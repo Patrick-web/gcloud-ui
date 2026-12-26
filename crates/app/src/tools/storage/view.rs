@@ -15,7 +15,7 @@ use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use super::switcher::Switcher;
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
-use crate::tools::PathPart;
+use crate::tools::{PathPart, Switch};
 use crate::ui::controls::{Tone, icon_button, search_field, views};
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
@@ -621,24 +621,37 @@ impl StorageView {
             name: "Buckets".into(),
             icon: IconName::List,
             mark: None,
-            choice: false,
             open: Rc::new(move |window, cx| {
                 to.update(cx, |v, cx| v.all_buckets(window, cx)).ok();
             }),
+            switch: None,
         }];
         let bucket = view.spot(cx).place.bucket.clone();
         if !bucket.is_empty() {
             let public = view.catalog.read(cx).is_public(&bucket);
-            let to = this.downgrade();
+            let (to_top, to_list) = (this.downgrade(), this.downgrade());
+            let top = Spot::bucket(&bucket);
             path.push(PathPart {
                 id: "path-bucket",
                 spoken: format!("Bucket {bucket}{}", if public { ", public" } else { "" }).into(),
                 name: bucket.into(),
                 icon: IconName::Archive,
                 mark: public.then_some((Tone::Warning, "Public")),
-                choice: true,
                 open: Rc::new(move |window, cx| {
-                    to.update(cx, |v, cx| v.find_bucket(window, cx)).ok();
+                    let top = top.clone();
+                    to_top
+                        .update(cx, |v, cx| {
+                            v.go(top, window, cx);
+                            v.focus_files(window, cx);
+                        })
+                        .ok();
+                }),
+                switch: Some(Switch {
+                    id: "switch-bucket",
+                    spoken: "Switch bucket",
+                    open: Rc::new(move |back, window, cx| {
+                        to_list.update(cx, |v, cx| v.switch_bucket(Some(back), window, cx)).ok();
+                    }),
                 }),
             });
         }
@@ -651,11 +664,19 @@ impl StorageView {
             self.focus_inside(window, cx);
             return;
         }
+        self.switch_bucket(None, window, cx);
+    }
+
+    /// After a choice, the keyboard goes back to where it is told, or else to the files.
+    fn switch_bucket(&mut self, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.weak_entity();
         let done = move |spot: Spot, window: &mut Window, cx: &mut App| {
             view.update(cx, |this, cx| {
                 this.go_hunting(spot, window, cx);
-                this.focus_files(window, cx);
+                match &back {
+                    Some(back) => back.focus(window, cx),
+                    None => this.focus_files(window, cx),
+                }
             })
             .ok();
         };

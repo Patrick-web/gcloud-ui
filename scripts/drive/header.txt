@@ -1,0 +1,34 @@
+# The path at the top: names that lead there, and buttons that switch.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+click id:switch-instance
+!until 10 label:"Analytics replica, instance, regional-europe-west1, 1 node"
+wait 300
+!photo foundation/switch-instance
+key escape
+wait 300
+!photo foundation/path
+click id:project
+!until 10 label:"orders in Commerce main, open now"
+wait 300
+!photo foundation/project-home
+click label:"orders in Commerce main, open now"
+!until 10 id:table-Orders
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/pier.jpg
+key enter
+!until 10 id:path-bucket
+wait 300
+!photo foundation/path-bucket
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 400
+!photo foundation/path-large

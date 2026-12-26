@@ -21,7 +21,7 @@ The shell is what stays on screen while you move between tools. Its job is to an
 
 One window:
 
-- **Top bar, left: the path.** Project, then what the tool adds: instance and database, or bucket. Every part with a choice opens a searchable list. The production mark stands beside the project.
+- **Top bar, left: the path.** Project, then what the tool adds: instance and database, or bucket. Every part is two buttons, each with its own spoken name: the name goes there (the project to where the tool starts, an instance or a database to its page, a bucket to its top folder), and the arrows beside it open a searchable list of the others. After a choice, and after Escape, the keyboard is back on the arrows. The production mark stands beside the project.
 - **Top bar, right:** work that runs (uploads, exports, long operations), the editing switch, search (Cmd+K) and the account.
 - **Rail** on the left: one icon per tool. On hover it widens over the page and shows names and shortcuts. Settings stand at the bottom. Only finished tools are listed.
 - **Work area:** the current tool. Each project and tool pair keeps its own state while the app runs. Settings and the Components screen are pages that take its place until they are closed.

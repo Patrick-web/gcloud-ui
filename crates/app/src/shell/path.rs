@@ -1,6 +1,6 @@
 //! The way to what is on screen, at the top: the project, then the parts that the tool names.
 
-use crate::tools::PathPart;
+use crate::tools::{PathPart, Switch};
 use crate::ui::controls::badge;
 use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
@@ -9,12 +9,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, div};
+use gpui_kit::{App, Div, Window, div};
 
-/// All in rems. What a part takes beside its name: the slash before it, its icon, its arrow, its edges.
-const AROUND: f32 = 4.25;
+/// All in rems. What a part takes beside its name: the slash before it, its icon, its edges, the button with the arrows.
+const AROUND: f32 = 4.5;
 /// The last part without its name: only when nothing else is left to give.
-const ICON_ONLY: f32 = 3.75;
+const ICON_ONLY: f32 = 4.;
 /// Shorter than this, a name says nothing.
 const LEAST: f32 = 4.;
 /// Of the last one, before only its icon is left.
@@ -79,7 +79,7 @@ pub(super) fn fit(text: &str, room: f32, cx: &App) -> String {
 }
 
 /// One part, with the slash before it. `None` when there is no room for it at all.
-pub(super) fn part(p: PathPart, room: f32, is_last: bool, cx: &App) -> Option<Div> {
+pub(super) fn part(p: PathPart, room: f32, is_last: bool, window: &mut Window, cx: &mut App) -> Option<Div> {
     if room <= 0. && !is_last {
         return None;
     }
@@ -99,10 +99,7 @@ pub(super) fn part(p: PathPart, room: f32, is_last: bool, cx: &App) -> Option<Di
                 .when(room > 0., |row| {
                     row.child(div().text_body().child(fit(&p.name, room + 0.1, cx)))
                 })
-                .children(p.mark.map(|(tone, text)| badge(tone, text, cx)))
-                .when(p.choice, |row| {
-                    row.child(Icon::new(IconName::ChevronsUpDown).xsmall().text_color(quiet))
-                }),
+                .children(p.mark.map(|(tone, text)| badge(tone, text, cx))),
         )
         .on_click(move |_, window, cx| open(window, cx));
     Some(
@@ -117,8 +114,33 @@ pub(super) fn part(p: PathPart, room: f32, is_last: bool, cx: &App) -> Option<Di
                     .text_color(quiet)
                     .child("/"),
             )
-            .child(button),
+            .child(pair(button, p.switch, window, cx)),
     )
+}
+
+/// A name, which goes there, and the button beside it, which opens the list of the others.
+/// The keyboard comes back to that button after a choice, and after Escape.
+pub(super) fn pair(name: Button, switch: Option<Switch>, window: &mut Window, cx: &mut App) -> Div {
+    let switch = switch.map(|s| {
+        let focus = window
+            .use_keyed_state(s.id, cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        Button::new(s.id)
+            .ghost()
+            .small()
+            .flex_none()
+            .icon(IconName::ChevronsUpDown)
+            .track_focus(&focus)
+            .accessibility_label(s.spoken)
+            .tooltip(s.spoken)
+            .on_click(move |_, window, cx| {
+                // The list gives the keyboard back to what had it.
+                focus.focus(window, cx);
+                (s.open)(focus.clone(), window, cx);
+            })
+    });
+    h_flex().min_w_0().flex_shrink(1.).child(name).children(switch)
 }
 
 #[cfg(test)]

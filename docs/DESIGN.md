@@ -3,7 +3,7 @@
 ## TL;DR
 
 - The app follows the design system of the Supabase dashboard: flat, quiet, thin lines, and one accent colour.
-- You always see where you are at the top: project, then database or bucket. Each part is also a switcher.
+- You always see where you are at the top: project, then database or bucket. Click a name to go there, or the arrows beside it to switch.
 - A row or a file opens in a panel beside the list. A thing with parts of its own, such as a bucket, opens as a page.
 - The user can pick light or dark, and an accent colour. Red always means production or danger, in every theme.
 - Status: agreed with the user on 26 December 2026. The app is being rebuilt to follow it.
@@ -14,7 +14,7 @@ Sources: the live dashboard, tried out on 26 December 2026 (query editor, storag
 
 | Place | What is there |
 |---|---|
-| Top bar, left | Project / instance / database, or Project / Buckets / bucket. Every part with a choice opens a searchable list. The production mark stands beside the project |
+| Top bar, left | Project / instance / database, or Project / Buckets / bucket. Every part is two buttons: its name goes there, and the arrows beside it open a searchable list of the others. The production mark stands beside the project |
 | Top bar, right | Read-only switch, search (Cmd+K), account |
 | Rail | One icon per tool. It widens over the page on hover, with names and shortcuts. Settings at the bottom |
 | Side column | What is inside the tool, in groups with a small heading. Spanner: Tables, Views, Queries, Manage. Storage has none |

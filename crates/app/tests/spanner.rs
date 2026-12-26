@@ -95,14 +95,57 @@ fn instances_and_databases_are_listed_and_one_is_opened(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn the_name_of_the_database_opens_its_page(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.click("path-database");
+    ui.until("the page of the database", |w, _| w.try_find("parts").is_some());
+    assert!(ui.shows("Database orders in Commerce main"));
+    // A page takes the place of the list of all databases.
+    ui.click("project");
+    ui.until_label("orders in Commerce main, open now");
+    assert!(ui.find("path-database").is_none());
+    ui.press("enter");
+    ui.until("the page again", |w, _| w.try_find("parts").is_some());
+}
+
+#[gpui_kit::test]
+fn a_table_opened_from_the_palette_takes_the_place_of_the_list(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.click("project");
+    ui.until_label("orders in Commerce main, open now");
+    ui.press("cmd-k");
+    ui.input("Orders");
+    ui.press("enter");
+    ui.until("the rows", |w, _| w.try_find("path-database").is_some());
+}
+
+#[gpui_kit::test]
+fn another_instance_is_chosen_from_a_list_of_instances(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.click("switch-instance");
+    ui.until_label("Analytics replica, instance, regional-europe-west1, 1 node");
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(offered.iter().all(|l| l.contains(", instance, ")), "{offered:?}");
+    assert!(offered[0].ends_with(", open now"), "{offered:?}");
+    ui.input("analytics");
+    ui.press("enter");
+    ui.until_label("Instance Analytics replica");
+    ui.until_text("regional-europe-west1");
+    // The open database is in another instance, so the path doesn't name it.
+    assert!(ui.find("path-database").is_none());
+    assert!(ui.has_keyboard("switch-instance"), "the keyboard is back");
+}
+
+#[gpui_kit::test]
 fn the_path_changes_the_database_and_the_instance(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     let part = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
-    ui.click("path-database");
+    ui.click("switch-database");
     ui.until_label("warehouse in Commerce main");
     ui.input("web-events");
     ui.press("enter");
     ui.until_label("Database web-events in Analytics replica");
+    assert!(ui.has_keyboard("switch-database"), "the keyboard is back");
     assert_eq!(part(&mut ui, "path-instance"), "Instance Analytics replica");
     ui.until_gone("table-Orders");
     // The instance leads to its databases.

@@ -5,7 +5,7 @@ use super::assist::Assist;
 use super::export::Exporter;
 use super::grid::{Grid, GridEvent};
 use super::params::{ParamForm, ParamsChanged};
-use super::picker::{Picked, Picker};
+use super::picker::{Offers, Picked, Picker};
 use super::session::{How, Job, Phase, Session, SessionEvent};
 use super::transaction::{self, Why};
 use super::{Common, DocEvent, read_as};
@@ -234,7 +234,7 @@ impl QueryDoc {
                 });
             }
         };
-        let picker = cx.new(|cx| Picker::new(project, catalog, current, true, done, window, cx));
+        let picker = cx.new(|cx| Picker::new(project, catalog, current, &Offers::Databases(None), done, window, cx));
         Picker::open(picker, window, cx);
     }
 
