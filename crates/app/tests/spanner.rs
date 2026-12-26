@@ -1065,6 +1065,7 @@ fn several_rows_turn_the_toolbar_into_their_count(cx: &mut TestAppContext) {
     ui.input(&folder);
     ui.click("export-start");
     ui.until_text("Exported 2 rows to Group");
+    ui.until_faded();
     let file = ui.dir.path().join("Group.csv");
     let text = std::fs::read_to_string(&file).unwrap();
     assert_eq!(text.lines().count(), 3, "{text}");
@@ -2105,6 +2106,7 @@ fn one_column_leads_to_tables_queries_and_pages(cx: &mut TestAppContext) {
     ui.input("Payment check");
     ui.press("enter");
     ui.until_text("Saved as “Payment check”");
+    ui.until_faded();
     // In the text of a query Cmd+F finds words of the query.
     ui.click_label("Find a table or query");
     ui.input("payment");

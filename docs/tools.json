@@ -538,6 +538,72 @@
       "test:every_size_in_a_view_has_a_name",
       "screen:docs/screens/components/1-tokens-light-1440.png"
      ]
+    },
+    {
+     "id": "F059",
+     "text": "Four or more messages form a deck with the count and the failures above it; up to three stand by themselves",
+     "passes": true,
+     "evidence": [
+      "test:up_to_three_messages_stand_apart_and_four_form_a_deck",
+      "test:the_count_stands_above_the_deck_and_opens_it",
+      "screen:docs/screens/messages/3-deck-light-1440.png"
+     ]
+    },
+    {
+     "id": "F060",
+     "text": "A failure lies in front of the other messages, and a new message is on top for two seconds first",
+     "passes": true,
+     "evidence": [
+      "test:a_new_message_is_on_top_for_two_seconds_and_then_the_failure",
+      "screen:docs/screens/messages/2-fresh-light-1440.png"
+     ]
+    },
+    {
+     "id": "F061",
+     "text": "Option+T goes to the messages and back, Up and Down go between them, Escape closes one, and the keyboard returns to where it was",
+     "passes": true,
+     "evidence": [
+      "test:a_key_leads_to_the_messages_and_back",
+      "test:escape_closes_one_message_and_after_the_last_one_goes_back",
+      "test:the_key_says_when_there_is_no_message",
+      "screen:docs/screens/messages/4-open-light-1440.png"
+     ]
+    },
+    {
+     "id": "F062",
+     "text": "The same message again counts, and two messages with a button never become one",
+     "passes": true,
+     "evidence": [
+      "test:the_same_message_again_counts_instead_of_piling_up",
+      "test:two_messages_with_a_button_never_become_one",
+      "screen:docs/screens/messages/1-three-light-1440.png"
+     ]
+    },
+    {
+     "id": "F063",
+     "text": "Every message has a cross that is always in sight, also above a dialog",
+     "passes": true,
+     "evidence": [
+      "test:every_message_can_be_closed_without_pointing_at_it_first",
+      "test:a_message_can_be_closed_above_a_question"
+     ]
+    },
+    {
+     "id": "F064",
+     "text": "No message goes by itself while it has the keyboard or another app is in front",
+     "passes": true,
+     "evidence": [
+      "test:no_message_goes_while_somebody_reads_it",
+      "test:a_message_waits_while_another_app_is_in_front"
+     ]
+    },
+    {
+     "id": "F065",
+     "text": "More messages than fit in the window can all be reached",
+     "passes": true,
+     "evidence": [
+      "test:more_messages_than_fit_can_all_be_reached"
+     ]
     }
    ]
   },

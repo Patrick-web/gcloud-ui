@@ -8,7 +8,7 @@ use crate::ui::notice::floor;
 use crate::ui::roles::{BothRoles, Roles};
 use cloud_core::settings::{Accent, Appearance};
 use gpui_kit::component::{Colorize as _, Theme, ThemeConfig, ThemeMode, oklch};
-use gpui_kit::{Anchor, App, Hsla, Rgba, px};
+use gpui_kit::{App, Hsla, Rgba, px};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -139,7 +139,6 @@ pub fn apply(appearance: Appearance, accent: Accent, font_size: f32, cx: &mut Ap
     Theme::update(cx, |theme| {
         theme.font_size = px(font_size);
         // Notices can stay for a while: they lie over content, never over a toolbar or the bars below.
-        theme.notification.placement = Anchor::BottomRight;
         theme.notification.margins.bottom = floor(font_size);
         // Code sits a little smaller than text and follows the same zoom.
         theme.mono_font_size = px(font_size * 13.0 / 16.0);

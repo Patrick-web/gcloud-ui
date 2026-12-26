@@ -146,7 +146,15 @@ All sizes are written in rem in the code.
 | 3. Deletes | Files, rows | Cancel focused, a red strip that says whether it can be restored, action in red |
 | 4. Deletes in production | The same, there | Also type the project name. The button stays off until it matches |
 
-**Messages.** A short line at the bottom right, clear of toolbars and running transfers: "Deleted 2 files". Long work uses one message that counts up and then says it is done. Failures never go only into a message that disappears.
+**Messages.** Short lines at the bottom right, clear of toolbars and running transfers: "Deleted 2 files". Long work uses one message that counts up and then says it is done. Failures never go only into a message that disappears.
+
+- Up to three stand one above the other. Four or more form a deck, with "5 messages, 1 failed" above it. The pointer, a click or the keyboard opens it.
+- Failures lie in front, then warnings, then the rest. A new message is on top for 2 seconds first.
+- The same message again counts: "2 times". Two with a button never become one, because each button does something else.
+- One that needs no answer goes after 5 seconds. That time waits while the pointer or the keyboard is there, or another app is in front.
+- Every one has a cross that is always in sight. Its button stands below the text.
+- Option+T goes to the messages and back, Up and Down go between them, and Escape closes one. After the last one the keyboard is where it was.
+- They lie above a dialog and below an open menu.
 
 **Failures.** In the place where the result would be: what is wrong in plain words, what to do, a button that does it when we can, then Google's own text to copy.
 

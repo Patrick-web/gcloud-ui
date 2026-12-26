@@ -17,7 +17,10 @@
 3. Done: the full check passes, apart from the scores of the reviews, which were given before the fixes.
 4. Done: the small review, and its fixes. There is no further round, as the rule says. What is open stands below.
 5. Done: the last round on Bridge. The user then decided for the Phosphor two-tone icons, and all icons were switched. App tests and lint passed; the full check (`scripts/check.sh`) was skipped after this change, as the user asked.
-6. Next: the first tool of stage 2 in `docs/BRIEF.md`.
+6. Now: five parts that the user chose on Bridge from the Supabase ideas. Each has its own commit. The independent reviews come after all five, by a fresh agent.
+   - Done: the messages in the corner form a deck.
+   - Next: Restore after deleting files; two buttons in the header; second pages in the command palette; a picture of the schema.
+7. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
 
@@ -81,6 +84,9 @@
 50. The app has the icon that the user chose on 26 December: a green cloud with a command line in it ("Console" in the colours "Green"). The page `docs/icon/index.html` keeps the other marks.
 51. All icons are Phosphor in two tones, as the user decided. Download, Upload, arrows and signs are plain lines, because the tint looked like a grey block there.
 52. The photos in `docs/screens` are no longer in Git, as the user decided: every new set added about 118 MB. They stay on this Mac. A fresh clone has none, so run the photo scripts there first. Older commits still hold the old ones.
+53. The messages are a list of our own instead of the one of the toolkit, because that one tells nobody its order, its count or whether it is open. The deck, the count and the keyboard need all three.
+54. Only the same message without a button counts up ("2 times"). Two with a button stay apart, or one of the two buttons would be lost.
+55. An open menu lies above the messages, so that a menu in the corner can be clicked. A dialog lies below them.
 
 ## Open problems
 
@@ -89,3 +95,4 @@ None of them loses data:
 1. At 1000x700 with the text at 150%, a query tab with unsaved changes has little room: its name and "not saved" are cut.
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
 3. While a preview covers the list, Tab doesn't start inside it but at the tools on the left, and nothing shows that the preview has the keyboard (part of finding 1 of `storage-5.md`).
+4. For a quarter of a second after a dialog closes, the toolkit still catches clicks in the whole window. This was so before the new messages, too.

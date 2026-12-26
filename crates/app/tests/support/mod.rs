@@ -105,6 +105,8 @@ impl<'a> Ui<'a> {
             window,
             shell,
         };
+        // As when somebody opens the app: the window in front is this one.
+        ui.with(|w, _| w.activate_window());
         ui.settle();
         ui
     }
@@ -164,6 +166,14 @@ impl<'a> Ui<'a> {
 
     pub fn until_gone(&mut self, part: &str) {
         self.until(&format!("{part} to go"), |w, _| !shows(w, part));
+    }
+
+    /// Until a dialog that was just closed has faded: it catches clicks until then.
+    pub fn until_faded(&mut self) {
+        for _ in 0..15 {
+            self.cx.executor().advance_clock(Duration::from_millis(20));
+            self.settle();
+        }
     }
 
     pub fn shows(&mut self, part: &str) -> bool {

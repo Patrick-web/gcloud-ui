@@ -50,6 +50,7 @@ pub struct Shell {
     pub(super) rail: FocusHandle,
     /// The pointer is over it.
     pub(super) rail_open: bool,
+    messages: Entity<notice::Messages>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -133,6 +134,7 @@ impl Shell {
             page: None,
             rail: cx.focus_handle(),
             rail_open: false,
+            messages: notice::Messages::install(cx),
             _subscriptions: subscriptions,
         };
         Self::listen_everywhere(window, cx);
@@ -173,6 +175,9 @@ impl Shell {
         on::<OpenPalette>(window, cx, Self::open_palette);
         on::<SwitchProject>(window, cx, Self::open_switcher);
         on::<OpenSettings>(window, cx, Self::open_settings);
+        on::<notice::GoToMessages>(window, cx, |s, window, cx| {
+            s.messages.update(cx, |m, cx| m.toggle(window, cx))
+        });
         on::<ShowShortcuts>(window, cx, |s, window, cx| shortcuts::open(s.state.tool, window, cx));
         on::<Quit>(window, cx, Self::quit);
         on::<ZoomIn>(window, cx, |s, _, cx| s.zoom(Some(1), cx));
@@ -769,5 +774,6 @@ impl Render for Shell {
                     )
                     .when(self.has_rail(), |row| row.child(self.render_rail(window, cx))),
             )
+            .child(self.messages.clone())
     }
 }

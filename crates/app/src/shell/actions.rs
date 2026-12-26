@@ -50,6 +50,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-shift-o", "Open this in the web console"),
     s("Everywhere", "cmd-,", "Settings"),
     s("Everywhere", "cmd-/", "Shortcuts"),
+    s("Everywhere", "alt-t", "Go to the messages, and back"),
     s("Everywhere", "cmd-=", "Larger"),
     s("Everywhere", "cmd--", "Smaller"),
     s("Everywhere", "cmd-0", "Normal size"),
@@ -108,6 +109,8 @@ pub fn set_menus(cx: &mut App) {
             MenuItem::action("Switch Project…", SwitchProject),
             MenuItem::action("Refresh", Refresh),
             MenuItem::action("Open in Web Console", OpenInConsole),
+            MenuItem::separator(),
+            MenuItem::action("Messages", crate::ui::notice::GoToMessages),
         ]),
         Menu::new("View").items([
             MenuItem::action("Larger", ZoomIn),

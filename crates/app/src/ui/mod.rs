@@ -2,6 +2,7 @@
 
 pub mod actions;
 pub mod controls;
+mod deck;
 pub mod details;
 pub mod dialog;
 pub mod disk;

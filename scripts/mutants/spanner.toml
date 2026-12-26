@@ -165,11 +165,9 @@ package = "gcloud-ui"
 tests = ['loaded_rows_and_whole_tables_are_exported']
 
 [[mutant]]
-file = "crates/app/src/theme.rs"
-find = '''
-Anchor::BottomRight'''
-replace = '''
-Anchor::TopRight'''
+file = "crates/app/src/ui/deck.rs"
+find = '''.bottom(margins.bottom)'''
+replace = '''.top(margins.bottom)'''
 tests = ['a_notice_covers_no_command']
 
 [[mutant]]
@@ -496,10 +494,8 @@ tests = ['after_signing_in_a_change_is_offered_again']
 
 [[mutant]]
 file = "crates/app/src/ui/notice.rs"
-find = '''
-autohide(!stays)'''
-replace = '''
-autohide(false)'''
+find = '''(!new.stays).then_some(READ)'''
+replace = '''None'''
 tests = ['a_refusal_goes_away_and_news_can_be_closed']
 
 [[mutant]]

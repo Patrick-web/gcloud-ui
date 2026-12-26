@@ -591,7 +591,27 @@ impl Components {
                         .child(
                             ask("ask-notice", "Show a message")
                                 .on_click(|_, window, cx| notice::done("Copied the address", window, cx)),
-                        ),
+                        )
+                        .child(
+                            ask("ask-notice-action", "Show one with a button").on_click(|_, window, cx| {
+                                let run = |window: &mut Window, cx: &mut App| notice::done("Ran it", window, cx);
+                                notice::done_with("Exported 1,204 rows to orders.csv", "Show the file", run, window, cx)
+                            }),
+                        )
+                        .child(ask("ask-notice-failed", "Show a failure").on_click(|_, window, cx| {
+                            notice::failed(
+                                "Couldn't download manifest-2024.csv: the connection was lost",
+                                window,
+                                cx,
+                            )
+                        }))
+                        .child(ask("ask-notice-many", "Show five").on_click(|_, window, cx| {
+                            notice::failed("Couldn't upload berth-forecast.bin: no permission", window, cx);
+                            for name in ["Customers", "Orders", "Payments"] {
+                                notice::done(format!("Copied the name {name}"), window, cx);
+                            }
+                            notice::warn("There is no statement to run", window, cx);
+                        })),
                 ),
             )
             .child(specimen("dialog: body, field, says, code and buttons", cx).child(inside.max_w(width::PROMPT)))

@@ -1,0 +1,23 @@
+# The messages in the corner: one, one with a button, a deck, the open list, and the keyboard.
+!project northwind-prod-4481
+!login in
+!until 20 label:"orders in Commerce main"
+key cmd-k
+type "components"
+key enter
+!until 5 id:components
+scroll id:components 0 -4000
+click id:ask-notice
+click id:ask-notice
+click id:ask-notice-action
+click id:ask-notice-failed
+wait 500
+!photo messages/1-three
+click id:ask-notice-many
+wait 500
+!photo messages/2-fresh
+wait 2600
+!photo messages/3-deck
+key alt-t
+wait 500
+!photo messages/4-open

@@ -74,6 +74,7 @@ A was chosen. Each tool needs its own navigation (300 tables, 40 folders deep), 
 | Cmd+R | Refresh the current view |
 | Cmd+, | Settings |
 | Cmd+/ | All shortcuts |
+| Option+T | Go to the messages, and back |
 | Cmd+Shift+E | Switch editing on or off |
 | Cmd+= Cmd+- Cmd+0 | Zoom |
 | Escape | Close the top layer |
