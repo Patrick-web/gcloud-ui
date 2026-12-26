@@ -368,9 +368,16 @@ fn the_shortcut_list_starts_with_what_works_everywhere_and_scrolls_by_keyboard(c
     ui.input("switch project");
     assert_eq!(top(&mut ui, first), start);
     assert!(ui.find("shortcuts-Cloud Storage").is_none());
+    // Escape clears the search first, as the list itself says.
+    ui.press("escape");
+    assert!(
+        ui.find("shortcuts-Cloud Storage").is_some(),
+        "still open, with everything"
+    );
     ui.press("cmd-a");
     ui.input("nothing like it");
     assert!(ui.find(first).is_none());
+    ui.press("escape");
     ui.press("escape");
     assert!(ui.find("shortcuts").is_none());
 }
@@ -694,6 +701,13 @@ fn a_project_that_looks_like_production_offers_the_mark_before_editing(cx: &mut 
     ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-e");
     assert!(ui.shows("looks like a production project"));
+    // It starts on Cancel, so Enter changes nothing.
+    ui.settle();
+    ui.press("enter");
+    ui.settle();
+    assert!(!ui.settings().is_production(PROD) && !ui.can_edit(PROD));
+    ui.press("escape");
+    ui.press("cmd-shift-e");
     ui.click("mark-first");
     assert!(ui.settings().is_production(PROD));
     assert!(!ui.can_edit(PROD));
@@ -809,11 +823,10 @@ fn enter_twice_never_switches_editing_on(cx: &mut TestAppContext) {
     ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-e");
     ui.press("enter");
-    assert!(ui.settings().is_production(PROD));
+    // The question starts on Cancel, also with the offer of a mark above it.
+    assert!(!ui.settings().is_production(PROD) && !ui.can_edit(PROD));
     ui.press("enter");
-    assert!(!ui.can_edit(PROD));
-    ui.cx
-        .update(|cx| AppState::edit_settings(cx, |s| s.set_production(PROD, false)));
+    assert!(!ui.settings().is_production(PROD) && !ui.can_edit(PROD));
     ui.press("cmd-shift-e");
     ui.click("mark-first");
     assert!(ui.shows("Switch editing on"), "the question is asked again");
@@ -1247,6 +1260,12 @@ fn with_little_room_the_path_is_cut_and_the_safety_signs_stay(cx: &mut TestAppCo
             }
             let last = sorted.last().unwrap().1.right();
             assert!(f32::from(last) <= wide, "{wide}, zoom {zoom}: {last}");
+            if wide == 1000. && zoom == 5 {
+                // At 150% the name of the database is still there.
+                let path = ui.find("path-database").unwrap().bounds().size.width;
+                let rem = ui.with(|w, _| w.rem_size());
+                assert!(path / rem > 5., "only its icon: {path:?}");
+            }
             ui.press("cmd-=");
         }
     }

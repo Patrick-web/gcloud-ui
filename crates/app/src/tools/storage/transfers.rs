@@ -3,7 +3,7 @@
 
 use super::ask::typed_for;
 use super::catalog::{Catalog, api};
-use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, is_left, keep_both, there_now};
+use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, is_folder, is_left, keep_both, there_now};
 use super::upload::some_names;
 use crate::shell::questions;
 use crate::state::AppState;
@@ -15,7 +15,7 @@ use cloud_core::CloudError;
 use cloud_core::format::plural;
 use cloud_core::storage::place::leaf;
 use cloud_core::storage::{Object, words};
-use cloud_gcp::storage::jobs::{Existing, Meter, Work, run};
+use cloud_gcp::storage::jobs::{Existing, Here, Meter, Work, run};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
@@ -361,7 +361,7 @@ impl Transfers {
     }
 
     /// Goes on with a part of the files: the ones that failed, or whose names exist.
-    fn again(&mut self, id: u64, work: Vec<Work>, replace: bool, cx: &mut Context<Self>) {
+    fn again(&mut self, id: u64, work: Vec<Work>, cx: &mut Context<Self>) {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
             job.open = false;
         }
@@ -372,7 +372,7 @@ impl Transfers {
                 .update(cx, |_, window, cx| notice::settled(about, window, cx))
                 .ok();
         });
-        self.go(id, Box::new(move |_| Box::pin(async move { Ok(work) })), replace, cx);
+        self.go(id, Box::new(move |_| Box::pin(async move { Ok(work) })), false, cx);
     }
 
     /// True when this job may go on now. It only began while editing was on.
@@ -397,6 +397,13 @@ impl Transfers {
         if !self.may_go_on(id, Self::ask_replace, window, cx) {
             return;
         }
+        let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) else {
+            return;
+        };
+        // Exactly what the question shows may go, also when it is another file than at first.
+        for e in &mut job.outcome.existing {
+            e.here = e.work.on_this_mac().and_then(Here::at);
+        }
         let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
             return;
         };
@@ -405,6 +412,7 @@ impl Transfers {
             .outcome
             .existing
             .iter()
+            .filter(|e| !is_folder(e))
             .filter_map(|e| e.work.on_this_mac())
             .collect();
         if !mine.is_empty() {
@@ -554,18 +562,22 @@ impl Transfers {
     fn try_failed(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
             let work = job.outcome.take_repeatable();
-            self.again(id, work, false, cx);
+            self.again(id, work, cx);
         }
     }
 
     fn existing(&mut self, id: u64, replace: bool, cx: &mut Context<Self>) {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
-            let found = std::mem::take(&mut job.outcome.existing).into_iter();
+            let found = std::mem::take(&mut job.outcome.existing);
             let work = match replace {
-                true => found.map(Existing::replacing).collect(),
-                false => keep_both(found.map(|e| e.work).collect()),
+                true => {
+                    let (folders, files) = found.into_iter().partition(is_folder);
+                    job.outcome.existing = folders;
+                    files.into_iter().map(Existing::replacing).collect()
+                }
+                false => keep_both(found.into_iter().map(|e| e.work).collect()),
             };
-            self.again(id, work, replace, cx);
+            self.again(id, work, cx);
         }
     }
 
@@ -679,13 +691,15 @@ impl Transfers {
         } else {
             let o = &job.outcome;
             line.when(!o.existing.is_empty(), |row| {
-                row.child(self.button("replace", job, "Replace", cx, Self::ask_replace))
-                    .when(job.verb == Verb::Download, |row| {
-                        row.child(self.button("keep-both", job, "Keep both", cx, |t, id, _, cx| {
-                            t.existing(id, false, cx)
-                        }))
-                    })
-                    .child(self.button("skip", job, "Skip", cx, |t, id, _, cx| t.skip(id, cx)))
+                row.when(!o.existing.iter().all(is_folder), |row| {
+                    row.child(self.button("replace", job, "Replace", cx, Self::ask_replace))
+                })
+                .when(job.verb == Verb::Download, |row| {
+                    row.child(self.button("keep-both", job, "Keep both", cx, |t, id, _, cx| {
+                        t.existing(id, false, cx)
+                    }))
+                })
+                .child(self.button("skip", job, "Skip", cx, |t, id, _, cx| t.skip(id, cx)))
             })
             .when(o.repeatable().next().is_some(), |row| {
                 let label = match o.repeatable().count() {

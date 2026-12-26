@@ -566,3 +566,35 @@ file = "crates/app/src/ui/listing.rs"
 find = '''name.max(self.fitting.get(c).copied().unwrap_or_default())'''
 replace = '''name'''
 tests = ["the_columns_stay_while_one_looks_for_a_bucket"]
+
+# What the reviews of the new look found.
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+find = '''over.as_ref() == Some(&h)'''
+replace = '''over.is_some() || over.as_ref() == Some(&h)'''
+tests = ["a_download_replaces_only_the_file_that_was_found"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''!o.existing.iter().all(is_folder)'''
+replace = '''true'''
+tests = ["a_local_folder_is_never_offered_for_replacing"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/jobs.rs"
+find = '''bytes + report.copied_before'''
+replace = '''bytes'''
+tests = ["a_move_that_left_the_old_file_says_so_and_only_removes_that"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''d.covering = covered'''
+replace = '''d.covering = false'''
+tests = ["up_and_down_go_through_the_files_behind_the_whole_window"]
+
+[[mutant]]
+file = "crates/app/src/shell/title_bar.rs"
+find = '''let tight = room < 56.;'''
+replace = '''let tight = false;'''
+tests = ["a_public_bucket_keeps_its_name_with_large_text"]

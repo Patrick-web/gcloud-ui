@@ -29,6 +29,7 @@ fn main() {
             })
             .detach();
             cx.activate(true);
+            gcloud_ui::icon::show_in_dock();
             gcloud_ui::open_main_window(cx).detach_and_log_err(cx);
         });
 }

@@ -44,6 +44,8 @@ A tool then needs an independent review: a fresh agent that has not seen your re
 | What is open | `python3 scripts/behaviours.py open storage` |
 | Record proof | `python3 scripts/behaviours.py pass storage C060 test:<name> screen:docs/screens/storage/<file>.png` |
 | Do the tests notice faults? | `python3 scripts/mutate.py scripts/mutants/storage.toml [part of a test name]` |
+| The icon of the app, from a drawing | `zsh scripts/icon.sh drawing.svg` |
+| The app with its icon, in `target/` | `zsh scripts/bundle.sh` |
 | The gate | `zsh scripts/check.sh` |
 
 - Never run two test runs at the same time, and no build during a review or during `mutate.py`.

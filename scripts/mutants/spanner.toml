@@ -899,3 +899,29 @@ file = "crates/app/src/tools/spanner/query_doc.rs"
 find = '''false => questions::may_run(&self.common.project, runs, again, window, cx),'''
 replace = '''false => questions::may_run(&self.common.project, String::new(), again, window, cx),'''
 tests = ["a_change_is_refused_while_editing_is_off"]
+
+# What the reviews of the new look found.
+
+[[mutant]]
+file = "crates/app/src/ui/dialog.rs"
+find = '''key.keystroke.key == "enter"'''
+replace = '''key.keystroke.key == "never"'''
+tests = ["the_question_counts_the_statements_and_all_of_them_can_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''col != NUMBER && !inside'''
+replace = '''col != NUMBER'''
+tests = ["a_right_click_inside_the_selection_keeps_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''self.memory.database.as_ref() != Some(&database)'''
+replace = '''false'''
+tests = ["the_path_follows_the_tab_one_works_in"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/results.rs"
+find = '''Some(s) if held =>'''
+replace = '''Some(s) if held && false =>'''
+tests = ["sorting_a_part_of_a_result_says_that_it_is_a_part"]

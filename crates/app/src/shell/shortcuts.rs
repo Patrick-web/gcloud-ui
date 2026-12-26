@@ -47,7 +47,11 @@ impl Shortcuts {
         let here = TOOLS.get(tool).into_iter().flat_map(|t| t.shortcuts);
         let others = TOOLS.iter().enumerate().filter(|(i, _)| *i != tool);
         let others = others.flat_map(|(_, t)| t.shortcuts);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a shortcut"));
+        let search = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Find a shortcut")
+                .clean_on_escape()
+        });
         Self {
             all: SHORTCUTS.iter().chain(here).chain(others).collect(),
             _typed: cx.subscribe(&search, |this: &mut Self, _, event: &InputEvent, cx| {

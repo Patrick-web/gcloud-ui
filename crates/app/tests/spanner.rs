@@ -1884,6 +1884,80 @@ fn a_change_is_refused_while_editing_is_off(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_question_counts_the_statements_and_all_of_them_can_be_read(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let one = "UPDATE Orders SET Note = 'checked by hand, once more, with a rather long note' WHERE OrderId = 'none'";
+    write(
+        &mut ui,
+        &format!("{one}; {one}; {one}; DELETE FROM OrderLines WHERE TRUE"),
+    );
+    ui.press("cmd-shift-enter");
+    ui.until_text("Switch on and run 4 statements");
+    ui.settle();
+    let words = |ui: &mut Ui| ui.find("runs-then-text").expect("the statements").bounds();
+    let all = ui.find("runs-then").expect("the box").bounds();
+    let before = words(&mut ui);
+    assert!(before.bottom() > all.bottom(), "there is more than fits");
+    // The box takes the keyboard, and goes to the end.
+    ui.press("tab");
+    ui.press("tab");
+    ui.press("end");
+    ui.settle();
+    assert!(
+        words(&mut ui).bottom() <= all.bottom(),
+        "the last statement is in sight"
+    );
+    // Reading is no answer.
+    ui.press("enter");
+    assert!(ui.shows("Switch on and run 4 statements") && !ui.can_edit(PROD));
+    ui.press("escape");
+    assert!(!ui.can_edit(PROD));
+}
+
+#[gpui_kit::test]
+fn the_path_follows_the_tab_one_works_in(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.press("cmd-o");
+    ui.until_label("Search databases");
+    ui.input("warehouse");
+    ui.settle();
+    ui.press("enter");
+    ui.until_label("Database warehouse in Commerce main");
+    // The tab says that it belongs to another database than the path.
+    ui.until_label("· orders");
+    ui.click_role(Role::GridCell, "ORD-1000001");
+    ui.until_label("Database orders in Commerce main");
+    ui.until_gone("· orders");
+}
+
+#[gpui_kit::test]
+fn a_right_click_inside_the_selection_keeps_it(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    ui.click_role(Role::GridCell, "Group 1");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    ui.press("shift-down");
+    let right = |ui: &mut Ui, name: &str| {
+        ui.with(|w, cx| {
+            let all = w.find_all_by_role(Role::GridCell);
+            let at = all.iter().find(|c| c.label() == Some(name)).unwrap().bounds().center();
+            w.pointer_down(at, gpui_kit::MouseButton::Right, cx);
+            w.pointer_up(at, gpui_kit::MouseButton::Right, cx);
+        });
+        ui.settle();
+    };
+    right(&mut ui, "Group 2");
+    ui.until_text("Copy the 3 rows as text");
+    ui.press("escape");
+    assert!(ui.shows("3 rows selected"));
+    // Outside of it, the click is about that row.
+    right(&mut ui, "Group 7");
+    ui.until_text("Copy the row as text");
+}
+
+#[gpui_kit::test]
 fn a_query_that_ran_is_found_again_in_the_history(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     write(&mut ui, "SELECT 41 AS earlier");
@@ -4569,6 +4643,13 @@ fn sorting_a_part_of_a_result_says_that_it_is_a_part(cx: &mut TestAppContext) {
         .find(|h| h.starts_with("EventId"));
     header(&mut ui, &first.expect("a column"));
     ui.until_text("Only these rows are sorted");
+    // Selected rows don't hide it.
+    ui.click_role(Role::GridCell, "2");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    ui.until_text("2 rows selected");
+    assert!(ui.find("sorted-part").is_some_and(|e| e.visible()));
+    ui.click("clear-selection");
     // In a small window the buttons stay together at the end of the second line.
     let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
     ui.cx.simulate_window_resize(ui.window, small);

@@ -62,6 +62,8 @@ pub struct Details {
     open: Load<bool>,
     page: Page,
     pub whole: bool,
+    /// The files are behind it.
+    pub covering: bool,
     preview: Entity<Preview>,
     facts: Entity<Facts>,
     versions: Entity<Versions>,
@@ -115,6 +117,7 @@ impl Details {
             version: None,
             page: Page::Preview,
             whole: false,
+            covering: false,
             preview,
             facts: cx.new(Facts::new),
             versions,
@@ -396,7 +399,7 @@ impl Render for Details {
         v_flex()
             .id("details")
             .test_support()
-            .key_context("Details")
+            .key_context(if self.covering { "Details Covering" } else { "Details" })
             .track_focus(&self.focus)
             .size_full()
             .min_w_0()

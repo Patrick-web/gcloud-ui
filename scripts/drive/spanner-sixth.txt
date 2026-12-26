@@ -1,0 +1,55 @@
+# What review round 6 changed: a tab of another database, a list of statements in the question, rows selected in a part.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!login in
+!until 10 label:"orders in Commerce main"
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+click id:table-Orders
+!until 10 label:"ORD-1000001"
+key cmd-o
+!until 10 label:"Search databases"
+type warehouse
+wait 300
+key enter
+!until 10 label:"Database warehouse in Commerce main"
+wait 500
+!photo spanner/tab-elsewhere
+click label:"ORD-1000001"
+!until 10 label:"Database orders in Commerce main"
+key cmd-t
+type "SELECT EventId, Value FROM Events"
+key escape
+key cmd-enter
+!until 10 id:load-more
+key cmd-j
+key shift-space
+key shift-down
+wait 300
+!photo spanner/part-selected
+key cmd-t
+type "UPDATE Orders SET Note = 'x' WHERE Status = 'LATE'; UPDATE Customers SET Name = 'x' WHERE CustomerId = 'none'; UPDATE Payments SET Method = 'x' WHERE PaymentId = 'none'; DELETE FROM OrderLines WHERE TRUE"
+key escape
+key cmd-shift-enter
+!until 5 label:"Switch on and run 4 statements"
+wait 400
+!photo spanner/question-statements
+key tab
+key tab
+key end
+wait 300
+!snap spanner/question-statements-end
+click label:"Switch on and run 4 statements"
+!until 10 id:commit
+resize 1000 700
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 500
+!snap spanner/small-150-many-changes

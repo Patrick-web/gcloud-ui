@@ -954,7 +954,7 @@ impl Ask {
             }
         }
         match &self.says {
-            Some(Ok(says)) => out.push(dialog::code("ask-says", says.lines.clone(), SOME_LINES, cx).into_any_element()),
+            Some(Ok(says)) => out.push(dialog::code("ask-says", says.lines.clone(), SOME_LINES).into_any_element()),
             Some(Err(why)) => {
                 let tone = if self.touched { Tone::Danger } else { Tone::Quiet };
                 out.push(dialog::says("ask-says", tone, why.clone(), cx).into_any_element())

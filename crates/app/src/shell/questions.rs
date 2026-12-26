@@ -9,7 +9,7 @@ use gpui_kit::component::button::{Button, ButtonVariant};
 use gpui_kit::component::dialog::AlertDialog;
 use gpui_kit::component::{Sizable as _, WindowExt as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, FocusHandle, Rems, SharedString, Window, rems};
+use gpui_kit::{App, FocusHandle, Rems, Window, rems};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -64,7 +64,7 @@ pub fn may_change(
 /// The same for statements that `again` runs at once. The question shows them, and says so.
 pub fn may_run(
     project: &str,
-    sql: String,
+    statements: Vec<String>,
     again: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -75,7 +75,7 @@ pub fn may_run(
     ask_for_editing(
         project.into(),
         project.into(),
-        Some(sql.into()),
+        Some(statements),
         Rc::new(again),
         window,
         cx,
@@ -86,7 +86,7 @@ pub fn may_run(
 fn ask_for_editing(
     project: String,
     name: String,
-    runs: Option<SharedString>,
+    runs: Option<Vec<String>>,
     then: Then,
     window: &mut Window,
     cx: &mut App,
@@ -96,34 +96,47 @@ fn ask_for_editing(
         let production = AppState::settings(cx).is_production(&project);
         let suggest = !production && looks_like_production(&name, &project);
         let runs = runs.clone();
-        let text = if runs.is_some() && production {
-            "This is a production project. The statement below runs right after, in a transaction: nothing is saved until you commit. Editing switches off when you quit."
-        } else if runs.is_some() {
-            "The statement below runs right after, in a transaction: nothing is saved until you commit. Editing switches off when you quit."
-        } else if production {
-            "This is a production project. Every change still shows what it will do first, and deleting asks you to type the name. Editing switches off when you quit."
+        let first = if production {
+            "This is a production project. "
         } else {
-            "Every change still shows what it will do first. Editing switches off when you quit."
+            ""
         };
+        let then_what = match &runs {
+            Some(all) => {
+                let these = match all.len() {
+                    1 => "The statement below runs".to_string(),
+                    n => format!("These {n} statements run"),
+                };
+                format!("{these} right after, in a transaction: nothing is saved until you commit.")
+            }
+            None if production => {
+                "Every change still shows what it will do first, and deleting asks you to type the name.".into()
+            }
+            None => "Every change still shows what it will do first.".into(),
+        };
+        let text = format!("{first}{then_what} Editing switches off when you quit.");
         let (target, marked, marked_name) = (project.clone(), project.clone(), name.clone());
         let (then, marked_then) = (then.clone(), then.clone());
         dialog
             .confirm()
             .title(format!("Switch editing on for {project}?"))
             .description(text)
-            .ok_text(match runs {
-                Some(_) => "Switch on and run",
-                None => "Switch editing on",
+            .ok_text(match &runs {
+                Some(all) if all.len() > 1 => format!("Switch on and run {} statements", all.len()),
+                Some(_) => "Switch on and run".into(),
+                None => "Switch editing on".into(),
             })
             .when(production, |d| d.ok_variant(ButtonVariant::Danger))
-            .when_some(runs.clone(), |d, sql| {
-                d.child(dialog::code("runs-then", sql, SOME_LINES, cx))
+            .when_some(runs.clone(), |d, all| {
+                d.child(dialog::code("runs-then", all.join(";\n\n"), SOME_LINES))
             })
             .when(suggest, |d| {
                 let hint = "This looks like a production project, but it is not marked as one.";
                 d.child(
                     Note::new("suggest-production", Tone::Warning, hint).button(
+                        // After the answers, or the question would start on it.
                         Button::new("mark-first")
+                            .tab_index(1)
                             .small()
                             .outline()
                             .label("Mark as production")

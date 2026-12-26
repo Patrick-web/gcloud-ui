@@ -80,6 +80,7 @@ key cmd-f
 key cmd-a
 type payments
 !until 5 id:table-Payments
+!gone 5 id:table-Customers
 wait 200
 click id:table-Payments
 !until 10 id:rows-error-action

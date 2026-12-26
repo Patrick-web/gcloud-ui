@@ -32,8 +32,8 @@ struct Kept {
     start: Option<SharedString>,
     /// Where the pointer lies still. A line that slides under it is not a choice.
     rest: Option<Point<Pixels>>,
-    /// An arrow key was pressed, and the list has not answered yet.
-    by_key: bool,
+    /// How many arrow keys were pressed that the list has not answered yet. Until the next frame.
+    by_key: usize,
 }
 
 impl Kept {
@@ -51,7 +51,8 @@ impl Kept {
         if key == self.chosen || key.is_none() {
             return false;
         }
-        let by_key = std::mem::take(&mut self.by_key);
+        let by_key = self.by_key > 0;
+        self.by_key = self.by_key.saturating_sub(1);
         if !by_key && self.rest == Some(pointer) {
             return index != self.target();
         }
@@ -126,7 +127,7 @@ impl<T: Clone> SearchList<T> {
         }
         kept.keys = keys;
         kept.rest = Some(window.mouse_position());
-        kept.by_key = false;
+        kept.by_key = 0;
         if kept.keys.iter().any(|group| !group.is_empty()) {
             self.state.select(self.kept.clone(), window, cx);
         }
@@ -157,8 +158,10 @@ impl<T: Clone> SearchList<T> {
         let arrow = |kept: &Rc<RefCell<Kept>>| {
             let kept = kept.clone();
             move |window: &Window| {
+                let later = kept.clone();
+                window.on_next_frame(move |_, _| later.borrow_mut().by_key = 0);
                 let mut kept = kept.borrow_mut();
-                kept.by_key = true;
+                kept.by_key += 1;
                 // The list may scroll under the pointer now.
                 kept.rest = Some(window.mouse_position());
             }
@@ -229,7 +232,8 @@ mod tests {
             "the pointer moved"
         );
         assert_eq!(l.target(), IndexPath::new(2));
-        l.by_key = true;
+        l.by_key = 2;
+        assert!(!l.selected(IndexPath::new(2), point(px(5.), px(5.))), "two arrow keys");
         assert!(!l.selected(IndexPath::new(1), point(px(5.), px(5.))), "an arrow key");
         assert_eq!(l.target(), IndexPath::new(1));
     }

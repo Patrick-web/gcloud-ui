@@ -2,7 +2,7 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** the fixes for the first review of the new look (`docs/reviews/foundation-4.md`, `spanner-5.md`, `storage-4.md`). None of the three passed: Keyboard 3 in foundation, Safety 3 in Cloud Storage, Clarity 3 and Keyboard 3 in Spanner. Every fix has a test, and a break in `scripts/mutants/` that the test catches. All app and client tests and the lint pass.
+**Just finished:** the last small review of the new look (`docs/reviews/foundation-5.md`, `spanner-6.md`, `storage-5.md`), and the fixes for all but one part of what it found. Cloud Storage passed, with 4 everywhere. Foundation and Spanner had Clarity 3 and 4 or more for the rest. Both causes are fixed: the name of the open database that disappeared, and the path that named another database than the rows on screen. No reviewer has seen these fixes. Every fix has a test, and most have a break in `scripts/mutants/` that the test catches.
 
 **Next action, in this order:**
 
@@ -14,17 +14,18 @@
    - A note above the list "Choose a database" had square corners on a round card.
    - "open for 1 s" was broken between the number and its unit.
 2. Done: those photos were taken again, looked at and committed.
-3. `zsh scripts/check.sh` has to end with "CHECK PASS", apart from the reviews. It has not run since the fixes.
-4. A review by fresh agents, kept small: only the findings of the last round and the scores below 4. Foundation is round 5, Cloud Storage 5, Spanner 6. The rule was four rounds, so after this one write down what is open instead of starting another.
+3. Done: the full check passes, apart from the scores of the reviews, which were given before the fixes.
+4. Done: the small review, and its fixes. There is no further round, as the rule says. What is open stands below.
 5. A short last round on Bridge (`a-design-system-for-the-google-cloud-app`), then `agent-progress finish`.
+6. After that: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | fixes of round 4 done and seen in photos, next the full check, then round 5 |
-| spanner | fixes of round 5 done and seen in photos, next the full check, then round 6 |
-| storage | fixes of round 4 done and seen in photos, next the full check, then round 5 |
+| foundation | new look finished, findings of round 5 fixed, no further review |
+| spanner | new look finished, findings of round 6 fixed, no further review |
+| storage | new look finished, passed round 5, its findings fixed but one part |
 
 ## Decisions for the user to check
 
@@ -72,10 +73,17 @@
 42. What failed because something changed meanwhile is listed, but not offered under "Try again": it would only fail again.
 43. Turning off the last protection of a bucket (soft delete without versions, or versions without soft delete) asks for the bucket's name in a production project.
 44. Cmd+J goes from the table list to the rows and back, as it does between the SQL and its rows.
+45. When you choose another database, the open tab stays and says which database it belongs to. As soon as you click in it, the path and the table list go back to its database.
+46. A question about several statements names their number on its button, and its box scrolls with the keyboard. Enter in that box answers nothing.
+47. Replacing a file on this Mac only takes the file that the question showed, as in a bucket. A folder with that name is never offered for replacing.
+48. In a small window with large text, the icon of the project goes first, so that the name of the database or bucket can stay.
+49. Up and Down go to the next file while a preview covers the list. Beside the list they belong to what has the keyboard, and Option+Up and Option+Down always work.
+50. The app has the icon that the user chose on 26 December: a green cloud with a command line in it ("Console" in the colours "Green"). The page `docs/icon/index.html` keeps the other marks.
 
 ## Open problems
 
-Small leftovers of Spanner's last review, none of them loses data:
+None of them loses data:
 
-1. At 1000x700 with the text at 150%, a tab with unsaved changes has little room: its name and "not saved" are cut.
+1. At 1000x700 with the text at 150%, a query tab with unsaved changes has little room: its name and "not saved" are cut.
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
+3. While a preview covers the list, Tab doesn't start inside it but at the tools on the left, and nothing shows that the preview has the keyboard (part of finding 1 of `storage-5.md`).

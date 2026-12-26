@@ -1181,6 +1181,7 @@ impl StorageView {
         // Without room for both the details cover the files.
         let covered = shown && (self.details.read(cx).whole || room < 56.);
         self.covered = covered;
+        self.details.update(cx, |d, _| d.covering = covered);
         if covered {
             // Keys go nowhere from something that is not on screen.
             if self.files.focus_handle(cx).is_focused(window) {

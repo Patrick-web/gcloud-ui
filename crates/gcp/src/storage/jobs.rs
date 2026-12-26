@@ -11,7 +11,7 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 
 /// Files at the same time.
@@ -28,6 +28,8 @@ pub enum Work {
         at: At,
         object: Object,
         to: PathBuf,
+        /// The file or folder on this Mac that it may take the place of.
+        over: Option<Here>,
     },
     Upload {
         at: At,
@@ -61,6 +63,25 @@ pub enum Work {
         /// The live file that it may take the place of.
         over: Option<u64>,
     },
+}
+
+/// What has a name on this Mac.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Here {
+    pub folder: bool,
+    pub size: u64,
+    pub changed: Option<SystemTime>,
+}
+
+impl Here {
+    pub fn at(path: &Path) -> Option<Self> {
+        let known = std::fs::metadata(path).ok()?;
+        Some(Self {
+            folder: known.is_dir(),
+            size: known.len(),
+            changed: known.modified().ok(),
+        })
+    }
 }
 
 impl Work {
@@ -127,6 +148,11 @@ impl Work {
         }
     }
 
+    /// Whether it may take the place of one certain file.
+    fn may_replace(&self) -> bool {
+        self.over().is_some() || matches!(self, Work::Download { over: Some(_), .. })
+    }
+
     /// What is there now, under the name that it wants.
     async fn there(&self, api: &dyn StorageApi) -> Result<Option<Object>, CloudError> {
         let found = match self {
@@ -167,6 +193,8 @@ pub struct Existing {
     pub work: Work,
     /// The file that has the name. None for files on this Mac.
     pub there: Option<Object>,
+    /// What has the name on this Mac. None in a bucket.
+    pub here: Option<Here>,
     /// It is another file than the one that was to be replaced.
     pub changed: bool,
 }
@@ -179,7 +207,8 @@ impl Existing {
         match &mut work {
             Work::Copy { to, .. } => to.over = found,
             Work::Upload { over, .. } | Work::Restore { over, .. } => *over = found,
-            Work::Download { .. } | Work::Finish { .. } | Work::Delete { .. } => {}
+            Work::Download { over, .. } => *over = self.here,
+            Work::Finish { .. } | Work::Delete { .. } => {}
         }
         work
     }
@@ -189,6 +218,8 @@ impl Existing {
 #[derive(Debug, Clone, Default)]
 pub struct Report {
     pub done: usize,
+    /// Of files that an earlier try copied, and that are moved whole now.
+    pub copied_before: u64,
     pub failed: Vec<(Work, CloudError)>,
     pub existing: Vec<Existing>,
 }
@@ -278,18 +309,24 @@ pub async fn run(
             let (w, e) = match result {
                 Ok(End::Done) => {
                     count.set(w.size());
-                    meter.report.lock().unwrap().done += 1;
+                    let mut report = meter.report.lock().unwrap();
+                    report.done += 1;
+                    if let Work::Finish { object, .. } = &w {
+                        report.copied_before += object.size;
+                    }
                     meter.files_done.fetch_add(1, Relaxed);
                     return;
                 }
                 Ok(End::Taken) => match w.there(api.as_ref()).await {
                     Ok(there) => {
                         count.set(0);
-                        let changed = w.over().is_some();
+                        let changed = w.may_replace();
+                        let here = w.on_this_mac().and_then(Here::at);
                         let mut report = meter.report.lock().unwrap();
                         report.existing.push(Existing {
                             work: w,
                             there,
+                            here,
                             changed,
                         });
                         return;
@@ -334,7 +371,7 @@ pub async fn run(
 
 async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>) -> Result<End, CloudError> {
     match work {
-        Work::Download { at, object, to } => match download(api, at, object, to, replace, count).await {
+        Work::Download { at, object, to, over } => match download(api, at, object, to, (replace, over), count).await {
             Err(e) if e.kind == ErrorKind::NotFound => Err(why_gone(api, at, object, None, e).await),
             other => other.map(End::new),
         },
@@ -560,14 +597,17 @@ async fn download(
     at: &At,
     o: &Object,
     to: &Path,
-    replace: bool,
+    (replace, over): (bool, &Option<Here>),
     count: &Count<'_>,
 ) -> Result<bool, CloudError> {
     if o.is_folder_marker() {
         std::fs::create_dir_all(to).map_err(|e| disk(&e))?;
         return Ok(true);
     }
-    if !replace && to.exists() {
+    // Every name, only a free one, or also the one file that was asked about.
+    let over = over.clone();
+    let may = move |to: &Path| replace || Here::at(to).is_none_or(|h| over.as_ref() == Some(&h));
+    if !may(to) {
         return Ok(false);
     }
     let (part, mut file) = Unfinished::beside(to).map_err(|e| disk(&e))?;
@@ -598,6 +638,11 @@ async fn download(
     file.sync_all().map_err(|e| disk(&e))?;
     let (o, to) = (o.clone(), to.to_path_buf());
     let done = tokio::task::spawn_blocking(move || {
+        // It took a while. A free name may be taken by now, which `keep` notices by itself.
+        let replace = replace || to.exists();
+        if replace && !may(&to) {
+            return Ok(false);
+        }
         if o.content_encoding == "gzip" && !kind::content_type(&o.name).contains("gzip") {
             // Kept packed at Google, meant to be read unpacked.
             let packed = std::fs::File::open(part.path())?;

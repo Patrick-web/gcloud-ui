@@ -9,7 +9,7 @@ use super::table_doc::zone_button;
 use super::{plan_view, session};
 use crate::ui::controls::{Tone, segments, views};
 use crate::ui::note::Note;
-use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::{self, handler, on_click, states};
 use cloud_core::ErrorKind;
 use cloud_core::format::{duration_ms, plural, short_name, shorten_middle};
@@ -104,6 +104,7 @@ impl QueryDoc {
         });
         let grid = o.grid.as_ref().filter(|_| !(both && plan_shown));
         let selected = grid.and_then(|g| selection(g, &self.exporter, "query", &o.database, cx));
+        let held = matches!(o.phase, Phase::Held);
         let body = self.render_outcome(window, cx);
         Some(
             v_flex()
@@ -111,6 +112,12 @@ impl QueryDoc {
                 .children(head)
                 .child(div().flex_1().min_h_0().overflow_hidden().child(body))
                 .child(match selected {
+                    // What says that this is only a part stays in sight.
+                    Some(s) if held => v_flex()
+                        .flex_none()
+                        .child(s.over(div().h(height::TOOLBAR), cx))
+                        .child(self.render_status(window, cx))
+                        .into_any_element(),
                     Some(s) => s.over(self.render_status(window, cx), cx).into_any_element(),
                     None => self.render_status(window, cx).into_any_element(),
                 })

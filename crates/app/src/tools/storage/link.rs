@@ -251,7 +251,7 @@ impl Link {
         let text = format!("Works until {}, for anybody who has it.", made.until);
         v_flex()
             .gap(space::SM)
-            .child(dialog::code("link-made", made.url.clone(), LINK, cx))
+            .child(dialog::code("link-made", made.url.clone(), LINK))
             .child(dialog::says("link-until", Tone::Good, text, cx))
     }
 }

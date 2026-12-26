@@ -124,6 +124,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", CursorDown, Some("Buckets > Input")),
         KeyBinding::new("alt-down", NextFile, details),
         KeyBinding::new("alt-up", PreviousFile, details),
+        // Then the list is not there to hear them.
+        KeyBinding::new("down", NextFile, Some("Covering")),
+        KeyBinding::new("up", PreviousFile, Some("Covering")),
         KeyBinding::new("left", PreviousPage, Some("Pages")),
         KeyBinding::new("right", NextPage, Some("Pages")),
         KeyBinding::new("space", PlayOrPause, Some("Playing")),

@@ -205,7 +205,7 @@ pub struct Outcome {
 impl Outcome {
     pub fn add(&mut self, report: Report, bytes: u64) {
         self.done += report.done;
-        self.bytes += bytes;
+        self.bytes += bytes + report.copied_before;
         self.failed.extend(report.failed);
         self.existing.extend(report.existing);
         // They come in the order in which they ended.
@@ -294,10 +294,12 @@ impl Outcome {
     /// One line for each file that needs a decision.
     pub fn lines(&self) -> Vec<(String, String)> {
         let existing = self.existing.iter().map(|e| {
-            let why = match (e.changed, &e.there) {
+            let there = e.there.is_some() || e.here.is_some();
+            let why = match (e.changed, there) {
+                _ if is_folder(e) => "A folder on this Mac has this name.",
                 (false, _) => "exists already",
-                (true, Some(_)) => "The file there changed meanwhile, so it was kept.",
-                (true, None) => "The file there went away meanwhile.",
+                (true, true) => "The file there changed meanwhile, so it was kept.",
+                (true, false) => "The file there went away meanwhile.",
             };
             (e.work.goes_to(), why.to_string())
         });
@@ -315,6 +317,11 @@ impl Outcome {
         });
         existing.chain(failed).collect()
     }
+}
+
+/// A folder on this Mac is never replaced by a file.
+pub fn is_folder(e: &Existing) -> bool {
+    e.here.as_ref().is_some_and(|h| h.folder)
 }
 
 /// The copy of a move is made, and the old file is still there.
@@ -397,6 +404,7 @@ pub fn downloads(at: &At, objects: Vec<Object>, base: &str, one: bool, dir: &Pat
                 at: at.clone(),
                 object,
                 to: dir.join(path),
+                over: None,
             }
         })
         .collect()
@@ -413,10 +421,11 @@ pub fn keep_both(work: Vec<Work>) -> Vec<Work> {
     };
     work.into_iter()
         .map(|w| match w {
-            Work::Download { at, object, to } => Work::Download {
+            Work::Download { at, object, to, .. } => Work::Download {
                 at,
                 object,
                 to: free(to),
+                over: None,
             },
             other => other,
         })
@@ -503,6 +512,7 @@ mod tests {
         o.existing.push(Existing {
             work,
             there: None,
+            here: None,
             changed: false,
         });
         let text = o.summary(Verb::Download, false);

@@ -17,6 +17,8 @@ const AROUND: f32 = 4.25;
 const ICON_ONLY: f32 = 3.75;
 /// Shorter than this, a name says nothing.
 const LEAST: f32 = 4.;
+/// Of the last one, before only its icon is left.
+const LEAST_LAST: f32 = 3.;
 /// The project is a safety sign: one has to be able to read which one it is.
 const LEAST_PROJECT: f32 = 10.;
 
@@ -53,6 +55,7 @@ pub(super) fn share(wants: &[f32], room: f32) -> Vec<f32> {
     // Which project and which database it is, both can be read as long as they fit at all.
     if last > 0 {
         give(&mut out, 0, LEAST_PROJECT);
+        give(&mut out, last, LEAST_LAST);
         if over(&out) > 0. {
             (out[0], out[last]) = (wants[0], 0.);
         }

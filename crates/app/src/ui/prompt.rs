@@ -235,10 +235,7 @@ impl Confirm {
                 .iter()
                 .enumerate()
                 .map(|(i, t)| line(("confirm-text", i).into(), t.clone()));
-            let code = self
-                .code
-                .clone()
-                .map(|c| dialog::code("confirm-code", c, rems(14.), cx));
+            let code = self.code.clone().map(|c| dialog::code("confirm-code", c, rems(14.)));
             let ask_name = self.typed.as_ref().map(|name| {
                 let label = format!("Type {name} to go on");
                 dialog::field(label.clone(), Input::new(&field).aria_label(label))

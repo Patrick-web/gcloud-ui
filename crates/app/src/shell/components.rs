@@ -549,7 +549,6 @@ impl Components {
                 "piece-code",
                 "CREATE TABLE OrdersCopy (\n  OrderId STRING(36) NOT NULL,\n) PRIMARY KEY (OrderId)",
                 space::XXL * 4.,
-                cx,
             ))
             .child(dialog::buttons(
                 Button::new("piece-cancel").label("Cancel"),

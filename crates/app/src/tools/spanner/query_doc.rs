@@ -296,7 +296,7 @@ impl QueryDoc {
         let again = move |window: &mut Window, cx: &mut App| {
             view.update(cx, |this, cx| again(this, window, cx)).ok();
         };
-        let runs = runs.iter().map(|j| j.sql.trim()).collect::<Vec<_>>().join(";\n\n");
+        let runs: Vec<_> = runs.iter().map(|j| j.sql.trim().to_string()).collect();
         match runs.is_empty() {
             true => questions::may_change(&self.common.project, again, window, cx),
             false => questions::may_run(&self.common.project, runs, again, window, cx),

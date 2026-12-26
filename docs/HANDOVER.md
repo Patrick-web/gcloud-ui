@@ -3,7 +3,7 @@
 ## TL;DR
 
 - The whole interface has a new look, after the design of Supabase, in four colour themes, light and dark. It is built from shared pieces that are all on one screen of the app: press Cmd+K and type "Components".
-- Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. The first review of the new look found things to fix in all three. They are fixed and tested, and a short second look by reviewers is still to come.
+- Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. In the new look, Cloud Storage passed its last review. The app shell and Spanner each had one score just below the pass mark. The causes are fixed and tested since, but no reviewer has looked again.
 - Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
@@ -12,17 +12,18 @@
 
 - See the app with made-up data and no login: `zsh scripts/build-drive.sh`, then `python3 scripts/drive.py --socket`.
 - Start the real app with your own login: `cargo run --release -p gcloud-ui`. Only you do this, never an agent.
+- The icon: open `docs/icon/index.html` in a browser, choose, press "Download SVG", then run `zsh scripts/icon.sh ~/Downloads/gcloud-ui-icon.svg` and build again. `zsh scripts/bundle.sh` makes "GCloud UI.app" in `target/`.
 - The full check: `zsh scripts/check.sh`.
 
 ## Where each tool stands
 
 | Tool | State | Latest review | Photo |
 |---|---|---|---|
-| Foundation | New look, findings fixed, not reviewed again | `docs/reviews/foundation-4.md`: Keyboard 3 before the fixes, the rest 4 or more | `docs/screens/foundation/production-light-1440.png` |
-| Spanner | New look, findings fixed, not reviewed again | `docs/reviews/spanner-5.md`: Clarity and Keyboard 3 before the fixes, the rest 4 | `docs/screens/spanner/query-result-light-1440.png` |
-| Cloud Storage | New look, findings fixed, not reviewed again | `docs/reviews/storage-4.md`: Safety 3 before the fixes, the rest 4 | `docs/screens/storage/toolbar-light-1440.png` |
+| Foundation | New look, findings fixed, not reviewed again | `docs/reviews/foundation-5.md`: Clarity 3 before the fixes, the rest 4 or more | `docs/screens/foundation/production-light-1440.png` |
+| Spanner | New look, findings fixed, not reviewed again | `docs/reviews/spanner-6.md`: Clarity 3 before the fixes, the rest 4 | `docs/screens/spanner/query-result-light-1440.png` |
+| Cloud Storage | New look, passed, small findings fixed since | `docs/reviews/storage-5.md`: 4 everywhere | `docs/screens/storage/toolbar-light-1440.png` |
 
-The fixes were made after those reviews. Tests and breaks cover them, and all new photos were looked at, but no reviewer has seen the fixes. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
+The fixes were made after those reviews. Tests and breaks cover them, and all new photos were looked at, but no reviewer has seen the fixes. The rule was four rounds, so there is no further one, and the full check therefore still ends with "CHECK FAIL" for the two old scores. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
 
 ## What to build next
 
@@ -32,6 +33,7 @@ Stages 0 and 1 of the brief are done. The next tool is the first one of stage 2 
 
 1. At 1000x700 with the text at 150%, the name of a query tab with unsaved changes is cut.
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
+3. While a preview covers the list of files, Tab starts at the tools on the left instead of inside the preview.
 
 ## For the user
 

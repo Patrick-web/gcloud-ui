@@ -298,3 +298,17 @@ find = '''        let focus = cx.focus_handle();'''
 replace = '''        let focus = cx.focus_handle();
         focus.focus(window, cx);'''
 tests = ['what_opens_after_the_login_check_leaves_the_keyboard_to_the_palette']
+
+# What the reviews of the new look found.
+
+[[mutant]]
+file = "crates/app/src/shell/shortcuts.rs"
+find = '''.clean_on_escape()'''
+replace = ''''''
+tests = ["the_shortcut_list_starts_with_what_works_everywhere_and_scrolls_by_keyboard"]
+
+[[mutant]]
+file = "crates/app/src/shell/questions.rs"
+find = '''.tab_index(1)'''
+replace = ''''''
+tests = ["a_project_that_looks_like_production_offers_the_mark_before_editing"]

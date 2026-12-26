@@ -1,6 +1,7 @@
 //! The desktop app. `shell` is the window around the tools; each tool is a module in `tools`.
 
 pub mod config;
+pub mod icon;
 pub mod load;
 pub mod shell;
 pub mod state;

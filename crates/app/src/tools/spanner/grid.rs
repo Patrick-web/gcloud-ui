@@ -1168,7 +1168,9 @@ impl Grid {
             TableEvent::RightClickedCell(row, col) => {
                 let at = window.mouse_position();
                 let (row, col) = (*row, *col);
-                if col != NUMBER {
+                let selected = self.table.read(cx).selected_rows(cx);
+                let inside = selected.len() > 1 && selected.contains(&row);
+                if col != NUMBER && !inside {
                     self.table.update(cx, |t, cx| t.set_selected_cell(row, col, cx));
                 }
                 self.open_menu(row, (col != NUMBER).then_some(col), at, window, cx);

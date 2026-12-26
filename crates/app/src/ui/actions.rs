@@ -52,7 +52,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-c", CopyCell, listing),
     ]);
     // A search field on top of the list hears them first.
-    for context in ["Page", "Shortcuts", "Shortcuts > Input"] {
+    for context in ["Page", "Shortcuts", "Shortcuts > Input", "Code"] {
         cx.bind_keys(ScrollList::KEYS.map(|(key, step)| KeyBinding::new(key, step, Some(context))));
     }
 }

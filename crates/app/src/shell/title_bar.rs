@@ -49,7 +49,7 @@ impl Named {
 }
 
 impl Shell {
-    fn render_project(&self, named: Named, open: bool, cx: &mut Context<Self>) -> Button {
+    fn render_project(&self, named: Named, open: bool, icon: bool, cx: &mut Context<Self>) -> Button {
         let project = self.state.project.clone();
         let name = self.state.project_name(AppState::settings(cx)).map(str::to_string);
         let muted = cx.theme().muted_foreground;
@@ -68,7 +68,7 @@ impl Shell {
                 h_flex()
                     .gap(space::SM)
                     .min_w_0()
-                    .child(Icon::new(IconName::FolderKanban).small())
+                    .when(icon, |row| row.child(Icon::new(IconName::FolderKanban).small()))
                     .child(div().min_w_0().truncate().text_heading().child(named.first))
                     .children(named.id.map(|id| {
                         // Switched off, the whole button has one grey.
@@ -122,7 +122,10 @@ impl Shell {
         let marks = parts.iter().filter(|p| p.mark.is_some()).count() as f32 * 4.5;
         let mark = if production { 6.5 } else { 0. };
         let search = if search_text { 15. } else { 3. };
-        let taken = window_buttons + 14. + mark + search + waiting + status.room + marks;
+        // With large text the project gives its icon, so that the last name can stay.
+        let tight = room < 56.;
+        let fixed = if tight { 9.25 } else { 14. };
+        let taken = window_buttons + fixed + mark + search + waiting + status.room + marks;
         let left = room - taken;
 
         let id = project.as_deref().filter(|_| name != project);
@@ -155,7 +158,7 @@ impl Shell {
             .zip(1..)
             .filter_map(|(p, i)| path::part(p, rooms[i], i == last, cx))
             .collect();
-        let project_button = self.render_project(named, open, cx);
+        let project_button = self.render_project(named, open, !tight, cx);
         let theme = cx.theme();
 
         TitleBar::new()

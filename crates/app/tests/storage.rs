@@ -2,6 +2,7 @@
 
 mod support;
 
+use cloud_core::format::bytes;
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
@@ -1107,6 +1108,79 @@ fn a_file_on_the_mac_is_not_replaced_without_asking(cx: &mut TestAppContext) {
     ui.until_gone("exists already");
     ui.until_text("Downloaded pier.jpg to ");
     assert_ne!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"mine");
+}
+
+#[gpui_kit::test]
+fn a_local_file_that_changes_during_the_question_is_kept(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    let dir = downloads(&mut ui);
+    std::fs::write(dir.join("pier.jpg"), "mine").unwrap();
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-d");
+    ui.click_label("Replace");
+    ui.until_text("Replace pier.jpg on this Mac?");
+    std::fs::write(dir.join("pier.jpg"), "written meanwhile").unwrap();
+    ui.click("confirm-ok");
+    ui.until_text("1 file there changed meanwhile, and was left alone");
+    assert_eq!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"written meanwhile");
+    // Asked anew, it goes.
+    ui.until_gone("Replace pier.jpg on this Mac?");
+    ui.click_label("Replace");
+    ui.until_text("Replace pier.jpg on this Mac?");
+    ui.click("confirm-ok");
+    ui.until_text("Downloaded pier.jpg to ");
+    assert_ne!(std::fs::read(dir.join("pier.jpg")).unwrap(), b"written meanwhile");
+}
+
+#[gpui_kit::test]
+fn a_local_folder_is_never_offered_for_replacing(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    let dir = downloads(&mut ui);
+    std::fs::create_dir(dir.join("pier.jpg")).unwrap();
+    select(&mut ui, "pier.jpg");
+    ui.press("cmd-d");
+    ui.until_text("A folder on this Mac has this name.");
+    assert!(!ui.labels().iter().any(|l| l == "Button Replace"));
+    ui.click_label("Keep both");
+    ui.until_text("Downloaded pier.jpg to ");
+    assert_eq!(on_disk(&dir), ["pier 2.jpg"]);
+    assert!(dir.join("pier.jpg").is_dir());
+}
+
+#[gpui_kit::test]
+fn up_and_down_go_through_the_files_behind_the_whole_window(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/buoy.gif", cx);
+    ui.press("cmd-y");
+    ui.until_text("buoy.gif");
+    ui.settle();
+    ui.press("down");
+    ui.until_gone("buoy.gif");
+    ui.press("up");
+    ui.until_text("buoy.gif");
+}
+
+#[gpui_kit::test]
+fn a_public_bucket_keeps_its_name_with_large_text(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.cx
+        .simulate_window_resize(ui.window, gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.)));
+    ui.cx
+        .update(|cx| gcloud_ui::shell::questions::mark_as_production(PROD, cx));
+    edit(&mut ui);
+    for zoom in 0..6 {
+        ui.settle();
+        let last = ui.find("path-bucket").expect("the bucket").bounds().size.width;
+        let mark = ui.find("editing").expect("the switch").bounds();
+        let more = ui.find("more").expect("the menu").bounds();
+        let rem = ui.with(|w, _| w.rem_size());
+        // An icon, the mark and the arrow alone are 8.
+        assert!(last / rem > 10., "zoom {zoom}: only {}", last / rem);
+        assert!(
+            mark.right() <= more.left() && f32::from(more.right()) <= 1000.,
+            "zoom {zoom}"
+        );
+        ui.press("cmd-=");
+    }
 }
 
 #[gpui_kit::test]
@@ -3135,6 +3209,8 @@ fn a_move_that_left_the_old_file_says_so_and_only_removes_that(cx: &mut TestAppC
     let copies = ui.fake.count("rewriteTo");
     ui.click_label("Try again");
     ui.until_text("Moved summary.csv to gs://northwind-data-lake-raw/models/");
+    // With its size, although that was copied by the first try.
+    ui.until_text(&bytes(ui.fake.content(RAW, "models/summary.csv").unwrap().len() as u64));
     assert_eq!(ui.fake.count("rewriteTo"), copies, "the copy is not made again");
     assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_none());
     assert!(ui.fake.content(RAW, "models/summary.csv").is_some());

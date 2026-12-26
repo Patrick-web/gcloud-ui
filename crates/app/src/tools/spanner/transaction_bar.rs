@@ -21,7 +21,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 /// Many changes scroll, and the buttons stay.
-const SOME_LINES: Rems = rems(6.5);
+const SOME_LINES: Rems = rems(7.);
 
 /// The space before "s" doesn't break, so that the unit never stands alone on the next line.
 fn age(d: Duration) -> String {

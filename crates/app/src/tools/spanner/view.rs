@@ -569,6 +569,18 @@ impl SpannerView {
 
     // The keyboard
 
+    /// Another database was chosen, and now somebody works in a tab of the old one: the path and the
+    /// table list go back to where that tab is.
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let database = self.memory.tabs.active().and_then(|t| t.doc.database());
+        if let Some(database) = database.map(str::to_string)
+            && self.memory.database.as_ref() != Some(&database)
+        {
+            self.show_database(&database, window, cx);
+            self.save(cx);
+        }
+    }
+
     fn focus_page(&self, window: &mut Window, cx: &mut App) {
         if let Some((page, _)) = self.memory.tabs.active().and_then(|t| self.pages.get(&t.id)) {
             page.focus(window, cx);
@@ -590,8 +602,13 @@ impl SpannerView {
 
     /// From the table list to the rows, and from the rows of a table back. A query does it itself.
     fn swap_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let list = self.explorer.as_ref().filter(|_| self.memory.explorer);
-        let in_list = list.is_some_and(|e| e.focus_handle(cx).contains_focused(window, cx));
+        let list = self.explorer.clone().filter(|_| self.memory.explorer);
+        let in_list = list
+            .as_ref()
+            .is_some_and(|e| e.focus_handle(cx).contains_focused(window, cx));
+        if in_list {
+            self.follow(window, cx);
+        }
         match (in_list, self.page()) {
             (true, Some(Page::Table(doc))) => doc.clone().update(cx, |d, cx| d.enter(window, cx)),
             (true, Some(Page::Query(doc))) => doc.clone().update(cx, |d, cx| d.enter_rows(window, cx)),
@@ -754,7 +771,8 @@ impl SpannerView {
         let many = tabs.list().len() > 1;
         let twin = |t: &DocTab| {
             let mut others = tabs.list().iter().filter(|o| o.id != t.id && o.name == t.name);
-            others.any(|o| o.doc.database() != t.doc.database())
+            let elsewhere = |d| Some(d) != self.memory.database.as_deref();
+            t.doc.database().is_some_and(elsewhere) || others.any(|o| o.doc.database() != t.doc.database())
         };
         let children = tabs.list().iter().map(|t| {
             let place = match &t.doc {
@@ -1015,10 +1033,17 @@ impl Render for SpannerView {
             .when(!self.memory.tabs.list().is_empty(), |col| {
                 col.child(self.render_strip(cx))
             })
-            .child(div().flex_1().min_h_0().map(|area| match page {
-                Some(page) => area.child(page),
-                None => area.child(self.render_start(cx)),
-            }));
+            .child(
+                div()
+                    .id("work")
+                    .flex_1()
+                    .min_h_0()
+                    .capture_any_mouse_down(cx.listener(|this, _, window, cx| this.follow(window, cx)))
+                    .map(|area| match page {
+                        Some(page) => area.child(page),
+                        None => area.child(self.render_start(cx)),
+                    }),
+            );
         let Some(explorer) = self.explorer.clone().filter(|_| self.memory.explorer) else {
             return root.child(work);
         };

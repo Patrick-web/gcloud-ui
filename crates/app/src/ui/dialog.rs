@@ -1,13 +1,17 @@
 //! The inside of every question and form that lies over the page.
 
+use crate::ui::actions::ScrollList;
 use crate::ui::controls::Tone;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::Dialog;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Entity, Rems, Role, SharedString, Stateful, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    App, Div, Entity, Pixels, Rems, Role, ScrollHandle, SharedString, Stateful, TestSupportExt as _, Window, div,
+};
 use std::cell::Cell;
 
 pub trait Frame: Sized {
@@ -96,19 +100,77 @@ pub fn says(id: &'static str, tone: Tone, text: impl Into<SharedString>, cx: &Ap
 }
 
 /// Exactly what will run or was made. It scrolls when it is long, so the buttons stay in sight.
-pub fn code(id: &'static str, text: impl Into<SharedString>, most: Rems, cx: &App) -> ObservedElement<Stateful<Div>> {
-    let text: SharedString = text.into();
-    div()
-        .id(id)
-        .test_support()
-        .role(Role::Code)
-        .aria_label(text.clone())
-        .w_full()
-        .max_h(most)
-        .overflow_y_scroll()
-        .p(space::MD)
-        .rounded(cx.theme().radius)
-        .bg(cx.theme().muted)
-        .text_code(cx)
-        .child(text)
+/// Then a bar says so, and the keyboard reaches it.
+#[derive(IntoElement)]
+pub struct Code {
+    id: &'static str,
+    text: SharedString,
+    most: Rems,
+}
+
+pub fn code(id: &'static str, text: impl Into<SharedString>, most: Rems) -> Code {
+    let text = text.into();
+    Code { id, text, most }
+}
+
+impl RenderOnce for Code {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let kept = window.use_keyed_state(self.id, cx, |_, cx| {
+            // After the answers: a question starts on one of those.
+            (cx.focus_handle().tab_stop(true).tab_index(1), ScrollHandle::new())
+        });
+        let (focus, scroll) = kept.read(cx).clone();
+        // Known from the last frame.
+        let more = scroll.max_offset().y > Pixels::ZERO;
+        let (seen, again) = (scroll.clone(), kept.entity_id());
+        window.on_next_frame(move |_, cx| {
+            if (seen.max_offset().y > Pixels::ZERO) != more {
+                cx.notify(again);
+            }
+        });
+        let here = more && focus.is_focused(window);
+        let steps = scroll.clone();
+        let theme = cx.theme();
+        div()
+            .relative()
+            .w_full()
+            .key_context("Code")
+            .on_action(move |step: &ScrollList, window, cx| {
+                step.run(&steps, window);
+                cx.stop_propagation();
+            })
+            // Reading is no answer, and the dialog takes Enter as yes.
+            .on_key_down(|key, _, cx| {
+                if key.keystroke.key == "enter" {
+                    cx.stop_propagation();
+                }
+            })
+            .child(
+                div()
+                    .id(self.id)
+                    .test_support()
+                    .role(Role::Code)
+                    .aria_label(self.text.clone())
+                    .when(more, |d| d.track_focus(&focus))
+                    .w_full()
+                    .max_h(self.most)
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .p(space::MD)
+                    .rounded(theme.radius)
+                    .border_1()
+                    .border_color(if here { theme.ring } else { theme.muted })
+                    .bg(theme.muted)
+                    .text_code(cx)
+                    .child(
+                        div()
+                            .id(crate::ui::id(format!("{}-text", self.id)))
+                            .test_support()
+                            .child(self.text),
+                    ),
+            )
+            .when(more, |d| {
+                d.child(Scrollbar::vertical(&scroll).mode(ScrollbarMode::Always))
+            })
+    }
 }

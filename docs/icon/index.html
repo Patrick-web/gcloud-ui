@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App icon</title>
+<style>
+  @font-face { font-family: Flex; src: url(../../crates/app/assets/fonts/GoogleSansFlex-Regular.ttf); font-weight: 400; }
+  @font-face { font-family: Flex; src: url(../../crates/app/assets/fonts/GoogleSansFlex-Medium.ttf); font-weight: 500; }
+  :root { --page: #fff; --bench: #e8edf4; --line: #cdd5e0; --ink: #1c2430; --quiet: #566275; --pick: #1a66e8; --guide: #1a66e8; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --page: #1a1e25; --bench: #262c36; --line: #3d4655; --ink: #eef2f7; --quiet: #a5b1c2; --pick: #8ab4ff; --guide: #8ab4ff; } }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 400 16px/1.5 Flex, system-ui, sans-serif; background: var(--page); color: var(--ink); min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  main { background: var(--bench); display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; position: sticky; top: 0; }
+  .stage { display: grid; place-items: center; padding: 24px; min-height: 0; }
+  #big { width: min(100%, calc(100vh - 280px)); aspect-ratio: 1; }
+  #big svg { width: 100%; height: 100%; display: block; }
+  .guides { fill: none; stroke: var(--guide); stroke-width: 2; opacity: .55; }
+  .docks { display: grid; grid-template-columns: 1fr 1fr; }
+  .dock { padding: 20px 24px; display: flex; gap: 20px; align-items: end; justify-content: center; flex-wrap: wrap; }
+  .dock.day { background: #bcd3ea; color: #17212e; } .dock.night { background: #10151f; color: #dfe6f0; }
+  .dock figure { text-align: center; font-size: 14px; } .dock svg { display: block; margin: 0 auto 4px; }
+  aside { padding: 24px 28px; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 24px; font-weight: 500; line-height: 1.2; }
+  p { color: var(--quiet); margin-top: 4px; }
+  fieldset { border: 0; padding: 0; min-width: 0; } legend, .slide span { font-weight: 500; padding: 0; }
+  legend { margin-bottom: 8px; }
+  .marks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #clouds, #others { gap: 2px 8px; }
+  label.pick { cursor: pointer; text-align: center; font-size: 14px; border-radius: 12px; padding: 4px 4px 6px; border: 2px solid transparent; }
+  label.pick svg { width: 100%; display: block; }
+  label.pick:hover { background: var(--bench); }
+  label.pick:has(:checked) { border-color: var(--pick); }
+  label.pick:has(:focus-visible), button:focus-visible, input[type=range]:focus-visible { outline: 3px solid var(--pick); outline-offset: 2px; }
+  label.pick input { position: absolute; opacity: 0; pointer-events: none; }
+  .swatch { display: block; height: 32px; border-radius: 8px; margin-bottom: 4px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+  .slide { display: grid; grid-template-columns: 90px 1fr 44px; gap: 12px; align-items: center; min-height: 36px; }
+  .slide output { text-align: right; font-variant-numeric: tabular-nums; color: var(--quiet); }
+  input[type=range] { width: 100%; accent-color: var(--pick); }
+  .check { display: flex; gap: 10px; align-items: center; margin-top: 8px; min-height: 32px; } .check input { width: 18px; height: 18px; accent-color: var(--pick); }
+  .end { display: flex; flex-wrap: wrap; gap: 6px; } .end button { font-size: 15px; }
+  button { font: 500 16px Flex, system-ui, sans-serif; padding: 8px 13px; border-radius: 20px; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+  button.main { background: #1a66e8; border-color: #1a66e8; color: #fff; }
+  button:active { transform: scale(.98); }
+  #said { min-height: 0; overflow-wrap: anywhere; font-size: 14px; }
+  @media (max-width: 900px) { body { grid-template-columns: minmax(0, 1fr); } main { height: auto; position: static; } #big { width: min(100%, 420px); } .docks { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <div class="stage"><div id="big" role="img" aria-label="The icon, large"></div></div>
+  <div class="docks"><div class="dock day"></div><div class="dock night"></div></div>
+</main>
+<aside>
+  <div><h1>App icon</h1><p id="says"></p></div>
+  <fieldset><legend>Cloud</legend><div class="marks" id="clouds"></div></fieldset>
+  <fieldset><legend>Other marks</legend><div class="marks" id="others"></div></fieldset>
+  <fieldset><legend>Colours</legend><div class="marks" id="colour"></div></fieldset>
+  <fieldset><legend>Background</legend><div class="marks" id="ground"></div></fieldset>
+  <fieldset><legend>Shape</legend><div id="slides"></div>
+    <label class="check"><input type="checkbox" id="guides">Show guide lines</label></fieldset>
+  <div><div class="end"><button class="main" id="svg">Download SVG</button><button id="png">Download PNG</button><button id="reset">Start over</button></div>
+  <p id="said" role="status"></p></div>
+</aside>
+<script src="icon.js"></script>
+<script>
+  const { COLOURS, GROUNDS, MARKS, FIRST, icon } = Icon, $ = (id) => document.getElementById(id);
+  const SLIDES = { weight: ["Thickness", 0, 100], gap: ["Spread", 0, 50], round: ["Roundness", 0, 100], size: ["Size", 70, 120] };
+  const LINES = '<g class="guides"><circle cx="512" cy="512" r="300"/><rect x="247" y="247" width="530" height="530" rx="60"/><path d="M512 100V924M100 512H924M221 221L803 803M803 221L221 803"/></g>';
+  let choice = { ...FIRST };
+  // The address keeps the choices, so that a reload or a bookmark brings the same icon back.
+  const known = { mark: MARKS, colour: COLOURS, ground: GROUNDS };
+  for (const [k, v] of new URLSearchParams(location.hash.slice(1))) {
+    if (known[k] && Object.hasOwn(known[k], v)) choice[k] = v;
+    if (SLIDES[k] && v !== "" && +v >= SLIDES[k][1] && +v <= SLIDES[k][2]) choice[k] = +v;
+  }
+  // Several drawings stand in one page, and each needs names of its own.
+  let count = 0;
+  const drawn = (c, extra) => { const i = ++count; return icon(c, extra).replace(/id="(\w+)"/g, `id="$1${i}"`).replace(/url\(#(\w+)\)/g, `url(#$1${i})`); };
+  const pick = (group, key, inside, name) => `<label class="pick"><input type="radio" name="${group}" value="${key}" ${choice[group] === key ? "checked" : ""}>${inside}${name}</label>`;
+  function choices() {
+    const marks = (cloud) => Object.entries(MARKS).filter(([, m]) => !!m.cloud === cloud).map(([k, m]) => pick("mark", k, drawn({ ...choice, mark: k }), m.name)).join("");
+    [$("clouds").innerHTML, $("others").innerHTML] = [marks(true), marks(false)];
+    $("colour").innerHTML = Object.entries(COLOURS).map(([k, c]) => pick("colour", k, `<span class="swatch" style="background:linear-gradient(90deg,${c.a} 25%,${c.b} 25% 50%,${c.c} 50% 75%,${c.d} 75%)"></span>`, c.name)).join("");
+    $("ground").innerHTML = Object.entries(GROUNDS).map(([k, g]) => pick("ground", k, `<span class="swatch" style="background:linear-gradient(${g.from},${g.to})"></span>`, g.name)).join("");
+  }
+  function slides() {
+    $("slides").innerHTML = Object.entries(SLIDES).map(([k, [name, from, to]]) => `<label class="slide"><span>${name}</span><input type="range" name="${k}" min="${from}" max="${to}" value="${choice[k]}"><output>${choice[k]}</output></label>`).join("");
+  }
+  function show() {
+    $("big").innerHTML = drawn(choice, $("guides").checked ? LINES : "");
+    $("says").textContent = MARKS[choice.mark].says + ".";
+    for (const dock of document.querySelectorAll(".dock"))
+      dock.innerHTML = [128, 64, 32, 16].map((s) => `<figure>${drawn(choice).replace("<svg ", `<svg width="${s}" height="${s}" `)}<figcaption>${s}</figcaption></figure>`).join("");
+    history.replaceState(null, "", "#" + new URLSearchParams(choice));
+  }
+  document.querySelector("aside").addEventListener("input", (e) => {
+    const { name, value, type } = e.target;
+    if (type === "range") { choice[name] = +value; e.target.nextElementSibling.textContent = value; }
+    if (type === "radio") choice[name] = value;
+    // The small marks follow the other choices. Their own input stays, or the keyboard would lose its place.
+    if (name !== "mark") document.querySelectorAll("#clouds label, #others label").forEach((l) => { l.querySelector("svg").outerHTML = drawn({ ...choice, mark: l.querySelector("input").value }); });
+    show();
+  });
+  function save(blob, name) {
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  $("svg").onclick = () => {
+    save(new Blob([icon(choice)], { type: "image/svg+xml" }), "gcloud-ui-icon.svg");
+    $("said").textContent = "Downloaded gcloud-ui-icon.svg. To use it in the app, run: zsh scripts/icon.sh ~/Downloads/gcloud-ui-icon.svg";
+  };
+  $("png").onclick = () => {
+    const picture = new Image();
+    picture.onload = () => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+      canvas.getContext("2d").drawImage(picture, 0, 0, 1024, 1024);
+      canvas.toBlob((b) => { save(b, "gcloud-ui-icon.png"); $("said").textContent = "Downloaded gcloud-ui-icon.png, 1024 by 1024 pixels."; });
+    };
+    picture.src = "data:image/svg+xml," + encodeURIComponent(icon(choice).replace("<svg ", '<svg width="1024" height="1024" '));
+  };
+  $("reset").onclick = () => { choice = { ...FIRST }; choices(); slides(); show(); $("said").textContent = "Back to the first icon."; };
+  choices(); slides(); show();
+</script>
+</html>

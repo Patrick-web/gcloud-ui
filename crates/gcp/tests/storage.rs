@@ -70,6 +70,7 @@ impl Setup {
             at: at(bucket),
             object: self.object(bucket, name),
             to: self.dir.path().join(to),
+            over: None,
         }
     }
 
@@ -243,11 +244,17 @@ fn a_download_that_is_cut_off_goes_on_where_it_stopped() {
 #[test]
 fn a_damaged_download_is_not_kept() {
     let s = setup();
-    let Work::Download { at, mut object, to } = s.download(MEDIA, "robots.txt", "robots.txt") else {
+    let Work::Download {
+        at,
+        mut object,
+        to,
+        over,
+    } = s.download(MEDIA, "robots.txt", "robots.txt")
+    else {
         unreachable!()
     };
     object.crc32c = "AAAAAA==".into();
-    let report = s.run(vec![Work::Download { at, object, to }], false);
+    let report = s.run(vec![Work::Download { at, object, to, over }], false);
     assert!(report.failed[0].1.detail.contains("damaged"));
     assert_eq!(s.on_disk(), Vec::<String>::new(), "nothing is left behind");
 }
@@ -339,6 +346,25 @@ fn an_upload_never_replaces_unless_it_is_told_to() {
     assert_eq!(s.fake.content(MEDIA, "robots.txt").unwrap(), b"written by a colleague");
     assert_eq!(s.run(told(report), false).done, 1);
     assert_eq!(s.fake.content(MEDIA, "robots.txt").unwrap(), b"new");
+}
+
+#[test]
+fn a_download_replaces_only_the_file_that_was_found() {
+    let s = setup();
+    let path = s.dir.path().join("mine.txt");
+    std::fs::write(&path, "mine").unwrap();
+    let mut report = s.run(vec![s.download(MEDIA, "robots.txt", "mine.txt")], false);
+    assert_eq!(report.existing[0].here.as_ref().unwrap().size, 4);
+    std::fs::write(&path, "written meanwhile").unwrap();
+    report = s.run(vec![report.existing.remove(0).replacing()], false);
+    assert!(report.existing[0].changed && report.done == 0);
+    assert_eq!(std::fs::read(&path).unwrap(), b"written meanwhile");
+    report = s.run(vec![report.existing.remove(0).replacing()], false);
+    assert_eq!(report.done, 1);
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        s.fake.content(MEDIA, "robots.txt").unwrap()
+    );
 }
 
 #[test]
