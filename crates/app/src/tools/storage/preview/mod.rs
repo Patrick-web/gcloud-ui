@@ -8,6 +8,8 @@ mod table;
 use super::actions::{EarlierPart, LaterPart, NextPage, PlayOrPause, PreviousPage};
 use super::catalog::{Catalog, api};
 use crate::load::{self, Load};
+use crate::ui::controls::segments;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::format::{bytes, count, plural};
@@ -21,7 +23,6 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -544,8 +545,8 @@ impl Preview {
             .size_full()
             .items_center()
             .justify_center()
-            .gap_3()
-            .text_sm()
+            .gap(space::MD)
+            .text_body()
             .text_color(cx.theme().muted_foreground)
             .child(Spinner::new())
             .child(words)
@@ -570,7 +571,7 @@ impl Preview {
             .when(useful, |col| {
                 col.child(
                     h_flex()
-                        .gap_2()
+                        .gap(space::SM)
                         .child(
                             Button::new("preview-download")
                                 .small()
@@ -620,7 +621,12 @@ impl Preview {
     }
 
     fn bar(&self) -> gpui_kit::Div {
-        h_flex().flex_none().px_3().py_1p5().gap_2().text_sm()
+        h_flex()
+            .flex_none()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::SM)
+            .text_body()
     }
 
     fn render_words(&self, w: &Words, cx: &mut Context<Self>) -> AnyElement {
@@ -661,15 +667,12 @@ impl Preview {
             .child(
                 self.bar()
                     .children(names.map(|name| {
-                        div().id("preview-looks").test_support().child(
-                            TabBar::new("looks")
-                                .segmented()
-                                .small()
-                                .selected_index(usize::from(self.look == Look::AsItIs))
-                                .children([name, "As it is"].map(|n| Tab::new().label(n).aria_label(n).px_2()))
-                                .on_click(cx.listener(|this, i: &usize, window, cx| {
-                                    this.set_look(if *i == 0 { Look::Nice } else { Look::AsItIs }, window, cx)
-                                })),
+                        let looks = [(Look::Nice, name), (Look::AsItIs, "As it is")];
+                        segments(
+                            "preview-looks",
+                            looks,
+                            self.look,
+                            cx.listener(|this, look: &Look, window, cx| this.set_look(*look, window, cx)),
                         )
                     }))
                     .child(
@@ -821,7 +824,7 @@ impl Preview {
             .child(scene)
             .child(
                 self.bar()
-                    .gap_3()
+                    .gap(space::MD)
                     .child(
                         Button::new("play")
                             .small()

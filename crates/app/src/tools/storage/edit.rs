@@ -4,6 +4,9 @@
 use super::catalog::api;
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::storage::{Bucket, CLASSES, Object, words};
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::StorageApi;
@@ -15,9 +18,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    App, Context, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, relative, rems,
-};
+use gpui_kit::{App, Context, Entity, Role, Subscription, Task, TestSupportExt as _, Window, div, relative, rems};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -369,13 +370,9 @@ impl Edit {
             _ => None,
         };
         window.open_dialog(cx, move |dialog, window, _| {
-            let rem = window.rem_size();
-            let room = window.viewport_size();
-            let width = (room.width - rems(2.).to_pixels(rem)).min(rems(42.).to_pixels(rem));
             dialog
                 .title(title.clone())
-                .on_ok(|_, _, _| false)
-                .w(width)
+                .framed(width::LAYER, window)
                 .child(view.clone())
         });
         if let Some(first) = first {
@@ -549,7 +546,7 @@ impl Edit {
         let rows = self.own.iter().enumerate().map(|(i, o)| {
             let id = o.id;
             h_flex()
-                .gap_2()
+                .gap(space::SM)
                 .child(
                     div()
                         .w(relative(0.34))
@@ -574,7 +571,7 @@ impl Edit {
                         })),
                 )
         });
-        v_flex().gap_2().children(rows.collect::<Vec<_>>()).child(
+        v_flex().gap(space::SM).children(rows.collect::<Vec<_>>()).child(
             h_flex().child(
                 Button::new("add-field")
                     .ghost()
@@ -599,7 +596,7 @@ impl Edit {
         };
         let muted = theme.muted_foreground;
         let follows = list.iter().filter_map(|c| self.subject.follows(c));
-        let follows: Vec<_> = follows.map(|t| div().pt_1().child(t)).collect();
+        let follows: Vec<_> = follows.map(|t| div().pt(space::XS).child(t)).collect();
         let rows = list.iter().map(|c| {
             let (old, new) = (word(&c.old), word(&c.new));
             h_flex()
@@ -608,7 +605,7 @@ impl Edit {
                 .role(Role::ListItem)
                 .aria_label(format!("{}: from {old} to {new}", c.name))
                 .items_start()
-                .gap_2()
+                .gap(space::SM)
                 .child(
                     div()
                         .w(relative(0.24))
@@ -632,10 +629,10 @@ impl Edit {
             .test_support()
             .role(Role::List)
             .aria_label("What will change")
-            .gap_1()
+            .gap(space::XS)
             .max_h(rems(9.))
             .overflow_y_scroll()
-            .p_2p5()
+            .p(space::MD)
             .rounded(theme.radius)
             .bg(theme.muted)
             .children(rows.collect::<Vec<_>>())
@@ -648,7 +645,7 @@ impl Render for Edit {
         let result = changes(&self.subject, &self.draft(cx));
         let ready = result.as_ref().is_ok_and(|(list, _)| !list.is_empty());
         let saving = self.saving.is_some();
-        let title = |text: &'static str| div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(text);
+        let title = |text: &'static str| div().text_heading().child(text);
         let mut fixed = vec![];
         for (i, (f, control)) in self.subject.fields().into_iter().zip(&self.fixed).enumerate() {
             let filled = match control {
@@ -660,7 +657,7 @@ impl Render for Edit {
         let theme = cx.theme();
         let fixed = fixed.into_iter().map(|(label, filled)| {
             h_flex()
-                .gap_2()
+                .gap(space::SM)
                 .child(
                     div()
                         .w(relative(0.24))
@@ -672,42 +669,26 @@ impl Render for Edit {
         });
         let fixed: Vec<_> = fixed.collect();
         let (first, second, _) = self.subject.parts();
-        let say = |text: SharedString, role, colour| {
-            div()
-                .id("edit-says")
-                .test_support()
-                .role(role)
-                .aria_label(text.clone())
-                .text_color(colour)
-                .child(text)
-        };
+        let say = |text: String, tone| dialog::says("edit-says", tone, text, cx);
         let status = if let Some(e) = &self.failed {
             let text = format!("Nothing was saved. {}. {}", e.title(), e.explanation());
-            Some(say(text.into(), Role::Alert, theme.danger))
+            Some(say(text, Tone::Danger))
         } else if let Err(why) = &result {
-            Some(say(why.clone().into(), Role::Alert, theme.danger))
+            Some(say(why.to_string(), Tone::Danger))
         } else if self.overtaken {
             let text = format!(
                 "Somebody changed this {} meanwhile, so nothing was saved. The new values are here now. \
                  Look at the changes again before you save.",
                 self.subject.word()
             );
-            Some(say(text.into(), Role::Alert, theme.warning))
+            Some(say(text, Tone::Warning))
         } else if !ready {
-            Some(say(
-                "Nothing is changed yet.".into(),
-                Role::Status,
-                theme.muted_foreground,
-            ))
+            Some(say("Nothing is changed yet.".into(), Tone::Quiet))
         } else {
             None
         };
         let room = window.viewport_size().height / window.rem_size();
-        v_flex()
-            .gap_3()
-            .pt_2()
-            .pb_4()
-            .text_sm()
+        dialog::body()
             .child(
                 v_flex()
                     .id("edit-fields")
@@ -715,11 +696,11 @@ impl Render for Edit {
                     // The buttons stay in sight in a small window.
                     .max_h(rems((room - 22.).clamp(8., 26.)))
                     .overflow_y_scroll()
-                    .gap_2()
-                    .p_0p5()
+                    .gap(space::SM)
+                    .p(space::XXS)
                     .child(title(first))
                     .children(fixed)
-                    .child(title(second).pt_2())
+                    .child(title(second).pt(space::SM))
                     .child(self.render_own(cx)),
             )
             .children(status)
@@ -729,24 +710,15 @@ impl Render for Edit {
                     .filter(|r| !r.0.is_empty())
                     .map(|(list, _)| self.render_changes(&list, cx)),
             )
-            .child(
-                h_flex()
-                    .justify_end()
-                    .gap_2()
-                    .child(
-                        Button::new("edit-cancel")
-                            .label("Cancel")
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("edit-save")
-                            .primary()
-                            .label("Save")
-                            .loading(saving)
-                            .disabled(!ready || saving)
-                            .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-                    ),
-            )
+            .child(dialog::buttons(
+                dialog::cancel("edit-cancel"),
+                [Button::new("edit-save")
+                    .primary()
+                    .label("Save")
+                    .loading(saving)
+                    .disabled(!ready || saving)
+                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))],
+            ))
     }
 }
 

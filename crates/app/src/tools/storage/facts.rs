@@ -3,16 +3,17 @@
 use super::files::exact;
 use crate::ui;
 use crate::ui::actions::{CopyCell, CursorDown, CursorUp};
+use crate::ui::controls::{Tone, icon_button};
+use crate::ui::details::{self, Field, Value};
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::format::{bytes, date_time, plural};
 use cloud_core::storage::kind::kind;
 use cloud_core::storage::{Object, words};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, FocusHandle, Focusable, Role, ScrollHandle, TestSupportExt as _, Window, div, relative};
+use gpui_kit::{App, Context, FocusHandle, Focusable, Role, ScrollHandle, TestSupportExt as _, Window, div};
 use time::UtcOffset;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -121,14 +122,10 @@ impl Facts {
     }
 
     /// `access` says who can open it, as far as that is known.
-    pub fn set(&mut self, o: Option<&Object>, access: &str, cx: &mut Context<Self>) {
+    pub fn set(&mut self, o: Option<&Object>, access: Option<Fact>, cx: &mut Context<Self>) {
         let mut groups = o.map_or_else(Vec::new, |o| facts(o, ui::local_offset()));
-        if let Some((_, file)) = groups.first_mut().filter(|_| !access.is_empty()) {
-            file.push(Fact {
-                name: "Public".into(),
-                value: access.into(),
-                ..Fact::default()
-            });
+        if let Some((_, file)) = groups.first_mut() {
+            file.extend(access);
         }
         self.show(groups, "Everything about this file", cx);
     }
@@ -170,77 +167,34 @@ impl Facts {
     }
 
     fn render_fact(&self, index: usize, f: &Fact, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let theme = cx.theme();
         let at_cursor = self.cursor == Some(index);
-        let keyboard = at_cursor && self.focus.is_focused(window);
         let more = f.exact.iter().map(|e| format!(", {e}"));
         let more = more.chain(f.note.iter().map(|n| format!(". {n}"))).collect::<String>();
-        let label = format!("{}: {}{more}", f.name, f.value);
-        let exact = f.exact.clone();
-        let group = ui::id(format!("fact-{index}"));
-        h_flex()
-            .id(group.clone())
-            .group(group.clone())
-            .test_support()
-            .role(Role::ListItem)
-            .aria_label(label)
-            .aria_selected(at_cursor)
-            .w_full()
-            .max_w(gpui_kit::rems(60.))
-            .items_start()
-            .px_3()
-            .py_1()
-            .gap_2()
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .hover(|s| s.bg(theme.list_hover))
-            .when(at_cursor, |r| r.bg(theme.list_active))
-            .when(keyboard, |r| r.border_color(theme.ring))
-            .child(
-                div()
-                    .w(relative(0.34))
-                    .flex_none()
-                    .text_color(theme.muted_foreground)
-                    .child(f.name.clone()),
-            )
-            .child(
-                div()
-                    .id("value")
-                    .flex_1()
-                    .min_w_0()
-                    .when(f.warn, |d| d.text_color(theme.warning))
-                    .child(
-                        h_flex()
-                            .items_start()
-                            .gap_1()
-                            .when(f.warn, |v| {
-                                v.child(div().pt_0p5().child(Icon::new(IconName::Globe).small()))
-                            })
-                            .child(div().flex_1().min_w_0().child(f.value.clone())),
-                    )
-                    .children(
-                        f.note
-                            .clone()
-                            .map(|n| div().text_color(theme.muted_foreground).child(n)),
-                    )
-                    .when_some(exact, |d, e| {
-                        d.tooltip(move |window, cx| Tooltip::new(e.clone()).build(window, cx))
-                    }),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .when(!at_cursor, |d| d.invisible().group_hover(group, |s| s.visible()))
-                    .child(
-                        Button::new(ui::id(format!("copy-fact-{index}")))
-                            .xsmall()
-                            .ghost()
-                            .tab_stop(false)
-                            .icon(IconName::Copy)
-                            .accessibility_label(format!("Copy: {}", f.name))
-                            .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx))),
-                    ),
-            )
+        let copy = icon_button(
+            ui::id(format!("copy-fact-{index}")),
+            IconName::Copy,
+            format!("Copy: {}", f.name),
+        );
+        let mut field = Field::new(format!("fact-{index}"), f.name.clone(), Value::text(f.value.clone()))
+            .spoken(format!("{}: {}{more}", f.name, f.value))
+            .chosen(at_cursor)
+            .keyboard(at_cursor && self.focus.is_focused(window))
+            .end(
+                copy.xsmall()
+                    .tab_stop(false)
+                    .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx))),
+            );
+        if f.warn {
+            field = field.tone(Tone::Warning);
+        }
+        if let Some(exact) = &f.exact {
+            field = field.tip(exact.clone());
+        }
+        if let Some(note) = &f.note {
+            field = field.note(note.clone());
+        }
+        field
+            .draw(cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.cursor = Some(index);
                 this.focus.focus(window, cx);
@@ -260,20 +214,8 @@ impl Render for Facts {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut lines = vec![];
         let mut index = 0;
-        for (i, (title, facts)) in self.groups.iter().enumerate() {
-            lines.push(
-                div()
-                    .px_3()
-                    .pt(gpui_kit::rems(if i == 0 { 0.25 } else { 1. }))
-                    .pb_1()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .id(ui::id(format!("facts-{title}")))
-                    .test_support()
-                    .role(Role::Heading)
-                    .aria_label(title.clone())
-                    .child(title.clone())
-                    .into_any_element(),
-            );
+        for (title, facts) in &self.groups {
+            lines.push(details::group(format!("facts-{title}"), title.clone(), cx).into_any_element());
             for f in facts {
                 lines.push(self.render_fact(index, f, window, cx));
                 index += 1;
@@ -292,8 +234,8 @@ impl Render for Facts {
                     .track_scroll(&self.scroll)
                     .size_full()
                     .overflow_y_scroll()
-                    .pb_3()
-                    .text_sm()
+                    .pb(space::MD)
+                    .text_body()
                     .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
                     .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
                     .on_action(cx.listener(|this, _: &CopyCell, window, cx| {

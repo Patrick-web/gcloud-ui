@@ -158,6 +158,12 @@ impl Shell {
             IconName::KeyRound,
             Box::new(SignIn),
         );
+        let components = {
+            let shell = shell.clone();
+            direct("Components", IconName::Blocks, None, move |window, cx| {
+                shell.update(cx, |s, cx| s.open_components(window, cx))
+            })
+        };
         let missing = |e: &CloudError| e.kind == ErrorKind::GcloudMissing;
         if !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             // Nothing else works before there is a login.
@@ -181,6 +187,7 @@ impl Shell {
             ));
             out.push(settings);
             out.push(shortcuts);
+            out.push(components);
             out.extend(looks());
             return out;
         }
@@ -272,6 +279,7 @@ impl Shell {
         ));
         out.push(settings);
         out.push(shortcuts);
+        out.push(components);
         out.extend(looks());
         for listed in self.state.switcher(AppState::settings(cx), "").0 {
             let (shell, id) = (shell.clone(), listed.project.id.clone());

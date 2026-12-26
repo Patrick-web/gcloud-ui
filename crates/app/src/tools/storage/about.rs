@@ -4,6 +4,7 @@ use super::catalog::Catalog;
 use super::facts::{Fact, Facts, Group};
 use super::state::Sheet;
 use crate::load::Load;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::format::date_time;
 use cloud_core::storage::{Bucket, Policy, everybody, words};
@@ -293,19 +294,19 @@ impl Render for About {
             .track_focus(&self.waiting)
             .size_full()
             .min_h_0()
-            .text_sm();
+            .text_body();
         let page = match (known, failed) {
             (false, Some((e, _))) => {
                 let id = if settings { "settings-error" } else { "access-error" };
                 return page.child(states::error(id, &e, again, cx));
             }
             (false, None) => return page.child(states::loading_rows("Loading the bucket", 6)),
-            (true, Some((e, at))) => page.children(states::stale_bar("about-stale", &e, at, again, cx)),
+            (true, Some((e, at))) => page.children(states::stale_bar("about-stale", &e, at, again)),
             (true, None) => page,
         };
         let muted = cx.theme().muted_foreground;
         page.when(!settings, |page| {
-            page.child(div().flex_none().px_3().pb_2().text_color(muted).child(
+            page.child(div().flex_none().px(space::MD).pb(space::SM).text_color(muted).child(
                 "Given on this bucket. People with a role on the whole project have access too, \
                  and are not listed here.",
             ))

@@ -7,14 +7,13 @@ use super::query_doc::QueryDoc;
 use super::transaction::{Ended, Open, TOO_LONG, Why};
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::ErrorKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, App, Context, FontWeight, Hsla, Role, SharedString, TestSupportExt as _, Window, div, rems,
-};
+use gpui_kit::{AnyElement, App, Context, Hsla, Role, SharedString, TestSupportExt as _, Window, div, rems};
 use std::time::Duration;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -58,13 +57,13 @@ impl Bar {
             .min_w_0()
             // Many changes in a low window: the text scrolls, and the buttons stay.
             .when(low, |t| t.max_h(rems(6.5)).overflow_y_scroll())
-            .child(line(0, self.title).font_weight(FontWeight::SEMIBOLD))
+            .child(line(0, self.title).text_heading())
             .children(self.lines.into_iter().enumerate().map(|(i, l)| line(i + 1, l)));
         let words = h_flex()
             .min_w_0()
-            .gap_3()
+            .gap(space::MD)
             .child(Icon::new(self.icon).small().text_color(colour));
-        let buttons = h_flex().flex_none().gap_3().children(self.buttons);
+        let buttons = h_flex().flex_none().gap(space::MD).children(self.buttons);
         let mark = self.mark;
         div()
             .id(id)
@@ -74,18 +73,18 @@ impl Bar {
             .w_full()
             .flex_none()
             .flex()
-            .px_3()
-            .py_2()
-            .gap_3()
-            .text_sm()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::MD)
+            .text_body()
             .border_t_1()
             .border_color(cx.theme().border)
             .bg(colour.opacity(0.1))
             .map(|bar| match tight {
-                true => bar.flex_col().gap_1().child(words.w_full().child(text)).child(
+                true => bar.flex_col().gap(space::XS).child(words.w_full().child(text)).child(
                     h_flex()
                         .w_full()
-                        .gap_3()
+                        .gap(space::MD)
                         .children(mark)
                         .child(div().flex_1())
                         .child(buttons),
@@ -133,11 +132,11 @@ impl QueryDoc {
                 .role(Role::Label)
                 .aria_label("Production")
                 .flex_none()
-                .px_2()
+                .px(space::SM)
                 .rounded(theme.radius)
                 .bg(theme.danger)
                 .text_color(theme.danger_foreground)
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_heading()
                 .child("Production")
                 .into_any_element()
         });

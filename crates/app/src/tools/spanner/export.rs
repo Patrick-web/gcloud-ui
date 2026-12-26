@@ -3,6 +3,9 @@
 use super::catalog::api;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, disk, notice};
 use cloud_core::format::{count, plural};
 use cloud_core::spanner::cell::{Field, for_export, row_for_export};
@@ -19,7 +22,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Role, SharedString, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Context, Entity, Role, SharedString, TestSupportExt as _, Window, div};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -262,7 +265,7 @@ impl Render for Exporter {
         div().when(busy, |d| {
             d.child(
                 h_flex()
-                    .gap_2()
+                    .gap(space::SM)
                     // First, because the count beside it grows.
                     .child(
                         Button::new("export-stop")
@@ -326,13 +329,13 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
         let enter = question.clone();
         dialog
             .title(title.clone())
+            .framed(width::DIALOG, window)
             .on_ok(move |_, window, cx| {
                 let question = enter.clone();
                 window.defer(cx, move |window, cx| question.update(cx, |q, cx| q.start(window, cx)));
                 // It closes itself, unless something is wrong.
                 false
             })
-            .w(rems(32.).to_pixels(window.rem_size()))
             .child(question.clone())
     });
 }
@@ -385,14 +388,14 @@ impl Render for Question {
         let loaded = format!("The {} loaded rows", count(self.rows.loaded.len() as i128));
         let view = cx.entity();
         let (scope, form) = (view.clone(), view);
-        let label = |text: &'static str| div().text_sm().font_weight(gpui_kit::FontWeight::MEDIUM).child(text);
+        let label = |text: &'static str| div().text_label().child(text);
         v_flex()
-            .gap_4()
-            .pt_2()
-            .pb_4()
+            .gap(space::LG)
+            .pt(space::SM)
+            .pb(space::LG)
             .when(self.rows.every.is_some(), |col| {
                 col.child(
-                    v_flex().gap_2().child(label("Rows")).child(
+                    v_flex().gap(space::SM).child(label("Rows")).child(
                         RadioGroup::vertical("export-rows")
                             .selected_index(Some(self.all as usize))
                             .child(Radio::new("export-loaded").label(loaded))
@@ -408,7 +411,7 @@ impl Render for Question {
                 )
             })
             .child(
-                v_flex().gap_2().child(label("Form")).child(
+                v_flex().gap(space::SM).child(label("Form")).child(
                     RadioGroup::horizontal("export-format")
                         .selected_index(Some(self.format))
                         .children(
@@ -425,11 +428,11 @@ impl Render for Question {
             )
             .child(
                 v_flex()
-                    .gap_2()
+                    .gap(space::SM)
                     .child(label("File"))
                     .child(
                         h_flex()
-                            .gap_2()
+                            .gap(space::SM)
                             .child(
                                 div()
                                     .flex_1()
@@ -437,14 +440,14 @@ impl Render for Question {
                             )
                             .child(
                                 div()
-                                    .text_sm()
+                                    .text_body()
                                     .text_color(cx.theme().muted_foreground)
                                     .child(format!(".{}", FORMATS[self.format].extension())),
                             ),
                     )
                     .child(
                         h_flex()
-                            .gap_2()
+                            .gap(space::SM)
                             .child(
                                 div()
                                     .flex_1()
@@ -459,32 +462,18 @@ impl Render for Question {
                             ),
                     ),
             )
-            .children(self.wrong.clone().map(|w| {
-                div()
-                    .id("export-wrong")
-                    .test_support()
-                    .role(Role::Alert)
-                    .aria_label(w.clone())
-                    .text_sm()
-                    .text_color(cx.theme().danger)
-                    .child(w)
-            }))
-            .child(
-                h_flex()
-                    .justify_end()
-                    .gap_2()
-                    .child(
-                        Button::new("export-cancel")
-                            .label("Cancel")
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("export-start")
-                            .primary()
-                            .label("Export")
-                            .on_click(cx.listener(|this, _, window, cx| this.start(window, cx))),
-                    ),
+            .children(
+                self.wrong
+                    .clone()
+                    .map(|w| dialog::says("export-wrong", Tone::Danger, w, cx)),
             )
+            .child(dialog::buttons(
+                dialog::cancel("export-cancel"),
+                [Button::new("export-start")
+                    .primary()
+                    .label("Export")
+                    .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))],
+            ))
     }
 }
 

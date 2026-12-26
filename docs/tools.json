@@ -421,20 +421,26 @@
     {
      "id": "F047",
      "text": "Green, blue, violet and grey can be chosen as the accent colour in settings, work in light and dark, and survive a restart",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_theme_is_chosen_works_in_both_modes_and_comes_back"
+     ]
     },
     {
      "id": "F048",
      "text": "Every text is readable on every surface it stands on, with a contrast of at least 4.5, in all themes",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_text_is_readable_on_everything_it_stands_on"
+     ]
     },
     {
      "id": "F049",
      "text": "A production project has the same red in every theme, and no theme can be red or amber",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:danger_looks_the_same_in_every_theme_and_no_theme_looks_like_danger"
+     ]
     },
     {
      "id": "F050",
@@ -475,12 +481,23 @@
     {
      "id": "F056",
      "text": "A Components screen, opened from Cmd+K, shows every shared component in every state it can have",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_shared_piece_is_on_the_screen",
+      "test:the_screen_opens_by_name_and_escape_goes_back",
+      "screen:docs/screens/components/2-controls-light-1440.png",
+      "screen:docs/screens/components/3-details-dark-1440.png"
+     ]
     },
     {
      "id": "F057",
      "text": "Every shared component has tests of its own for its spoken name, a click, a key and very long text",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F058",
+     "text": "Distances, heights, widths and text styles come from one file of tokens, and no view writes a size of its own",
      "passes": false,
      "evidence": []
     }

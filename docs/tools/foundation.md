@@ -21,12 +21,14 @@ The shell is what stays on screen while you move between tools. Its job is to an
 
 One window:
 
-- **Title bar:** project switcher (name, id, favourite), production marker, editing switch, command palette button, account and settings.
-- **Tool rail** on the left: one entry per tool, with its name and shortcut. Only finished tools are listed.
-- **Work area:** the current tool. Each project and tool pair keeps its own state while the app runs.
-- **Status bar:** account, connection state, background work (uploads, exports, long operations).
+- **Top bar, left: the path.** Project, then what the tool adds: instance and database, or bucket. Every part with a choice opens a searchable list. The production mark stands beside the project.
+- **Top bar, right:** work that runs (uploads, exports, long operations), the editing switch, search (Cmd+K) and the account.
+- **Rail** on the left: one icon per tool. On hover it widens over the page and shows names and shortcuts. Settings stand at the bottom. Only finished tools are listed.
+- **Work area:** the current tool. Each project and tool pair keeps its own state while the app runs. Settings and the Components screen are pages that take its place until they are closed.
 
-Over it: the project switcher (Cmd+P), the command palette (Cmd+K), settings (Cmd+,), the shortcut list (Cmd+/) and confirm dialogs.
+There is no status bar. How much is loaded and how fresh it is stands below the list it is about.
+
+Over it: the project switcher (Cmd+P), the command palette (Cmd+K), the shortcut list (Cmd+/) and questions.
 
 Before a login exists, the work area is replaced by a setup page with the exact step that is missing. If a login expires while working, the tool stays where it was and a bar above it offers the way back.
 
@@ -36,15 +38,13 @@ Before a login exists, the work area is replaced by a setup page with the exact 
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ ●●●  [orders-prod ▾] PRODUCTION  [Read-only]      [Search ⌘K]│
-├────┬─────────────────────────────────────────────────────────┤
-│ ▤  │                                                         │
-│Span│                 the tool                                │
-│ ⛁  │                                                         │
-│Stor│                                                         │
-├────┴─────────────────────────────────────────────────────────┤
-│ ada@example.com                         2 uploads · 64%      │
-└──────────────────────────────────────────────────────────────┘
+│ ●●●  Northwind PRODUCTION / Commerce / orders  [Read-only] ⌘K│
+├──┬───────────────────────────────────────────────────────────┤
+│▤ │                                                           │
+│⛁ │                 the tool                                  │
+│  │                                                           │
+│⚙ │                                                           │
+└──┴───────────────────────────────────────────────────────────┘
 ```
 
 **B. One tree for everything.** A single sidebar with project → service → resource, tabs on the right mixing tables, buckets and logs.

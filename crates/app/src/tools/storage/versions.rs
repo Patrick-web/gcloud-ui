@@ -5,6 +5,8 @@ use super::catalog::{Catalog, api};
 use super::deeds::Deed;
 use super::reads;
 use crate::load::{self, Load};
+use crate::ui::row::Row;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::Remote;
 use cloud_core::format::{bytes, date_time, plural};
@@ -124,39 +126,22 @@ impl Versions {
         let at_cursor = self.chosen().is_some_and(|c| c.generation == o.generation);
         let keyboard = at_cursor && self.focus.is_focused(window);
         let (when, size, state) = (written(o, zone), bytes(o.size), state(o, zone));
-        let colour = match o.is_live() {
-            true => theme.success,
-            false => theme.muted_foreground,
-        };
-        h_flex()
-            .id(ui::id(format!("version-{}", o.generation)))
-            .test_support()
-            .role(Role::ListItem)
-            .aria_label(format!("{when}, {size}, {state}"))
-            .aria_selected(at_cursor)
-            .w_full()
-            .px_3()
-            .py_1p5()
-            .gap_3()
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .hover(|s| s.bg(theme.list_hover))
-            .when(at_cursor, |r| r.bg(theme.list_active))
-            .when(keyboard, |r| r.border_color(theme.ring))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().font_features(ui::tabular()).child(when))
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .text_color(colour)
-                            .when(o.is_live(), |r| r.child(Icon::new(IconName::CircleCheck).xsmall()))
-                            .child(state),
-                    ),
-            )
-            .child(div().flex_none().font_features(ui::tabular()).child(size))
+
+        let below = h_flex()
+            .gap(space::XS)
+            .when(o.is_live(), |r| {
+                r.text_color(theme.success)
+                    .child(Icon::new(IconName::CircleCheck).xsmall())
+            })
+            .child(state.clone());
+        let spoken = format!("{when}, {size}, {state}");
+        let when = div().font_features(ui::tabular()).child(when);
+        Row::new(format!("version-{}", o.generation), when, spoken)
+            .below(below)
+            .end(size)
+            .chosen(at_cursor)
+            .keyboard(keyboard)
+            .draw(cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.cursor = i;
                 this.focus.focus(window, cx);
@@ -183,8 +168,8 @@ impl Versions {
         h_flex()
             .flex_none()
             .flex_wrap()
-            .gap_2()
-            .p_3()
+            .gap(space::SM)
+            .p(space::MD)
             .border_t_1()
             .border_color(cx.theme().border)
             .child(
@@ -223,7 +208,7 @@ impl Render for Versions {
             .key_context("Versions")
             .track_focus(&self.focus.clone().tab_stop(true))
             .size_full()
-            .text_sm()
+            .text_body()
             .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &OpenCursor, _, cx| this.look(cx)));
@@ -234,7 +219,7 @@ impl Render for Versions {
             };
         }
         let failed = match &self.load.value {
-            Remote::Failed(e, _) => states::stale_bar("versions-stale", e, self.load.at, again, cx),
+            Remote::Failed(e, _) => states::stale_bar("versions-stale", e, self.load.at, again),
             _ => None,
         };
         let all = self.all().to_vec();
@@ -247,7 +232,14 @@ impl Render for Versions {
             .collect();
         frame
             .children(failed)
-            .child(div().flex_none().px_3().pb_1().text_color(muted).child(count))
+            .child(
+                div()
+                    .flex_none()
+                    .px(space::MD)
+                    .pb(space::XS)
+                    .text_color(muted)
+                    .child(count),
+            )
             .child(
                 div()
                     .flex_1()

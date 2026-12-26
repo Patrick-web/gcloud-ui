@@ -9,6 +9,7 @@ use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::prompt::Confirm;
 use crate::ui::text::{TEXT, measure, middle};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice};
 use cloud_core::CloudError;
 use cloud_core::format::plural;
@@ -585,10 +586,10 @@ impl Transfers {
             .role(Role::Status)
             .aria_label(label)
             .min_h_9()
-            .px_3()
-            .py_1()
-            .gap_3()
-            .text_sm()
+            .px(space::MD)
+            .py(space::XS)
+            .gap(space::MD)
+            .text_body()
             .child(match icon {
                 Some(icon) => Icon::new(icon)
                     .small()
@@ -603,14 +604,8 @@ impl Transfers {
                     .flex_1()
                     .min_w_0()
                     .flex_wrap()
-                    .gap_x_3()
-                    .child(
-                        div()
-                            .max_w_full()
-                            .truncate()
-                            .font_weight(gpui_kit::FontWeight::MEDIUM)
-                            .child(short),
-                    )
+                    .gap_x(space::MD)
+                    .child(div().max_w_full().truncate().text_label().child(short))
                     .when(job.stage == Stage::Running, |row| {
                         let part = job.numbers().part() * 100.;
                         row.child(
@@ -719,7 +714,7 @@ impl Transfers {
                     false => format!("{name}: {why}"),
                 })
                 .items_start()
-                .gap_3()
+                .gap(space::MD)
                 .child(
                     div()
                         .min_w_0()
@@ -752,10 +747,10 @@ impl Transfers {
         h_flex()
             .items_start()
             .pl(rems(2.75))
-            .pr_3()
-            .pb_2()
-            .gap_3()
-            .text_sm()
+            .pr(space::MD)
+            .pb(space::SM)
+            .gap(space::MD)
+            .text_body()
             .child(
                 v_flex()
                     .id(ui::id(format!("transfer-list-{}", job.id)))
@@ -763,7 +758,7 @@ impl Transfers {
                     .min_w_0()
                     .max_h(rems(8.))
                     .overflow_y_scroll()
-                    .gap_1()
+                    .gap(space::XS)
                     .children(rows)
                     .when(more > 0, |col| {
                         let text: SharedString = format!("And {more} more. Copy the list to see all of them.").into();
@@ -803,7 +798,7 @@ impl Render for Transfers {
             )
             .when(over > 1, |col| {
                 col.child(
-                    h_flex().px_3().pb_1().justify_end().child(
+                    h_flex().px(space::MD).pb(space::XS).justify_end().child(
                         Button::new("clear-finished")
                             .small()
                             .ghost()

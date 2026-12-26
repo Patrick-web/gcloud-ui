@@ -14,17 +14,18 @@ use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
+use crate::ui::controls::{search_field, segments};
 use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice, states};
 use cloud_core::console;
 use cloud_core::storage::place::{Place, leaf};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -756,15 +757,15 @@ impl StorageView {
             Button::new(("crumb", i))
                 .ghost()
                 .small()
-                .px_1()
+                .px(space::XS)
                 .max_w(rems(18.))
                 .accessibility_label(label)
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_sm()
-                        .when(i == last, |d| d.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                        .text_body()
+                        .when(i == last, |d| d.text_heading())
                         .child(names[i].clone()),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -783,14 +784,14 @@ impl StorageView {
             .flex_1()
             .min_w_0()
             .overflow_hidden()
-            .gap_0p5()
+            .gap(space::XXS)
             .child(crumb(0, &all[0].0, all[0].1.clone(), cx));
         if hidden > 0 {
             row = row.child(slash()).child(
                 Button::new("crumbs-more")
                     .ghost()
                     .small()
-                    .px_1()
+                    .px(space::XS)
                     .label("…")
                     .accessibility_label("Folders in between")
                     .dropdown_menu(move |menu, _, _| {
@@ -864,8 +865,8 @@ impl StorageView {
                 .role(Role::Note)
                 .aria_label(text.clone())
                 .flex_none()
-                .gap_1()
-                .text_sm()
+                .gap(space::XS)
+                .text_body()
                 .text_color(colour)
                 .child(Icon::new(icon).small())
                 .map(|m| match said {
@@ -876,8 +877,8 @@ impl StorageView {
         h_flex()
             .h_12()
             .flex_none()
-            .px_3()
-            .gap_1()
+            .px(space::MD)
+            .gap(space::XS)
             .child(
                 arrow("back", IconName::ChevronLeft, "Back", self.trail.can(true))
                     .tooltip_with_action("Back", &Back, Some("Storage"))
@@ -949,24 +950,19 @@ impl StorageView {
 
     /// What is shown of the bucket.
     fn render_sheets(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let at = SHEETS.iter().position(|(s, _)| *s == self.sheet(cx)).unwrap_or(0);
         h_flex()
             .flex_none()
-            .px_3()
-            .pb_2()
-            .gap_2()
-            .child(
-                div().id("bucket-pages").test_support().child(
-                    TabBar::new("bucket-tabs")
-                        .segmented()
-                        .small()
-                        .selected_index(at)
-                        .children(SHEETS.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
-                        .on_click(cx.listener(|this, i: &usize, window, cx| {
-                            this.show_sheet(SHEETS[*i].0, window, cx);
-                        })),
-                ),
-            )
+            .px(space::MD)
+            .pb(space::SM)
+            .gap(space::SM)
+            .child(segments(
+                "bucket-pages",
+                SHEETS,
+                self.sheet(cx),
+                cx.listener(|this, sheet: &Sheet, window, cx| {
+                    this.show_sheet(*sheet, window, cx);
+                }),
+            ))
             .when(self.sheet(cx) == Sheet::Settings, |row| {
                 row.child(div().flex_1()).child(self.render_change(cx))
             })
@@ -974,22 +970,17 @@ impl StorageView {
 
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let spot = self.spot(cx).clone();
-        let muted = cx.theme().muted_foreground;
         h_flex()
             .key_context("SearchLine")
             .flex_none()
-            .px_3()
-            .pb_2()
-            .gap_2()
-            .child(
-                div().flex_1().min_w_0().max_w(rems(36.)).child(
-                    Input::new(&self.search)
-                        .small()
-                        .cleanable(true)
-                        .aria_label("Search this folder")
-                        .prefix(Icon::new(IconName::Search).small().text_color(muted)),
-                ),
-            )
+            .px(space::MD)
+            .pb(space::SM)
+            .gap(space::SM)
+            .child(div().flex_1().min_w_0().max_w(rems(36.)).child(search_field(
+                &self.search,
+                "Search this folder",
+                cx,
+            )))
             .child(
                 Toggle::new("deep")
                     .small()

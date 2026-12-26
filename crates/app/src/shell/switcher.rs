@@ -3,6 +3,9 @@
 use super::actions::ToggleFavourite;
 use super::view::Shell;
 use crate::state::AppState;
+use crate::ui::controls;
+use crate::ui::dialog::Frame as _;
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::format::shorten_middle;
 use cloud_core::projects::{Listed, Section, id_problem};
@@ -10,12 +13,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, App, Context, Entity, Role, SharedString, Subscription, TestSupportExt as _, Window, div, rems,
-};
+use gpui_kit::{AnyElement, App, Context, Entity, Role, SharedString, Subscription, TestSupportExt as _, Window, div};
 use std::rc::Rc;
 
 pub struct Switcher {
@@ -60,7 +60,7 @@ impl Switcher {
             dialog
                 .close_button(false)
                 .p_0()
-                .w(rems(40.).to_pixels(window.rem_size()))
+                .framed(width::LAYER, window)
                 .content(move |c, _, _| c.child(content.clone()))
         });
     }
@@ -109,7 +109,7 @@ impl Switcher {
             h_flex()
                 .group("project-row")
                 .w_full()
-                .gap_3()
+                .gap(space::MD)
                 .child(
                     Icon::new(IconName::FolderKanban)
                         .small()
@@ -120,17 +120,17 @@ impl Switcher {
                     r.child(
                         div()
                             .flex_none()
-                            .text_sm()
+                            .text_body()
                             .text_color(theme.muted_foreground)
                             .child("Open now"),
                     )
                 })
-                .when(production, |r| r.child(Tag::danger().xsmall().child("PRODUCTION")))
+                .when(production, |r| r.child(controls::production(cx)))
                 .when(name != id, |r| {
                     r.child(
                         div()
                             .flex_none()
-                            .text_sm()
+                            .text_body()
                             .text_color(theme.muted_foreground)
                             .child(shorten_middle(&id, 32)),
                     )
@@ -180,10 +180,10 @@ pub fn projects_note(shell: &Entity<Shell>, cx: &App) -> Option<AnyElement> {
             .role(Role::Status)
             .aria_label(text.clone())
             .w_full()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .text_sm()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::SM)
+            .text_body()
             .border_b_1()
             .border_color(theme.border)
     };
@@ -324,12 +324,12 @@ impl Render for Switcher {
                     .test_support()
                     .role(Role::Note)
                     .aria_label("Enter to open, Cmd+D to add or remove a favourite")
-                    .gap_4()
-                    .px_3()
-                    .py_2()
+                    .gap(space::LG)
+                    .px(space::MD)
+                    .py(space::SM)
                     .border_t_1()
                     .border_color(cx.theme().border)
-                    .text_sm()
+                    .text_body()
                     .text_color(cx.theme().muted_foreground)
                     .child("Enter to open")
                     .child("⌘D to add or remove a favourite")

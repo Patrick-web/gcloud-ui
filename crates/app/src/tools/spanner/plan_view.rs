@@ -1,6 +1,7 @@
 //! How Spanner answers a query, step by step.
 
 use crate::ui::roles::roles;
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::format::{count, duration_ms};
 use cloud_core::spanner::plan::{Plan, Step};
 use gpui_kit::assets::IconName;
@@ -43,10 +44,10 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
     let slowest = plan.slowest().filter(|t| *t > 0.);
     let muted = theme.muted_foreground;
     let heading = h_flex()
-        .px_3()
-        .py_1()
-        .gap_2()
-        .text_xs()
+        .px(space::MD)
+        .py(space::XS)
+        .gap(space::SM)
+        .text_small()
         .text_color(muted)
         .border_b_1()
         .border_color(theme.border)
@@ -65,34 +66,32 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
             .test_support()
             .role(Role::TreeItem)
             .aria_label(spoken(s))
-            .px_3()
-            .py_1()
-            .gap_2()
+            .px(space::MD)
+            .py(space::XS)
+            .gap(space::SM)
             .items_start()
-            .text_sm()
+            .text_body()
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .pl(rems(s.depth.min(20) as f32))
-                    .child(div().font_weight(gpui_kit::FontWeight::MEDIUM).child(s.title.clone()))
+                    .child(div().text_label().child(s.title.clone()))
                     .children(s.warning.map(|w| {
                         h_flex()
-                            .gap_1()
+                            .gap(space::XS)
                             .text_color(theme.warning)
                             .child(Icon::new(IconName::TriangleAlert).xsmall())
                             .child(w)
                     }))
-                    .children(s.details.iter().map(|d| {
-                        div()
-                            .text_xs()
-                            .font_family(theme.mono_font_family.clone())
-                            .text_color(muted)
-                            .child(d.clone())
-                    })),
+                    .children(
+                        s.details
+                            .iter()
+                            .map(|d| div().text_code(cx).text_color(muted).child(d.clone())),
+                    ),
             )
             .when(measured, |row| {
-                row.child(div().w(rems(6.)).flex_none().pt_1p5().children(share.map(|share| {
+                row.child(div().w(rems(6.)).flex_none().pt(space::SM).children(share.map(|share| {
                     div().h_1p5().w_full().rounded_full().bg(theme.muted).child(
                         div()
                             .h_full()
@@ -113,7 +112,7 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
             .test_support()
             .role(Role::Label)
             .aria_label(format!("{name} {value}"))
-            .gap_1()
+            .gap(space::XS)
             .child(div().text_color(muted).child(name.clone()))
             .child(div().font_features(crate::ui::tabular()).child(value.clone()))
     });
@@ -123,18 +122,13 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
             .test_support()
             .role(Role::Note)
             .aria_label(format!("An index could make this faster: {sql}"))
-            .px_3()
-            .py_2()
-            .gap_1()
-            .text_sm()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::XS)
+            .text_body()
             .bg(roles(cx).warning_soft)
             .child("An index could make this faster")
-            .child(
-                div()
-                    .text_xs()
-                    .font_family(theme.mono_font_family.clone())
-                    .child(sql.clone()),
-            )
+            .child(div().text_code(cx).child(sql.clone()))
     });
     v_flex()
         .size_full()
@@ -142,12 +136,12 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
         .when(!plan.totals.is_empty(), |v| {
             v.child(
                 h_flex()
-                    .px_3()
-                    .py_2()
-                    .gap_x_4()
-                    .gap_y_1()
+                    .px(space::MD)
+                    .py(space::SM)
+                    .gap_x(space::LG)
+                    .gap_y(space::XS)
                     .flex_wrap()
-                    .text_sm()
+                    .text_body()
                     .children(totals.collect::<Vec<_>>()),
             )
         })

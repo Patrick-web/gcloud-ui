@@ -2,6 +2,7 @@
 
 use super::catalog::{Catalog, api};
 use crate::load::{self, Load};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::Remote;
 use cloud_core::format::date_time;
@@ -129,24 +130,24 @@ impl Render for Size {
                         false => format!("The newest is from {}. ", date_time(&s.newest, ui::local_offset())),
                     };
                     let muted = cx.theme().muted_foreground;
-                    frame.items_center().justify_center().gap_2().p_4().child(
+                    frame.items_center().justify_center().gap(space::SM).p(space::LG).child(
                         v_flex()
                             .id("folder-size")
                             .test_support()
                             .role(Role::Status)
                             .aria_label(text.clone())
                             .items_center()
-                            .gap_1()
-                            .child(div().text_lg().font_features(ui::tabular()).child(text))
+                            .gap(space::XS)
+                            .child(div().text_section().font_features(ui::tabular()).child(text))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .text_body()
                                     .text_center()
                                     .text_color(muted)
                                     .child(format!("{newest}Older versions are not counted.")),
                             )
                             .child(
-                                div().pt_2().child(
+                                div().pt(space::SM).child(
                                     button("count-size", "Count again")
                                         .on_click(cx.listener(|this, _, _, cx| this.start(cx))),
                                 ),

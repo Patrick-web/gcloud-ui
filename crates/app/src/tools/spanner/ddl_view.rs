@@ -3,6 +3,7 @@
 use super::Common;
 use super::assist::Assist;
 use crate::ui;
+use crate::ui::tokens::space;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Editor, EditorState};
@@ -83,9 +84,9 @@ impl Render for DdlView {
             .size_full()
             .child(
                 h_flex()
-                    .px_3()
-                    .py_2()
-                    .gap_2()
+                    .px(space::MD)
+                    .py(space::SM)
+                    .gap(space::SM)
                     .child(
                         Button::new("find-ddl")
                             .small()

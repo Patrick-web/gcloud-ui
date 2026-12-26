@@ -1,0 +1,568 @@
+//! Every shared component in every state it can have, on one screen (Cmd+K, "Components").
+//!
+//! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
+//! that test fails when a public piece of `ui/` is missing here.
+
+use crate::ui::controls::{Tone, badge, icon_button, line_icon, production, search_field, segments};
+use crate::ui::details::{self, Field, Head, Value};
+use crate::ui::dialog::{self};
+use crate::ui::form::Form;
+use crate::ui::note::Note;
+use crate::ui::page::{Page, Section, Setting};
+use crate::ui::prompt::{self, Confirm};
+use crate::ui::roles::roles;
+use crate::ui::row::{Row, group_heading};
+use crate::ui::tokens::{TextStyle as _, height, space, width};
+use crate::ui::toolbar::{Selection, Toolbar};
+use crate::ui::{self, handler, notice, states};
+use cloud_core::{CloudError, ErrorKind};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Hsla, Rems, Role, SharedString, TestSupportExt as _,
+    Window, div,
+};
+use time::{Duration, OffsetDateTime};
+
+/// Longer than any place it is put in.
+pub const LONG: &str = "a-name-that-somebody-made-far-too-long-for-any-place-in-which-it-could-ever-be-shown-by-a-list-or-a-panel-of-this-app-europe-west1-archive";
+
+pub struct Components {
+    focus: FocusHandle,
+    search: Entity<InputState>,
+    field: Entity<InputState>,
+    way: usize,
+    row: usize,
+    selected: bool,
+    on: bool,
+    /// What the last click did, so that it can be seen, and tested, that each one works.
+    said: SharedString,
+}
+
+impl Components {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
+            field: cx.new(|cx| InputState::new(window, cx).default_value("orders-copy")),
+            way: 0,
+            row: 1,
+            selected: false,
+            on: true,
+            said: "Nothing was clicked yet".into(),
+        }
+    }
+
+    fn say(&mut self, what: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.said = what.into();
+        cx.notify();
+    }
+
+    /// A button that says that it was clicked.
+    fn saying(&self, button: Button, what: &'static str, cx: &mut Context<Self>) -> Button {
+        button.on_click(cx.listener(move |this, _, _, cx| this.say(what, cx)))
+    }
+
+    fn tokens(&self, cx: &App) -> Section {
+        let accent = roles(cx).accent;
+        let bar = move |wide: Rems, high: Rems| div().w(wide).h(high).flex_none().bg(accent);
+        let scale = |name: &'static str, steps: &[(&'static str, Rems)], draw: &dyn Fn(Rems) -> Div| {
+            specimen(name, cx).children(steps.iter().map(|(step, size)| {
+                h_flex()
+                    .gap(space::MD)
+                    .child(div().w(space::XXL * 3.).text_small().child(*step))
+                    .child(
+                        div()
+                            .w(space::XXL * 2.)
+                            .text_small()
+                            .font_features(ui::tabular())
+                            .child(format!("{} px", size.0 * 16.)),
+                    )
+                    .child(draw(*size))
+            }))
+        };
+        let swatch = |name: &'static str, colour: Hsla| {
+            v_flex()
+                .gap(space::XS)
+                .child(
+                    div()
+                        .w(space::XXL * 3.)
+                        .h(space::XXL)
+                        .rounded(cx.theme().radius)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(colour),
+                )
+                .child(div().text_small().child(name))
+        };
+        let (t, r) = (cx.theme(), roles(cx));
+        Section::new("Tokens")
+            .about("What everything below is made of. A view names a token, and never writes a number or a colour.")
+            .child(scale("space", &space::ALL, &|size| bar(size, space::MD)))
+            .child(scale("height", &height::ALL, &|size| bar(space::XL, size)))
+            .child(scale("width", &width::ALL, &|size| bar(size * 0.4, space::SM)))
+            .child(
+                specimen("Text", cx)
+                    .child(div().text_title().child("text_title: Commerce main"))
+                    .child(div().text_section().child("text_section: Backups"))
+                    .child(div().text_heading().child("text_heading: Select what to delete"))
+                    .child(div().text_label().child("text_label: Storage class"))
+                    .child(div().text_body().child("text_body: 1,204 rows, all loaded"))
+                    .child(div().text_small().child("text_small: TIMESTAMP"))
+                    .child(div().text_code(cx).child("text_code: SELECT * FROM Orders")),
+            )
+            .child(
+                specimen("Colours", cx).child(
+                    h_flex()
+                        .flex_wrap()
+                        .gap(space::MD)
+                        .child(swatch("background", t.background))
+                        .child(swatch("card", r.card))
+                        .child(swatch("popover", t.popover))
+                        .child(swatch("hover", t.list_hover))
+                        .child(swatch("chosen", t.list_active))
+                        .child(swatch("foreground", t.foreground))
+                        .child(swatch("muted text", t.muted_foreground))
+                        .child(swatch("quiet", r.quiet))
+                        .child(swatch("accent", r.accent))
+                        .child(swatch("primary", t.primary))
+                        .child(swatch("good", t.success))
+                        .child(swatch("warning", t.warning))
+                        .child(swatch("danger", t.danger))
+                        .child(swatch("danger fill", r.danger_fill)),
+                ),
+            )
+    }
+
+    fn controls(&self, cx: &mut Context<Self>) -> Section {
+        let view = cx.weak_entity();
+        let main = self.saying(Button::new("main").small().primary().label("Upload"), "Upload", cx);
+        let plain = self.saying(Button::new("plain").small().outline().label("Download"), "Download", cx);
+        let delete = self.saying(
+            Button::new("deleting").small().danger().label("Delete 2 files"),
+            "Delete",
+            cx,
+        );
+        let icon = self.saying(icon_button("copying", IconName::Copy, "Copy the address"), "Copied", cx);
+        Section::new("Controls")
+            .about("One filled button on a screen, and it names what it does.")
+            .child(
+                specimen("Buttons", cx).child(
+                    line()
+                        .child(main)
+                        .child(plain)
+                        .child(delete)
+                        .child(icon)
+                        .child(
+                            Button::new("off")
+                                .small()
+                                .outline()
+                                .label("Switched off")
+                                .disabled(true),
+                        )
+                        .child(Button::new("works").small().outline().label("Working").loading(true)),
+                ),
+            )
+            .child(specimen("segments", cx).child(segments(
+                "ways",
+                ["Data", "Schema", "DDL"].into_iter().enumerate(),
+                self.way,
+                move |way, _, cx| {
+                    view.update(cx, |this, cx| {
+                        this.way = *way;
+                        this.say(format!("Way {way}"), cx);
+                    })
+                    .ok();
+                },
+            )))
+            .child(
+                specimen("search_field", cx).child(div().max_w(width::TEXT).child(search_field(
+                    &self.search,
+                    "Search tables",
+                    cx,
+                ))),
+            )
+            .child(
+                specimen("line_icon", cx).child(
+                    h_flex()
+                        .items_start()
+                        .gap(space::SM)
+                        .max_w(width::TEXT)
+                        .text_body()
+                        .child(line_icon(IconName::Info))
+                        .child(
+                            "Stands beside the first line, also when the text goes on for several lines like this one.",
+                        ),
+                ),
+            )
+            .child(
+                specimen("badge", cx).child(
+                    line()
+                        .child(production(cx))
+                        .child(badge(Tone::Warning, "Public", cx))
+                        .child(badge(Tone::Good, "Ready", cx))
+                        .child(badge(Tone::Quiet, "Standard", cx)),
+                ),
+            )
+    }
+
+    fn rows(&self, cx: &mut Context<Self>) -> Section {
+        let keyboard = self.row;
+        let rows = [
+            Row::new("piece-row-0", "Commerce", "Commerce, folder")
+                .icon(IconName::Folder)
+                .open(true)
+                .end("3"),
+            Row::new("piece-row-1", "Orders", "Orders, 1,204 rows")
+                .icon(IconName::Table2)
+                .depth(1)
+                .end("1,204"),
+            Row::new("piece-row-2", LONG, LONG)
+                .icon(IconName::Table2)
+                .depth(1)
+                .end("18"),
+            Row::new(
+                "piece-row-3",
+                "Orders of today",
+                "Orders of today, saved 12 minutes ago",
+            )
+            .icon(IconName::FileCode)
+            .below("SELECT * FROM Orders WHERE CreatedAt > CURRENT_DATE()")
+            .end(icon_button("row-more", IconName::Ellipsis, "More about Orders of today").xsmall()),
+        ];
+        let rows: Vec<_> = rows
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                row.chosen(i == self.row)
+                    .keyboard(i == keyboard)
+                    .draw(cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.row = i;
+                        this.say(format!("Row {i}"), cx);
+                    }))
+            })
+            .collect();
+        Section::new("Rows")
+            .about("Click one: it is chosen, and the ring shows where the keyboard is.")
+            .child(
+                specimen("Row and group_heading", cx).child(
+                    v_flex()
+                        .w_full()
+                        .max_w(width::TEXT)
+                        .child(group_heading("Tables", cx))
+                        .children(rows),
+                ),
+            )
+    }
+
+    fn details(&self, cx: &mut Context<Self>) -> Section {
+        let step = |id, icon, name, cx: &mut Context<Self>| {
+            icon_button(id, icon, name).on_click(cx.listener(move |this, _, _, cx| this.say(name, cx)))
+        };
+        let buttons = [
+            step("piece-before", IconName::ChevronUp, "The row before", cx),
+            step("piece-after", IconName::ChevronDown, "The next row", cx),
+            step("piece-close", IconName::X, "Close the details", cx),
+        ];
+        let copy = icon_button("copy-field", IconName::Copy, "Copy: OrderId").xsmall();
+        Section::new("Details")
+            .about("One row or one file. A field without a value stays in its place.")
+            .child(
+                specimen("Head, group and Field", cx).child(
+                    v_flex()
+                        .w_full()
+                        .max_w(width::PROMPT)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            buttons
+                                .into_iter()
+                                .fold(Head::new("piece-head", LONG).icon(IconName::Table2), Head::button),
+                        )
+                        .child(
+                            Field::new("field-id", "OrderId", Value::text("8c1f2a90"))
+                                .tip("8c1f2a90-44de-4b8c-9d1b-0a6c5e7f3b21")
+                                .kind("STRING(36)")
+                                .end(copy)
+                                .chosen(true)
+                                .keyboard(true)
+                                .draw(cx),
+                        )
+                        .child(
+                            Field::new("field-null", "CancelledAt", Value::Null)
+                                .kind("TIMESTAMP")
+                                .end(icon_button("copy-null", IconName::Copy, "Copy: CancelledAt").xsmall())
+                                .draw(cx),
+                        )
+                        .child(
+                            Field::new("field-empty", "Comment", Value::text(""))
+                                .kind("STRING(MAX)")
+                                .draw(cx),
+                        )
+                        .child(
+                            Field::new("field-long", LONG, Value::text(LONG))
+                                .note("Cut off at 140 letters")
+                                .draw(cx),
+                        )
+                        .child(
+                            Field::new("field-public", "Access", Value::text("Public"))
+                                .tone(Tone::Warning)
+                                .note("Everybody on the internet can open this file")
+                                .draw(cx),
+                        )
+                        .child(details::group("piece-group", "Total", cx))
+                        .child(
+                            Field::new("field-open", "total", Value::text("2 parts"))
+                                .open(true)
+                                .draw(cx),
+                        )
+                        .child(
+                            Field::new("field-part", "currency", Value::Code("\"EUR\"".into()))
+                                .depth(1)
+                                .draw(cx),
+                        ),
+                ),
+            )
+    }
+
+    fn toolbars(&self, cx: &mut Context<Self>) -> Section {
+        let clear = handler(cx, |this: &mut Self, _, cx| {
+            this.selected = false;
+            this.say("Cleared", cx);
+        });
+        let act =
+            |id, name, cx: &mut Context<Self>| self.saying(Button::new(id).small().outline().label(name), name, cx);
+        let selection = Selection::new("2 files selected", clear)
+            .actions([act("piece-copy", "Copy", cx), act("piece-move", "Move", cx)]);
+        let select = Button::new("select-two")
+            .small()
+            .outline()
+            .label("Select two")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.selected = true;
+                this.say("Selected", cx);
+            }));
+        Section::new("Toolbar")
+            .about("Something selected turns the bar into what can be done with it. Nothing below moves.")
+            .child(
+                specimen("Toolbar", cx).child(
+                    Toolbar::new("piece-toolbar")
+                        .left(act("piece-files", "Files", cx))
+                        .left(act("piece-access", "Access", cx))
+                        .right(select)
+                        .selection(self.selected.then_some(selection)),
+                ),
+            )
+    }
+
+    fn notes(&self, cx: &mut Context<Self>) -> Section {
+        let help = self.saying(Button::new("note-help").small().label("Try again"), "Try again", cx);
+        Section::new("Notes")
+            .about("Beside the thing they are about. The words say it too, never the colour alone.")
+            .child(
+                specimen("Note", cx)
+                    .child(Note::new(
+                        "note-quiet",
+                        Tone::Quiet,
+                        "The version from 3 December 2026, 14:05",
+                    ))
+                    .child(
+                        Note::new(
+                            "note-warning",
+                            Tone::Warning,
+                            "Google Cloud had a problem. Showing what was loaded 4 minutes ago.",
+                        )
+                        .role(Role::Status)
+                        .strip()
+                        .button(help),
+                    )
+                    .child(
+                        Note::new(
+                            "note-danger",
+                            Tone::Danger,
+                            "This bucket keeps nothing that is deleted.",
+                        )
+                        .title("These files cannot be restored")
+                        .role(Role::Alert),
+                    ),
+            )
+    }
+
+    fn settings(&self, cx: &mut Context<Self>) -> Section {
+        let switch = Switch::new("piece-switch")
+            .checked(self.on)
+            .accessibility_label("Keep the history")
+            .on_click(cx.listener(|this, on: &bool, _, cx| {
+                this.on = *on;
+                this.say(if *on { "On" } else { "Off" }, cx);
+            }));
+        Section::new("Settings")
+            .about("Page, Section and Setting make up this very screen as well.")
+            .child(Setting::new(
+                "Keep the history",
+                "The last 200 queries of each database stay on this Mac.",
+                switch,
+            ))
+            .child(Setting::new(
+                LONG,
+                "Without room, the control goes below the words.",
+                Button::new("piece-change").small().outline().label("Change…"),
+            ))
+    }
+
+    fn questions(&self, cx: &mut Context<Self>) -> Section {
+        let weak = cx.weak_entity();
+        let after = move |what: &'static str| {
+            let view = weak.clone();
+            move |_: &mut Window, cx: &mut App| {
+                view.update(cx, |this, cx| this.say(what, cx)).ok();
+            }
+        };
+        let (delete, name, form) = (after("Deleted"), after("Renamed"), after("Copied to a table"));
+        let ask = |id, label| Button::new(id).small().outline().label(label);
+        let inside = dialog::body()
+            .child(dialog::field(
+                "Name",
+                Input::new(&self.field).aria_label("Name of the copy"),
+            ))
+            .child(dialog::says(
+                "says-good",
+                Tone::Quiet,
+                "Makes the table orders-copy with 1,204 rows.",
+                cx,
+            ))
+            .child(dialog::says(
+                "says-wrong",
+                Tone::Danger,
+                "A table with this name exists already.",
+                cx,
+            ))
+            .child(dialog::code(
+                "piece-code",
+                "CREATE TABLE OrdersCopy (\n  OrderId STRING(36) NOT NULL,\n) PRIMARY KEY (OrderId)",
+                space::XXL * 4.,
+                cx,
+            ))
+            .child(dialog::buttons(
+                Button::new("piece-cancel").label("Cancel"),
+                [Button::new("piece-go").primary().label("Copy the table").disabled(true)],
+            ));
+        Section::new("Questions")
+            .about("The safe answer has the keyboard. The other one says what it does.")
+            .child(
+                specimen("Confirm, prompt and Form", cx).child(
+                    line()
+                        .child(ask("ask-delete", "Delete…").on_click(move |_, window, cx| {
+                            Confirm::new("Delete 2 files?", "Delete")
+                                .danger()
+                                .warning("They cannot be restored.")
+                                .text("gs://northwind-invoices-eu/2026/05/")
+                                .ask(delete.clone(), window, cx)
+                        }))
+                        .child(ask("ask-name", "Rename…").on_click(move |_, window, cx| {
+                            let done = name.clone();
+                            let give = move |_, window: &mut Window, cx: &mut App| done(window, cx);
+                            prompt::name(
+                                "Rename the query",
+                                "Name",
+                                "Orders of today".into(),
+                                "Rename",
+                                give,
+                                window,
+                                cx,
+                            )
+                        }))
+                        .child(ask("ask-form", "Copy the table…").on_click(move |_, window, cx| {
+                            let done = form.clone();
+                            Form::new("Copy the table", "Copy", |values, _| match values[0].is_empty() {
+                                true => Err("Give the copy a name.".into()),
+                                false => Ok(format!("Makes the table {}.", values[0])),
+                            })
+                            .text("Name", "OrdersCopy")
+                            .ask(move |_, window, cx| done(window, cx), window, cx)
+                        }))
+                        .child(
+                            ask("ask-notice", "Show a message")
+                                .on_click(|_, window, cx| notice::done("Copied the address", window, cx)),
+                        ),
+                ),
+            )
+            .child(specimen("dialog: body, field, says, code and buttons", cx).child(inside.max_w(width::PROMPT)))
+    }
+
+    fn states(&self, cx: &mut Context<Self>) -> Section {
+        let again = handler(cx, |this: &mut Self, _, cx| this.say("Again", cx));
+        let refused = CloudError::new(ErrorKind::Server { status: 503 }, "backend error");
+        let loaded = OffsetDateTime::now_utc() - Duration::minutes(4);
+        let stage = |state: AnyElement| div().w_full().h(space::XXL * 8.).child(state);
+        Section::new("States")
+            .about("What a place shows when it has no data to show.")
+            .child(specimen("loading_rows", cx).child(states::loading_rows("Loading tables", 3)))
+            .child(
+                specimen("empty", cx).child(stage(
+                    states::empty(
+                        "No tables yet",
+                        "Create one with a CREATE TABLE statement in a new query (Cmd+T).",
+                        cx,
+                    )
+                    .into_any_element(),
+                )),
+            )
+            .child(specimen("cancelled", cx).child(stage(states::cancelled(again.clone(), cx).into_any_element())))
+            .child(specimen("error", cx).child(stage(
+                states::error("piece-error", &refused, again.clone(), cx).into_any_element(),
+            )))
+            .child(specimen("stale_bar", cx).children(states::stale_bar("piece-stale", &refused, loaded, again)))
+    }
+}
+
+/// A piece with its name in the code above it.
+fn specimen(name: &'static str, cx: &App) -> Div {
+    v_flex()
+        .w_full()
+        .gap(space::SM)
+        .child(div().text_code(cx).text_color(roles(cx).quiet).child(name))
+}
+
+fn line() -> Div {
+    h_flex().w_full().flex_wrap().gap(space::SM)
+}
+
+impl Focusable for Components {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Components {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().track_focus(&self.focus).key_context("Page").child(
+            Page::new("components", "Components")
+                .about("Every shared piece of the interface, in every state it can have. Try them: nothing here touches Google Cloud.")
+                .button(
+                    div()
+                        .id("piece-says")
+                        .test_support()
+                        .role(Role::Status)
+                        .aria_label(self.said.clone())
+                        .text_body()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(self.said.clone()),
+                )
+                .child(self.tokens(cx))
+                .child(self.controls(cx))
+                .child(self.rows(cx))
+                .child(self.details(cx))
+                .child(self.toolbars(cx))
+                .child(self.notes(cx))
+                .child(self.settings(cx))
+                .child(self.questions(cx))
+                .child(self.states(cx)),
+        )
+    }
+}

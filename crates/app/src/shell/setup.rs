@@ -2,6 +2,7 @@
 
 use super::view::Shell;
 use crate::ui;
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -31,89 +32,94 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
         error.title()
     };
     let check = ui::handler(cx, |shell: &mut Shell, window, cx| shell.check_login(window, cx));
-    v_flex().size_full().items_center().justify_center().p_8().child(
-        v_flex()
-            .id("setup")
-            .test_support()
-            .role(Role::Group)
-            .aria_label(title.clone())
-            .w_full()
-            .max_w(rems(30.))
-            .gap_4()
-            .child(
-                Icon::new(if missing {
-                    IconName::Terminal
-                } else {
-                    IconName::KeyRound
-                })
-                .size_8()
-                .text_color(theme.link),
-            )
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(div().text_xl().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(title))
-                    .child(div().text_color(theme.muted_foreground).child(text)),
-            )
-            .when(!signing_in, |col| {
-                col.child(
-                    h_flex()
-                        .justify_between()
-                        .px_3()
-                        .py_2()
-                        .rounded(theme.radius)
-                        .bg(theme.muted)
-                        .font_family(theme.mono_font_family.clone())
-                        .text_sm()
-                        .child(command)
-                        .child(
-                            Clipboard::new("copy-command")
-                                .value(command)
-                                .accessibility_label("Copy the command"),
-                        ),
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .p(space::XXL)
+        .child(
+            v_flex()
+                .id("setup")
+                .test_support()
+                .role(Role::Group)
+                .aria_label(title.clone())
+                .w_full()
+                .max_w(rems(30.))
+                .gap(space::LG)
+                .child(
+                    Icon::new(if missing {
+                        IconName::Terminal
+                    } else {
+                        IconName::KeyRound
+                    })
+                    .size_8()
+                    .text_color(theme.link),
                 )
-            })
-            .child(h_flex().gap_2().map(|row| {
-                if signing_in {
-                    row.child(
-                        Button::new("cancel-sign-in")
-                            .label("Cancel")
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
+                .child(
+                    v_flex()
+                        .gap(space::XS)
+                        .child(div().text_title().child(title))
+                        .child(div().text_color(theme.muted_foreground).child(text)),
+                )
+                .when(!signing_in, |col| {
+                    col.child(
+                        h_flex()
+                            .justify_between()
+                            .px(space::MD)
+                            .py(space::SM)
+                            .rounded(theme.radius)
+                            .bg(theme.muted)
+                            .font_family(theme.mono_font_family.clone())
+                            .text_body()
+                            .child(command)
+                            .child(
+                                Clipboard::new("copy-command")
+                                    .value(command)
+                                    .accessibility_label("Copy the command"),
+                            ),
                     )
-                    .child(
-                        Button::new("sign-in-again")
-                            .ghost()
-                            .label("Open the browser again")
-                            .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
-                    )
-                } else if missing {
-                    row.child(
-                        Button::new("check-again")
-                            .primary()
-                            .label("Check again")
-                            .on_click(ui::on_click(&check)),
-                    )
-                    .child(
-                        Button::new("other-ways")
-                            .ghost()
-                            .label("Other ways to install")
-                            .icon(IconName::ExternalLink)
-                            .on_click(|_, _, cx| cx.open_url(INSTALL_URL)),
-                    )
-                } else {
-                    row.child(
-                        Button::new("sign-in")
-                            .primary()
-                            .label("Sign in with your browser")
-                            .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
-                    )
-                    .child(
-                        Button::new("check-again")
-                            .ghost()
-                            .label("Check again")
-                            .on_click(ui::on_click(&check)),
-                    )
-                }
-            })),
-    )
+                })
+                .child(h_flex().gap(space::SM).map(|row| {
+                    if signing_in {
+                        row.child(
+                            Button::new("cancel-sign-in")
+                                .label("Cancel")
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
+                        )
+                        .child(
+                            Button::new("sign-in-again")
+                                .ghost()
+                                .label("Open the browser again")
+                                .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
+                        )
+                    } else if missing {
+                        row.child(
+                            Button::new("check-again")
+                                .primary()
+                                .label("Check again")
+                                .on_click(ui::on_click(&check)),
+                        )
+                        .child(
+                            Button::new("other-ways")
+                                .ghost()
+                                .label("Other ways to install")
+                                .icon(IconName::ExternalLink)
+                                .on_click(|_, _, cx| cx.open_url(INSTALL_URL)),
+                        )
+                    } else {
+                        row.child(
+                            Button::new("sign-in")
+                                .primary()
+                                .label("Sign in with your browser")
+                                .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
+                        )
+                        .child(
+                            Button::new("check-again")
+                                .ghost()
+                                .label("Check again")
+                                .on_click(ui::on_click(&check)),
+                        )
+                    }
+                })),
+        )
 }

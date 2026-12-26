@@ -1,0 +1,261 @@
+//! The shared pieces by themselves, on the screen that shows them all.
+mod support;
+
+use fakecloud::PROD;
+use gcloud_ui::shell::components::LONG;
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{Bounds, Pixels, Role, TestAppContext, px, size};
+use support::Ui;
+
+/// The screen, in a window so high that nothing has to be scrolled to.
+fn components(cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = Ui::open(PROD, cx);
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(6000.)));
+    ui.press("cmd-k");
+    ui.input("components");
+    ui.press("enter");
+    ui.until("the screen", |w, _| w.try_find("components").is_some());
+    ui
+}
+
+fn said(ui: &mut Ui) -> String {
+    ui.find("piece-says").unwrap().label().unwrap().to_string()
+}
+
+fn place(ui: &mut Ui, id: &str) -> Bounds<Pixels> {
+    ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds()
+}
+
+/// Nothing sticks out on either side.
+fn holds(ui: &mut Ui, outer: &str, inner: &str) {
+    let (o, i) = (place(ui, outer), place(ui, inner));
+    assert!(
+        i.left() >= o.left() && i.right() <= o.right(),
+        "{inner} {i:?} is not in {outer} {o:?}"
+    );
+    assert!(i.size.width > px(10.), "{inner} has no room left: {i:?}");
+}
+
+#[gpui_kit::test]
+fn the_screen_opens_by_name_and_escape_goes_back(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.press("escape");
+    assert!(ui.find("components").is_none());
+    ui.until_text("Commerce main");
+    ui.press("down");
+    ui.press("cmd-k");
+    ui.input("components");
+    ui.press("enter");
+    assert!(ui.find("components").is_some());
+    // Another tool is another place.
+    ui.press("cmd-2");
+    assert!(ui.find("components").is_none());
+}
+
+#[gpui_kit::test]
+fn every_control_does_what_it_says_once(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for (id, answer) in [
+        ("main", "Upload"),
+        ("plain", "Download"),
+        ("deleting", "Delete"),
+        ("copying", "Copied"),
+        ("piece-before", "The row before"),
+        ("piece-after", "The next row"),
+        ("piece-close", "Close the details"),
+        ("note-help", "Try again"),
+        ("piece-error-action", "Again"),
+        ("load-again", "Again"),
+        ("piece-switch", "Off"),
+        ("piece-row-2", "Row 2"),
+    ] {
+        ui.click(id);
+        assert_eq!(said(&mut ui), answer, "{id}");
+    }
+    ui.click("off");
+    ui.click("works");
+    assert_eq!(said(&mut ui), "Row 2", "a button that is off or at work does nothing");
+}
+
+#[gpui_kit::test]
+fn a_control_works_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for _ in 0..40 {
+        ui.press("tab");
+        if ui.find("copying").unwrap().focused() == Some(true) {
+            break;
+        }
+    }
+    ui.press("enter");
+    assert_eq!(said(&mut ui), "Copied");
+}
+
+#[gpui_kit::test]
+fn a_button_without_words_says_its_name(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert_eq!(ui.find("copying").unwrap().label(), Some("Copy the address"));
+    let names = ui.labels_of(Role::Button);
+    assert!(names.iter().all(|n| !n.is_empty()), "{names:?}");
+}
+
+#[gpui_kit::test]
+fn segments_give_the_value_that_was_chosen(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click_role(Role::Tab, "DDL");
+    assert_eq!(said(&mut ui), "Way 2");
+    ui.click_role(Role::Tab, "Data");
+    assert_eq!(said(&mut ui), "Way 0");
+    let wide = place(&mut ui, "ways").size.width;
+    let tabs = ui.with(|w, _| {
+        let of = |name: &str| w.find_all_by_label(name).first().unwrap().bounds();
+        of("DDL").right() - of("Data").left()
+    });
+    assert!(wide < tabs + px(16.), "as wide as its words: {wide} for {tabs}");
+}
+
+#[gpui_kit::test]
+fn a_row_says_what_it_shows_and_one_is_chosen(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert_eq!(ui.find("piece-row-1").unwrap().label(), Some("Orders, 1,204 rows"));
+    let chosen = |ui: &mut Ui, i: usize| ui.find(&format!("piece-row-{i}")).unwrap().selected();
+    // Chosen without the keyboard, as after a click somewhere else.
+    assert_eq!((chosen(&mut ui, 0), chosen(&mut ui, 1)), (Some(false), Some(true)));
+    let places = |ui: &mut Ui| [0, 1, 3].map(|i| place(ui, &format!("piece-row-{i}")));
+    let before = places(&mut ui);
+    ui.click("piece-row-0");
+    assert_eq!((chosen(&mut ui, 0), chosen(&mut ui, 1)), (Some(true), Some(false)));
+    assert_eq!(places(&mut ui), before, "choosing moves nothing");
+}
+
+#[gpui_kit::test]
+fn a_long_name_pushes_nothing_away_also_when_the_text_is_large(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for large in [false, true] {
+        if large {
+            for _ in 0..8 {
+                ui.press("cmd-=");
+            }
+            assert_eq!(ui.with(|_, cx| cx.theme().font_size), px(24.));
+        }
+        assert_eq!(ui.find("piece-row-2").unwrap().label(), Some(LONG));
+        holds(&mut ui, "components", "piece-row-2");
+        holds(&mut ui, "piece-row-3", "row-more");
+        holds(&mut ui, "field-long", "piece-head");
+        for button in ["piece-before", "piece-after", "piece-close"] {
+            holds(&mut ui, "field-long", button);
+        }
+        holds(&mut ui, "field-id", "copy-field");
+        holds(&mut ui, "Settings", "piece-change");
+        holds(&mut ui, "note-warning", "note-help");
+    }
+}
+
+#[gpui_kit::test]
+fn a_field_tells_nothing_from_no_letters_and_what_is_open(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let label = |ui: &mut Ui, id| ui.find(id).unwrap().label().map(str::to_string);
+    assert_eq!(label(&mut ui, "field-null").as_deref(), Some("CancelledAt: NULL"));
+    assert_eq!(label(&mut ui, "field-empty").as_deref(), Some("Comment: empty text"));
+    assert_eq!(ui.find("field-open").unwrap().expanded(), Some(true));
+    assert_eq!(ui.find("field-id").unwrap().expanded(), None);
+    let starts = |ui: &mut Ui, name: &str| {
+        ui.with(|w, _| {
+            let all = w.find_all_by_label(name);
+            all.iter()
+                .find(|e| e.role() == Some(Role::Label))
+                .unwrap()
+                .bounds()
+                .left()
+        })
+    };
+    let (whole, part) = (starts(&mut ui, "total"), starts(&mut ui, "currency"));
+    assert!(part > whole + px(8.), "a part starts to the right of what holds it");
+}
+
+#[gpui_kit::test]
+fn the_toolbar_turns_into_the_selection_and_nothing_below_moves(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let (bar, below) = (place(&mut ui, "piece-toolbar"), place(&mut ui, "Notes"));
+    ui.click("select-two");
+    assert_eq!(ui.find("selected").unwrap().label(), Some("2 files selected"));
+    assert!(ui.find("piece-files").is_none());
+    assert_eq!((place(&mut ui, "piece-toolbar"), place(&mut ui, "Notes")), (bar, below));
+    ui.click("piece-move");
+    assert_eq!(said(&mut ui), "Move");
+    ui.click("clear-selection");
+    assert_eq!(said(&mut ui), "Cleared");
+    assert!(ui.find("selected").is_none() && ui.find("piece-files").is_some());
+}
+
+#[gpui_kit::test]
+fn a_note_says_its_title_and_how_urgent_it_is(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let danger = ui.find("note-danger").unwrap();
+    assert_eq!(danger.role(), Some(Role::Alert));
+    let words = "These files cannot be restored. This bucket keeps nothing that is deleted.";
+    assert_eq!(danger.label(), Some(words));
+    assert_eq!(ui.find("note-quiet").unwrap().role(), Some(Role::Note));
+}
+
+#[gpui_kit::test]
+fn a_question_starts_on_the_safe_answer_and_says_what_was_chosen(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let quiet = said(&mut ui);
+    ui.click("ask-delete");
+    assert_eq!(ui.find("confirm-cancel").unwrap().focused(), Some(true));
+    ui.press("enter");
+    assert!(ui.find("confirm-cancel").is_none());
+    assert_eq!(said(&mut ui), quiet);
+    ui.click("ask-delete");
+    ui.click("confirm-ok");
+    assert_eq!(said(&mut ui), "Deleted");
+    ui.click("ask-name");
+    ui.press("enter");
+    assert_eq!(said(&mut ui), "Renamed");
+    ui.click("ask-form");
+    ui.press("backspace");
+    ui.press("enter");
+    assert!(ui.find("form-ok").is_some(), "nothing typed is not taken");
+    ui.input("Copy");
+    ui.press("enter");
+    assert_eq!(said(&mut ui), "Copied to a table");
+}
+
+/// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
+#[test]
+fn every_shared_piece_is_on_the_screen() {
+    // Not drawn by itself, or drawn by another piece that is there.
+    const BEHIND: &[&str] = &[
+        "Later",         // part of `Confirm`, needs work that runs
+        "takes_long",    // no drawing
+        "loading",       // `loading_rows` with a Cancel button
+        "error_with",    // `error` with other words
+        "remedy_button", // the button of `error` and `stale_bar`
+        "fold_icon",     // the arrow of `Row` and `Field`
+        "RowIcon",       // what `Row::icon` takes
+        "cancel",        // the button of `Confirm`
+    ];
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let screen = read("shell/components.rs");
+    let words: Vec<&str> = screen.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
+    let mut found = 0;
+    for file in [
+        "controls", "details", "dialog", "form", "note", "page", "prompt", "row", "states", "toolbar",
+    ] {
+        for line in read(&format!("ui/{file}.rs")).lines() {
+            let after = |start: &str| line.strip_prefix(start);
+            let Some(rest) = after("pub fn ").or_else(|| after("pub struct ")) else {
+                continue;
+            };
+            let name = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap();
+            found += 1;
+            assert!(
+                words.contains(&name) || BEHIND.contains(&name),
+                "ui/{file}.rs: {name} is not on the Components screen"
+            );
+        }
+    }
+    assert!(found > 25, "only {found} pieces found");
+}

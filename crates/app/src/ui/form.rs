@@ -1,12 +1,15 @@
 //! A small form in a dialog. What it will do is said while it is filled in, and it only goes on when that is right.
 
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::tokens::{height, width};
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Entity, Role, SharedString, Subscription, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Entity, SharedString, Subscription, Window};
 use std::rc::Rc;
 
 /// The values of the fields, in order.
@@ -120,81 +123,60 @@ impl Form {
             let _keep = events.clone();
             let go = go.clone();
             let result = check(&read(cx), cx);
-            let theme = cx.theme();
+
             let rows = fields.iter().enumerate().map(|(i, f)| {
                 let label = match f {
                     Filled::Text(label, _) | Filled::Choice(label, ..) => *label,
                 };
-                v_flex().gap_1().child(label).child(match f {
-                    Filled::Text(_, input) => Input::new(input).aria_label(label).into_any_element(),
-                    Filled::Choice(_, all, at) => {
-                        let (all, at) = (all.clone(), at.clone());
-                        let value = f.value(cx);
-                        Button::new(("form-choice", i))
-                            .outline()
-                            .label(value.clone())
-                            .accessibility_label(format!("{label}: {value}"))
-                            .dropdown_caret(true)
-                            .dropdown_menu(move |menu, _, cx| {
-                                let chosen = *at.read(cx);
-                                all.iter().enumerate().fold(menu, |menu, (i, name)| {
-                                    let at = at.clone();
-                                    menu.item(PopupMenuItem::new(name.clone()).checked(i == chosen).on_click(
-                                        move |_, window, cx| {
-                                            at.update(cx, |a, _| *a = i);
-                                            window.refresh();
-                                        },
-                                    ))
+                dialog::field(
+                    label,
+                    match f {
+                        Filled::Text(_, input) => Input::new(input).aria_label(label).into_any_element(),
+                        Filled::Choice(_, all, at) => {
+                            let (all, at) = (all.clone(), at.clone());
+                            let value = f.value(cx);
+                            Button::new(("form-choice", i))
+                                .outline()
+                                .label(value.clone())
+                                .accessibility_label(format!("{label}: {value}"))
+                                .dropdown_caret(true)
+                                .dropdown_menu(move |menu, _, cx| {
+                                    let chosen = *at.read(cx);
+                                    all.iter().enumerate().fold(menu, |menu, (i, name)| {
+                                        let at = at.clone();
+                                        menu.item(PopupMenuItem::new(name.clone()).checked(i == chosen).on_click(
+                                            move |_, window, cx| {
+                                                at.update(cx, |a, _| *a = i);
+                                                window.refresh();
+                                            },
+                                        ))
+                                    })
                                 })
-                            })
-                            .into_any_element()
-                    }
-                })
-            });
-            let (text, colour) = match &result {
-                Ok(text) => (text.clone(), theme.muted_foreground),
-                Err(text) => (text.clone(), theme.danger),
-            };
-            dialog
-                .title(title.clone())
-                // The kit would close on Enter, also when something is wrong.
-                .on_ok(|_, _, _| false)
-                .w(rems(32.).to_pixels(window.rem_size()))
-                .child(
-                    v_flex()
-                        .gap_3()
-                        .pt_2()
-                        .pb_4()
-                        .text_sm()
-                        .children(rows)
-                        .child(
-                            div()
-                                .id("form-says")
-                                .test_support()
-                                .role(Role::Status)
-                                .aria_label(text.clone())
-                                .min_h_10()
-                                .text_color(colour)
-                                .child(text),
-                        )
-                        .child(
-                            h_flex()
-                                .justify_end()
-                                .gap_2()
-                                .child(
-                                    Button::new("form-cancel")
-                                        .label("Cancel")
-                                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                                )
-                                .child(
-                                    Button::new("form-ok")
-                                        .primary()
-                                        .label(action)
-                                        .disabled(result.is_err())
-                                        .on_click(move |_, window, cx| go(window, cx)),
-                                ),
-                        ),
+                                .into_any_element()
+                        }
+                    },
                 )
+            });
+            let (text, tone) = match &result {
+                Ok(text) => (text.clone(), Tone::Quiet),
+                Err(text) => (text.clone(), Tone::Danger),
+            };
+            dialog.title(title.clone()).framed(width::DIALOG, window).child(
+                dialog::body()
+                    .children(rows)
+                    .child(
+                        // Two lines, so that the buttons stay where they are when it changes.
+                        dialog::says("form-says", tone, text, cx).min_h(height::TALL_ROW),
+                    )
+                    .child(dialog::buttons(
+                        dialog::cancel("form-cancel"),
+                        [Button::new("form-ok")
+                            .primary()
+                            .label(action)
+                            .disabled(result.is_err())
+                            .on_click(move |_, window, cx| go(window, cx))],
+                    )),
+            )
         });
         if let Some(input) = first {
             input.update(cx, |s, cx| {

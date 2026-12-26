@@ -743,6 +743,26 @@ fn gcloud_with_slow_login(dir: &Path, state: &str) -> PathBuf {
     path
 }
 
+/// The login is checked at every start, and one types faster than that.
+#[gpui_kit::test]
+fn what_opens_after_the_login_check_leaves_the_keyboard_to_the_palette(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "in");
+    let script = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, script.replacen('\n', "\nsleep 0.5\n", 1)).unwrap();
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    assert!(!ui.shows("Commerce main"), "the palette was open first");
+    ui.until_text("Commerce main, instance");
+    ui.input("switch project");
+    assert!(ui.shows("Switch project"));
+    assert!(!ui.shows("No database matches"), "the words went into the page behind"); // Without the palette, the keys go to the page that came meanwhile. The first Escape takes the words away.
+    ui.press("escape");
+    ui.press("escape");
+    ui.input("zzzz");
+    ui.until_text("No database matches");
+}
+
 #[gpui_kit::test]
 fn enter_twice_never_switches_editing_on(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);

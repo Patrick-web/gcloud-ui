@@ -1131,8 +1131,16 @@ fn a_filter_takes_a_list_of_values(cx: &mut TestAppContext) {
     add_filter(&mut ui, "Status", "is one of", "NEW, LATE");
     ui.press("enter");
     ui.until_text("WHERE Status IN UNNEST(['NEW', 'LATE'])");
-    ui.until_text("rows loaded");
-    let seen = column(&mut ui, "Status");
+    // The rows of before stay in view until the new ones are there.
+    let mut seen = vec![];
+    for _ in 0..500 {
+        seen = column(&mut ui, "Status");
+        if !seen.contains(&"PAID".to_string()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(["NEW", "LATE"].iter().all(|s| seen.iter().any(|v| v == s)), "{seen:?}");
     assert!(seen.iter().all(|s| s == "NEW" || s == "LATE"), "{seen:?}");
 }
 
@@ -3556,7 +3564,7 @@ fn a_list_that_was_undone_runs_from_the_first_change(cx: &mut TestAppContext) {
     ui.click("query-error-action");
     ui.until("the change", |w, _| w.try_find("commit").is_some());
     ui.until("the rest", |w, _| w.try_find("query-error").is_none());
-    assert!(ui.shows("1 row in Orders"));
+    ui.until_text("1 row in Orders");
 }
 
 #[gpui_kit::test]

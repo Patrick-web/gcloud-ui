@@ -5,16 +5,16 @@ use super::switcher::projects_note;
 use super::view::Shell;
 use crate::state::PaletteEntry;
 use crate::tools::TOOLS;
+use crate::ui::controls;
+use crate::ui::dialog::Frame as _;
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::fuzzy;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, App, Context, Entity, Keystroke, Role, Subscription, TestSupportExt as _, Window, div, rems,
-};
+use gpui_kit::{AnyElement, App, Context, Entity, Keystroke, Role, Subscription, TestSupportExt as _, Window, div};
 use std::collections::HashMap;
 
 /// More rows than this are slower to read than another letter is to type.
@@ -75,7 +75,7 @@ impl Palette {
             dialog
                 .close_button(false)
                 .p_0()
-                .w(rems(42.5).to_pixels(window.rem_size()))
+                .framed(width::LAYER, window)
                 .content(move |c, _, _| c.child(content.clone()))
         });
     }
@@ -144,9 +144,9 @@ impl Render for Palette {
                     .test_support()
                     .role(Role::Status)
                     .aria_label(gap.clone())
-                    .px_3()
-                    .py_2()
-                    .text_sm()
+                    .px(space::MD)
+                    .py(space::SM)
+                    .text_body()
                     .text_color(theme.muted_foreground)
                     .border_b_1()
                     .border_color(theme.border)
@@ -191,15 +191,15 @@ impl Render for Palette {
                 CommandItem::new().label(described(&e)).child(move |_, cx| {
                     h_flex()
                         .w_full()
-                        .gap_3()
+                        .gap(space::MD)
                         .child(Icon::new(e.icon).small().text_color(cx.theme().muted_foreground))
                         .child(div().flex_1().min_w_0().truncate().child(e.label.clone()))
-                        .when(e.production, |r| r.child(Tag::danger().xsmall().child("PRODUCTION")))
+                        .when(e.production, |r| r.child(controls::production(cx)))
                         .child(
                             div()
                                 .max_w_72()
                                 .truncate()
-                                .text_sm()
+                                .text_body()
                                 .text_color(cx.theme().muted_foreground)
                                 .child(e.detail.clone()),
                         )

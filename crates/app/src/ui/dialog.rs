@@ -1,0 +1,92 @@
+//! The inside of every question and form that lies over the page.
+
+use crate::ui::controls::Tone;
+use crate::ui::tokens::{TextStyle as _, space};
+use gpui_kit::base::ObservedElement;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::dialog::Dialog;
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Div, Rems, Role, SharedString, Stateful, TestSupportExt as _, Window, div};
+
+pub trait Frame: Sized {
+    /// A dialog of ours: one of the widths in `tokens::width`, or what the window has room for, and
+    /// Enter does nothing by itself.
+    /// The toolkit would close on Enter, also when something is missing or wrong.
+    fn framed(self, width: Rems, window: &Window) -> Self;
+}
+
+impl Frame for Dialog {
+    fn framed(self, width: Rems, window: &Window) -> Self {
+        let rem = window.rem_size();
+        let room = window.viewport_size().width - space::XXL.to_pixels(rem);
+        self.on_ok(|_, _, _| false).w(width.to_pixels(rem).min(room))
+    }
+}
+
+/// Everything below the title.
+pub fn body() -> Div {
+    v_flex().w_full().pt(space::SM).pb(space::LG).gap(space::MD).text_body()
+}
+
+/// The last line: the way back first, then what goes on.
+pub fn buttons(back: Button, on: impl IntoIterator<Item = impl IntoElement>) -> Div {
+    h_flex()
+        .w_full()
+        .flex_wrap()
+        .justify_end()
+        .pt(space::XS)
+        .gap(space::SM)
+        .child(back)
+        .children(on)
+}
+
+/// Closes without doing anything.
+pub fn cancel(id: &'static str) -> Button {
+    Button::new(id)
+        .label("Cancel")
+        .on_click(|_, window, cx| window.close_dialog(cx))
+}
+
+/// A name above what is filled in.
+pub fn field(name: impl Into<SharedString>, control: impl IntoElement) -> Div {
+    v_flex()
+        .w_full()
+        .gap(space::XS)
+        .child(div().text_label().child(name.into()))
+        .child(control)
+}
+
+/// What the form will do, or what is wrong with it. It changes while one types.
+pub fn says(id: &'static str, tone: Tone, text: impl Into<SharedString>, cx: &App) -> ObservedElement<Stateful<Div>> {
+    let text: SharedString = text.into();
+    div()
+        .id(id)
+        .test_support()
+        .role(match tone {
+            Tone::Danger | Tone::Warning => Role::Alert,
+            _ => Role::Status,
+        })
+        .aria_label(text.clone())
+        .w_full()
+        .text_color(tone.text(cx))
+        .child(text)
+}
+
+/// Exactly what will run or was made. It scrolls when it is long, so the buttons stay in sight.
+pub fn code(id: &'static str, text: impl Into<SharedString>, most: Rems, cx: &App) -> ObservedElement<Stateful<Div>> {
+    let text: SharedString = text.into();
+    div()
+        .id(id)
+        .test_support()
+        .role(Role::Code)
+        .aria_label(text.clone())
+        .w_full()
+        .max_h(most)
+        .overflow_y_scroll()
+        .p(space::MD)
+        .rounded(cx.theme().radius)
+        .bg(cx.theme().muted)
+        .text_code(cx)
+        .child(text)
+}

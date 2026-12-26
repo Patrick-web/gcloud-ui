@@ -8,6 +8,10 @@ use super::transfers::{Order, Transfers};
 use super::upload::some_names;
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::note::Note;
+use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::format::count;
 use cloud_core::storage::place::{below, leaf, parent};
 use cloud_core::storage::{Bucket, CLASSES, Object, words};
@@ -16,13 +20,12 @@ use cloud_gcp::StorageApi;
 use cloud_gcp::storage::jobs::{Meter, Work, everything};
 use cloud_gcp::storage::{At, Listing, Show, Target};
 use gpui_kit::Focusable as _;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, rems,
@@ -302,15 +305,9 @@ impl Ask {
         let focus = entity.read(cx).focus_target(cx);
         let shown = entity.clone();
         window.open_dialog(cx, move |dialog, window, _| {
-            let rem = window.rem_size();
-            let width = (window.viewport_size().width - rems(2.).to_pixels(rem))
-                .min(rems(36.).to_pixels(rem))
-                .max(rems(20.).to_pixels(rem));
             dialog
                 .title(title.clone())
-                // Enter must never confirm while counting or when invalid.
-                .on_ok(|_, _, _| false)
-                .w(width)
+                .framed(width::DIALOG, window)
                 .child(shown.clone())
         });
         match focus {
@@ -770,7 +767,7 @@ impl Ask {
                     .test_support()
                     .role(Role::Status)
                     .aria_label(text.clone())
-                    .gap_2()
+                    .gap(space::SM)
                     .text_color(theme.muted_foreground)
                     .child(Spinner::new().small())
                     .child(text)
@@ -793,7 +790,7 @@ impl Ask {
                     .test_support()
                     .role(Role::Status)
                     .aria_label(text.clone())
-                    .font_weight(gpui_kit::FontWeight::MEDIUM)
+                    .text_label()
                     .font_features(ui::tabular())
                     .child(text)
                     .into_any_element()
@@ -806,7 +803,7 @@ impl Ask {
                     .role(Role::Alert)
                     .aria_label(text.clone())
                     .items_start()
-                    .gap_2()
+                    .gap(space::SM)
                     .child(div().flex_1().min_w_0().text_color(theme.danger).child(text))
                     .child(
                         Button::new("ask-retry")
@@ -837,7 +834,7 @@ impl Ask {
                 let entity = cx.entity();
                 Some(
                     v_flex()
-                        .gap_1p5()
+                        .gap(space::SM)
                         .child(
                             h_flex()
                                 .justify_between()
@@ -875,13 +872,7 @@ impl Ask {
             }
             Kind::Rename => {
                 let input = self.input.as_ref()?;
-                Some(
-                    v_flex()
-                        .gap_1()
-                        .child("New name")
-                        .child(Input::new(input).aria_label("New name"))
-                        .into_any_element(),
-                )
+                Some(dialog::field("New name", Input::new(input).aria_label("New name")).into_any_element())
             }
             Kind::Class => {
                 let entity = cx.entity();
@@ -889,7 +880,7 @@ impl Ask {
                 let label = words::class(&chosen);
                 Some(
                     v_flex()
-                        .gap_1p5()
+                        .gap(space::SM)
                         .child("Storage class")
                         .child(
                             Button::new("ask-class")
@@ -935,91 +926,28 @@ impl Ask {
         let counted = !matches!(self.counting, Counting::Failed(_));
         if let Some(Some(says)) = self.around.get(&self.target_value(cx)) {
             out.push(
-                h_flex()
-                    .id("ask-around")
-                    .test_support()
+                Note::new("ask-around", Tone::Warning, says.clone())
                     .role(Role::Alert)
-                    .aria_label(says.clone())
-                    .items_start()
-                    .gap_2()
-                    .child(
-                        div()
-                            .pt_0p5()
-                            .child(Icon::new(IconName::TriangleAlert).small().text_color(theme.warning)),
-                    )
-                    .child(div().flex_1().min_w_0().child(says.clone()))
                     .into_any_element(),
             );
         }
         if self.kind == Kind::Delete && counted {
             if let Some(bucket) = &self.bucket {
-                let is_final = words::is_final(Some(bucket));
-                out.push(
-                    h_flex()
-                        .id(if is_final { "ask-warning" } else { "ask-after" })
-                        .test_support()
-                        .role(Role::Paragraph)
-                        .aria_label(words::after_delete(bucket))
-                        .items_start()
-                        .gap_2()
-                        .when(is_final, |row| {
-                            let icon = Icon::new(IconName::TriangleAlert).small().text_color(theme.danger);
-                            row.font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(div().pt_0p5().child(icon))
-                        })
-                        .child(div().flex_1().min_w_0().child(words::after_delete(bucket)))
-                        .into_any_element(),
-                );
+                out.push(match words::is_final(Some(bucket)) {
+                    true => Note::new("ask-warning", Tone::Danger, words::after_delete(bucket)).into_any_element(),
+                    false => dialog::says("ask-after", Tone::Quiet, words::after_delete(bucket), cx).into_any_element(),
+                });
             }
             if let Some(text) = self.held.clone() {
-                out.push(
-                    h_flex()
-                        .id("ask-held")
-                        .test_support()
-                        .role(Role::Note)
-                        .aria_label(text.clone())
-                        .items_start()
-                        .gap_2()
-                        .child(
-                            div()
-                                .pt_0p5()
-                                .child(Icon::new(IconName::TriangleAlert).small().text_color(theme.warning)),
-                        )
-                        .child(div().flex_1().min_w_0().child(text))
-                        .into_any_element(),
-                );
+                out.push(Note::new("ask-held", Tone::Warning, text).into_any_element());
             }
         }
         match &self.says {
-            Some(Ok(says)) => out.push(
-                div()
-                    .id("ask-says")
-                    .test_support()
-                    .role(Role::Code)
-                    .aria_label(says.lines.clone())
-                    .max_h(rems(12.5))
-                    .overflow_y_scroll()
-                    .p_2p5()
-                    .rounded(theme.radius)
-                    .bg(theme.muted)
-                    .font_family(theme.mono_font_family.clone())
-                    .text_xs()
-                    .child(says.lines.clone())
-                    .into_any_element(),
-            ),
-            Some(Err(why)) => out.push(
-                div()
-                    .id("ask-says")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(why.clone())
-                    .text_color(match self.touched {
-                        true => theme.danger,
-                        false => theme.muted_foreground,
-                    })
-                    .child(why.clone())
-                    .into_any_element(),
-            ),
+            Some(Ok(says)) => out.push(dialog::code("ask-says", says.lines.clone(), rems(12.5), cx).into_any_element()),
+            Some(Err(why)) => {
+                let tone = if self.touched { Tone::Danger } else { Tone::Quiet };
+                out.push(dialog::says("ask-says", tone, why.clone(), cx).into_any_element())
+            }
             None => {}
         }
         if matches!(self.kind, Kind::Copy | Kind::Move | Kind::Rename) {
@@ -1044,7 +972,7 @@ impl Ask {
                 v_flex()
                     .id("ask-typed")
                     .test_support()
-                    .gap_1()
+                    .gap(space::XS)
                     .child(label.clone())
                     .child(Input::new(input).aria_label(label))
                     .into_any_element(),
@@ -1098,33 +1026,18 @@ impl Render for Ask {
         let controls = self.render_controls(cx);
         let notes = self.render_notes(cx);
         let danger = self.kind == Kind::Delete;
-        v_flex()
-            .gap_3()
-            .pt_2()
-            .pb_4()
-            .text_sm()
+        dialog::body()
             .child(self.render_count(cx))
             .children(controls)
             .children(notes)
-            .child(
-                h_flex()
-                    .pt_1()
-                    .justify_end()
-                    .gap_2()
-                    .child(
-                        Button::new("ask-cancel")
-                            .label("Cancel")
-                            .track_focus(&self.cancel_focus)
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("ask-ok")
-                            .map(|b| if danger { b.danger() } else { b.primary() })
-                            .label(self.kind.action())
-                            .disabled(!ready)
-                            .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
-                    ),
-            )
+            .child(dialog::buttons(
+                dialog::cancel("ask-cancel").track_focus(&self.cancel_focus),
+                [Button::new("ask-ok")
+                    .map(|b| if danger { b.danger() } else { b.primary() })
+                    .label(self.kind.action())
+                    .disabled(!ready)
+                    .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))],
+            ))
     }
 }
 

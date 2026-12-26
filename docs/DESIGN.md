@@ -51,6 +51,33 @@ Width follows the content: about 760px for settings, 1240px for lists, everythin
 6. It has tests of its own: what it says to a screen reader, what a click and a key do, and that long text doesn't push anything away.
 7. It stands on the **Components screen** of the app (Cmd+K, "Components"), in all those states. A test fails when one is missing there.
 
+### Tokens
+
+Nothing is measured by hand (the user's decision). A view says what a distance is for, and `crates/app/src/ui/tokens.rs` says how big that is. There are three layers:
+
+| Layer | What | Example |
+|---|---|---|
+| Scale | The only sizes that exist | `space` has seven steps: 2, 4, 8, 12, 16, 24, 32 |
+| Purpose | What repeats has a height or a width of its own | `height::ROW`, `width::DIALOG` |
+| Style | Size and weight of a text always go together | `.text_heading()`, `.text_small()` |
+
+| Step | px | For |
+|---|---|---|
+| `space::XXS` | 2 | moving an icon onto the line of its text |
+| `space::XS` | 4 | inside one control |
+| `space::SM` | 8 | between controls that belong together |
+| `space::MD` | 12 | within one group; from the edge of a panel |
+| `space::LG` | 16 | between groups |
+| `space::XL` | 24 | between sections; from the edge of a page |
+| `space::XXL` | 32 | around something that stands alone |
+
+1. The closer two things belong together, the smaller the step.
+2. Padding belongs to the component. The gap between components belongs to what holds them.
+3. All are in rem, so they follow Cmd + and Cmd -. The toolkit's own `spacing_tokens` are fixed pixels, so we don't use them.
+4. Corners come from the theme (`radius`, `radius_lg`), colours from the theme and `ui::roles`.
+5. A size that only one place needs, such as the width of one column, is a named constant at the top of that file.
+6. `reuse.rs` fails when a view writes `.px_3()`, `.text_sm()`, a weight or a colour of its own.
+
 ## 2. Showing the details of one thing
 
 - Name on the left with its type below, value on the right, a thin line between fields.

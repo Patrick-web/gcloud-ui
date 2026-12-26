@@ -21,7 +21,7 @@ if ! cargo test -p gcloud-ui --no-run >target/test-build.log 2>&1; then
   echo "exit 1 (does not build)"
   exit 1
 fi
-parts=(spanner storage "shell --test quiet" lib)
+parts=(spanner storage "shell --test quiet --test components --test reuse" lib)
 pids=()
 for p in $parts; do
   if [ "$p" = lib ]; then args=(--lib); else args=(--test ${=p}); fi

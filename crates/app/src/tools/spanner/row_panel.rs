@@ -2,22 +2,25 @@
 
 use super::actions::{CopyValue, CursorDown, CursorUp, FoldCursor, NextRow, PreviousRow, Stop, UnfoldCursor};
 use crate::ui;
-use crate::ui::roles::roles;
+use crate::ui::controls::{icon_button, search_field};
+use crate::ui::details::{self, Head};
+use crate::ui::tokens::space;
+use cloud_core::format::plural;
 use cloud_core::spanner::cell::{Field, Line, lines};
 use cloud_core::spanner::filter::{Filter, Op, json_path, ops_for};
 use cloud_core::spanner::proto::Types;
 use cloud_core::spanner::value::{Shown, Type, Zone, literal, plain};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, ClickEvent, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
     ListState, Pixels, Point, Role, SharedString, Subscription, TestSupportExt as _, Window, anchored, deferred, div,
-    list, px, relative, rems,
+    list, px,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -269,7 +272,6 @@ impl RowPanel {
     }
 
     fn render_line(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let theme = cx.theme();
         let (Some(line), Some(c)) = (self.lines.get(index), self.content.as_ref()) else {
             return div().into_any_element();
         };
@@ -280,130 +282,59 @@ impl RowPanel {
             .flatten()
             .filter(|_| line.path.is_empty());
         let at_cursor = self.cursor == Some(index);
-        let has_keyboard = self.focus.is_focused(window);
-        let shown = match &line.shown {
-            Shown::Null => "NULL".to_string(),
-            Shown::Empty => "empty text".to_string(),
-            Shown::Text(t) => t.clone(),
-        };
-        let quiet = matches!(line.shown, Shown::Null | Shown::Empty);
-        // A part inside a tree is code; the values of plain columns are text.
-        let code = line.parts.is_some() || !line.path.is_empty();
         let place = line.path.iter().map(String::as_str).collect::<Vec<_>>().join(".");
         let name = c.fields[line.column].name.clone();
         let id = match place.is_empty() {
             true => format!("value-{name}"),
             false => format!("value-{name}.{place}"),
         };
-        let label = match line.parts {
-            Some(n) => format!(
-                "{}, {}",
-                line.name,
-                cloud_core::format::plural(n as i128, "part", "parts")
-            ),
-            None => format!("{}: {shown}", line.name),
+        let parts = line.parts.map(|n| plural(n as i128, "part", "parts"));
+        let value = match &line.shown {
+            Shown::Null => details::Value::Null,
+            Shown::Empty => details::Value::Empty,
+            // What is in it stands below.
+            Shown::Text(_) if line.open && parts.is_some() => details::Value::text(parts.clone().unwrap_or_default()),
+            // A part inside a tree is code; the values of plain columns are text.
+            Shown::Text(t) if parts.is_some() || !line.path.is_empty() => details::Value::Code(t.clone().into()),
+            Shown::Text(t) => details::Value::text(t.clone()),
         };
-        let view = cx.entity();
-        let column = name.clone();
-        h_flex()
-            .id(ui::id(id))
-            .test_support()
+        let mut field = details::Field::new(id, line.name.clone(), value)
             .role(Role::TreeItem)
-            .aria_label(label)
-            .aria_selected(at_cursor)
-            .when(line.parts.is_some(), |r| r.aria_expanded(line.open))
-            .items_start()
-            .w_full()
-            .px_3()
-            .py_1()
-            .gap_2()
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .hover(|s| s.bg(theme.list_hover))
-            .when(at_cursor, |r| r.bg(theme.list_active))
-            .when(at_cursor && has_keyboard, |r| r.border_color(theme.ring))
-            .child(
-                h_flex()
-                    .w(relative(0.4))
-                    .flex_none()
-                    .items_start()
-                    .gap_1()
-                    .pl(rems(0.9 * line.path.len().min(8) as f32))
-                    .child(match line.parts {
-                        Some(_) => Icon::new(if line.open {
-                            IconName::ChevronDown
-                        } else {
-                            IconName::ChevronRight
-                        })
-                        .xsmall()
-                        .mt_1()
-                        .text_color(theme.muted_foreground)
-                        .into_any_element(),
-                        None => div().w_3().flex_none().into_any_element(),
-                    })
-                    .child(
-                        v_flex()
-                            .min_w_0()
-                            .flex_1()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .when(line.path.is_empty(), |n| n.font_weight(gpui_kit::FontWeight::MEDIUM))
-                                    .when(!line.path.is_empty(), |n| n.text_color(theme.muted_foreground))
-                                    .child(line.name.clone()),
-                            )
-                            .children(line.kind.as_ref().map(|k| {
-                                div()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child(k.clone())
-                            })),
-                    ),
-            )
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .text_sm()
-                    .child(
-                        div()
-                            .w_full()
-                            .when(quiet, |v| v.italic().text_color(roles(cx).quiet))
-                            .when(code && !quiet, |v| {
-                                v.font_family(theme.mono_font_family.clone()).text_xs()
-                            })
-                            .map(|v| match (line.parts, line.open) {
-                                (Some(n), true) => v
-                                    .text_color(theme.muted_foreground)
-                                    .child(cloud_core::format::plural(n as i128, "part", "parts")),
-                                (Some(_), false) => v.truncate().child(shown.clone()),
-                                _ => v.child(shown.clone()),
-                            }),
-                    )
-                    .children(line.note.clone().map(|n| {
-                        div()
-                            .id(ui::id(format!("note-{name}")))
-                            .test_support()
-                            .aria_label(n.clone())
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(n)
+            .depth(line.path.len())
+            .chosen(at_cursor)
+            .keyboard(at_cursor && self.focus.is_focused(window));
+        if let Some(parts) = parts {
+            field = field.spoken(format!("{}, {parts}", line.name)).open(line.open);
+        }
+        if let Some(kind) = &line.kind {
+            field = field.kind(kind.clone());
+        }
+        if line.note.is_some() || link.is_some() {
+            let note = line.note.clone().map(|n| {
+                div()
+                    .id(ui::id(format!("note-{name}")))
+                    .test_support()
+                    .aria_label(n.clone())
+                    .child(n)
+            });
+            let column = name.clone();
+            let open = link.map(|table| {
+                Button::new(ui::id(format!("open-{name}")))
+                    .xsmall()
+                    .outline()
+                    .icon(IconName::Link)
+                    .label(format!("Open in {table}"))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(PanelEvent::Open(column.clone()))
                     }))
-                    .children(link.map(|table| {
-                        h_flex().pt_0p5().child(
-                            Button::new(ui::id(format!("open-{name}")))
-                                .xsmall()
-                                .outline()
-                                .icon(IconName::Link)
-                                .label(format!("Open in {table}"))
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.stop_propagation();
-                                    cx.emit(PanelEvent::Open(column.clone()))
-                                })),
-                        )
-                    })),
-            )
+            });
+            let below = v_flex().items_start().pt(space::XXS).gap(space::XS);
+            field = field.note(below.children(note).children(open));
+        }
+        let view = cx.entity();
+        field
+            .draw(cx)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.cursor = Some(index);
                 this.focus.focus(window, cx);
@@ -427,9 +358,7 @@ impl Render for RowPanel {
             Some(c) => format!("Row {}", cloud_core::format::count(c.row as i128 + 1)).into(),
             None => "No row selected".into(),
         };
-        let button = |id: &'static str, icon, label: &'static str| {
-            Button::new(id).ghost().small().icon(icon).accessibility_label(label)
-        };
+
         let nothing = self.lines.is_empty() && self.content.is_some();
         v_flex()
             .id("row-panel")
@@ -462,45 +391,28 @@ impl Render for RowPanel {
                 }
             }))
             .child(
-                h_flex()
-                    .px_3()
-                    .pt_2()
-                    .gap_1()
-                    .child(
-                        div()
-                            .id("row-title")
-                            .test_support()
-                            .role(Role::Heading)
-                            .aria_label(title.clone())
-                            .flex_1()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .child(
-                        button("previous-row", IconName::ChevronUp, "The row before")
+                Head::new("row-title", title)
+                    .button(
+                        icon_button("previous-row", IconName::ChevronUp, "The row before")
                             .tooltip("The row before (⌥↑)")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(-1)))),
                     )
-                    .child(
-                        button("next-row", IconName::ChevronDown, "The next row")
+                    .button(
+                        icon_button("next-row", IconName::ChevronDown, "The next row")
                             .tooltip("The next row (⌥↓)")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(1)))),
                     )
-                    .child(
-                        button("close-row", IconName::X, "Close the row panel")
+                    .button(
+                        icon_button("close-row", IconName::X, "Close the row panel")
                             .tooltip("Close (Esc)")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Close))),
                     ),
             )
             .child(
-                div().px_3().py_2().child(
-                    Input::new(&self.search)
-                        .id("row-search")
-                        .small()
-                        .cleanable(true)
-                        .aria_label("Find a column or a value")
-                        .prefix(Icon::new(IconName::Search).small()),
-                ),
+                div()
+                    .px(space::MD)
+                    .py(space::SM)
+                    .child(search_field(&self.search, "Find a column or a value", cx).id("row-search")),
             )
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 if nothing {

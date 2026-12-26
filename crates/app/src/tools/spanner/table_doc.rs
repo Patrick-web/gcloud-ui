@@ -11,6 +11,8 @@ use super::schema_view::SchemaView;
 use super::state::{Doc, Look};
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
+use crate::ui::controls::segments;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::format::{count, duration_ms, plural};
 use cloud_core::spanner::filter::{Bound, Filter, condition, ops_for};
@@ -23,7 +25,6 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -496,9 +497,9 @@ impl TableDoc {
         let theme = cx.theme();
         Some(
             h_flex()
-                .px_3()
-                .py_1()
-                .gap_1()
+                .px(space::MD)
+                .py(space::XS)
+                .gap(space::XS)
                 .bg(theme.muted)
                 .child(
                     div()
@@ -509,8 +510,7 @@ impl TableDoc {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .font_family(theme.mono_font_family.clone())
-                        .text_xs()
+                        .text_code(cx)
                         .text_color(theme.muted_foreground)
                         .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx))
                         .child(short),
@@ -556,8 +556,8 @@ impl TableDoc {
             .h_6()
             .max_w_full()
             .min_w_0()
-            .pl_1p5()
-            .gap_1()
+            .pl(space::SM)
+            .gap(space::XS)
             .rounded(theme.radius)
             .border_1()
             .border_color(if wrong.is_some() { theme.danger } else { theme.border })
@@ -595,14 +595,11 @@ impl TableDoc {
     }
 
     fn render_looks(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let at = LOOKS.iter().position(|l| l.0 == self.look).unwrap_or(0);
-        div().id("looks").test_support().child(
-            TabBar::new("look-tabs")
-                .segmented()
-                .small()
-                .selected_index(at)
-                .children(LOOKS.map(|(_, name)| Tab::new().px_3().label(name).aria_label(name)))
-                .on_click(cx.listener(|this, i: &usize, window, cx| this.show(LOOKS[*i].0, window, cx))),
+        segments(
+            "looks",
+            LOOKS,
+            self.look,
+            cx.listener(|this, look: &Look, window, cx| this.show(*look, window, cx)),
         )
     }
 
@@ -633,7 +630,7 @@ impl TableDoc {
                 let bar = value
                     .error()
                     .zip(at)
-                    .and_then(|(e, at)| states::stale_bar("ddl-stale", e, at, again, cx));
+                    .and_then(|(e, at)| states::stale_bar("ddl-stale", e, at, again));
                 v_flex()
                     .size_full()
                     .children(bar)
@@ -654,9 +651,9 @@ impl TableDoc {
             .collect();
         let many = chips.len() > 1;
         h_flex()
-            .px_3()
-            .py_2()
-            .gap_2()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::SM)
             .flex_wrap()
             .child(self.render_looks(cx))
             .child(
@@ -766,10 +763,10 @@ impl TableDoc {
         let prefs = self.common.prefs.clone();
         h_flex()
             .flex_wrap()
-            .px_3()
-            .py_1()
-            .gap_2()
-            .text_sm()
+            .px(space::MD)
+            .py(space::XS)
+            .gap(space::SM)
+            .text_body()
             .text_color(theme.muted_foreground)
             .border_t_1()
             .border_color(theme.border)
@@ -795,7 +792,7 @@ impl TableDoc {
                     .test_support()
                     .role(Role::Status)
                     .aria_label(format!("The next rows did not load. {}", e.title()))
-                    .gap_2()
+                    .gap(space::SM)
                     .text_color(theme.danger)
                     .child(format!("The next rows did not load: {}", e.title()))
                     .children(states::remedy_button("next-error-action", e, &retry))
@@ -904,7 +901,7 @@ impl TableDoc {
             value => {
                 let bar = value
                     .error()
-                    .and_then(|e| states::stale_bar("rows-stale", e, self.first.at, retry, cx));
+                    .and_then(|e| states::stale_bar("rows-stale", e, self.first.at, retry));
                 v_flex()
                     .size_full()
                     .children(bar)
@@ -983,14 +980,14 @@ impl Render for TableDoc {
                 _ => self.schema.clone().into_any_element(),
             };
             return page
-                .child(h_flex().px_3().py_2().child(self.render_looks(cx)))
+                .child(h_flex().px(space::MD).py(space::SM).child(self.render_looks(cx)))
                 .child(div().flex_1().min_h_0().child(body));
         }
         page.child(self.render_toolbar(cx))
             .children(
                 self.editor
                     .as_ref()
-                    .map(|(_, e, _)| div().px_3().pb_2().child(e.clone())),
+                    .map(|(_, e, _)| div().px(space::MD).pb(space::SM).child(e.clone())),
             )
             .children(self.render_sql(cx))
             .child(div().flex_1().min_h_0().child(self.render_rows(window, cx)))

@@ -13,6 +13,7 @@ use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::prompt::{self, Confirm, Later};
 use crate::ui::roles::roles;
+use crate::ui::tokens::space;
 use crate::ui::{self, notice};
 use cloud_core::format::{plural, short_name};
 use cloud_core::settings::SavedQuery;
@@ -840,9 +841,9 @@ impl QueryDoc {
                 .into_any_element(),
         };
         h_flex()
-            .px_3()
-            .py_2()
-            .gap_2()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::SM)
             .child(run)
             .child(
                 Button::new("query-database")

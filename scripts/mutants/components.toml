@@ -1,0 +1,81 @@
+# Breaks that the tests of the shared components must notice. Run with scripts/mutate.py.
+
+[[mutant]]
+file = "crates/app/src/ui/controls.rs"
+find = '''        .accessibility_label(name.clone())
+        .tooltip(name)'''
+replace = '''        .when(name.is_empty(), |b| b)'''
+tests = ['a_button_without_words_says_its_name']
+
+[[mutant]]
+file = "crates/app/src/ui/controls.rs"
+find = '''values.get(*i)'''
+replace = '''values.first()'''
+tests = ['segments_give_the_value_that_was_chosen']
+
+[[mutant]]
+file = "crates/app/src/ui/row.rs"
+find = '''            .aria_selected(self.chosen)'''
+replace = '''            .aria_selected(self.keyboard)
+            .when(self.chosen, |r| r.mt(space::XS))'''
+tests = ['a_row_says_what_it_shows_and_one_is_chosen']
+
+[[mutant]]
+file = "crates/app/src/ui/details.rs"
+find = '''            Value::Null => "NULL".into(),'''
+replace = '''            Value::Null => "empty text".into(),'''
+tests = ['a_field_tells_nothing_from_no_letters_and_what_is_open', 'nothing_and_no_letters_are_told_apart']
+
+[[mutant]]
+file = "crates/app/src/ui/details.rs"
+find = '''                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_heading()'''
+replace = '''                .flex_none()
+                .text_heading()'''
+tests = ['a_long_name_pushes_nothing_away_also_when_the_text_is_large']
+
+[[mutant]]
+file = "crates/app/src/ui/toolbar.rs"
+find = '''            .min_h(height::TOOLBAR)'''
+replace = '''            .when(self.selection.is_some(), |b| b.mb(space::LG))'''
+tests = ['the_toolbar_turns_into_the_selection_and_nothing_below_moves']
+
+[[mutant]]
+file = "crates/app/src/ui/note.rs"
+find = '''Some(title) => format!("{title}. {}", self.text).into(),'''
+replace = '''Some(_) => self.text.clone(),'''
+tests = ['a_note_says_its_title_and_how_urgent_it_is']
+
+[[mutant]]
+file = "crates/app/src/ui/page.rs"
+find = '''            .child(div().flex_none().child(self.control))
+    }'''
+replace = '''            .child(div().ml(width::LIST).flex_none().child(self.control))
+    }'''
+tests = ['a_long_name_pushes_nothing_away_also_when_the_text_is_large']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''        if self.page.take().is_some() {'''
+replace = '''        if self.page.is_some() {'''
+tests = ['the_screen_opens_by_name_and_escape_goes_back']
+
+[[mutant]]
+file = "crates/app/src/shell/components.rs"
+find = '''            .child(self.details(cx))'''
+replace = '''            .child(self.rows(cx))'''
+tests = ['a_field_tells_nothing_from_no_letters_and_what_is_open']
+
+[[mutant]]
+file = "crates/app/src/ui/tokens.rs"
+find = '''pub const MD: Rems = pixels(12.);'''
+replace = '''pub const MD: Rems = pixels(7.);'''
+tests = ['every_scale_grows_in_steps_that_can_be_seen_and_that_land_on_whole_pixels']
+
+[[mutant]]
+file = "crates/app/src/theme.json"
+find = '''"text": "#030303", "muted": "#464646", "quiet": "#696969"'''
+replace = '''"text": "#030303", "muted": "#464646", "quiet": "#8a8a8a"'''
+tests = ['every_text_is_readable_on_everything_it_stands_on']

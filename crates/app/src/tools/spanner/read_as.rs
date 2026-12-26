@@ -3,14 +3,17 @@
 use super::Common;
 use super::grid::Grid;
 use crate::ui;
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::tokens::{space, width};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, IndexPath, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, IndexPath, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Role, SharedString, Subscription, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Context, Entity, SharedString, Subscription, Window, div};
 use std::path::PathBuf;
 
 pub struct ReadAs {
@@ -54,7 +57,7 @@ pub fn ask(common: &Common, database: &str, column: &str, grid: &Entity<Grid>, w
     window.open_dialog(cx, move |dialog, window, _| {
         dialog
             .title(title.clone())
-            .w(rems(32.).to_pixels(window.rem_size()))
+            .framed(width::DIALOG, window)
             .child(question.clone())
     });
 }
@@ -137,20 +140,8 @@ impl Render for ReadAs {
         };
         let chosen = self.chosen.read(cx).selected_value().map(|v| v.to_string());
         let has_type = self.grid.read(cx).columns().read_as.contains_key(&self.column);
-        v_flex()
-            .gap_3()
-            .pt_2()
-            .pb_4()
-            .child(
-                div()
-                    .id("read-as-note")
-                    .test_support()
-                    .role(Role::Note)
-                    .aria_label(note.clone())
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(note),
-            )
+        dialog::body()
+            .child(dialog::says("read-as-note", Tone::Quiet, note, cx))
             .child(
                 Select::new(&self.chosen)
                     .id("message-type")
@@ -159,19 +150,14 @@ impl Render for ReadAs {
                     .search_placeholder("Find a type")
                     .disabled(self.names.is_empty()),
             )
-            .children(self.wrong.clone().map(|w| {
-                div()
-                    .id("read-as-wrong")
-                    .test_support()
-                    .role(Role::Alert)
-                    .aria_label(w.clone())
-                    .text_sm()
-                    .text_color(cx.theme().danger)
-                    .child(w)
-            }))
+            .children(
+                self.wrong
+                    .clone()
+                    .map(|w| dialog::says("read-as-wrong", Tone::Danger, w, cx)),
+            )
             .child(
                 h_flex()
-                    .gap_2()
+                    .gap(space::SM)
                     .child(
                         Button::new("descriptor-file")
                             .icon(IconName::FolderOpen)

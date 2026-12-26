@@ -1,6 +1,7 @@
 //! A CSV file as a table.
 
 use crate::ui;
+use crate::ui::tokens::space;
 use gpui_kit::component::table::{Column, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::*;
@@ -87,7 +88,7 @@ impl TableDelegate for Csv {
 
     fn render_empty(&mut self, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
         div()
-            .p_3()
+            .p(space::MD)
             .text_color(cx.theme().muted_foreground)
             .child("Only a header, no rows")
     }

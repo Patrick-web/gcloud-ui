@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use crate::ui::notice::floor;
-use crate::ui::roles::Roles;
+use crate::ui::roles::{BothRoles, Roles};
 use cloud_core::settings::{Accent, Appearance};
 use gpui_kit::component::{Colorize as _, Theme, ThemeConfig, ThemeMode, oklch};
 use gpui_kit::{Anchor, App, Hsla, Rgba, px};
@@ -144,9 +144,15 @@ pub fn apply(appearance: Appearance, accent: Accent, font_size: f32, cx: &mut Ap
         // Code sits a little smaller than text and follows the same zoom.
         theme.mono_font_size = px(font_size * 13.0 / 16.0);
     });
-    let used = if Theme::global(cx).mode.is_dark() { dark } else { light };
-    let of = |name| colour(&used, name);
-    cx.set_global(Roles {
+    cx.set_global(BothRoles {
+        light: roles_of(&light),
+        dark: roles_of(&dark),
+    });
+}
+
+fn roles_of(palette: &Palette) -> Roles {
+    let of = |name| colour(palette, name);
+    Roles {
         card: of("card"),
         quiet: of("quiet"),
         accent: of("accent"),
@@ -157,7 +163,7 @@ pub fn apply(appearance: Appearance, accent: Accent, font_size: f32, cx: &mut Ap
         danger_line: of("danger-line"),
         danger_fill: of("danger-fill"),
         on_danger_fill: of("on-danger-fill"),
-    });
+    }
 }
 
 #[cfg(test)]
@@ -243,6 +249,14 @@ mod tests {
                 apply(appearance, accent, 16., cx);
                 assert_eq!(cx.theme().mode.is_dark(), dark);
                 assert_eq!(cx.theme().link, roles(cx).accent, "{accent:?}");
+                // Something else than our settings can change the mode, too.
+                Theme::change(if dark { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
+                assert_eq!(
+                    cx.theme().link,
+                    roles(cx).accent,
+                    "{accent:?} after a change of the mode"
+                );
+                apply(appearance, accent, 16., cx);
                 assert!(
                     !seen.contains(&(dark, cx.theme().link)),
                     "{accent:?} looks like another"

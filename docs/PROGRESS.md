@@ -2,9 +2,9 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** steps 0 and 1. The rules are written, and there are four themes (green, blue, violet, grey), each in light and dark, in the settings.
+**Just finished:** step 2. All distances, heights, widths and text styles are tokens (`ui/tokens.rs`). The shared pieces (rows, details, toolbar, notes, questions, pages, small controls) stand on the Components screen (Cmd+K, "Components"), have their own tests, and both tools use them. `tests/reuse.rs` stops new copies. What is left from before is counted there: 2 own switches and 61 sizes in numbers, which go with steps 3 to 5. Only then F055 and F058 are proven.
 
-**Next action:** step 2. First the design tokens in `ui/tokens.rs`, then the shared components with their tests, then the Components screen.
+**Next action:** step 3, the frame: the path at the top (`Tool::path()`), the narrow rail, settings as a page, and no status bar. Then real photos on Bridge.
 
 ## State of the tools
 

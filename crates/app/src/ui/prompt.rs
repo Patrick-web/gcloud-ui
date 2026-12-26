@@ -1,12 +1,15 @@
 //! A small question that is answered with a name.
 
-use gpui_kit::assets::IconName;
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::note::Note;
+use crate::ui::tokens::{space, width};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Entity, Role, SharedString, Task, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, ElementId, Entity, Role, SharedString, Task, TestSupportExt as _, Window, div, rems};
 use std::rc::Rc;
 
 /// Opens with the old name selected, so that typing replaces it. An empty name is not taken.
@@ -46,34 +49,17 @@ pub fn name(
     window.open_dialog(cx, move |dialog, window, _| {
         let _keep = _enter.clone();
         let give = give.clone();
-        dialog
-            .title(title.clone())
-            // The kit would close on Enter, also with nothing typed.
-            .on_ok(|_, _, _| false)
-            .w(gpui_kit::rems(26.).to_pixels(window.rem_size()))
-            .child(
-                v_flex()
-                    .gap_4()
-                    .pt_2()
-                    .pb_4()
-                    .child(Input::new(&field).aria_label(label))
-                    .child(
-                        h_flex()
-                            .justify_end()
-                            .gap_2()
-                            .child(
-                                Button::new("prompt-cancel")
-                                    .label("Cancel")
-                                    .on_click(|_, window, cx| window.close_dialog(cx)),
-                            )
-                            .child(
-                                Button::new("prompt-ok")
-                                    .primary()
-                                    .label(action)
-                                    .on_click(move |_, window, cx| give(window, cx)),
-                            ),
-                    ),
-            )
+        dialog.title(title.clone()).framed(width::PROMPT, window).child(
+            dialog::body()
+                .child(Input::new(&field).aria_label(label))
+                .child(dialog::buttons(
+                    dialog::cancel("prompt-cancel"),
+                    [Button::new("prompt-ok")
+                        .primary()
+                        .label(action)
+                        .on_click(move |_, window, cx| give(window, cx))],
+                )),
+        )
     });
     input.update(cx, |s, cx| {
         s.focus(window, cx);
@@ -222,17 +208,17 @@ impl Confirm {
         window.open_dialog(cx, move |dialog, window, cx| {
             let _keep = _input.clone();
             let go = go.clone();
-            let rem = window.rem_size();
+
             let ready = self
                 .typed
                 .as_ref()
                 .is_none_or(|t| field.read(cx).value().trim() == t.as_ref());
-            let theme = cx.theme();
+
             let later = self.later.as_ref().map(|l| {
                 let _work = &l.work;
                 l.line.read(cx).clone()
             });
-            let line = |name: &'static str, text: SharedString| {
+            let line = |name: ElementId, text: SharedString| {
                 div()
                     .id(name)
                     .test_support()
@@ -240,59 +226,24 @@ impl Confirm {
                     .aria_label(text.clone())
                     .child(text)
             };
-            let warned = self.warning.is_some();
-            let reach = (warned || later.is_some()).then(|| {
-                h_flex()
-                    .gap_2()
-                    .items_start()
-                    .when(warned, |row| {
-                        let icon = Icon::new(IconName::TriangleAlert).small().text_color(theme.danger);
-                        row.child(div().pt_0p5().child(icon))
-                    })
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .children(
-                                self.warning
-                                    .clone()
-                                    .map(|w| line("confirm-warning", w).font_weight(gpui_kit::FontWeight::SEMIBOLD)),
-                            )
-                            .children(later.map(|l| line("confirm-reach", l))),
-                    )
-            });
-            let lines = self.text.iter().enumerate().map(|(i, t)| {
-                div()
-                    .id(("confirm-text", i))
-                    .test_support()
-                    .role(Role::Paragraph)
-                    .aria_label(t.clone())
-                    .child(t.clone())
-            });
-            let code = self.code.as_ref().map(|c| {
-                div()
-                    .id("confirm-code")
-                    .test_support()
-                    .role(Role::Code)
-                    .aria_label(c.clone())
-                    .max_h(rems(14.))
-                    .overflow_y_scroll()
-                    .p_3()
-                    .rounded(theme.radius)
-                    .bg(theme.muted)
-                    .font_family(theme.mono_font_family.clone())
-                    .text_xs()
-                    .child(c.clone())
-            });
+            let warning = self
+                .warning
+                .clone()
+                .map(|w| Note::new("confirm-warning", Tone::Danger, w));
+            let lines = self
+                .text
+                .iter()
+                .enumerate()
+                .map(|(i, t)| line(("confirm-text", i).into(), t.clone()));
+            let code = self
+                .code
+                .clone()
+                .map(|c| dialog::code("confirm-code", c, rems(14.), cx));
             let ask_name = self.typed.as_ref().map(|name| {
                 let label = format!("Type {name} to go on");
-                v_flex()
-                    .gap_1()
-                    .child(label.clone())
-                    .child(Input::new(&field).aria_label(label))
+                dialog::field(label.clone(), Input::new(&field).aria_label(label))
             });
-            // The kit would close on Enter, also when the name is not complete.
-            let dialog = dialog.on_ok(|_, _, _| false);
+            let dialog = dialog.framed(width::DIALOG, window);
             let dismissed = self.dismissed.clone();
             let on_cancel = dismissed.clone();
             let dialog = dialog.on_cancel(move |_, window, cx| {
@@ -301,21 +252,18 @@ impl Confirm {
                 }
                 true
             });
-            dialog.title(self.title.clone()).w(rems(34.).to_pixels(rem)).child(
-                v_flex()
-                    .gap_3()
-                    .pt_2()
-                    .pb_4()
-                    .text_sm()
-                    .children(reach)
+            dialog.title(self.title.clone()).child(
+                dialog::body()
+                    .children(warning)
+                    .children(later.map(|l| line("confirm-reach".into(), l)))
                     .children(lines)
                     .children(code)
                     .children(ask_name)
                     .child(
                         h_flex()
-                            .pt_1()
+                            .pt(space::XS)
                             .justify_end()
-                            .gap_2()
+                            .gap(space::SM)
                             // Where closing means something, every answer has a button of its own.
                             .when(dismissed.is_none(), |row| {
                                 row.child(

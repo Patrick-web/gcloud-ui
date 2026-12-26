@@ -1,5 +1,6 @@
 //! Short messages in the corner. They read well to screen readers, which plain ones do not.
 
+use crate::ui::tokens::{TextStyle as _, space};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::{Notification, NotificationType};
@@ -46,8 +47,8 @@ fn push(
             .role(Role::Alert)
             .aria_label(text.clone())
             .w_full()
-            .gap_3()
-            .text_sm()
+            .gap(space::MD)
+            .text_body()
             .child(div().flex_1().min_w_0().child(text.clone()))
             .children(action.map(|(label, run)| {
                 Button::new("notice-action")

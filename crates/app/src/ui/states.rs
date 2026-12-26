@@ -2,7 +2,9 @@
 
 use super::{Handler, on_click};
 use crate::shell::actions::{InstallGcloudHelp, SignIn};
-use crate::ui::roles::roles;
+use crate::ui::controls::Tone;
+use crate::ui::note::Note;
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::error::Remedy;
 use cloud_core::format::ago;
 use cloud_core::{CloudError, ErrorKind};
@@ -22,12 +24,12 @@ pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
         .role(Role::Status)
         .aria_label(label)
         .w_full()
-        .p_3()
-        .gap_3()
+        .p(space::MD)
+        .gap(space::MD)
         .children((0..rows).map(|i| {
             let width = [0.62, 0.45, 0.7, 0.38, 0.55][i % 5];
             h_flex()
-                .gap_2()
+                .gap(space::SM)
                 .child(Skeleton::new().size_4())
                 .child(Skeleton::new().h_3().w(relative(width)))
         }))
@@ -73,10 +75,10 @@ pub fn loading(
                     .test_support()
                     .role(Role::Status)
                     .aria_label(text)
-                    .px_3()
-                    .pt_3()
-                    .gap_3()
-                    .text_sm()
+                    .px(space::MD)
+                    .pt(space::MD)
+                    .gap(space::MD)
+                    .text_body()
                     .text_color(cx.theme().muted_foreground)
                     .child(text)
                     .child(
@@ -114,19 +116,15 @@ fn block(
         .size_full()
         .items_center()
         .justify_center()
-        .p_6()
-        .gap_2()
+        .p(space::XL)
+        .gap(space::SM)
         .text_center()
 }
 
 /// Nothing here, and that is fine. Says what would be here.
 pub fn empty(title: &str, text: &str, cx: &App) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
     block(title.to_string(), title)
-        .child(
-            div()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .child(title.to_string()),
-        )
+        .child(div().text_heading().child(title.to_string()))
         .child(
             div()
                 .id("explanation")
@@ -134,7 +132,7 @@ pub fn empty(title: &str, text: &str, cx: &App) -> gpui_kit::base::ObservedEleme
                 .role(Role::Label)
                 .aria_label(text.to_string())
                 .max_w_96()
-                .text_sm()
+                .text_body()
                 .text_color(cx.theme().muted_foreground)
                 .child(text.to_string()),
         )
@@ -196,26 +194,25 @@ pub fn error_with(
                 .size_6()
                 .text_color(cx.theme().muted_foreground),
         )
-        .child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(error.title()))
+        .child(div().text_heading().child(error.title()))
         .child(
             div()
                 .max_w_96()
-                .text_sm()
+                .text_body()
                 .text_color(cx.theme().muted_foreground)
                 .child(error.explanation()),
         )
         .children(error.extra_detail().map(|d| {
             div()
                 .max_w_96()
-                .text_xs()
-                .font_family(cx.theme().mono_font_family.clone())
+                .text_code(cx)
                 .text_color(cx.theme().muted_foreground)
                 .child(d.chars().take(300).collect::<String>())
         }))
         .child(
             h_flex()
-                .pt_2()
-                .gap_2()
+                .pt(space::SM)
+                .gap(space::SM)
                 .children(remedy(format!("{id}-action"), error, &retry, label))
                 .when(enable, |row| {
                     row.child(
@@ -230,7 +227,7 @@ pub fn error_with(
         .children(note.map(|n| {
             div()
                 .max_w_96()
-                .text_sm()
+                .text_body()
                 .text_color(cx.theme().muted_foreground)
                 .child(n.to_string())
         }))
@@ -242,7 +239,6 @@ pub fn stale_bar(
     error: &CloudError,
     loaded: OffsetDateTime,
     retry: Handler,
-    cx: &App,
 ) -> Option<impl IntoElement + use<>> {
     if error.is_login() || error.kind == ErrorKind::Offline {
         // The shell tells this once, for every tool.
@@ -256,35 +252,12 @@ pub fn stale_bar(
     };
     let age = ago(loaded, OffsetDateTime::now_utc());
     let text = format!("{}{missing}. Showing what was loaded {age}.", error.title());
-    Some(
-        h_flex()
-            .id(id)
-            .test_support()
-            .role(Role::Status)
-            .aria_label(text.clone())
-            .w_full()
-            .px_3()
-            .py_1()
-            .gap_2()
-            // In a narrow list the button goes below the words.
-            .flex_wrap()
-            .justify_end()
-            .text_sm()
-            .bg(roles(cx).warning_soft)
-            .child(
-                h_flex()
-                    .flex_1()
-                    .flex_basis(gpui_kit::rems(14.))
-                    .min_w_0()
-                    .gap_2()
-                    .items_start()
-                    .child(
-                        div()
-                            .pt_0p5()
-                            .child(Icon::new(icon(&error.kind)).small().text_color(cx.theme().warning)),
-                    )
-                    .child(div().flex_1().min_w_0().child(text)),
-            )
-            .children(remedy_button(format!("{id}-action"), error, &retry)),
-    )
+    let mut note = Note::new(id, Tone::Warning, text)
+        .icon(icon(&error.kind))
+        .role(Role::Status)
+        .strip();
+    if let Some(button) = remedy_button(format!("{id}-action"), error, &retry) {
+        note = note.button(button);
+    }
+    Some(note)
 }

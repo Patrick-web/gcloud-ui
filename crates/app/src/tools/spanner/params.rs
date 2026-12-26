@@ -2,6 +2,7 @@
 
 use super::Common;
 use crate::ui;
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::spanner::request::Param;
 use cloud_core::spanner::sql::params;
 use cloud_core::spanner::value::Type;
@@ -219,16 +220,9 @@ impl Render for ParamForm {
             let menu_name = name.clone();
             let shown = kind.clone();
             h_flex()
-                .gap_2()
+                .gap(space::SM)
                 .flex_wrap()
-                .child(
-                    div()
-                        .w(rems(7.))
-                        .truncate()
-                        .text_xs()
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .child(format!("@{name}")),
-                )
+                .child(div().w(rems(7.)).truncate().text_code(cx).child(format!("@{name}")))
                 .child(
                     Button::new(ui::id(format!("param-type-{name}")))
                         .small()
@@ -280,7 +274,7 @@ impl Render for ParamForm {
                         .role(Role::Status)
                         .aria_label(p.clone())
                         .max_w_full()
-                        .text_sm()
+                        .text_body()
                         .text_color(cx.theme().danger)
                         .child(p)
                 }))
@@ -290,9 +284,9 @@ impl Render for ParamForm {
             .test_support()
             .role(Role::Group)
             .aria_label("Parameters")
-            .px_3()
-            .py_2()
-            .gap_1()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::XS)
             .flex_none()
             .border_b_1()
             .border_color(cx.theme().border)

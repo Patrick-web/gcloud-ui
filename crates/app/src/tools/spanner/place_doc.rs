@@ -9,9 +9,11 @@ use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::controls::search_field;
 use crate::ui::form::Form;
 use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
 use crate::ui::prompt::Confirm;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{Handler, handler, notice, states};
 use cloud_core::format::{date_time, plural, short_name};
 use cloud_core::spanner::admin::{backup_id_problem, database_id_problem, expiry};
@@ -21,9 +23,9 @@ use cloud_core::{CloudError, Remote};
 use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Task,
@@ -746,12 +748,12 @@ impl PlaceDoc {
             .test_support()
             .role(Role::Group)
             .aria_label(format!("{name}. {text}"))
-            .px_3()
-            .pt_3()
-            .gap_x_3()
+            .px(space::MD)
+            .pt(space::MD)
+            .gap_x(space::MD)
             .flex_wrap()
             .items_center()
-            .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(name))
+            .child(div().text_section().child(name))
             .children(link.map(|title| {
                 Button::new("go-instance")
                     .link()
@@ -765,18 +767,17 @@ impl PlaceDoc {
                         }))
                     }))
             }))
-            .child(div().max_w_full().text_sm().text_color(muted).child(text))
+            .child(div().max_w_full().text_body().text_color(muted).child(text))
     }
 
     fn render_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let at = self.parts().iter().position(|p| p.0 == self.part).unwrap_or(0);
-        let muted = cx.theme().muted_foreground;
         let parts = self.parts();
         let tight = window.viewport_size().width / window.rem_size() < 56.;
         h_flex()
-            .px_3()
-            .py_2()
-            .gap_2()
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::SM)
             .flex_wrap()
             .child(
                 div().id("parts").test_support().child(
@@ -790,22 +791,14 @@ impl PlaceDoc {
                                 _ => name,
                             };
                             let tab = Tab::new().label(label).aria_label(*name);
-                            if tight { tab.px_1() } else { tab.px_3() }
+                            if tight { tab.px(space::XS) } else { tab.px(space::MD) }
                         }))
                         .on_click(cx.listener(|this, i: &usize, window, cx| this.show_at(*i, window, cx))),
                 ),
             )
             .child(div().flex_1())
             .when(self.part != Part::Ddl, |bar| {
-                bar.child(
-                    div().w(rems(12.)).child(
-                        Input::new(&self.search)
-                            .small()
-                            .cleanable(true)
-                            .aria_label("Find")
-                            .prefix(Icon::new(IconName::Search).small().text_color(muted)),
-                    ),
-                )
+                bar.child(div().w(rems(12.)).child(search_field(&self.search, "Find", cx)))
             })
             .children(self.render_acts(cx))
     }
@@ -941,11 +934,11 @@ impl PlaceDoc {
             value => {
                 let bar = value
                     .error()
-                    .and_then(|e| states::stale_bar("place-stale", e, at, retry, cx));
+                    .and_then(|e| states::stale_bar("place-stale", e, at, retry));
                 v_flex()
                     .size_full()
                     .children(bar)
-                    .child(div().flex_1().min_h_0().px_1().child(listing.clone()))
+                    .child(div().flex_1().min_h_0().px(space::XS).child(listing.clone()))
                     .into_any_element()
             }
         }
@@ -1020,7 +1013,7 @@ impl PlaceDoc {
                 if self.part == Part::Ddl && value.value().is_some() && !self.ddl.read(cx).is_empty() {
                     let bar = value
                         .error()
-                        .and_then(|e| states::stale_bar("place-stale", e, at, retry, cx));
+                        .and_then(|e| states::stale_bar("place-stale", e, at, retry));
                     return v_flex()
                         .size_full()
                         .children(bar)

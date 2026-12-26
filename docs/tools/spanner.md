@@ -20,13 +20,15 @@
 
 One screen with two parts that stay:
 
-- **Explorer** (left, resizable, Cmd+B hides it). Database picker at the top, showing instance and database. Under it a filter box, then the tables, grouped as Tables, Views and, folded, System tables; an interleaved table sits indented under its parent. A second page of the same panel lists History and Saved queries.
+- **Side column** (left, resizable, Cmd+B hides it): a filter box and four groups. *Tables* (an interleaved table sits indented under its parent; system tables are folded), *Views*, *Queries* (saved ones, and History), and *Manage* (databases and backups, operations). Instance and database stand in the path at the top, which also switches them.
 - **Documents** (right): tabs. Four kinds:
   - *Table*: Data, Schema and DDL. Data is the grid with a filter builder, column picker, sorting and the SQL that is running, always in view.
   - *Query*: its own database (shown, and changeable), editor above, results below. Results have pages for Results, Plan and, for changes, Preview.
   - *Database*: DDL of everything, protobuf types, and running schema changes.
   - *Instance*: databases, backups, operations.
-- **Row panel** (right side of a grid, Space or Enter): every column of one row, one line per column, nested values as a tree. Up and Down move to the next row while it is open.
+- **Row panel** (right side of a grid, Space or Enter): every column of one row in its place, one line per column with a thin line between them. A column without a value shows a grey NULL. Nested values are a tree. Up and Down move to the next row while it is open.
+
+With several rows selected, the toolbar shows how many, and Copy and Export for them.
 
 A single click on a table opens it in a preview tab that the next click replaces (it carries the word "preview"). Editing a filter, sorting, or a double click keeps the tab. This is how one looks through ten tables without ending up with ten tabs.
 
@@ -35,21 +37,22 @@ A single click on a table opens it in a preview tab that the next click replaces
 **A. Explorer + document tabs (chosen).**
 
 ```
-┌ Commerce main / orders-db ▾ ┬ Customers │ ▸Orders │ late refunds* │ + ┐
-│ [Filter 312 tables        ] │ Data  Schema  DDL        Columns  Export │
-│ ▾ Tables                312 │ + Filter   Status = "LATE" ×             │
-│   Customers                 │ SELECT * FROM Orders WHERE … LIMIT 100   │
-│   Orders                    ├──────────────────────────────┬───────────┤
-│     OrderLines              │ OrderId │ Status │ Total     │ OrderId   │
-│   Payments                  │ …       │ LATE   │   12.50   │ 8812…     │
-│ ▸ System tables             │                              │ ▾ Address │
-│ Tables  History  Saved      │ 100 rows · 41 ms · read 09:12│   City …  │
+┌ [Filter 312 tables        ] ┬ Customers │ ▸Orders │ late refunds* │ + ┐
+│ TABLES                  312 │ Data  Schema  DDL        Columns  Export │
+│   Customers                 │ + Filter   Status = "LATE" ×             │
+│   Orders                    │ SELECT * FROM Orders WHERE … LIMIT 100   │
+│     OrderLines              ├──────────────────────────────┬───────────┤
+│ VIEWS                     2 │ OrderId │ Status │ Total     │ OrderId   │
+│ QUERIES                     │ …       │ LATE   │   12.50   │ 8812…     │
+│   Late refunds              │                              │ Address   │
+│   History                   │                              │ City  …   │
+│ MANAGE                      │ 100 rows · 41 ms · read 09:12│           │
 └─────────────────────────────┴──────────────────────────────┴───────────┘
 ```
 
 **B. Page per level.** Instances, then databases, then tables, each a full-width list with breadcrumbs, and the SQL editor on its own page. It gives lists more room and suits a small window. But the most frequent job is going from table to table and from a table to a query, and B makes each of those a trip up and down. It is the console's own weakness.
 
-A was chosen. At 1000 pixels the explorer narrows and the row panel lies over the grid instead of beside it.
+A was chosen. At 1000 pixels the side column narrows and the row panel lies over the grid instead of beside it.
 
 ## Rules for running SQL
 
@@ -81,7 +84,7 @@ An open transaction holds locks, so the bar counts how long it has been open. Go
 |---|---|
 | No instances, no databases, no tables | What is missing, and the link that creates it in the console |
 | Instances, databases, tables or DDL failed | The error in that place, with Try again. The rest keeps working |
-| Schema still loading | Placeholder rows in the explorer; queries can already run |
+| Schema still loading | Placeholder rows in the side column; queries can already run |
 | Table is empty, filter leaves nothing | Two different messages; the second offers "Clear filters" |
 | Query running | Old rows stay, dimmed; time counts up; Cancel (Esc) |
 | Query failed | The message, with the position underlined in the editor |
@@ -103,8 +106,8 @@ An open transaction holds locks, so the bar counts how long it has been open. Go
 | Esc | Cancel what is running; close the row panel |
 | Cmd+S | Save the query |
 | Cmd+Shift+F | Format the SQL |
-| Cmd+F | Filter: tables in the explorer, rows in a table |
-| Cmd+B | Show or hide the explorer |
+| Cmd+F | Filter: tables in the side column, rows in a table |
+| Cmd+B | Show or hide the side column |
 | Space, Enter | Open the row panel |
 | Cmd+C | Copy the cell; with rows selected, the rows |
 | Cmd+Option+C | Copy the row as JSON |

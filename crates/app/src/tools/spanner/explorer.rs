@@ -6,6 +6,8 @@ use super::catalog::instance_of;
 use super::library::{Library, LibraryEvent, Shelf};
 use super::picker::database_title;
 use super::state::{Doc, Part, Row, rows};
+use crate::ui::controls::search_field;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::console;
@@ -13,15 +15,15 @@ use cloud_core::format::{count, short_name};
 use cloud_core::spanner::schema::TableKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollStrategy, SharedString,
-    Subscription, TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollStrategy, Subscription,
+    TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
 };
 use std::collections::HashSet;
 
@@ -250,49 +252,30 @@ impl Explorer {
     }
 
     fn render_row(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let theme = cx.theme();
         let row = self.rows[index].clone();
         let has_keyboard = self.focus.contains_focused(window, cx);
         let at_cursor = self.cursor == Some(index);
-        let line = |id: SharedString| {
-            h_flex()
-                .id(id)
-                .test_support()
-                .role(Role::TreeItem)
-                .aria_selected(at_cursor)
-                .h_7()
-                .w_full()
-                .text_sm()
-                .pl_2()
-                .pr_3()
-                .gap_1p5()
-                .border_1()
-                .border_color(gpui_kit::transparent_black())
-                .rounded(theme.radius)
-                .hover(|s| s.bg(theme.list_hover))
-                .when(at_cursor && has_keyboard, |r| r.border_color(theme.ring))
-        };
+        let keyboard = at_cursor && has_keyboard;
         match row {
-            Row::Group { kind, count: n, open } => line(ui::id(format!("group-{}", kind.label())))
-                .aria_label(format!("{}, {n}", kind.label()))
-                .aria_expanded(open)
-                .text_sm()
-                .text_color(theme.muted_foreground)
-                .child(
-                    Icon::new(if open {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronRight
-                    })
-                    .xsmall(),
+            Row::Group { kind, count: n, open } => {
+                let name = div().text_color(cx.theme().muted_foreground).child(kind.label());
+                ui::row::Row::new(
+                    format!("group-{}", kind.label()),
+                    name,
+                    format!("{}, {n}", kind.label()),
                 )
-                .child(div().flex_1().child(kind.label()))
-                .child(div().font_features(ui::tabular()).child(count(n as i128)))
+                .role(Role::TreeItem)
+                .open(open)
+                .end(count(n as i128))
+                .keyboard(keyboard)
+                .draw(cx)
+                .aria_selected(at_cursor)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.cursor = Some(index);
                     this.fold(kind, None, cx);
                 }))
-                .into_any_element(),
+                .into_any_element()
+            }
             Row::Table { name, kind, depth } => {
                 let parent = self
                     .common
@@ -314,20 +297,19 @@ impl Explorer {
                 let view = cx.entity();
                 let common = self.common.clone();
                 let database = self.database.clone();
-                line(ui::id(format!("table-{name}")))
-                    .aria_label(label)
-                    .pl(gpui_kit::rems(0.5 + 1.1 * depth.min(6) as f32))
-                    .when(shown, |r| r.bg(theme.list_active))
-                    .child(Icon::new(icon).small().text_color(theme.muted_foreground))
-                    .child(
-                        div()
-                            .id(ui::id(format!("table-name-{name}")))
-                            .test_support()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(name),
-                    )
+                let title = div()
+                    .id(ui::id(format!("table-name-{name}")))
+                    .test_support()
+                    .truncate()
+                    .child(name.clone());
+                ui::row::Row::new(format!("table-{name}"), title, label)
+                    .role(Role::TreeItem)
+                    .icon(icon)
+                    .depth(depth)
+                    .chosen(shown)
+                    .keyboard(keyboard)
+                    .draw(cx)
+                    .aria_selected(at_cursor)
                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                         this.cursor = Some(index);
                         this.focus.focus(window, cx);
@@ -457,7 +439,7 @@ impl Explorer {
             _ => {}
         }
         let stale = load.value.error().cloned().zip(Some(load.at));
-        let stale = stale.and_then(|(e, at)| states::stale_bar("schema-stale", &e, at, retry, cx));
+        let stale = stale.and_then(|(e, at)| states::stale_bar("schema-stale", &e, at, retry));
         let empty = load
             .get()
             .is_some_and(|s| !s.tables.iter().any(|t| t.kind != TableKind::System));
@@ -483,7 +465,7 @@ impl Explorer {
         )
         .track_scroll(&self.scroll)
         .size_full()
-        .px_1();
+        .px(space::XS);
         v_flex()
             .size_full()
             .children(stale)
@@ -547,22 +529,22 @@ impl Render for Explorer {
             .on_action(cx.listener(|this, _: &UnfoldCursor, _, cx| this.fold_at_cursor(false, cx)))
             .child(
                 h_flex()
-                    .p_2()
-                    .pb_1()
-                    .gap_1()
+                    .p(space::SM)
+                    .pb(space::XS)
+                    .gap(space::XS)
                     .child(
                         Button::new("database")
                             .ghost()
                             .flex_1()
                             .min_w_0()
                             .h_12()
-                            .px_2()
+                            .px(space::SM)
                             .accessibility_label(title)
                             .tooltip_with_action("Choose a database", &PickDatabase, Some("Spanner"))
                             .child(
                                 h_flex()
                                     .w_full()
-                                    .gap_2()
+                                    .gap(space::SM)
                                     .child(Icon::new(IconName::Database).small().text_color(muted))
                                     .child(
                                         v_flex()
@@ -573,11 +555,16 @@ impl Render for Explorer {
                                                 div()
                                                     .w_full()
                                                     .truncate()
-                                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                    .text_heading()
                                                     .child(short_name(&self.database).to_string()),
                                             )
                                             .child(
-                                                div().w_full().truncate().text_xs().text_color(muted).child(instance),
+                                                div()
+                                                    .w_full()
+                                                    .truncate()
+                                                    .text_small()
+                                                    .text_color(muted)
+                                                    .child(instance),
                                             ),
                                     )
                                     .child(Icon::new(IconName::ChevronsUpDown).small().text_color(muted)),
@@ -587,7 +574,7 @@ impl Render for Explorer {
                     .child(self.render_more(cx)),
             )
             .child(
-                div().px_3().pb_2().child(
+                div().px(space::MD).pb(space::SM).child(
                     TabBar::new("panels")
                         .segmented()
                         .small()
@@ -599,13 +586,10 @@ impl Render for Explorer {
             .map(|panel| match self.panel {
                 Panel::Tables => panel
                     .child(
-                        div().px_3().pb_2().child(
-                            Input::new(&self.search)
-                                .small()
-                                .cleanable(true)
-                                .aria_label("Find a table")
-                                .prefix(Icon::new(IconName::Search).small().text_color(muted)),
-                        ),
+                        div()
+                            .px(space::MD)
+                            .pb(space::SM)
+                            .child(search_field(&self.search, "Find a table", cx)),
                     )
                     .child(div().flex_1().min_h_0().child(tables)),
                 Panel::Queries(_) => panel.child(div().flex_1().min_h_0().child(self.library.clone())),

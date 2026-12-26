@@ -7,6 +7,7 @@ use super::reads::{self, Read};
 use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
 use crate::ui::text::{TEXT, ends, measure, middle};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::format::{bytes, date_time, parse_time, relative};
@@ -268,7 +269,7 @@ impl TableDelegate for Table {
             .aria_label(format!("Sort by {}", name.to_lowercase()))
             .size_full()
             .min_w_0()
-            .px_2()
+            .px(space::SM)
             .when(by == By::Size, |h| h.justify_end())
             .cursor_pointer()
             .child(div().min_w_0().truncate().child(name))
@@ -284,7 +285,7 @@ impl TableDelegate for Table {
     ) -> impl IntoElement {
         let (text, exact) = self.cell(row, col);
         let folder = matches!(self.rows.line(row), Some(Line::Folder(_)));
-        let base = h_flex().id("cell").size_full().min_w_0().px_2().gap_1p5();
+        let base = h_flex().id("cell").size_full().min_w_0().px(space::SM).gap(space::SM);
         if col == 0 {
             let k = match self.rows.line(row) {
                 Some(Line::File(f)) => icon(kind(&f.object.content_type, &f.object.name)),
@@ -923,11 +924,11 @@ impl Files {
         h_flex()
             .h_8()
             .flex_none()
-            .px_3()
-            .gap_3()
+            .px(space::MD)
+            .gap(space::MD)
             .border_t_1()
             .border_color(theme.border)
-            .text_sm()
+            .text_body()
             .text_color(if failed.is_some() {
                 theme.danger
             } else {
@@ -1016,7 +1017,7 @@ impl Files {
                 states::empty("Nothing found", text, cx)
                     .child(
                         h_flex()
-                            .gap_2()
+                            .gap(space::SM)
                             .when(!deep, |row| {
                                 row.child(
                                     Button::new("search-deeper")
@@ -1073,7 +1074,7 @@ impl Render for Files {
         let stale = self
             .failure()
             .filter(|_| self.has_data(cx))
-            .and_then(|e| states::stale_bar("files-stale", e, self.load.at, retry, cx));
+            .and_then(|e| states::stale_bar("files-stale", e, self.load.at, retry));
         let nothing = self.render_nothing(window, cx);
         let (bounds, view) = (self.bounds.clone(), cx.entity_id());
         let whole = self.has_data(cx) || self.load.get().is_some();
@@ -1082,7 +1083,7 @@ impl Render for Files {
             .key_context("Files")
             .size_full()
             .min_w_0()
-            .text_sm()
+            .text_body()
             .on_action(cx.listener(|_, _: &OpenCursor, _, cx| cx.emit(FilesEvent::Do(Deed::Open))))
             .on_action(cx.listener(|this, _: &CopyCell, _, cx| this.copy_rows(cx)))
             .on_action(cx.listener(|this, _: &SelectLoaded, _, cx| this.select_all(cx)))

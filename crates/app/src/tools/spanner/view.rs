@@ -12,6 +12,7 @@ use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
 use crate::state::AppState;
 use crate::ui::prompt::{self, Confirm};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice, states};
 use cloud_core::console;
 use cloud_core::format::short_name;
@@ -690,11 +691,11 @@ impl SpannerView {
                     true => format!("{} in {place}, not saved yet", t.name),
                     false => format!("{} in {place}", t.name),
                 })
-                .prefix(div().pl_2().child(gpui_kit::component::Icon::new(icon).xsmall()))
+                .prefix(div().pl(space::SM).child(gpui_kit::component::Icon::new(icon).xsmall()))
                 .suffix(
                     h_flex()
-                        .pr_1()
-                        .gap_1()
+                        .pr(space::XS)
+                        .gap(space::XS)
                         .when(unsaved, |s| {
                             s.child(
                                 div()
@@ -702,7 +703,7 @@ impl SpannerView {
                                     .test_support()
                                     .role(Role::Label)
                                     .aria_label("not saved")
-                                    .text_xs()
+                                    .text_small()
                                     .text_color(cx.theme().warning)
                                     .child("not saved"),
                             )
@@ -715,7 +716,7 @@ impl SpannerView {
                                     .test_support()
                                     .role(Role::Label)
                                     .aria_label("preview")
-                                    .text_xs()
+                                    .text_small()
                                     .tooltip(|window, cx| {
                                         Tooltip::new("The next table takes its place. Double-click a table to keep it.")
                                             .build(window, cx)
@@ -731,7 +732,7 @@ impl SpannerView {
                                     .test_support()
                                     .role(Role::Label)
                                     .aria_label(text.clone())
-                                    .text_xs()
+                                    .text_small()
                                     .child(text),
                             )
                         })
@@ -806,7 +807,7 @@ impl SpannerView {
                         )
                 })
                 .suffix(
-                    div().px_1().child(
+                    div().px(space::XS).child(
                         Button::new("new-query")
                             .ghost()
                             .small()
@@ -882,19 +883,14 @@ impl Render for SpannerView {
         if let Some(picker) = &self.picker {
             return root
                 .items_center()
-                .pt_12()
-                .gap_4()
-                .child(
-                    div()
-                        .text_xl()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child("Choose a database"),
-                )
+                .pt(space::XXL)
+                .gap(space::LG)
+                .child(div().text_title().child("Choose a database"))
                 .child(
                     div()
                         .w_full()
                         .max_w(rems(44.))
-                        .px_4()
+                        .px(space::LG)
                         .flex_1()
                         .min_h_0()
                         .child(picker.clone()),

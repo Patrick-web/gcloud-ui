@@ -20,6 +20,7 @@ actions!(
         SignIn,
         InstallGcloudHelp,
         OpenInConsole,
+        ClosePage,
         Quit,
     ]
 );
@@ -69,6 +70,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd--", ZoomOut, None),
         KeyBinding::new("cmd-0", ZoomReset, None),
         KeyBinding::new("cmd-d", ToggleFavourite, Some("ProjectSwitcher")),
+        KeyBinding::new("escape", ClosePage, Some("Page")),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
     const DIGITS: [&str; 9] = [

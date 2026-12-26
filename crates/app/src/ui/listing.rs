@@ -3,6 +3,7 @@
 use super::actions::{CopyCell, OpenCursor};
 use super::text::{CODE, TEXT, measure};
 use crate::ui;
+use crate::ui::tokens::{TextStyle as _, space};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -283,7 +284,7 @@ impl TableDelegate for Things {
             .test_support()
             .size_full()
             .min_w_0()
-            .px_2()
+            .px(space::SM)
             .when(head.number, |h| h.justify_end())
             .cursor_pointer()
             .child(div().min_w_0().truncate().child(head.name))
@@ -309,8 +310,8 @@ impl TableDelegate for Things {
             .when_some(i.exact.clone(), |c, exact| c.tooltip(ui::tip(exact)))
             .size_full()
             .min_w_0()
-            .px_2()
-            .gap_1p5()
+            .px(space::SM)
+            .gap(space::SM)
             .when(number, |c| c.justify_end().font_features(ui::tabular()))
             .on_mouse_down(
                 MouseButton::Right,
@@ -326,7 +327,7 @@ impl TableDelegate for Things {
                     Button::new(ui::id(format!("open-{}-{id}-{col}", self.name)))
                         .link()
                         .small()
-                        .text_sm()
+                        .text_body()
                         .p_0()
                         .label(i.text.clone())
                         .accessibility_label(format!("Open {}", i.text))
@@ -343,7 +344,7 @@ impl TableDelegate for Things {
                         Tone::Muted | Tone::Bad => colour,
                         _ => theme.foreground,
                     })
-                    .when(i.code, |c| c.font_family(theme.mono_font_family.clone()).text_xs())
+                    .when(i.code, |c| c.text_code(cx))
                     .child(i.text)
                     .into_any_element(),
             })
@@ -588,7 +589,7 @@ impl Render for Listing {
             .key_context("Listing")
             .relative()
             .w_full()
-            .text_sm()
+            .text_body()
             .map(|d| {
                 if self.whole {
                     d.h(height).flex_none()

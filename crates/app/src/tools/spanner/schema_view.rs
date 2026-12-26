@@ -3,17 +3,19 @@
 use super::Common;
 use super::DocEvent;
 use super::state::Doc;
+use crate::ui::controls::search_field;
 use crate::ui::listing::{Head, Item, Listing, ListingEvent, Row, Tone, heads};
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::spanner::schema::{Index, KeyPart, Schema, Table, TableKind, fits};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Role, ScrollHandle,
-    Subscription, TestSupportExt as _, Window, div, point, px, rems,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollHandle, Subscription,
+    TestSupportExt as _, Window, div, point, px, rems,
 };
 use std::sync::Arc;
 
@@ -355,19 +357,21 @@ impl SchemaView {
             facts.push(("Rows are deleted", rule.clone(), vec![]));
         }
         let muted = cx.theme().muted_foreground;
-        v_flex().gap_1().children(facts.into_iter().map(|(name, text, tables)| {
-            h_flex()
-                .id(crate::ui::id(format!("fact-{name}")))
-                .test_support()
-                .role(Role::Group)
-                .aria_label(format!("{name} {text}"))
-                .gap_x_3()
-                .flex_wrap()
-                .text_sm()
-                .child(div().w(rems(8.5)).flex_none().text_color(muted).child(name.to_string()))
-                .children(tables)
-                .when(!text.is_empty(), |r| r.child(div().min_w_0().child(text)))
-        }))
+        v_flex()
+            .gap(space::XS)
+            .children(facts.into_iter().map(|(name, text, tables)| {
+                h_flex()
+                    .id(crate::ui::id(format!("fact-{name}")))
+                    .test_support()
+                    .role(Role::Group)
+                    .aria_label(format!("{name} {text}"))
+                    .gap_x(space::MD)
+                    .flex_wrap()
+                    .text_body()
+                    .child(div().w(rems(8.5)).flex_none().text_color(muted).child(name.to_string()))
+                    .children(tables)
+                    .when(!text.is_empty(), |r| r.child(div().min_w_0().child(text)))
+            }))
     }
 
     fn section(&self, title: &str, all: usize, list: &Entity<Listing>, cx: &App) -> Option<impl IntoElement + use<>> {
@@ -382,24 +386,24 @@ impl SchemaView {
         };
         Some(
             v_flex()
-                .gap_1()
+                .gap(space::XS)
                 .child(
                     h_flex()
-                        .px_3()
-                        .gap_2()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
+                        .px(space::MD)
+                        .gap(space::SM)
+                        .child(div().text_heading().child(title.to_string()))
                         .child(
                             div()
                                 .id(crate::ui::id(format!("count-{title}")))
                                 .test_support()
                                 .role(Role::Label)
                                 .aria_label(format!("{title} {count}"))
-                                .text_sm()
+                                .text_body()
                                 .text_color(muted)
                                 .child(count),
                         ),
                 )
-                .when(shown > 0, |s| s.child(div().px_1().child(list.clone()))),
+                .when(shown > 0, |s| s.child(div().px(space::XS).child(list.clone()))),
         )
     }
 }
@@ -445,23 +449,19 @@ impl Render for SchemaView {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .py_2()
-                    .gap_5()
+                    .py(space::SM)
+                    .gap(space::LG)
                     .child(
                         h_flex()
-                            .px_3()
-                            .gap_4()
+                            .px(space::MD)
+                            .gap(space::LG)
                             .items_start()
                             .child(div().flex_1().min_w_0().child(self.render_facts(&schema, t, cx)))
-                            .child(
-                                div().w(rems(14.)).flex_none().child(
-                                    Input::new(&self.search)
-                                        .small()
-                                        .cleanable(true)
-                                        .aria_label("Find a column")
-                                        .prefix(Icon::new(IconName::Search).small().text_color(muted)),
-                                ),
-                            ),
+                            .child(div().w(rems(14.)).flex_none().child(search_field(
+                                &self.search,
+                                "Find a column",
+                                cx,
+                            ))),
                     )
                     .children(self.section("Columns", t.columns.len(), &self.columns, cx))
                     .children(self.section("Indexes", t.indexes.len(), &self.indexes, cx))
@@ -473,8 +473,8 @@ impl Render for SchemaView {
                             .test_support()
                             .role(Role::Label)
                             .aria_label(text.clone())
-                            .px_3()
-                            .text_sm()
+                            .px(space::MD)
+                            .text_body()
                             .text_color(muted)
                             .child(text)
                     })),

@@ -62,7 +62,9 @@ A tool then needs an independent review: a fresh agent that has not seen your re
 ## Look and words
 
 - **All interface text is Google Sans Flex** (the user's decision). Code and SQL stay monospaced. The font has no italic.
-- Theme tokens and rem helpers only, no fixed colours or pixels. Body text at least 14px.
+- **Tokens only** (the user's decision): distances, heights, widths and text styles from `crates/app/src/ui/tokens.rs`, colours from the theme and `ui::roles`. No `.px_3()`, `.text_sm()`, fixed colours or pixels in a view.
+- Every shared component is designed first, has tests of its own (`crates/app/tests/components.rs`) and stands on the Components screen (Cmd+K, "Components") in every state.
+- Body text at least 14px.
 - `docs/DESIGN.md` holds the look, the placement and the behaviour (Supabase style, the user's decision). Read it before any screen.
 - One primary action per screen. Cards only on pages with a list of things or settings, never around data and never in each other. Banners only for problems.
 - Tables sort, resize and copy. Numbers are right-aligned with tabular digits and units. A status is icon, word and colour together.

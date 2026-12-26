@@ -3017,7 +3017,7 @@ fn a_failure_in_another_project_names_the_work_and_the_project(cx: &mut TestAppC
     ui.until_label("42 buckets");
     edit(&mut ui);
     // Long enough to be in the other project before it ends, also on a busy machine.
-    ui.fake.fault(Fault::new("rewriteTo", FaultKind::Slow(2000)));
+    ui.fake.fault(Fault::new("rewriteTo", FaultKind::Slow(4000)));
     ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden));
     select(&mut ui, "summary.csv");
     move_to(&mut ui, "gs://northwind-new-and-empty/x/");

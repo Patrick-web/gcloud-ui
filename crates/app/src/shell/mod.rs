@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod commands;
+pub mod components;
 mod palette;
 pub mod questions;
 mod settings_view;

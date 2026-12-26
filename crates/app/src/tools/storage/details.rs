@@ -3,21 +3,24 @@
 use super::actions::{NextFile, PreviousFile};
 use super::catalog::{Catalog, api};
 use super::deeds::{Deed, Picked};
-use super::facts::Facts;
+use super::facts::{Fact, Facts};
 use super::files::icon;
 use super::preview::{Preview, PreviewEvent};
 use super::size::{Size, What};
 use super::state::picked;
 use super::versions::{Versions, VersionsEvent, written};
 use crate::load::{self, Load};
+use crate::ui::controls::{Tone, icon_button, segments};
+use crate::ui::details::Head;
+use crate::ui::note::Note;
 use crate::ui::text::{measure, middle};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::storage::kind::kind;
 use cloud_core::storage::place::{Place, leaf};
 use cloud_core::storage::{Object, Policy};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -179,27 +182,32 @@ impl Details {
     }
 
     /// Who can open the file, in words. Not knowing it is said as well.
-    fn access(&self, cx: &App) -> String {
-        let Some(o) = self.object().filter(|o| o.is_live()) else {
-            return String::new();
+    fn access(&self, cx: &App) -> Option<Fact> {
+        let o = self.object().filter(|o| o.is_live())?;
+        let says = |value: String, warn| Fact {
+            name: "Public".into(),
+            value,
+            warn,
+            ..Fact::default()
         };
         if self.is_public(cx) {
-            return "Yes, everybody on the internet can open it".into();
+            return Some(says("Yes, everybody on the internet can open it".into(), true));
         }
         let bucket = self.catalog.read(cx).access(&o.bucket);
         let failed = bucket.and_then(|b| b.value.error()).or(self.open.value.error());
         if let Some(e) = failed {
-            return format!("Not known. {}", e.explanation());
+            return Some(says(format!("Not known. {}", e.explanation()), false));
         }
-        match bucket.and_then(Load::get).map(Policy::is_public) {
-            Some(false) if !self.open.value.is_busy() => "No".into(),
-            _ => "Checking…".into(),
-        }
+        let value = match bucket.and_then(Load::get).map(Policy::is_public) {
+            Some(false) if !self.open.value.is_busy() => "No",
+            _ => "Checking…",
+        };
+        Some(says(value.into(), false))
     }
 
     fn fill_facts(&mut self, cx: &mut Context<Self>) {
         let (object, access) = (self.object().cloned(), self.access(cx));
-        self.facts.update(cx, |f, cx| f.set(object.as_ref(), &access, cx));
+        self.facts.update(cx, |f, cx| f.set(object.as_ref(), access, cx));
     }
 
     fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -253,14 +261,8 @@ impl Details {
 
     fn render_head(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
-        let muted = theme.muted_foreground;
         let button = |id: &'static str, icon, label: &'static str, keys: &str| {
-            Button::new(id)
-                .ghost()
-                .small()
-                .icon(icon)
-                .accessibility_label(label)
-                .tooltip(format!("{label} ({keys})"))
+            icon_button(id, icon, label).tooltip(format!("{label} ({keys})"))
         };
         let name = self.object().map_or_else(String::new, |o| leaf(&o.name).to_string());
         let title = match self.object() {
@@ -280,112 +282,70 @@ impl Details {
             true => middle(&title, room, |c| one(c.encode_utf8(&mut buffer))),
             false => title.clone(),
         };
-        let k = self.object().map(|o| icon(kind(&o.content_type, &o.name)));
+
         let (whole, whole_label) = match self.whole {
             true => (IconName::Minimize2, "Back to the files"),
             false => (IconName::Maximize2, "Fill the window"),
         };
-        h_flex()
-            .h_12()
-            .flex_none()
-            .pl_3()
-            .pr_2()
-            .gap_1()
-            .children(k.map(|k| Icon::new(k).small().flex_none().text_color(muted)))
-            .child(
-                div()
-                    .id("details-title")
-                    .test_support()
-                    .role(Role::Heading)
-                    .aria_label(title)
-                    .flex_1()
-                    .min_w_0()
-                    .pl_1()
-                    .truncate()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child(shown),
-            )
-            .child(
-                button("file-before", IconName::ChevronUp, "The file before", "⌥↑")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(-1)))),
-            )
-            .child(
-                button("file-after", IconName::ChevronDown, "The next file", "⌥↓")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(1)))),
-            )
-            .child(
-                button("whole", whole, whole_label, "⌘Y")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Whole))),
-            )
-            .child(
-                button("close-details", IconName::X, "Close the details", "Esc")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Close))),
-            )
+        let mut head = Head::new("details-title", title).shown(shown);
+        if let Some(o) = self.object() {
+            head = head.icon(icon(kind(&o.content_type, &o.name)));
+        }
+        head.button(
+            button("file-before", IconName::ChevronUp, "The file before", "⌥↑")
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(-1)))),
+        )
+        .button(
+            button("file-after", IconName::ChevronDown, "The next file", "⌥↓")
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(1)))),
+        )
+        .button(
+            button("whole", whole, whole_label, "⌘Y").on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Whole))),
+        )
+        .button(
+            button("close-details", IconName::X, "Close the details", "Esc")
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Close))),
+        )
     }
 
     /// Says that it is not the live file, and leads back.
     fn render_version(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let o = self.version.as_ref().filter(|_| self.page != Page::Versions)?;
         let text = format!("The version from {}", written(o, ui::local_offset()));
-        let theme = cx.theme();
-        Some(
-            h_flex()
-                .id("older-version")
-                .test_support()
-                .role(Role::Note)
-                .aria_label(text.clone())
-                .flex_none()
-                .mx_3()
-                .mb_1()
-                .pl_2p5()
-                .pr_1()
-                .py_1()
-                .gap_2()
-                .rounded(theme.radius)
-                .bg(theme.muted)
-                .text_sm()
-                .child(div().flex_1().min_w_0().truncate().child(text))
-                .child(
-                    Button::new("back-to-live")
-                        .xsmall()
-                        .outline()
-                        .label("Back")
-                        .accessibility_label("Back to the selected file")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.version = None;
-                            this.fill(window, cx);
-                        })),
-                ),
-        )
+        let back = Button::new("back-to-live")
+            .xsmall()
+            .outline()
+            .label("Back")
+            .accessibility_label("Back to the selected file")
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.version = None;
+                this.fill(window, cx);
+            }));
+        Some(Note::new("older-version", Tone::Quiet, text).strip().button(back))
     }
 
     fn render_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let at = PAGES.iter().position(|(p, _)| *p == self.page).unwrap_or(0);
         let can_edit = self.page == Page::Facts && self.object().is_some_and(Object::is_live);
         // The words go where there is no room for them, so that the button stays whole.
         let room = self.width.get() / cx.theme().font_size;
         let said = room > if can_edit { 30. } else { 25. };
         h_flex()
             .flex_none()
-            .px_3()
-            .pb_1()
-            .gap_2()
-            .child(
-                div().id("details-pages").test_support().child(
-                    TabBar::new("details-tabs")
-                        .segmented()
-                        .small()
-                        .selected_index(at)
-                        .children(PAGES.map(|(_, name)| Tab::new().label(name).aria_label(name).px_3()))
-                        .on_click(cx.listener(|this, i: &usize, window, cx| {
-                            this.set_page(PAGES[*i].0, window, cx);
-                            // By key one goes on to the next tab, by mouse to what is on it.
-                            if !window.last_input_was_keyboard() {
-                                this.enter(window, cx);
-                            }
-                        })),
-                ),
-            )
+            .px(space::MD)
+            .py(space::SM)
+            .gap(space::SM)
+            .child(segments(
+                "details-pages",
+                PAGES,
+                self.page,
+                cx.listener(|this, page: &Page, window, cx| {
+                    this.set_page(*page, window, cx);
+                    // By key one goes on to the next tab, by mouse to what is on it.
+                    if !window.last_input_was_keyboard() {
+                        this.enter(window, cx);
+                    }
+                }),
+            ))
             .child(div().flex_1())
             .when(self.is_public(cx), |row| {
                 row.child(
@@ -394,8 +354,8 @@ impl Details {
                         .test_support()
                         .role(Role::Note)
                         .aria_label("Everybody on the internet can open this file")
-                        .gap_1()
-                        .text_sm()
+                        .gap(space::XS)
+                        .text_body()
                         .text_color(cx.theme().warning)
                         .flex_none()
                         .child(Icon::new(IconName::Globe).small())

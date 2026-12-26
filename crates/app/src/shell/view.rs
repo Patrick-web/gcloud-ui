@@ -1,12 +1,15 @@
 use super::actions::*;
+use super::components::Components;
 use super::palette::Palette;
 use super::state::{Screen, ShellState};
 use super::switcher::Switcher;
 use super::{questions, settings_view, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
+use crate::ui::controls::Tone;
+use crate::ui::note::Note;
 use crate::ui::prompt::Confirm;
-use crate::ui::roles::roles;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice, states};
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::assets::IconName;
@@ -36,6 +39,8 @@ pub struct Shell {
     login: Option<Task<()>>,
     listing: Option<Task<()>>,
     switcher: Option<Entity<Switcher>>,
+    /// A page of the app itself, in the place of the tool until it is closed.
+    page: Option<Entity<Components>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -116,6 +121,7 @@ impl Shell {
             login: None,
             listing: None,
             switcher: None,
+            page: None,
             _subscriptions: subscriptions,
         };
         Self::listen_everywhere(window, cx);
@@ -291,13 +297,7 @@ impl Shell {
                     // Whatever failed while the login was gone gets another chance.
                     match this.current() {
                         Some(tool) => tool.refresh(window, cx),
-                        None => {
-                            this.open_tool(window, cx);
-                            // The keyboard is still where it was at the start: in no field.
-                            if this.focus.is_focused(window) {
-                                this.focus_tool(window, cx);
-                            }
-                        }
+                        None => this.open_tool(window, cx),
                     }
                 }
                 cx.notify();
@@ -384,6 +384,7 @@ impl Shell {
 
     /// Creates the current tool for the current project the first time it is needed.
     fn open_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = None;
         // What a tool holds messages above goes with it.
         crate::ui::notice::lift(gpui_kit::px(0.), cx);
         if let Some(key) = self.current_key() {
@@ -402,7 +403,25 @@ impl Shell {
         self.screen() == Screen::Tool && !self.work_area.contains_focused(window, cx) && !window.has_active_dialog(cx)
     }
 
+    pub(super) fn open_components(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.new(|cx| Components::new(window, cx));
+        page.focus_handle(cx).focus(window, cx);
+        self.page = Some(page);
+        cx.notify();
+    }
+
+    /// Back to where one was.
+    fn close_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page.take().is_some() {
+            self.focus_tool(window, cx);
+            cx.notify();
+        }
+    }
+
     fn focus_tool(&self, window: &mut Window, cx: &mut App) {
+        if let Some(page) = &self.page {
+            return page.focus_handle(cx).focus(window, cx);
+        }
         match self.current() {
             Some(tool) => tool.focus(window, cx),
             None => self.focus.focus(window, cx),
@@ -552,8 +571,8 @@ impl Shell {
             .w_20()
             .h_full()
             .flex_none()
-            .p_2()
-            .gap_1()
+            .p(space::SM)
+            .gap(space::XS)
             .bg(theme.sidebar)
             .border_r_1()
             .border_color(theme.sidebar_border)
@@ -566,21 +585,21 @@ impl Shell {
                     .h_auto()
                     .min_h_12()
                     .px_0()
-                    .py_1p5()
+                    .py(space::SM)
                     .accessibility_label(tool.name)
                     .aria_selected(selected)
                     .tooltip_with_action(tool.name, &SelectTool(i), None)
                     .child(
                         v_flex()
                             .items_center()
-                            .gap_1()
+                            .gap(space::XS)
                             .child(Icon::new(tool.icon).when(selected, |i| i.text_color(theme.link)))
                             .child(
                                 div()
                                     .w_16()
                                     .whitespace_normal()
                                     .text_center()
-                                    .text_xs()
+                                    .text_small()
                                     .child(tool.name),
                             ),
                     )
@@ -595,47 +614,24 @@ impl Shell {
             return None;
         }
         let error: CloudError = AppState::trouble(cx)?.clone();
-        let theme = cx.theme();
         let retry = ui::handler(cx, |this: &mut Self, window, cx| {
             this.check_login(window, cx);
         });
-        let text = format!("{}. {}", error.title(), error.explanation());
-        Some(
-            h_flex()
-                .id("trouble")
-                .test_support()
-                .role(Role::Alert)
-                .aria_label(text)
-                .w_full()
-                .px_4()
-                .py_2()
-                .gap_3()
-                .text_sm()
-                .bg(roles(cx).warning_soft)
-                .border_b_1()
-                .border_color(roles(cx).warning_line)
-                .child(Icon::new(IconName::TriangleAlert).small().text_color(theme.warning))
-                .child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(error.title()))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme.muted_foreground)
-                        .child(error.explanation()),
-                )
-                .child(if self.state.signing_in {
-                    Button::new("trouble-cancel")
-                        .small()
-                        .label("Waiting for the browser… Cancel")
-                        .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx)))
-                        .into_any_element()
-                } else {
-                    div()
-                        .children(states::remedy_button("trouble-action", &error, &retry))
-                        .into_any_element()
-                }),
-        )
+        let button = match self.state.signing_in {
+            true => Some(
+                Button::new("trouble-cancel")
+                    .small()
+                    .label("Waiting for the browser… Cancel")
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
+            ),
+            false => states::remedy_button("trouble-action", &error, &retry),
+        };
+        let note = Note::new("trouble", Tone::Warning, error.explanation()).title(error.title());
+        let note = note.role(Role::Alert).strip();
+        Some(match button {
+            Some(button) => note.button(button),
+            None => note,
+        })
     }
 
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -673,13 +669,13 @@ impl Shell {
                     .test_support()
                     .role(Role::Status)
                     .aria_label(account.clone())
-                    .gap_1()
+                    .gap(space::XS)
                     .child(Icon::new(IconName::CircleUser).xsmall())
                     .child(account),
             )
             .right(
                 h_flex()
-                    .gap_4()
+                    .gap(space::LG)
                     .when(refreshing, |row| {
                         row.child(
                             h_flex()
@@ -687,7 +683,7 @@ impl Shell {
                                 .test_support()
                                 .role(Role::Status)
                                 .aria_label("Refreshing")
-                                .gap_2()
+                                .gap(space::SM)
                                 .child(gpui_kit::component::spinner::Spinner::new().xsmall())
                                 .child("Refreshing")
                                 .child(Button::new("cancel-refresh").xsmall().ghost().label("Cancel").on_click(
@@ -718,7 +714,7 @@ impl Shell {
                             .test_support()
                             .role(Role::Status)
                             .aria_label(a.title.clone())
-                            .gap_2()
+                            .gap(space::SM)
                             .map(|row| match name {
                                 Some(button) => row.child(button),
                                 None => row.child(a.title.clone()),
@@ -738,13 +734,16 @@ impl Shell {
         if screen != Screen::ChooseProject {
             self.switcher = None;
         }
+        if let Some(page) = &self.page {
+            return page.clone().into_any_element();
+        }
         let login_error = AppState::trouble(cx).filter(|e| e.is_login()).cloned();
         match screen {
             Screen::Checking => v_flex()
                 .size_full()
                 .items_center()
                 .justify_center()
-                .gap_3()
+                .gap(space::MD)
                 .child(gpui_kit::component::spinner::Spinner::new())
                 .child(
                     div()
@@ -752,7 +751,7 @@ impl Shell {
                         .test_support()
                         .role(Role::Status)
                         .aria_label("Checking your Google Cloud login")
-                        .text_sm()
+                        .text_body()
                         .text_color(cx.theme().muted_foreground)
                         .child("Checking your Google Cloud login"),
                 )
@@ -766,7 +765,7 @@ impl Shell {
                                 .test_support()
                                 .role(Role::Status)
                                 .aria_label(text)
-                                .text_sm()
+                                .text_body()
                                 .text_color(cx.theme().muted_foreground)
                                 .child(text),
                         )
@@ -790,14 +789,9 @@ impl Shell {
                 v_flex()
                     .size_full()
                     .items_center()
-                    .pt_16()
-                    .gap_4()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child("Choose a project"),
-                    )
+                    .pt(space::XXL)
+                    .gap(space::LG)
+                    .child(div().text_title().child("Choose a project"))
                     .child(div().w_full().max_w(gpui_kit::rems(40.)).child(switcher))
                     .into_any_element()
             }
@@ -823,11 +817,13 @@ impl Focusable for Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Shortcuts travel from the focused element. When it disappeared, start from the shell again.
-        if window.focused(cx).is_none() {
-            match self.screen() {
-                Screen::Tool if !window.has_active_dialog(cx) => self.focus_tool(window, cx),
-                _ => self.focus.focus(window, cx),
-            }
+        // The shell itself has nothing to type into: once there is a tool, that gets the keyboard. A tool
+        // that opens while a layer is open must not take the keyboard away from it.
+        let nowhere = window.focused(cx).is_none();
+        if (nowhere || self.focus.is_focused(window)) && !window.has_active_dialog(cx) && self.current().is_some() {
+            self.focus_tool(window, cx);
+        } else if nowhere {
+            self.focus.focus(window, cx);
         }
         self.remember_visit(cx);
         let work_area = self.render_work_area(window, cx);
@@ -844,6 +840,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, a: &SelectTool, window, cx| this.select_tool(a.0, window, cx)))
             .on_action(cx.listener(|this, _: &SignIn, window, cx| this.sign_in(window, cx)))
             .on_action(cx.listener(|this, _: &OpenInConsole, _, cx| this.open_in_console(cx)))
+            .on_action(cx.listener(|this, _: &ClosePage, window, cx| this.close_page(window, cx)))
             .on_action(|_: &InstallGcloudHelp, _, cx| cx.open_url(setup::INSTALL_URL))
             .child(self.render_title_bar(window, cx))
             .child(

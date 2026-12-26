@@ -2,10 +2,12 @@
 
 use super::actions::{SHORTCUTS, Shortcut};
 use crate::tools::TOOLS;
+use crate::ui::dialog::Frame as _;
+use crate::ui::tokens::{TextStyle as _, space, width};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Keystroke, Role, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Keystroke, Role, TestSupportExt as _, Window, div};
 
 /// Those of the tool in use come first, then the ones that work everywhere.
 pub fn open(tool: usize, window: &mut Window, cx: &mut App) {
@@ -21,31 +23,28 @@ pub fn open(tool: usize, window: &mut Window, cx: &mut App) {
             }
         }
         let muted = cx.theme().muted_foreground;
-        dialog
-            .title("Shortcuts")
-            .w(rems(35.).to_pixels(window.rem_size()))
-            .child(
-                v_flex()
-                    .id("shortcuts")
-                    .test_support()
-                    .role(Role::Group)
-                    .aria_label("Shortcuts")
-                    .gap_5()
-                    .pt_2()
-                    .pb_4()
-                    .children(sections.into_iter().map(|section| {
-                        v_flex()
-                            .id(crate::ui::id(format!("shortcuts-{section}")))
-                            .test_support()
-                            .gap_2()
-                            .child(div().text_sm().text_color(muted).child(section))
-                            .children(
-                                all.iter()
-                                    .filter(|s| s.section == section)
-                                    .map(|s| h_flex().justify_between().child(s.what).children(keys(s.keys))),
-                            )
-                    })),
-            )
+        dialog.title("Shortcuts").framed(width::DIALOG, window).child(
+            v_flex()
+                .id("shortcuts")
+                .test_support()
+                .role(Role::Group)
+                .aria_label("Shortcuts")
+                .gap(space::LG)
+                .pt(space::SM)
+                .pb(space::LG)
+                .children(sections.into_iter().map(|section| {
+                    v_flex()
+                        .id(crate::ui::id(format!("shortcuts-{section}")))
+                        .test_support()
+                        .gap(space::SM)
+                        .child(div().text_body().text_color(muted).child(section))
+                        .children(
+                            all.iter()
+                                .filter(|s| s.section == section)
+                                .map(|s| h_flex().justify_between().child(s.what).children(keys(s.keys))),
+                        )
+                })),
+        )
     });
 }
 

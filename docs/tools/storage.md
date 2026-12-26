@@ -19,10 +19,10 @@
 
 ## Screens and how you move between them
 
-One screen with parts that stay:
+A page with all buckets, and a page for one bucket. The path at the top leads from one to the other.
 
-- **Buckets** (left, resizable, Cmd+B hides it): a filter box and the buckets of the project.
-- **Bucket** (middle), with three pages:
+- **Buckets:** a table over the full width with name, location, class and the day it was made. A search field stands above it. A bucket that everybody can read carries the word "Public".
+- **Bucket**, with three pages. The bucket's name in the path opens a list to switch to another (Cmd+O).
   - *Files*: a line with where you are (each folder can be clicked), Back and Forward, a search box, and the table of folders and files. One line below it says how many are loaded.
   - *Settings*: location, class, versioning, soft delete, lifecycle rules in words, labels, CORS, retention.
   - *Access*: who has which role, with public access marked.
@@ -31,25 +31,26 @@ One screen with parts that stay:
 
 ### Two layouts considered
 
-**A. Buckets, one folder, details (chosen).**
+**A. One folder over the full width, details beside it (chosen).**
 
 ```
-┌ Buckets        ┬ Files  Settings  Access                      Upload ┐
-│ [Find a bucket]│ ‹ › invoices-eu / 2024 / 05      [Search this folder]│
-│ invoices-eu    ├──────────────────────────────┬──────────────────────┤
-│ media-assets   │ Name          Size   Changed │ invoice-0001.pdf     │
-│ web-logs       │ ▸ drafts                     │ Preview Details Vers…│
-│                │ invoice-0001  84 KB  2 h ago │ ┌──────────────────┐ │
-│                │ invoice-0002  91 KB  2 h ago │ │                  │ │
-│                │ 2 folders, 1,000 files loaded│ └──────────────────┘ │
-│                ├──────────────────────────────┴──────────────────────┤
-│                │ ↓ Download 214 files   61%   1.2 of 2.0 GB   Cancel  │
-└────────────────┴─────────────────────────────────────────────────────┘
+┌ Files  Settings  Access │ ‹ › invoices-eu / 2024 / 05 [Search]  Upload ┐
+├────────────────────────────────────────────┬────────────────────────────┤
+│   Name                    Size    Changed  │ invoice-0001.pdf   ˄ ˅ ⤢ × │
+│   ▸ drafts                                 │ Preview  Details  Versions │
+│ ☑ invoice-0001.pdf        84 KB   2 h ago  │ ┌────────────────────────┐ │
+│ ☑ invoice-0002.pdf        91 KB   2 h ago  │ │                        │ │
+│ 2 folders, 1,000 files loaded              │ └────────────────────────┘ │
+├────────────────────────────────────────────┴────────────────────────────┤
+│ ↓ Download 214 files   61%   1.2 of 2.0 GB                       Cancel │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 **B. Columns, as in the Finder.** Each folder opens a column to the right. It shows the way you came, but buckets have deep paths with long names (`year=2024/month=05/day=31/hour=07/`): four columns fill the window with cut names and there is no room for size and date, which are what you sort by. The preview would come last, at the far right.
 
-A was chosen. At 1000 pixels the bucket list narrows and the details lie over the files instead of beside them.
+A was chosen. A column with all buckets was tried first. It took a fifth of the window for something one chooses once. At 1000 pixels the details lie over the files instead of beside them.
+
+With files selected, the toolbar shows how many, and what can be done with them. A tick box shows on hover, in the place of the icon.
 
 ## Finding files
 
@@ -120,6 +121,7 @@ The kind comes from the content type, or from the name when the type says nothin
 | Cmd+Shift+C | Copy the `gs://` address |
 | Cmd+Backspace | Delete |
 | Cmd+Y | Preview in the whole window |
+| Cmd+O | Switch to another bucket |
 | Cmd+1, Cmd+2 | Spanner, Cloud Storage |
 
 ## What can go wrong, and what it costs

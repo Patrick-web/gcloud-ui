@@ -3,6 +3,9 @@
 use super::actions::*;
 use super::catalog::Catalog;
 use super::state::{Spot, go_to};
+use crate::ui::controls::search_field;
+use crate::ui::row::Row;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::console;
@@ -10,14 +13,14 @@ use cloud_core::format::plural;
 use cloud_core::fuzzy;
 use cloud_core::storage::{Bucket, words};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, ScrollStrategy, Subscription,
-    TestSupportExt as _, UniformListScrollHandle, Window, canvas, div, px, rems, uniform_list,
+    TestSupportExt as _, UniformListScrollHandle, Window, canvas, div, px, uniform_list,
 };
 use std::cell::Cell;
 use std::ops::Range;
@@ -169,7 +172,6 @@ impl Buckets {
     }
 
     fn render_row(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let theme = cx.theme();
         let name = self.rows[index].clone();
         let catalog = self.catalog.read(cx);
         let about = catalog.bucket(&name).map(about).unwrap_or_default();
@@ -182,40 +184,17 @@ impl Buckets {
             true => format!("{name}, {about}, public"),
             false => format!("{name}, {about}"),
         };
-        h_flex()
-            .id(ui::id(format!("bucket-{name}")))
-            .test_support()
-            .role(Role::ListItem)
-            .aria_label(label)
+        let icon = match public {
+            true => Icon::new(IconName::Globe).small().text_color(cx.theme().warning),
+            false => Icon::new(IconName::Archive).small(),
+        };
+        Row::new(format!("bucket-{name}"), name.clone(), label)
+            .icon(icon)
+            .below(about)
+            .chosen(self.shown.as_ref() == Some(&name))
+            .keyboard(at_cursor && has_keyboard)
+            .draw(cx)
             .aria_selected(at_cursor)
-            .h(rems(ROW))
-            .w_full()
-            .px_2()
-            .gap_2()
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .rounded(theme.radius)
-            .hover(|s| s.bg(theme.list_hover))
-            .when(self.shown.as_ref() == Some(&name), |r| r.bg(theme.list_active))
-            .when(at_cursor && has_keyboard, |r| r.border_color(theme.ring))
-            .child(match public {
-                true => Icon::new(IconName::Globe).small().text_color(theme.warning),
-                false => Icon::new(IconName::Archive).small().text_color(theme.muted_foreground),
-            })
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().w_full().truncate().text_sm().child(name.clone()))
-                    .child(
-                        div()
-                            .w_full()
-                            .truncate()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(about),
-                    ),
-            )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.cursor = Some(index);
                 this.focus.focus(window, cx);
@@ -256,7 +235,7 @@ impl Buckets {
             _ => {}
         }
         let stale = load.value.error().cloned().zip(Some(load.at));
-        let stale = stale.and_then(|(e, at)| states::stale_bar("buckets-stale", &e, at, retry, cx));
+        let stale = stale.and_then(|(e, at)| states::stale_bar("buckets-stale", &e, at, retry));
         let none = self.catalog.read(cx).list().is_empty();
         let nothing = match (none, self.rows.is_empty()) {
             (true, _) => Some(states::empty(
@@ -284,7 +263,7 @@ impl Buckets {
         )
         .track_scroll(&self.scroll)
         .size_full()
-        .px_1();
+        .px(space::XS);
         let (drawn, view) = (self.drawn.clone(), cx.entity());
         v_flex()
             .size_full()
@@ -361,29 +340,26 @@ impl Render for Buckets {
                 h_flex()
                     .h_12()
                     .flex_none()
-                    .px_3()
-                    .gap_2()
-                    .child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child("Buckets"))
+                    .px(space::MD)
+                    .gap(space::SM)
+                    .child(div().text_heading().child("Buckets"))
                     .when(n > 0, |row| {
                         row.child(
                             div()
                                 .id("bucket-count")
                                 .test_support()
                                 .aria_label(plural(n as i128, "bucket", "buckets"))
-                                .text_sm()
+                                .text_body()
                                 .text_color(muted)
                                 .child(n.to_string()),
                         )
                     }),
             )
             .child(
-                div().px_3().pb_2().child(
-                    Input::new(&self.search)
-                        .small()
-                        .cleanable(true)
-                        .aria_label("Find a bucket")
-                        .prefix(Icon::new(IconName::Search).small().text_color(muted)),
-                ),
+                div()
+                    .px(space::MD)
+                    .pb(space::SM)
+                    .child(search_field(&self.search, "Find a bucket", cx)),
             )
             .child(div().flex_1().min_h_0().child(list))
     }

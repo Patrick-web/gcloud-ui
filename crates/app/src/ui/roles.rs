@@ -1,5 +1,6 @@
 //! What a colour is for, where the toolkit has no name for it. The values stand in `theme.json`.
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{App, Global, Hsla};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -22,8 +23,18 @@ pub struct Roles {
     pub on_danger_fill: Hsla,
 }
 
-impl Global for Roles {}
+/// Those of both modes, so that they are right however the mode was changed.
+pub struct BothRoles {
+    pub light: Roles,
+    pub dark: Roles,
+}
+
+impl Global for BothRoles {}
 
 pub fn roles(cx: &App) -> &Roles {
-    cx.global::<Roles>()
+    let both = cx.global::<BothRoles>();
+    match cx.theme().mode.is_dark() {
+        true => &both.dark,
+        false => &both.light,
+    }
 }

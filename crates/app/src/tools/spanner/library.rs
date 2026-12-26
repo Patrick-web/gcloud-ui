@@ -4,18 +4,21 @@ use super::Common;
 use super::actions::*;
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::controls::{icon_button, search_field};
+use crate::ui::row::Row;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice, prompt, states};
 use cloud_core::format::{ago, duration_ms, parse_time, short_name};
 use cloud_core::settings::{HistoryEntry, SavedQuery};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Role, ScrollStrategy, SharedString, Subscription,
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Role, ScrollStrategy, Subscription,
     TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
 };
 use time::OffsetDateTime;
@@ -312,101 +315,66 @@ impl Library {
         let (renames, deletes) = (name.clone(), line.clone());
         let all: Vec<&str> = [details.as_str()].into_iter().chain(when.as_deref()).collect();
         let spoken = format!("{title}, {}", all.join(" · ").replace(" · ", ", "));
-        h_flex()
-            .id(SharedString::from(format!("query-{index}")))
-            .test_support()
-            .role(Role::ListItem)
-            .aria_label(spoken)
-            .aria_selected(at_cursor)
-            .h_12()
+        let title = div().truncate().when(is_sql, |t| t.text_code(cx)).child(title);
+        let below = h_flex()
             .w_full()
-            .px_2()
-            .gap_1()
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .rounded(theme.radius)
-            .hover(|s| s.bg(theme.list_hover))
-            .when(at_cursor, |r| r.bg(theme.list_active))
-            .when(at_cursor && has_keyboard, |r| r.border_color(theme.ring))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .w_full()
-                            .truncate()
-                            .map(|t| match is_sql {
-                                true => t.text_xs().font_family(theme.mono_font_family.clone()),
-                                false => t.text_sm(),
-                            })
-                            .child(title),
-                    )
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .gap_1()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .when(failed, |l| {
-                                l.child(Icon::new(IconName::CircleX).xsmall().text_color(theme.danger))
-                            })
-                            .child(div().flex_1().min_w_0().truncate().child(details))
-                            .children(when.map(|w| {
-                                div()
-                                    .id(ui::id(format!("query-when-{index}")))
-                                    .test_support()
-                                    .role(Role::Label)
-                                    .aria_label(w.clone())
-                                    .flex_none()
-                                    .child(w)
-                            })),
-                    ),
-            )
-            .when(!is_sql, |row| {
-                row.child(
-                    Button::new(("rename-query", index))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Pencil)
-                        .accessibility_label(format!("Rename {name}"))
-                        .tooltip("Rename")
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.rename(renames.clone(), window, cx)
-                        })),
-                )
+            .gap(space::XS)
+            .when(failed, |l| {
+                l.child(Icon::new(IconName::CircleX).xsmall().text_color(theme.danger))
             })
-            .child(
-                Button::new(("delete-query", index))
-                    .ghost()
+            .child(div().flex_1().min_w_0().truncate().child(details))
+            .children(when.map(|w| {
+                div()
+                    .id(ui::id(format!("query-when-{index}")))
+                    .test_support()
+                    .role(Role::Label)
+                    .aria_label(w.clone())
+                    .flex_none()
+                    .child(w)
+            }));
+        let mut row = Row::new(format!("query-{index}"), title, spoken)
+            .below(below)
+            .chosen(at_cursor)
+            .keyboard(at_cursor && has_keyboard);
+        if !is_sql {
+            row = row.end(
+                icon_button(("rename-query", index), IconName::Pencil, format!("Rename {name}"))
                     .xsmall()
-                    .icon(IconName::Trash)
-                    .accessibility_label(format!("Delete {name}"))
-                    .tooltip("Delete")
+                    .tooltip("Rename")
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.delete(deletes.clone(), window, cx)
+                        this.rename(renames.clone(), window, cx)
                     })),
+            );
+        }
+        row.end(
+            icon_button(("delete-query", index), IconName::Trash, format!("Delete {name}"))
+                .xsmall()
+                .tooltip("Delete")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.delete(deletes.clone(), window, cx)
+                })),
+        )
+        .draw(cx)
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.cursor = Some(index);
+            this.open(index, cx);
+        }))
+        .context_menu(move |menu, _, _| {
+            let (view, line) = (view.clone(), menu_line.clone());
+            let sql = line.sql().to_string();
+            menu.item(
+                PopupMenuItem::new("Open in a new tab")
+                    .icon(IconName::SquareTerminal)
+                    .on_click(move |_, _, cx| view.update(cx, |this, cx| this.open(index, cx))),
             )
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.cursor = Some(index);
-                this.open(index, cx);
-            }))
-            .context_menu(move |menu, _, _| {
-                let (view, line) = (view.clone(), menu_line.clone());
-                let sql = line.sql().to_string();
-                menu.item(
-                    PopupMenuItem::new("Open in a new tab")
-                        .icon(IconName::SquareTerminal)
-                        .on_click(move |_, _, cx| view.update(cx, |this, cx| this.open(index, cx))),
-                )
-                .item(
-                    PopupMenuItem::new("Copy the SQL")
-                        .icon(IconName::Copy)
-                        .on_click(move |_, _, cx| ui::copy(sql.clone(), cx)),
-                )
-            })
+            .item(
+                PopupMenuItem::new("Copy the SQL")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| ui::copy(sql.clone(), cx)),
+            )
+        })
     }
 }
 
@@ -442,7 +410,7 @@ impl Render for Library {
         )
         .track_scroll(&self.scroll)
         .size_full()
-        .px_1();
+        .px(space::XS);
         v_flex()
             .id("library")
             .track_focus(&self.focus)
@@ -457,18 +425,13 @@ impl Render for Library {
             }))
             .child(
                 h_flex()
-                    .px_3()
-                    .pb_2()
-                    .gap_1()
+                    .px(space::MD)
+                    .pb(space::SM)
+                    .gap(space::XS)
                     .child(
-                        div().flex_1().child(
-                            Input::new(&self.search)
-                                .id("find-query")
-                                .small()
-                                .cleanable(true)
-                                .aria_label("Find a query")
-                                .prefix(Icon::new(IconName::Search).small().text_color(muted)),
-                        ),
+                        div()
+                            .flex_1()
+                            .child(search_field(&self.search, "Find a query", cx).id("find-query")),
                     )
                     .when(self.shelf == Shelf::History && !empty, |row| {
                         row.child(
@@ -485,9 +448,9 @@ impl Render for Library {
             .when(off && !empty, |v| {
                 v.child(
                     div()
-                        .px_3()
-                        .pb_2()
-                        .text_xs()
+                        .px(space::MD)
+                        .pb(space::SM)
+                        .text_small()
                         .text_color(muted)
                         .child("History is switched off. These are older."),
                 )

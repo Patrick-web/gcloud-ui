@@ -5,13 +5,14 @@ use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::tools::TOOLS;
+use crate::ui::controls;
 use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Role, TestSupportExt as _, Window, div, rems};
@@ -86,7 +87,7 @@ impl Shell {
             })
             .child(
                 h_flex()
-                    .gap_2()
+                    .gap(space::SM)
                     .flex_1()
                     .min_w_0()
                     .child(
@@ -103,7 +104,7 @@ impl Shell {
                             })
                             .child(
                                 h_flex()
-                                    .gap_2()
+                                    .gap(space::SM)
                                     .min_w_0()
                                     .child(Icon::new(IconName::FolderKanban).small())
                                     .child(
@@ -111,7 +112,7 @@ impl Shell {
                                             .max_w(rems(name_width))
                                             .min_w_0()
                                             .truncate()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .text_heading()
                                             .child(first),
                                     )
                                     .when(shows_id, |row| {
@@ -137,15 +138,15 @@ impl Shell {
                                 .test_support()
                                 .role(Role::Status)
                                 .aria_label("Production project")
-                                .child(Tag::danger().small().child("PRODUCTION")),
+                                .child(controls::production(cx)),
                         )
                     }),
             )
             .child(
                 h_flex()
                     .flex_none()
-                    .gap_2()
-                    .pr_2()
+                    .gap(space::SM)
+                    .pr(space::SM)
                     .children(elsewhere.map(|(place, minutes, key)| {
                         let full = match minutes {
                             0 => format!("Not saved in {place}"),
@@ -198,7 +199,7 @@ impl Shell {
                             .when(search_text, |b| {
                                 b.child(
                                     h_flex()
-                                        .gap_6()
+                                        .gap(space::XL)
                                         .text_color(theme.muted_foreground)
                                         .child("Find anything")
                                         .children(

@@ -291,3 +291,10 @@ file = "crates/app/src/ui/mod.rs"
 find = '''rems(wanted.min(window_height * 0.9 - beside).max(6.))'''
 replace = '''rems(wanted.max(window_height * 0.0 + beside * 0.0))'''
 tests = ["a_selected_line_is_always_in_sight"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picker.rs"
+find = '''        let focus = cx.focus_handle();'''
+replace = '''        let focus = cx.focus_handle();
+        focus.focus(window, cx);'''
+tests = ['what_opens_after_the_login_check_leaves_the_keyboard_to_the_palette']

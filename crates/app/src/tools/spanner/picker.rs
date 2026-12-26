@@ -1,6 +1,8 @@
 //! Choosing a database: in a dialog, or in the work area when none is open.
 
 use super::catalog::Catalog;
+use crate::ui::dialog::Frame as _;
+use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::console;
 use cloud_core::format::{plural, short_name};
@@ -73,9 +75,6 @@ impl Picker {
     ) -> Self {
         let command = cx.new(|cx| CommandState::new(window, cx));
         let focus = cx.focus_handle();
-        if !in_dialog {
-            focus.focus(window, cx);
-        }
         // The databases are asked for as soon as the instances are known.
         let _catalog = cx.observe(&catalog, |_, catalog, cx| {
             catalog.update(cx, |c, cx| c.need_databases(cx));
@@ -115,7 +114,7 @@ impl Picker {
             dialog
                 .close_button(false)
                 .p_0()
-                .w(gpui_kit::rems(40.).to_pixels(window.rem_size()))
+                .framed(width::LAYER, window)
                 .content(move |c, _, _| c.child(content.clone()))
         });
     }
@@ -275,7 +274,7 @@ impl Picker {
             _ => {}
         }
         let stale = instances.value.error().cloned().zip(Some(instances.at));
-        let stale = stale.and_then(|(e, at)| states::stale_bar("instances-stale", &e, at, retry, cx));
+        let stale = stale.and_then(|(e, at)| states::stale_bar("instances-stale", &e, at, retry));
         self.lines = self.arrange(cx);
         let catalog = self.catalog.read(cx);
         let mut title = String::new();
@@ -336,23 +335,16 @@ fn item(line: Line, title: String, current: bool, searching: bool) -> CommandIte
     }
     CommandItem::new().label(label).child(move |_, cx| {
         let muted = cx.theme().muted_foreground;
-        let quiet = |text: String| div().flex_none().text_sm().text_color(muted).child(text);
+        let quiet = |text: String| div().flex_none().text_body().text_color(muted).child(text);
         let row = h_flex()
             .w_full()
-            .gap_3()
-            .when(!matches!(line, Line::Instance(_)) && !searching, |r| r.pl_7());
+            .gap(space::MD)
+            .when(!matches!(line, Line::Instance(_)) && !searching, |r| r.pl(space::XXL));
         let icon = |name| Icon::new(name).small().text_color(muted);
         match &line {
             Line::Instance(i) => row
                 .child(icon(IconName::Server))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child(title.clone()),
-                )
+                .child(div().flex_1().min_w_0().truncate().text_heading().child(title.clone()))
                 .when(i.state == "CREATING", |r| r.child(quiet("Being created".into())))
                 .child(quiet(short_name(&i.config).to_string()))
                 .child(quiet(size_of(i))),

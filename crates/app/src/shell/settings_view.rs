@@ -1,18 +1,17 @@
 use crate::state::AppState;
 use crate::theme::{ACCENTS, accent_colour, follow_settings};
+use crate::ui::dialog::Frame as _;
+use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::settings::{Accent, Appearance};
 use gpui_kit::component::button::{Button, ButtonGroup};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, SharedString, Window, div, rems};
+use gpui_kit::{App, SharedString, Window, div};
 
 pub fn open(window: &mut Window, cx: &mut App) {
     crate::state::open_layer(window, cx, |dialog, window, cx| {
-        dialog
-            .title("Settings")
-            .w(rems(35.).to_pixels(window.rem_size()))
-            .child(body(cx))
+        dialog.title("Settings").framed(width::DIALOG, window).child(body(cx))
     });
 }
 
@@ -29,15 +28,15 @@ pub fn set_accent(accent: Accent, cx: &mut App) {
 fn row(title: &'static str, text: &'static str, control: impl IntoElement, cx: &App) -> impl IntoElement {
     h_flex()
         .justify_between()
-        .gap_6()
-        .py_3()
+        .gap(space::XL)
+        .py(space::MD)
         .child(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .gap_1()
+                .gap(space::XS)
                 .child(title)
-                .child(div().text_sm().text_color(cx.theme().muted_foreground).child(text)),
+                .child(div().text_body().text_color(cx.theme().muted_foreground).child(text)),
         )
         .child(control)
 }
@@ -62,7 +61,7 @@ fn body(cx: &App) -> impl IntoElement + use<> {
         }
     };
     v_flex()
-        .pb_4()
+        .pb(space::LG)
         .child(row(
             "Appearance",
             "System follows the setting of your Mac.",
@@ -90,7 +89,7 @@ fn body(cx: &App) -> impl IntoElement + use<> {
                         .accessibility_label(label)
                         .child(
                             h_flex()
-                                .gap_2()
+                                .gap(space::SM)
                                 .child(div().size_2p5().rounded_full().bg(colour))
                                 .child(label),
                         )
@@ -104,7 +103,7 @@ fn body(cx: &App) -> impl IntoElement + use<> {
             "Size",
             "Everything grows and shrinks together.",
             h_flex()
-                .gap_2()
+                .gap(space::SM)
                 .child(
                     Button::new("smaller")
                         .small()
@@ -160,8 +159,8 @@ fn body(cx: &App) -> impl IntoElement + use<> {
         })
         .child(
             div()
-                .pt_2()
-                .text_sm()
+                .pt(space::SM)
+                .text_body()
                 .text_color(cx.theme().muted_foreground)
                 .child(format!("Settings are kept in {folder}")),
         )

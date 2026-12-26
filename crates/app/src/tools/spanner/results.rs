@@ -6,7 +6,9 @@ use super::query_doc::QueryDoc;
 use super::session::{Outcome, Phase};
 use super::table_doc::zone_button;
 use super::{plan_view, session};
-use crate::ui::roles::roles;
+use crate::ui::controls::{Tone, segments};
+use crate::ui::note::Note;
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, on_click, states};
 use cloud_core::ErrorKind;
 use cloud_core::format::{duration_ms, plural, short_name, shorten_middle};
@@ -18,7 +20,7 @@ use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Role, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{AnyElement, Context, Role, TestSupportExt as _, Window, div, rems};
 
 /// The statement on one line.
 fn line(sql: &str) -> String {
@@ -70,9 +72,9 @@ impl QueryDoc {
         let plan_shown = self.plan_shown;
         let head = (several || both).then(|| {
             h_flex()
-                .px_3()
-                .pt_1()
-                .gap_2()
+                .px(space::MD)
+                .pt(space::XS)
+                .gap(space::SM)
                 // Looking at another result doesn't take the keyboard away from the SQL.
                 .capture_any_mouse_down(|_, window, _| window.prevent_default())
                 .when(several, |h| {
@@ -91,20 +93,17 @@ impl QueryDoc {
                 })
                 .child(div().flex_1())
                 .when(both, |h| {
-                    h.child(
-                        TabBar::new("result-pages")
-                            .segmented()
-                            .small()
-                            .selected_index(usize::from(plan_shown))
-                            .children(["Rows", "Plan"].map(|name| Tab::new().label(name).aria_label(name)))
-                            .on_click(move |i, _, cx| {
-                                let plan = *i == 1;
-                                pages.update(cx, |this, cx| {
-                                    this.plan_shown = plan;
-                                    cx.notify();
-                                })
-                            }),
-                    )
+                    h.child(segments(
+                        "result-pages",
+                        [(false, "Rows"), (true, "Plan")],
+                        plan_shown,
+                        move |plan, _, cx| {
+                            pages.update(cx, |this, cx| {
+                                this.plan_shown = *plan;
+                                cx.notify();
+                            })
+                        },
+                    ))
                 })
         });
         let body = self.render_outcome(window, cx);
@@ -171,7 +170,6 @@ impl QueryDoc {
                     plural(o.held as i128, "row", "rows")
                 ),
                 run_again("run-again"),
-                cx,
             )
             .child(div().flex_1().min_h_0().child(grid))
             .into_any_element(),
@@ -180,7 +178,6 @@ impl QueryDoc {
                 "It did not run",
                 format!("{}. {}", e.title(), old_rows()),
                 run_again("run-again"),
-                cx,
             )
             .child(div().flex_1().min_h_0().child(grid))
             .into_any_element(),
@@ -208,7 +205,7 @@ impl QueryDoc {
                     true => "These are the rows that came before you stopped it.".into(),
                     false => old_rows(),
                 };
-                bar("Stopped", what, run_again("run-again"), cx)
+                bar("Stopped", what, run_again("run-again"))
                     .child(div().flex_1().min_h_0().child(grid))
                     .into_any_element()
             }
@@ -270,13 +267,13 @@ impl QueryDoc {
             .map(|at| line_and_column(&all, o.job.range.start + at));
         v_flex()
             .size_full()
-            .p_4()
-            .gap_2()
+            .p(space::LG)
+            .gap(space::SM)
             .items_start()
             .child(
                 h_flex()
-                    .gap_2()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .gap(space::SM)
+                    .text_heading()
                     .child(Icon::new(IconName::CircleX).small().text_color(cx.theme().danger))
                     .child("Spanner could not run this"),
             )
@@ -287,7 +284,7 @@ impl QueryDoc {
                     .role(Role::Alert)
                     .aria_label(text.clone())
                     .max_w(rems(60.))
-                    .text_sm()
+                    .text_body()
                     .child(text),
             )
             .when(self.session.read(cx).holds_changes(), |d| {
@@ -298,7 +295,7 @@ impl QueryDoc {
                         .test_support()
                         .role(Role::Label)
                         .aria_label(text)
-                        .text_sm()
+                        .text_body()
                         .text_color(cx.theme().muted_foreground)
                         .child(text),
                 )
@@ -329,10 +326,10 @@ impl QueryDoc {
         let utc = self.common.prefs.read(cx).utc;
         h_flex()
             .flex_wrap()
-            .px_3()
-            .py_1()
-            .gap_2()
-            .text_sm()
+            .px(space::MD)
+            .py(space::XS)
+            .gap(space::SM)
+            .text_body()
             .text_color(theme.muted_foreground)
             .border_t_1()
             .border_color(theme.border)
@@ -377,8 +374,7 @@ impl QueryDoc {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_xs()
-                    .font_family(theme.mono_font_family.clone())
+                    .text_code(cx)
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .when(!narrow, |d| d.child(ran)),
             )
@@ -417,25 +413,9 @@ impl QueryDoc {
 }
 
 /// A line above rows that are not the whole answer.
-fn bar(title: &'static str, text: String, button: Button, cx: &App) -> gpui_kit::Div {
-    v_flex().size_full().child(
-        h_flex()
-            .id("result-bar")
-            .test_support()
-            .role(Role::Status)
-            .aria_label(format!("{title}. {text}"))
-            .w_full()
-            .px_3()
-            .py_1()
-            .gap_2()
-            .text_sm()
-            .bg(roles(cx).warning_soft)
-            .child(
-                Icon::new(IconName::TriangleAlert)
-                    .small()
-                    .text_color(cx.theme().warning),
-            )
-            .child(div().flex_1().min_w_0().truncate().child(format!("{title}. {text}")))
-            .child(button),
-    )
+fn bar(title: &'static str, text: String, button: Button) -> gpui_kit::Div {
+    let note = Note::new("result-bar", Tone::Warning, format!("{title}. {text}"));
+    v_flex()
+        .size_full()
+        .child(note.role(Role::Status).strip().button(button))
 }

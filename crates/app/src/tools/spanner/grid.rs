@@ -6,6 +6,7 @@ use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
 use crate::ui::roles::roles;
 use crate::ui::text::{CODE, TEXT, measure};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice};
 use cloud_core::format::plural;
 use cloud_core::spanner::cell::{Field, for_export, row_for_export};
@@ -643,8 +644,8 @@ impl TableDelegate for Cells {
             .test_support()
             .size_full()
             .min_w_0()
-            .px_2()
-            .gap_1()
+            .px(space::SM)
+            .gap(space::XS)
             .when(f.kind.is_number(), |h| h.justify_end())
             .when(is_key, |h| {
                 h.child(
@@ -677,14 +678,14 @@ impl TableDelegate for Cells {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let base = h_flex().size_full().min_w_0().px_2();
+        let base = h_flex().size_full().min_w_0().px(space::SM);
         if col == NUMBER {
             return base
                 .id(("row-number", row))
                 .test_support()
                 .aria_label(format!("Row {}", row + 1))
                 .justify_end()
-                .text_xs()
+                .text_small()
                 .font_features(ui::tabular())
                 .text_color(theme.muted_foreground)
                 .child((row + 1).to_string())
@@ -720,12 +721,10 @@ impl TableDelegate for Cells {
                 match shown {
                     Shown::Null | Shown::Empty => c
                         .italic()
-                        .text_xs()
+                        .text_small()
                         .text_color(roles(cx).quiet)
                         .child(shown.text().to_string()),
-                    Shown::Text(t) => c
-                        .when(code, |c| c.font_family(theme.mono_font_family.clone()).text_xs())
-                        .child(t),
+                    Shown::Text(t) => c.when(code, |c| c.text_code(cx)).child(t),
                 }
             }))
             .into_any_element()
@@ -1358,7 +1357,7 @@ impl Render for Grid {
             .id("grid")
             .key_context("Grid")
             .size_full()
-            .text_sm()
+            .text_body()
             .on_action(cx.listener(|this, _: &ToggleRow, window, cx| this.toggle_row(window, cx)))
             .on_action(cx.listener(|this, _: &CopyCell, window, cx| this.copy(window, cx)))
             .on_action(cx.listener(|this, _: &CopyRowJson, window, cx| this.copy_json(window, cx)))

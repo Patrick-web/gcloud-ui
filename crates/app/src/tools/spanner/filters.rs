@@ -3,11 +3,12 @@
 use super::actions::{CursorDown, CursorUp, Stop};
 use super::grid::Grid;
 use crate::ui;
+use crate::ui::controls::search_field;
+use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::spanner::filter::{Bound, Filter, Op, condition, json_path, ops_for, parse_path};
 use cloud_core::spanner::proto::{Inside, Types};
 use cloud_core::spanner::schema::{Table, fits};
 use cloud_core::spanner::value::Type;
-use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -15,7 +16,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IndexPath, Selectable as _, Sizable as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, IndexPath, Selectable as _, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -333,8 +334,8 @@ impl FilterEditor {
                 .aria_label("Fields")
                 .w_full()
                 .flex_wrap()
-                .gap_1()
-                .text_sm()
+                .gap(space::XS)
+                .text_body()
                 .text_color(cx.theme().muted_foreground)
                 .child("Fields")
                 .children(all.into_iter().take(MOST).map(|f| {
@@ -437,7 +438,7 @@ impl Render for FilterEditor {
             .w_full()
             .items_start()
             .flex_wrap()
-            .gap_2()
+            .gap(space::SM)
             .child(
                 div().w(rems(13.)).on_key_down(cx.listener(Self::type_ahead)).child(
                     Select::new(&self.column)
@@ -468,12 +469,17 @@ impl Render for FilterEditor {
             )
             .when(needs_value, |row| {
                 row.child(
-                    v_flex().min_w(rems(12.)).flex_1().max_w(rems(26.)).gap_1().child(
-                        Input::new(&self.value)
-                            .id("filter-value")
-                            .small()
-                            .aria_label(format!("Value, {kind}")),
-                    ),
+                    v_flex()
+                        .min_w(rems(12.))
+                        .flex_1()
+                        .max_w(rems(26.))
+                        .gap(space::XS)
+                        .child(
+                            Input::new(&self.value)
+                                .id("filter-value")
+                                .small()
+                                .aria_label(format!("Value, {kind}")),
+                        ),
                 )
             })
             .child(
@@ -501,7 +507,7 @@ fn wrong(text: String, cx: &App) -> impl IntoElement + use<> {
         .test_support()
         .role(Role::Alert)
         .aria_label(text.clone())
-        .text_sm()
+        .text_body()
         .text_color(cx.theme().danger)
         .child(text)
 }
@@ -557,32 +563,26 @@ impl Render for ColumnPicker {
         let none = found.is_empty();
         v_flex()
             .w(rems(18.))
-            .gap_2()
-            .child(
-                Input::new(&self.search)
-                    .id("column-search")
-                    .small()
-                    .aria_label("Find a column")
-                    .prefix(Icon::new(IconName::Search).small()),
-            )
+            .gap(space::SM)
+            .child(search_field(&self.search, "Find a column", cx).id("column-search"))
             .child(
                 v_flex()
                     .id("column-choices")
                     .max_h(ui::list_height(20., false, window))
                     .overflow_y_scroll()
-                    .gap_0p5()
+                    .gap(space::XXS)
                     .when(none, |l| {
                         l.child(
                             div()
-                                .p_2()
-                                .text_sm()
+                                .p(space::SM)
+                                .text_body()
                                 .text_color(cx.theme().muted_foreground)
                                 .child("No column has this in its name."),
                         )
                     })
                     .children(found.into_iter().map(|(name, shown)| {
                         let grid = self.grid.clone();
-                        div().px_1().py_0p5().child(
+                        div().px(space::XS).py(space::XXS).child(
                             Checkbox::new(ui::id(format!("column-{name}")))
                                 .label(name.clone())
                                 .accessibility_label(format!("Show {name}"))
@@ -608,7 +608,7 @@ impl Render for ColumnPicker {
             )
             .child(
                 h_flex()
-                    .gap_2()
+                    .gap(space::SM)
                     .child(
                         Button::new("all-columns")
                             .small()

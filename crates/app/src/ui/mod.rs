@@ -1,14 +1,22 @@
 //! Pieces that more than one screen uses.
 
 pub mod actions;
+pub mod controls;
+pub mod details;
+pub mod dialog;
 pub mod disk;
 pub mod form;
 pub mod listing;
+pub mod note;
 pub mod notice;
+pub mod page;
 pub mod prompt;
 pub mod roles;
+pub mod row;
 pub mod states;
 pub mod text;
+pub mod tokens;
+pub mod toolbar;
 
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{AnyView, App, AppContext as _, ClickEvent, Context, Empty, SharedString, Window};

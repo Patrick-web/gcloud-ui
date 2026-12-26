@@ -4,6 +4,9 @@ use super::catalog::api;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::controls::Tone;
+use crate::ui::dialog::{self, Frame as _};
+use crate::ui::tokens::{space, width};
 use cloud_core::storage::{Object, sign};
 use cloud_core::{CloudError, ErrorKind, Remote, format};
 use cloud_gcp::storage::At;
@@ -13,9 +16,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    App, Context, Entity, FocusHandle, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, rems,
-};
+use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Task, Window, div, rems};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -71,8 +72,7 @@ impl Link {
         window.open_dialog(cx, move |dialog, window, _| {
             dialog
                 .title(title.clone())
-                .on_ok(|_, _, _| false)
-                .w(rems(36.).to_pixels(window.rem_size()))
+                .framed(width::DIALOG, window)
                 .child(view.clone())
         });
         main.focus(window, cx);
@@ -176,7 +176,7 @@ impl Link {
             _ => None,
         };
         v_flex()
-            .gap_1()
+            .gap(space::XS)
             .child(
                 h_flex()
                     .justify_between()
@@ -216,59 +216,40 @@ impl Link {
         let view = cx.entity();
         let chosen = self.time;
         let label = TIMES[chosen].0;
-        v_flex().gap_1().items_start().child("Works for").child(
-            Button::new("link-time")
-                .outline()
-                .label(label)
-                .accessibility_label(format!("Works for: {label}"))
-                .dropdown_caret(true)
-                .dropdown_menu(move |menu, _, _| {
-                    TIMES.iter().enumerate().fold(menu, |menu, (i, (name, _))| {
-                        let view = view.clone();
-                        menu.item(
-                            PopupMenuItem::new(*name)
-                                .checked(i == chosen)
-                                .on_click(move |_, window, cx| {
-                                    view.update(cx, |this, cx| {
-                                        this.time = i;
-                                        this.start_over(cx);
-                                        this.main.focus(window, cx);
-                                    })
-                                }),
-                        )
-                    })
-                }),
+        dialog::field(
+            "Works for",
+            h_flex().child(
+                Button::new("link-time")
+                    .outline()
+                    .label(label)
+                    .accessibility_label(format!("Works for: {label}"))
+                    .dropdown_caret(true)
+                    .dropdown_menu(move |menu, _, _| {
+                        TIMES.iter().enumerate().fold(menu, |menu, (i, (name, _))| {
+                            let view = view.clone();
+                            menu.item(
+                                PopupMenuItem::new(*name)
+                                    .checked(i == chosen)
+                                    .on_click(move |_, window, cx| {
+                                        view.update(cx, |this, cx| {
+                                            this.time = i;
+                                            this.start_over(cx);
+                                            this.main.focus(window, cx);
+                                        })
+                                    }),
+                            )
+                        })
+                    }),
+            ),
         )
     }
 
     fn render_made(&self, made: &Made, cx: &App) -> impl IntoElement + use<> {
-        let theme = cx.theme();
         let text = format!("Works until {}, for anybody who has it.", made.until);
         v_flex()
-            .gap_2()
-            .child(
-                div()
-                    .id("link-made")
-                    .test_support()
-                    .role(Role::Code)
-                    .aria_label(made.url.clone())
-                    .max_h(rems(7.))
-                    .overflow_y_scroll()
-                    .p_2p5()
-                    .rounded(theme.radius)
-                    .bg(theme.muted)
-                    .font_family(theme.mono_font_family.clone())
-                    .text_xs()
-                    .child(made.url.clone()),
-            )
-            .child(
-                div()
-                    .id("link-until")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(text.clone())
-                    .child(text),
-            )
+            .gap(space::SM)
+            .child(dialog::code("link-made", made.url.clone(), rems(7.), cx))
+            .child(dialog::says("link-until", Tone::Good, text, cx))
     }
 }
 
@@ -277,7 +258,7 @@ impl Render for Link {
         let first = self.accounts.get().and_then(|a| a.first()).cloned();
         let typed = !self.account.read(cx).value().is_empty();
         let hint = first.filter(|_| !typed).map(|a| format!("Signs as {a}."));
-        let (muted, danger) = (cx.theme().muted_foreground, cx.theme().danger);
+        let muted = cx.theme().muted_foreground;
         let making = self.making.is_some();
         let ready = self.signer(cx).is_some() && !making;
         let made = self.made.as_ref().map(|m| self.render_made(m, cx).into_any_element());
@@ -299,11 +280,7 @@ impl Render for Link {
                 .disabled(!ready)
                 .on_click(cx.listener(|this, _, window, cx| this.make(window, cx))),
         };
-        v_flex()
-            .gap_3()
-            .pt_2()
-            .pb_4()
-            .text_sm()
+        dialog::body()
             .child(
                 div()
                     .text_color(muted)
@@ -312,26 +289,15 @@ impl Render for Link {
             .child(self.render_time(cx))
             .child(self.render_account(cx))
             .children(hint.map(|h| div().text_color(muted).child(h)))
-            .children(self.failed.clone().map(|text| {
-                div()
-                    .id("link-failed")
-                    .test_support()
-                    .role(Role::Alert)
-                    .aria_label(text.clone())
-                    .text_color(danger)
-                    .child(text)
-            }))
-            .children(made)
-            .child(
-                h_flex()
-                    .justify_end()
-                    .gap_2()
-                    .child(
-                        Button::new("link-close")
-                            .label(if self.made.is_some() { "Close" } else { "Cancel" })
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(button.track_focus(&self.main)),
+            .children(
+                self.failed
+                    .clone()
+                    .map(|text| dialog::says("link-failed", Tone::Danger, text, cx)),
             )
+            .children(made)
+            .child(dialog::buttons(
+                dialog::cancel("link-close").when(self.made.is_some(), |b| b.label("Close")),
+                [button.track_focus(&self.main)],
+            ))
     }
 }
