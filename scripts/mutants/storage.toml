@@ -367,3 +367,24 @@ find = '''            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
             cx.notify();'''
 replace = '''            cx.notify();'''
 tests = ["the_open_bucket_stays_in_view_when_the_strip_appears"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''if is_final { "ask-warning" }'''
+replace = '''if false { "ask-warning" }'''
+tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''false => known.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0),
+            };'''
+replace = '''false => false,
+            };
+            let is_final = false && is_final;'''
+tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/restore.rs"
+find = '''let is_final = bucket.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0);'''
+replace = '''let is_final = false;'''
+tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]

@@ -2559,6 +2559,103 @@
       "test:uploading_needs_editing_and_says_what_goes_where",
       "test:deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"
      ]
+    },
+    {
+     "id": "A113",
+     "text": "Making a project read-only names the changes that are still running and offers to stop them",
+     "passes": true,
+     "evidence": [
+      "test:switching_to_read_only_asks_about_work_that_goes_on",
+      "screen:docs/screens/storage/stop-what-runs-light-1440.png"
+     ]
+    },
+    {
+     "id": "A114",
+     "text": "Replacing shows the size and date of the file that is there, and takes only that file",
+     "passes": true,
+     "evidence": [
+      "test:replacing_takes_only_the_file_that_the_question_showed",
+      "screen:docs/screens/storage/replace-question-light-1440.png"
+     ]
+    },
+    {
+     "id": "A115",
+     "text": "Restoring an older version over a file that would be lost for good warns, and in production asks for the name",
+     "passes": true,
+     "evidence": [
+      "test:restoring_over_a_file_that_is_lost_for_good_asks_for_its_name"
+     ]
+    },
+    {
+     "id": "A116",
+     "text": "A bucket that does not exist is told in the question, before anything starts",
+     "passes": true,
+     "evidence": [
+      "test:a_bucket_that_does_not_exist_is_told_before_anything_starts",
+      "screen:docs/screens/storage/no-such-bucket-light-1440.png"
+     ]
+    },
+    {
+     "id": "A117",
+     "text": "A move that copied the file but could not remove the old one says so, and trying again only removes that",
+     "passes": true,
+     "evidence": [
+      "test:a_move_that_left_the_old_file_says_so_and_only_removes_that",
+      "screen:docs/screens/storage/move-half-way-light-1440.png"
+     ]
+    },
+    {
+     "id": "A118",
+     "text": "The address of a file that is not there opens its folder and says that the file is missing",
+     "passes": true,
+     "evidence": [
+      "test:an_address_of_a_file_that_is_not_there_says_so",
+      "screen:docs/screens/storage/address-of-nothing-light-1440.png"
+     ]
+    },
+    {
+     "id": "A119",
+     "text": "A reason that many files share is said once, and files that failed are listed by name",
+     "passes": true,
+     "evidence": [
+      "test:a_reason_that_many_files_share_is_said_once",
+      "test:files_that_failed_are_listed_by_name",
+      "screen:docs/screens/storage/one-reason-light-1440.png"
+     ]
+    },
+    {
+     "id": "A120",
+     "text": "A failure in another project names the work and the project",
+     "passes": true,
+     "evidence": [
+      "test:a_failure_in_another_project_names_the_work_and_the_project"
+     ]
+    },
+    {
+     "id": "A121",
+     "text": "The open bucket stays in view when the transfer strip appears or the text gets larger",
+     "passes": true,
+     "evidence": [
+      "test:the_open_bucket_stays_in_view_when_the_strip_appears",
+      "screen:docs/screens/storage/small-150-strip.png"
+     ]
+    },
+    {
+     "id": "A122",
+     "text": "A replaced file is not called lost in the list of deleted files, and the way to its versions is told",
+     "passes": true,
+     "evidence": [
+      "test:a_replaced_file_is_not_called_lost_where_deleted_files_are_listed"
+     ]
+    },
+    {
+     "id": "A123",
+     "text": "What cannot be undone is marked with a sign and in bold in every question that deletes or replaces",
+     "passes": true,
+     "evidence": [
+      "test:what_cannot_be_undone_is_marked_in_every_question_that_deletes",
+      "screen:docs/screens/storage/delete-held-light-1440.png"
+     ]
     }
    ]
   }

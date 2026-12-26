@@ -224,11 +224,13 @@ impl StorageView {
         let mut question = Confirm::new(format!("Delete an older version of {name}?"), "Delete")
             .danger()
             .text(format!("The version from {when} is removed. Other versions stay."))
-            .text(after)
             .code(format!("{} #{}", o.gs(), o.generation));
-        if let Some(why) = words::held(&o) {
-            question = question.warning(why);
-        }
+        let is_final = bucket.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0);
+        question = match (words::held(&o), is_final) {
+            (Some(why), _) => question.text(after).warning(why),
+            (None, true) => question.warning(after),
+            (None, false) => question.text(after),
+        };
         if AppState::settings(cx).is_production(&self.project) {
             question = question.typed(name.clone());
         }

@@ -414,12 +414,21 @@ impl Transfers {
             let bucket = job.buckets.first().map_or("", String::as_str);
             let objects = failed.iter().filter_map(|(w, _)| w.object());
             let size = objects.clone().map(|o| o.size).sum();
-            let after = match self.catalog.read(cx).bucket(bucket) {
+            let known = self.catalog.read(cx).bucket(bucket);
+            let is_final = match objects.clone().all(Object::is_live) {
+                true => words::is_final(known),
+                false => known.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0),
+            };
+            let after = match known {
                 Some(b) if objects.clone().all(Object::is_live) => words::after_delete(b),
                 Some(b) => words::after_version_delete(b),
                 None => "The settings of this bucket are not known, so take it as final.".into(),
             };
-            question = question.danger().text(words::amount(names.len(), size)).text(after);
+            question = question.danger().text(words::amount(names.len(), size));
+            question = match is_final {
+                true => question.warning(after),
+                false => question.text(after),
+            };
             if AppState::settings(cx).is_production(&self.project) {
                 question = question.typed(typed_for(bucket, &names));
             }

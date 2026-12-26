@@ -861,14 +861,21 @@ impl Ask {
         let mut out = vec![];
         if self.kind == Kind::Delete {
             if let Some(bucket) = &self.bucket {
-                let after = words::after_delete(bucket);
+                let is_final = words::is_final(Some(bucket));
                 out.push(
-                    div()
-                        .id("ask-after")
+                    h_flex()
+                        .id(if is_final { "ask-warning" } else { "ask-after" })
                         .test_support()
                         .role(Role::Paragraph)
-                        .aria_label(after.clone())
-                        .child(after)
+                        .aria_label(words::after_delete(bucket))
+                        .items_start()
+                        .gap_2()
+                        .when(is_final, |row| {
+                            let icon = Icon::new(IconName::TriangleAlert).small().text_color(theme.danger);
+                            row.font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .child(div().pt_0p5().child(icon))
+                        })
+                        .child(div().flex_1().min_w_0().child(words::after_delete(bucket)))
                         .into_any_element(),
                 );
             }
@@ -882,10 +889,9 @@ impl Ask {
                         .items_start()
                         .gap_2()
                         .child(
-                            Icon::new(IconName::TriangleAlert)
-                                .small()
-                                .flex_none()
-                                .text_color(theme.warning),
+                            div()
+                                .pt_0p5()
+                                .child(Icon::new(IconName::TriangleAlert).small().text_color(theme.warning)),
                         )
                         .child(div().flex_1().min_w_0().child(text))
                         .into_any_element(),

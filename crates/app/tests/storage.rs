@@ -2878,6 +2878,48 @@ fn restoring_over_a_file_that_is_lost_for_good_asks_for_its_name(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn what_cannot_be_undone_is_marked_in_every_question_that_deletes(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.until_label("42 buckets");
+    edit(&mut ui);
+    // What can come back is told, without the mark.
+    select(&mut ui, "buoy.gif");
+    ui.press("cmd-backspace");
+    ui.until("the consequence", |w, _| w.try_find("ask-after").is_some());
+    assert!(ui.find("ask-warning").is_none());
+    ui.press("escape");
+    over(&mut ui);
+    ui.fake.change_bucket(
+        MEDIA,
+        json!({"versioning": {"enabled": false}, "softDeletePolicy": {"retentionDurationSeconds": "0"}}),
+    );
+    ui.press("cmd-r");
+    ui.settle();
+    ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    ui.press("cmd-backspace");
+    ui.until("the mark", |w, _| w.try_find("ask-warning").is_some());
+    ui.click("ask-ok");
+    ui.until_text("1 failed");
+    // Trying again after a while in read-only is a new question, with the same mark.
+    set_editing(&mut ui, false);
+    ui.click_label("Try again");
+    ui.click_label("Switch editing on");
+    ui.until_text("Delete 1 file?");
+    ui.until("the mark", |w, _| w.try_find("confirm-warning").is_some());
+    ui.press("escape");
+    over(&mut ui);
+    // A single older version.
+    select(&mut ui, "harbour-dawn.png");
+    ui.press("space");
+    ui.click_label("Versions");
+    let all = versions(&mut ui);
+    ui.click_label(&all[1]);
+    ui.click("version-delete");
+    ui.until_text("Delete an older version of harbour-dawn.png?");
+    ui.until("the mark", |w, _| w.try_find("confirm-warning").is_some());
+}
+
+#[gpui_kit::test]
 fn a_bucket_that_does_not_exist_is_told_before_anything_starts(cx: &mut TestAppContext) {
     let mut ui = folder(INVOICES, "2026/", cx);
     ui.until_label("42 buckets");
@@ -2967,7 +3009,8 @@ fn a_failure_in_another_project_names_the_work_and_the_project(cx: &mut TestAppC
     let mut ui = folder(INVOICES, "2026/", cx);
     ui.until_label("42 buckets");
     edit(&mut ui);
-    ui.fake.fault(Fault::new("rewriteTo", FaultKind::Slow(500)));
+    // Long enough to be in the other project before it ends, also on a busy machine.
+    ui.fake.fault(Fault::new("rewriteTo", FaultKind::Slow(2000)));
     ui.fake.fault(Fault::new("DELETE", FaultKind::Forbidden));
     select(&mut ui, "summary.csv");
     move_to(&mut ui, "gs://northwind-new-and-empty/x/");
