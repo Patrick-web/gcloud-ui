@@ -16,8 +16,8 @@
 2. Done: those photos were taken again, looked at and committed.
 3. Done: the full check passes, apart from the scores of the reviews, which were given before the fixes.
 4. Done: the small review, and its fixes. There is no further round, as the rule says. What is open stands below.
-5. A short last round on Bridge (`a-design-system-for-the-google-cloud-app`), then `agent-progress finish`.
-6. After that: the first tool of stage 2 in `docs/BRIEF.md`.
+5. Done: the last round on Bridge. One question waits there for the user: whether the app gets the Phosphor two-tone icons, which they picked before the look became Supabase.
+6. Next: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
 
