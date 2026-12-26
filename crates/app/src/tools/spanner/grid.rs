@@ -4,6 +4,7 @@ use super::Common;
 use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectRow, ToggleRow};
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
+use crate::ui::roles::roles;
 use crate::ui::text::{CODE, TEXT, measure};
 use crate::ui::{self, notice};
 use cloud_core::format::plural;
@@ -720,7 +721,7 @@ impl TableDelegate for Cells {
                     Shown::Null | Shown::Empty => c
                         .italic()
                         .text_xs()
-                        .text_color(theme.muted_foreground.opacity(0.75))
+                        .text_color(roles(cx).quiet)
                         .child(shown.text().to_string()),
                     Shown::Text(t) => c
                         .when(code, |c| c.font_family(theme.mono_font_family.clone()).text_xs())

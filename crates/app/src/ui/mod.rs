@@ -6,6 +6,7 @@ pub mod form;
 pub mod listing;
 pub mod notice;
 pub mod prompt;
+pub mod roles;
 pub mod states;
 pub mod text;
 

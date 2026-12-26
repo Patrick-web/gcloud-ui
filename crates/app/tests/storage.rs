@@ -211,9 +211,8 @@ fn one_walks_through_folders_with_the_keyboard(cx: &mut TestAppContext) {
     let mut ui = folder(INVOICES, "", cx);
     ui.press("down");
     ui.press("enter");
-    let first = names(&mut ui);
     at(&mut ui, "gs://northwind-invoices-eu/2026/");
-    assert!(!first.is_empty());
+    assert!(!names(&mut ui).is_empty());
     select(&mut ui, "05/");
     ui.press("enter");
     at(&mut ui, "gs://northwind-invoices-eu/2026/05/");

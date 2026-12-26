@@ -6,6 +6,7 @@ use super::query_doc::QueryDoc;
 use super::session::{Outcome, Phase};
 use super::table_doc::zone_button;
 use super::{plan_view, session};
+use crate::ui::roles::roles;
 use crate::ui::{self, handler, on_click, states};
 use cloud_core::ErrorKind;
 use cloud_core::format::{duration_ms, plural, short_name, shorten_middle};
@@ -428,7 +429,7 @@ fn bar(title: &'static str, text: String, button: Button, cx: &App) -> gpui_kit:
             .py_1()
             .gap_2()
             .text_sm()
-            .bg(cx.theme().warning.opacity(0.12))
+            .bg(roles(cx).warning_soft)
             .child(
                 Icon::new(IconName::TriangleAlert)
                     .small()

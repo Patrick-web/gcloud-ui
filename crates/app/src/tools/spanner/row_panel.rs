@@ -2,6 +2,7 @@
 
 use super::actions::{CopyValue, CursorDown, CursorUp, FoldCursor, NextRow, PreviousRow, Stop, UnfoldCursor};
 use crate::ui;
+use crate::ui::roles::roles;
 use cloud_core::spanner::cell::{Field, Line, lines};
 use cloud_core::spanner::filter::{Filter, Op, json_path, ops_for};
 use cloud_core::spanner::proto::Types;
@@ -368,7 +369,7 @@ impl RowPanel {
                     .child(
                         div()
                             .w_full()
-                            .when(quiet, |v| v.italic().text_color(theme.muted_foreground.opacity(0.75)))
+                            .when(quiet, |v| v.italic().text_color(roles(cx).quiet))
                             .when(code && !quiet, |v| {
                                 v.font_family(theme.mono_font_family.clone()).text_xs()
                             })

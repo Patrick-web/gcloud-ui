@@ -1,0 +1,145 @@
+# Design rules
+
+## TL;DR
+
+- The app follows the design system of the Supabase dashboard: flat, quiet, thin lines, and one accent colour.
+- You always see where you are at the top: project, then database or bucket. Each part is also a switcher.
+- A row or a file opens in a panel beside the list. A thing with parts of its own, such as a bucket, opens as a page.
+- The user can pick light or dark, and an accent colour. Red always means production or danger, in every theme.
+- Status: agreed with the user on 26 December 2026. The app is being rebuilt to follow it.
+
+Sources: the live dashboard, tried out on 26 December 2026 (query editor, storage, tables, settings, logs), and its public code and written rules in `supabase/supabase` (`apps/design-system/content/docs`, `packages/ui/build/css`), under the Apache 2.0 licence. We take over the rules and the values. We don't take over Supabase's name, logo or own icons.
+
+## 1. Where things are
+
+| Place | What is there |
+|---|---|
+| Top bar, left | Project / instance / database, or Project / Buckets / bucket. Every part with a choice opens a searchable list. The production mark stands beside the project |
+| Top bar, right | Read-only switch, search (Cmd+K), account |
+| Rail | One icon per tool. It widens over the page on hover, with names and shortcuts. Settings at the bottom |
+| Side column | What is inside the tool, in groups with a small heading. Spanner: Tables, Views, Queries, Manage. Storage has none |
+| Tabs | Open tables and queries together |
+| Toolbar | Views of this thing on the left, actions on the right, the main action last |
+| Below a list | How much is loaded, how fresh it is |
+
+What this changes from the app of today:
+
+1. The database card leaves the side column and becomes a part of the path at the top.
+2. The Tables, History and Saved switch goes. All three are groups in one column.
+3. Backups and operations get a fixed place under "Manage", instead of being hidden behind the instance.
+4. The column with buckets goes. Storage opens with a list over the full width, and the path switches between buckets. Files and details get the room. Cmd+O still finds a bucket.
+5. Settings become a page. The account moves to the top right. The status bar goes: work that runs elsewhere shows in the top bar.
+
+### Page, panel or question
+
+| What | How |
+|---|---|
+| Something with parts of its own: bucket, instance, settings | A page |
+| One of many: row, file, log line | A panel on the right. The list stays usable, and the up and down keys move through it |
+| A long form | A panel over the page, with the buttons fixed at the bottom |
+| A short form or a decision | A question in the middle |
+
+Width follows the content: about 760px for settings, 1240px for lists, everything for tables of data, queries and logs.
+
+### Reuse
+
+1. The order is: a component of the toolkit, then a shared piece in `crates/app/src/ui/`, then the tool. A tool holds only its own content and actions.
+2. What is drawn in two places becomes a shared piece, also when both places are in one tool.
+3. A toolkit component that fits is used directly. It is not wrapped only to rename it.
+4. `crates/app/tests/reuse.rs` reads the source and fails when a tool draws its own version of a shared piece.
+5. **A shared piece is designed before it is written** (the user's decision): one job, a small interface, and every state decided, namely at rest, under the pointer, with the keyboard, selected, switched off, waiting, failed, and with very long text.
+6. It has tests of its own: what it says to a screen reader, what a click and a key do, and that long text doesn't push anything away.
+7. It stands on the **Components screen** of the app (Cmd+K, "Components"), in all those states. A test fails when one is missing there.
+
+## 2. Showing the details of one thing
+
+- Name on the left with its type below, value on the right, a thin line between fields.
+- An empty field stands in its normal place with a grey NULL. Fields are never folded together.
+- Nested data gets a heading with its full path as the name, such as `total.currency`.
+- Related rows come last, as links with their number.
+- Supabase opens a row as an edit form that darkens the table, with 40px between fields. We don't copy that: here, reading comes first.
+
+## 3. Colour
+
+Four layers: **inputs → roles → toolkit keys → views**. A theme changes inputs only. Views ask for roles, never for a colour or an opacity.
+
+| Role | Light | Dark |
+|---|---|---|
+| `background`, everywhere | `#fdfdfd` | `#131413` |
+| `card`, editor and open tab | `#ffffff` | `#181a19` |
+| `popup`, menus and panels | `#ffffff` | `#1b1d1c` |
+| `text` | `#030303` | `#edefee` |
+| `text-muted` | `#464646` | `#bcbdbc` |
+| `text-quiet`, icons and types | `#696969` | `#989a99` |
+| `line` | black 8% | white 7% |
+| `line-control` | black 15% | white 13% |
+| `hover` | black 4% | white 5% |
+| `selected` | black 5% | white 9% |
+| `accent`, links and small marks | `oklch(0.51 0.12 hue)` | `oklch(0.76 0.15 hue)` |
+| `accent-fill`, main button | the same | `oklch(0.436 0.11 hue)` |
+| `focus` | `oklch(0.70 0.15 hue)` at 55% | `oklch(0.76 0.15 hue)` at 55% |
+| `warning` | `#a65400` | `#f2af48` |
+| `danger`, text and icons | `#a63d3a` | `#f47d66` |
+| `danger-fill` | `#ab413e` | `#b54a46` |
+
+- **Themes:** green (hue 157.5), blue (255), violet (295) and grey (no colour). All use the same lightness, so contrast stays the same. No red, orange or yellow theme.
+- **Contrast, measured:** all text is at least 4.69 to 1, also on a selected row; text on filled buttons is at least 5.0. A test must check this for every theme.
+- We made four Supabase colours stronger, because on a selected row they fell below 4.5: the accent, the warning and the red in light, and red text in dark.
+- **The accent has four uses:** the main button, links, the focus ring, and a chosen option. A selected row or table is grey, not coloured.
+- **Red is production or danger, amber is a warning.** Supabase marks production in amber. We keep red, because our app can change real data.
+- Values from the user's data are never coloured and never recased.
+
+## 4. Type, icons and sizes
+
+- Google Sans Flex for the interface, monospaced for code (the user's decision). Body text 14px; Supabase uses 12 and 13px, which is too small for us.
+- Page title 24px, section title 18px, both medium weight. Small headings, types and badges 12px.
+- Our own group headings are in capitals with a little space between the letters. Names from the user's data never are.
+- Icons: **Lucide**, which the app already has. 16px, in the rail 18px, thin lines (1.5). No second icon set, no coloured icons.
+- Heights: button and field 30px, row in the side column 28px, row of data 32px, row in a list page 44px, toolbar 46px, top bar 48px.
+- Corners: 8px for buttons and fields, 10px for cards, menus and questions. Pills only for the top bar and badges.
+- Shadows only under what floats. Cards belong to pages with lists or settings, never around data or inside each other.
+
+All sizes are written in rem in the code.
+
+## 5. How it behaves
+
+**Buttons.** One filled button per screen. It names the result ("Delete 2 files"). While it works, it shows that and can't be pressed twice.
+
+**Selecting.** A tick box appears on hover, in the place of the row number. With something selected, the toolbar turns into "2 files selected" with its actions, so nothing on the page moves. Escape clears it.
+
+**Menus.** Right-click a row: copying first, then opening, deleting last where the tool can delete, with lines between. Shortcuts stand on the right. Delete is not red in a menu: the question carries the warning.
+
+**Questions,** by how bad a mistake is:
+
+| Level | When | How |
+|---|---|---|
+| 1. Unsaved | A transaction that is not committed | The safe answer focused, the action in red. Closing a query tab does not ask: Cmd+Shift+T brings it back with its text |
+| 2. Changes data | A query that writes | Cancel focused, action in amber |
+| 3. Deletes | Files, rows | Cancel focused, a red strip that says whether it can be restored, action in red |
+| 4. Deletes in production | The same, there | Also type the project name. The button stays off until it matches |
+
+**Messages.** A short line at the bottom right, clear of toolbars and running transfers: "Deleted 2 files". Long work uses one message that counts up and then says it is done. Failures never go only into a message that disappears.
+
+**Failures.** In the place where the result would be: what is wrong in plain words, what to do, a button that does it when we can, then Google's own text to copy.
+
+**Waiting.** Grey bars in the shape of the result. The frame, the tabs and the names stay. Old data stays visible during a refresh.
+
+**Nothing there.** The first time: what this is and one button. After a search: the table stays, with one line that says nothing matches.
+
+**Unsaved work.** The tab of an open transaction says "not saved" in amber.
+
+**Preview tabs.** One click opens a table in a tab that the next one replaces. Working in it keeps it.
+
+**Forms.** Label on the left, field on the right, a rule under the label when it helps ("Cannot be changed later"). A mistake turns the label and the edge red, with the reason below, and the focus goes there.
+
+**Keyboard.** The same focus ring everywhere, 2px with a 2px gap; inside the edge for rows. Every tool has a shortcut, shown in the rail, in tooltips and in one searchable list.
+
+**Movement.** 150 ms for menus and questions, 200 ms for colours. Nothing moves when the Mac asks for less movement.
+
+## 6. What we leave out
+
+- 12px text and 26px buttons: too small for daily use.
+- The row as a form, and darkening the page to read one cell.
+- Promotions and notices floating over the work.
+- Folders as columns side by side: a table shows size, date and type at once.
+- A separate tool for tables and for queries: ours share their tabs.

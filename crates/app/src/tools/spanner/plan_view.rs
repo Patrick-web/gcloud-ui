@@ -1,5 +1,6 @@
 //! How Spanner answers a query, step by step.
 
+use crate::ui::roles::roles;
 use cloud_core::format::{count, duration_ms};
 use cloud_core::spanner::plan::{Plan, Step};
 use gpui_kit::assets::IconName;
@@ -96,7 +97,7 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
                         div()
                             .h_full()
                             .rounded_full()
-                            .bg(theme.primary)
+                            .bg(theme.link)
                             .w(relative(share.max(0.02))),
                     )
                 })))
@@ -126,7 +127,7 @@ pub fn draw(plan: &Plan, cx: &App) -> impl IntoElement + use<> {
             .py_2()
             .gap_1()
             .text_sm()
-            .bg(theme.warning.opacity(0.12))
+            .bg(roles(cx).warning_soft)
             .child("An index could make this faster")
             .child(
                 div()

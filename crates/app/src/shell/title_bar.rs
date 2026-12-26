@@ -5,6 +5,7 @@ use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::tools::TOOLS;
+use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
 use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
@@ -80,8 +81,8 @@ impl Shell {
         TitleBar::new()
             .h_11()
             .when(production, |bar| {
-                bar.bg(theme.background.blend(theme.danger.opacity(0.14)))
-                    .border_color(theme.danger)
+                bar.bg(theme.background.blend(roles(cx).danger_soft))
+                    .border_color(roles(cx).danger_line)
             })
             .child(
                 h_flex()

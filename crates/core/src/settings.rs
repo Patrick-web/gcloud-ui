@@ -15,6 +15,17 @@ pub enum Appearance {
     Dark,
 }
 
+/// The colour of links, marks and the main button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Accent {
+    #[default]
+    Green,
+    Blue,
+    Violet,
+    Grey,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
     pub x: f32,
@@ -54,6 +65,7 @@ pub struct SavedQuery {
 #[serde(default)]
 pub struct Settings {
     pub appearance: Appearance,
+    pub accent: Accent,
     pub font_size: f32,
     pub favourites: Vec<String>,
     pub recents: Vec<String>,
@@ -73,6 +85,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             appearance: Appearance::System,
+            accent: Accent::default(),
             font_size: DEFAULT_FONT_SIZE,
             favourites: vec![],
             recents: vec![],

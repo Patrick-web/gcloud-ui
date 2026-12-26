@@ -2,6 +2,7 @@
 
 use super::{Handler, on_click};
 use crate::shell::actions::{InstallGcloudHelp, SignIn};
+use crate::ui::roles::roles;
 use cloud_core::error::Remedy;
 use cloud_core::format::ago;
 use cloud_core::{CloudError, ErrorKind};
@@ -269,7 +270,7 @@ pub fn stale_bar(
             .flex_wrap()
             .justify_end()
             .text_sm()
-            .bg(cx.theme().warning.opacity(0.12))
+            .bg(roles(cx).warning_soft)
             .child(
                 h_flex()
                     .flex_1()

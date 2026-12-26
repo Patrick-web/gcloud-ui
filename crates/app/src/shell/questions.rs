@@ -1,6 +1,7 @@
 //! Questions the shell asks before something becomes less safe. None starts on the answer that makes it so.
 
 use crate::state::AppState;
+use crate::ui::roles::roles;
 use cloud_core::projects::looks_like_production;
 use gpui_kit::component::button::{Button, ButtonVariant};
 use gpui_kit::component::dialog::AlertDialog;
@@ -84,7 +85,7 @@ fn ask_for_editing(project: String, name: String, then: Then, window: &mut Windo
                         .gap_3()
                         .p_3()
                         .rounded(cx.theme().radius)
-                        .bg(cx.theme().warning.opacity(0.14))
+                        .bg(roles(cx).warning_soft)
                         .text_sm()
                         .child(div().flex_1().min_w_0().child(hint))
                         .child(

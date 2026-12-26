@@ -43,7 +43,7 @@ impl Global for AppState {}
 impl AppState {
     pub fn install(cloud: Cloud, data_dir: PathBuf, cx: &mut App) {
         let (settings, damaged_settings) = store::load(&data_dir);
-        crate::theme::apply(settings.appearance, settings.font_size, cx);
+        crate::theme::apply(settings.appearance, settings.accent, settings.font_size, cx);
         cx.set_global(Self {
             cloud,
             settings,

@@ -47,7 +47,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                     IconName::KeyRound
                 })
                 .size_8()
-                .text_color(theme.primary),
+                .text_color(theme.link),
             )
             .child(
                 v_flex()

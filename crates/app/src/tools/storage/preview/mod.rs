@@ -600,7 +600,7 @@ impl Preview {
             .flex_1()
             .min_h_0()
             .w_full()
-            .bg(cx.theme().muted.opacity(if grow { 1. } else { 0.4 }))
+            .bg(cx.theme().muted)
             .relative()
             .overflow_hidden()
             // Out of the flow: otherwise a tall picture makes its place as high as itself.
@@ -808,7 +808,7 @@ impl Preview {
             .flex()
             .items_center()
             .justify_center()
-            .bg(cx.theme().muted.opacity(0.4));
+            .bg(cx.theme().muted);
         #[cfg(target_os = "macos")]
         if let Some(frame) = f.player.frame() {
             scene = scene.bg(gpui_kit::black()).child(gpui_kit::surface(frame).size_full());

@@ -258,6 +258,27 @@ fn appearance_is_chosen_in_settings(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_theme_is_chosen_works_in_both_modes_and_comes_back(cx: &mut TestAppContext) {
+    use cloud_core::settings::{Accent, Appearance};
+    use gpui_kit::component::ActiveTheme;
+    let mut ui = Ui::open(PROD, cx);
+    let green = ui.with(|_, cx| cx.theme().primary);
+    ui.press("cmd-,");
+    ui.click("accent-violet");
+    assert_eq!(ui.settings().accent, Accent::Violet);
+    let light = ui.with(|_, cx| cx.theme().primary);
+    assert_ne!(light, green);
+    ui.click("appearance-dark");
+    let dark = ui.with(|_, cx| cx.theme().primary);
+    assert_ne!(dark, light);
+    ui.with(|_, cx| AppState::save_now(cx));
+    let kept = gcloud_ui::store::load(ui.dir.path()).0;
+    assert_eq!((kept.accent, kept.appearance), (Accent::Violet, Appearance::Dark));
+    let mut ui = Ui::start(kept, None, FakeCloud::start(), ui.cx);
+    assert_eq!(ui.with(|_, cx| cx.theme().primary), dark);
+}
+
+#[gpui_kit::test]
 fn changes_reach_the_disk_and_hold_no_token(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.until_text("Commerce main, instance");
@@ -706,7 +727,7 @@ fn the_interface_uses_its_own_font_in_light_and_dark(cx: &mut TestAppContext) {
     use gpui_kit::component::Theme;
     let mut ui = Ui::open(PROD, cx);
     for appearance in [Appearance::Light, Appearance::Dark] {
-        ui.with(|_, cx| gcloud_ui::theme::apply(appearance, 16., cx));
+        ui.with(|_, cx| gcloud_ui::theme::apply(appearance, Default::default(), 16., cx));
         let font = ui.with(|_, cx| Theme::global(cx).font_family.clone());
         assert_eq!(font, "Google Sans Flex");
     }
@@ -817,8 +838,11 @@ fn the_palette_offers_sign_in_when_the_session_expired(cx: &mut TestAppContext) 
     ui.press("cmd-r");
     ui.until_text("session has expired");
     ui.press("cmd-k");
-    let first = ui.labels_of(Role::ListBoxOption).first().cloned();
-    assert_eq!(first.as_deref(), Some("Sign in with your browser"));
+    // The tool can hear of it a moment before the check of the login does.
+    ui.until("signing in to be offered first", |w, _| {
+        let all = w.find_all_by_role(Role::ListBoxOption);
+        all.iter().find(|e| e.visible()).and_then(|e| e.label()) == Some("Sign in with your browser")
+    });
 }
 
 #[gpui_kit::test]

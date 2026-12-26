@@ -14,6 +14,7 @@ use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
+use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::{self, notice, states};
 use cloud_core::console;
@@ -1049,14 +1050,14 @@ impl StorageView {
 
     /// The table, which also takes files that are dropped on it.
     fn render_files(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let (primary, can) = (cx.theme().primary, self.can_upload(cx));
+        let (here, can) = (roles(cx).accent_soft, self.can_upload(cx));
         div()
             .id("drop-here")
             .test_support()
             .flex_1()
             .min_h_0()
             .when(can, |area| {
-                area.drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(primary.opacity(0.08)))
+                area.drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(here))
                     .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                         this.ask_upload(paths.paths().to_vec(), window, cx)
                     }))

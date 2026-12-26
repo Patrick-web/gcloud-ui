@@ -1,5 +1,6 @@
 use crate::state::AppState;
-use cloud_core::settings::Appearance;
+use crate::theme::{ACCENTS, accent_colour, follow_settings};
+use cloud_core::settings::{Accent, Appearance};
 use gpui_kit::component::button::{Button, ButtonGroup};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, h_flex, v_flex};
@@ -15,15 +16,14 @@ pub fn open(window: &mut Window, cx: &mut App) {
     });
 }
 
-fn apply(cx: &mut App) {
-    let s = AppState::settings(cx);
-    let (appearance, size) = (s.appearance, s.font_size);
-    crate::theme::apply(appearance, size, cx);
-}
-
 pub fn set_appearance(appearance: Appearance, cx: &mut App) {
     AppState::edit_settings(cx, |s| s.appearance = appearance);
-    apply(cx);
+    follow_settings(cx);
+}
+
+pub fn set_accent(accent: Accent, cx: &mut App) {
+    AppState::edit_settings(cx, |s| s.accent = accent);
+    follow_settings(cx);
 }
 
 fn row(title: &'static str, text: &'static str, control: impl IntoElement, cx: &App) -> impl IntoElement {
@@ -44,7 +44,7 @@ fn row(title: &'static str, text: &'static str, control: impl IntoElement, cx: &
 
 fn body(cx: &App) -> impl IntoElement + use<> {
     let s = AppState::settings(cx);
-    let (appearance, size, keep) = (s.appearance, s.font_size, s.keep_history);
+    let (appearance, accent, size, keep) = (s.appearance, s.accent, s.font_size, s.keep_history);
     let queries: usize = s.history.values().map(Vec::len).sum();
     let folder = AppState::data_dir(cx).display().to_string();
     let choices = [
@@ -58,7 +58,7 @@ fn body(cx: &App) -> impl IntoElement + use<> {
                 Some(n) => s.zoom(n),
                 None => s.font_size = cloud_core::settings::DEFAULT_FONT_SIZE,
             });
-            apply(cx);
+            follow_settings(cx);
         }
     };
     v_flex()
@@ -76,6 +76,27 @@ fn body(cx: &App) -> impl IntoElement + use<> {
                         .on_click(move |_, _, cx| {
                             set_appearance(value, cx);
                         })
+                })),
+            cx,
+        ))
+        .child(row(
+            "Theme",
+            "Red and amber are kept for danger and warnings.",
+            ButtonGroup::new("accent")
+                .small()
+                .children(ACCENTS.map(|(value, label, ..)| {
+                    let colour = accent_colour(value, cx.theme().mode.is_dark(), false);
+                    Button::new(SharedString::from(format!("accent-{}", label.to_lowercase())))
+                        .accessibility_label(label)
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(div().size_2p5().rounded_full().bg(colour))
+                                .child(label),
+                        )
+                        .outline()
+                        .selected(value == accent)
+                        .on_click(move |_, _, cx| set_accent(value, cx))
                 })),
             cx,
         ))

@@ -56,14 +56,15 @@ A tool then needs an independent review: a fresh agent that has not seen your re
 - One module per tool. `state.rs` has no drawing code and is tested alone; views only draw and forward events. A new tool doesn't edit another tool.
 - Every remote value is a `Remote<T>`, loaded through `load::{start, start_with, place}`. A failure never looks like "nothing here". Old data stays visible during a refresh.
 - The interface thread never waits. `Runtime::run` gives a `Call<T>`; dropping it stops the work.
-- A shared component only when a second tool needs it. Look in `crates/app/src/ui/` first: `prompt` (questions), `form`, `notice`, `states`, `listing`, `disk`, `text`, `actions`.
+- **Reuse everywhere** (the user's decision): first a component of the toolkit, then a shared piece in `crates/app/src/ui/`, then the tool. What is drawn in two places becomes a shared piece, also inside one tool. `crates/app/tests/reuse.rs` fails when a tool draws its own version.
 - At most 7 function arguments, no unused code, no warnings.
 
 ## Look and words
 
 - **All interface text is Google Sans Flex** (the user's decision). Code and SQL stay monospaced. The font has no italic.
 - Theme tokens and rem helpers only, no fixed colours or pixels. Body text at least 14px.
-- One primary action per screen. No cards around lists, no boxes in boxes, no line under section titles, banners only for problems.
+- `docs/DESIGN.md` holds the look, the placement and the behaviour (Supabase style, the user's decision). Read it before any screen.
+- One primary action per screen. Cards only on pages with a list of things or settings, never around data and never in each other. Banners only for problems.
 - Tables sort, resize and copy. Numbers are right-aligned with tabular digits and units. A status is icon, word and colour together.
 - Every interactive element has an id and an accessible label. The tests and the driver find things by them.
 - Plain English. Name the object and the verb: "Delete 12 files?" with "Delete", never "Are you sure?" with "OK".

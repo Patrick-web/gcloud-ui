@@ -6,6 +6,7 @@ use super::{questions, settings_view, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
 use crate::ui::prompt::Confirm;
+use crate::ui::roles::roles;
 use crate::ui::{self, notice, states};
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::assets::IconName;
@@ -78,11 +79,7 @@ impl Shell {
                     }
                 });
             }),
-            cx.observe_window_appearance(window, |_, _, cx| {
-                let s = AppState::settings(cx);
-                let (appearance, size) = (s.appearance, s.font_size);
-                crate::theme::apply(appearance, size, cx);
-            }),
+            cx.observe_window_appearance(window, |_, _, cx| crate::theme::follow_settings(cx)),
             cx.observe_window_bounds(window, |_, window, cx| {
                 let b = window.window_bounds().get_bounds();
                 AppState::edit_settings(cx, |s| {
@@ -535,9 +532,7 @@ impl Shell {
             Some(n) => s.zoom(n),
             None => s.font_size = cloud_core::settings::DEFAULT_FONT_SIZE,
         });
-        let s = AppState::settings(cx);
-        let (appearance, size) = (s.appearance, s.font_size);
-        crate::theme::apply(appearance, size, cx);
+        crate::theme::follow_settings(cx);
     }
 
     fn open_in_console(&mut self, cx: &mut Context<Self>) {
@@ -579,7 +574,7 @@ impl Shell {
                         v_flex()
                             .items_center()
                             .gap_1()
-                            .child(Icon::new(tool.icon).when(selected, |i| i.text_color(theme.primary)))
+                            .child(Icon::new(tool.icon).when(selected, |i| i.text_color(theme.link)))
                             .child(
                                 div()
                                     .w_16()
@@ -616,9 +611,9 @@ impl Shell {
                 .py_2()
                 .gap_3()
                 .text_sm()
-                .bg(theme.warning.opacity(0.14))
+                .bg(roles(cx).warning_soft)
                 .border_b_1()
-                .border_color(theme.warning.opacity(0.4))
+                .border_color(roles(cx).warning_line)
                 .child(Icon::new(IconName::TriangleAlert).small().text_color(theme.warning))
                 .child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(error.title()))
                 .child(

@@ -1,10 +1,10 @@
 # Progress
 
-**Now:** stages 0 and 1 are finished: foundation, Spanner and Cloud Storage.
+**Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** the consistency session. The photos of both tools were compared side by side: Spanner now marks what cannot be undone the way Cloud Storage does, goes on after "Switch editing on", and shows keys in its menus. All foundation and Spanner photos are new.
+**Just finished:** steps 0 and 1. The rules are written, and there are four themes (green, blue, violet, grey), each in light and dark, in the settings.
 
-**Next action:** the first tool of stage 2 in `docs/BRIEF.md`.
+**Next action:** step 2. First the design tokens in `ui/tokens.rs`, then the shared components with their tests, then the Components screen.
 
 ## State of the tools
 
@@ -37,6 +37,12 @@
 19. Trying a failed delete again asks no second question, unless the project was read-only in between.
 20. Copying, moving or renaming a folder to a name that a folder has already is allowed, after a warning and a second press. If the app can't find out whether the folder exists, it goes on without the warning; files are still never replaced without a question.
 21. Cmd+Shift+R restores the selected deleted files.
+22. Green is the theme at the start. The others are in the settings.
+23. The column with buckets goes, and Cmd+B in Cloud Storage with it. Cmd+O finds a bucket.
+24. The status bar goes. The account and work that runs move to the top right.
+25. Closing a query tab still doesn't ask, although Supabase asks: Cmd+Shift+T brings it back with its text.
+26. Spanner gets no "Delete row" or "Duplicate row", which Supabase has. That would be a new way to change data, and needs your own decision.
+27. Sizes and distances are tokens in rem, not the toolkit's own pixel scale, because that one doesn't follow Cmd +.
 
 ## Open problems
 

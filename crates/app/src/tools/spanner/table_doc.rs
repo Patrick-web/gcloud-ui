@@ -499,7 +499,7 @@ impl TableDoc {
                 .px_3()
                 .py_1()
                 .gap_1()
-                .bg(theme.muted.opacity(0.4))
+                .bg(theme.muted)
                 .child(
                     div()
                         .id("shown-sql")

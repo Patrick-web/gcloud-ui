@@ -417,6 +417,72 @@
       "test:the_interface_uses_its_own_font_in_light_and_dark",
       "screen:docs/screens/foundation/ready-light-1440.png"
      ]
+    },
+    {
+     "id": "F047",
+     "text": "Green, blue, violet and grey can be chosen as the accent colour in settings, work in light and dark, and survive a restart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F048",
+     "text": "Every text is readable on every surface it stands on, with a contrast of at least 4.5, in all themes",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F049",
+     "text": "A production project has the same red in every theme, and no theme can be red or amber",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F050",
+     "text": "The title bar shows the way to what is open: project, then the parts the tool names, and each part with a choice opens it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F051",
+     "text": "With little room the parts of the way are cut first, and the production mark and the editing switch stay",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F052",
+     "text": "The tool rail shows icons, and names and shortcuts when the pointer or the keyboard is on it, without moving the work",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F053",
+     "text": "Settings are a page that opens with Cmd+comma, from the rail and from Cmd+K, and Escape leads back to the work",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F054",
+     "text": "The account, a running refresh with Cancel, and work in other tools show at the top right",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F055",
+     "text": "No tool draws its own version of a shared piece",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F056",
+     "text": "A Components screen, opened from Cmd+K, shows every shared component in every state it can have",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "F057",
+     "text": "Every shared component has tests of its own for its spoken name, a click, a key and very long text",
+     "passes": false,
+     "evidence": []
     }
    ]
   },
@@ -1603,6 +1669,30 @@
      "evidence": [
       "screen:docs/screens/spanner/cell-menu-light-1440.png"
      ]
+    },
+    {
+     "id": "S139",
+     "text": "One side column holds tables, views, saved queries, history, and the way to backups and operations, in groups that fold",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S140",
+     "text": "The way at the top names the instance and the database, and both can be changed there",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S141",
+     "text": "Several selected rows turn the toolbar into their count with Copy and Export, and Escape brings the toolbar back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "S142",
+     "text": "In the row panel a line separates the fields, and an empty field stands in its place with NULL",
+     "passes": false,
+     "evidence": []
     }
    ]
   },
@@ -2754,6 +2844,36 @@
       "test:a_deleted_folder_comes_back_by_its_button_and_by_its_key",
       "screen:docs/screens/storage/deleted-files-light-1440.png"
      ]
+    },
+    {
+     "id": "C132",
+     "text": "Cloud Storage opens with a page that lists every bucket with location, class, date and whether it is public, and sorts by each",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C133",
+     "text": "Cmd+O and the way at the top switch to another bucket from anywhere in the tool",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C134",
+     "text": "Selected files turn the toolbar into their count with the actions that fit them, and Escape brings the toolbar back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C135",
+     "text": "A row can be selected with a tick box, with the mouse alone",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "C136",
+     "text": "File details, bucket settings and access show their fields in one way, with a line between them",
+     "passes": false,
+     "evidence": []
     }
    ]
   }

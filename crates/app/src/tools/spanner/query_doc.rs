@@ -12,6 +12,7 @@ use super::{Common, DocEvent, read_as};
 use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::prompt::{self, Confirm, Later};
+use crate::ui::roles::roles;
 use crate::ui::{self, notice};
 use cloud_core::format::{plural, short_name};
 use cloud_core::settings::SavedQuery;
@@ -26,7 +27,7 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizable};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window, div,
@@ -565,7 +566,7 @@ impl QueryDoc {
         self.clear_mistake(cx);
         // The list of offers would lie over the rows.
         self.editor.update(cx, |e, cx| e.dismiss_lsp_overlays(cx));
-        let colour = cx.theme().primary.opacity(0.08);
+        let colour = roles(cx).accent_soft;
         let text = self.sql(cx);
         // Only where they still stand, after the text was changed.
         let there = jobs
