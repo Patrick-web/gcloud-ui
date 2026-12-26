@@ -36,7 +36,7 @@ const STEPS: [&str; 16] = [
 const LEFT: [(&str, &str, usize); 3] = [
     // The panels of the explorer and the parts of a place.
     ("own switches instead of `segments`", ".segmented()", 2),
-    ("sizes in numbers instead of tokens", "size", 61),
+    ("sizes in numbers instead of tokens", "size", 58),
     ("see-through colours instead of roles", ".opacity(", 5),
 ];
 

@@ -14,6 +14,8 @@ use super::link::Link;
 use super::state::{Memory, Sheet, Spot, Trail, go_to};
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
+use crate::tools::PathPart;
+use crate::ui::controls::Tone;
 use crate::ui::controls::{search_field, segments};
 use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
@@ -33,6 +35,7 @@ use gpui_kit::{
     App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Pixels, Role, Subscription, Task, TestSupportExt as _,
     Window, div, rems,
 };
+use std::rc::Rc;
 use std::time::Duration;
 
 const SHEETS: [(Sheet, &str); 3] = [
@@ -593,6 +596,28 @@ impl StorageView {
         } else {
             self.buckets.update(cx, |b, cx| b.focus_search(window, cx));
         }
+    }
+
+    /// The bucket, where another can be chosen.
+    pub fn path(this: &Entity<Self>, cx: &App) -> Vec<PathPart> {
+        let view = this.read(cx);
+        let bucket = view.spot(cx).place.bucket.clone();
+        if bucket.is_empty() {
+            return vec![];
+        }
+        let public = view.catalog.read(cx).is_public(&bucket);
+        let to = this.downgrade();
+        vec![PathPart {
+            id: "path-bucket",
+            spoken: format!("Bucket {bucket}{}", if public { ", public" } else { "" }).into(),
+            name: bucket.into(),
+            icon: IconName::Archive,
+            mark: public.then_some((Tone::Warning, "Public")),
+            choice: true,
+            open: Rc::new(move |window, cx| {
+                to.update(cx, |v, cx| v.find_bucket(window, cx)).ok();
+            }),
+        }]
     }
 
     pub(super) fn find_bucket(&mut self, window: &mut Window, cx: &mut Context<Self>) {

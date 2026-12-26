@@ -1,29 +1,34 @@
 use super::actions::*;
 use super::components::Components;
 use super::palette::Palette;
+use super::settings_view::Settings;
 use super::state::{Screen, ShellState};
 use super::switcher::Switcher;
-use super::{questions, settings_view, setup, shortcuts};
+use super::{questions, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
 use crate::ui::controls::Tone;
 use crate::ui::note::Note;
 use crate::ui::prompt::Confirm;
+use crate::ui::tokens::height;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice, states};
 use cloud_core::{CloudError, ErrorKind, console};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::progress::Progress;
-use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Focusable, Role, SharedString, Subscription, Task, TestSupportExt as _, Window,
-    div,
+    AnyView, App, Context, Entity, FocusHandle, Focusable, Role, Subscription, Task, TestSupportExt as _, Window, div,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
+
+/// Settings and the like: they belong to the app, not to a tool.
+struct OwnPage {
+    name: &'static str,
+    view: AnyView,
+    focus: FocusHandle,
+}
 
 pub struct Shell {
     pub(super) state: ShellState,
@@ -40,7 +45,11 @@ pub struct Shell {
     listing: Option<Task<()>>,
     switcher: Option<Entity<Switcher>>,
     /// A page of the app itself, in the place of the tool until it is closed.
-    page: Option<Entity<Components>>,
+    page: Option<OwnPage>,
+    /// Around the tools at the left.
+    pub(super) rail: FocusHandle,
+    /// The pointer is over it.
+    pub(super) rail_open: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -122,6 +131,8 @@ impl Shell {
             listing: None,
             switcher: None,
             page: None,
+            rail: cx.focus_handle(),
+            rail_open: false,
             _subscriptions: subscriptions,
         };
         Self::listen_everywhere(window, cx);
@@ -161,7 +172,7 @@ impl Shell {
         }
         on::<OpenPalette>(window, cx, Self::open_palette);
         on::<SwitchProject>(window, cx, Self::open_switcher);
-        on::<OpenSettings>(window, cx, |_, window, cx| settings_view::open(window, cx));
+        on::<OpenSettings>(window, cx, Self::open_settings);
         on::<ShowShortcuts>(window, cx, |s, window, cx| shortcuts::open(s.state.tool, window, cx));
         on::<Quit>(window, cx, Self::quit);
         on::<ZoomIn>(window, cx, |s, _, cx| s.zoom(Some(1), cx));
@@ -344,6 +355,7 @@ impl Shell {
     }
 
     pub fn open_project(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = None;
         self.state.project = Some(project.to_string());
         // A typed id may have a mistake in it. It is remembered once something was read from it.
         let settings = AppState::settings(cx);
@@ -375,6 +387,7 @@ impl Shell {
         if tool >= TOOLS.len() || !matches!(self.screen(), Screen::Tool | Screen::ChooseProject) {
             return;
         }
+        self.page = None;
         self.state.tool = tool;
         AppState::edit_settings(cx, |s| s.last_tool = Some(TOOLS[tool].id.to_string()));
         self.open_tool(window, cx);
@@ -384,7 +397,6 @@ impl Shell {
 
     /// Creates the current tool for the current project the first time it is needed.
     fn open_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.page = None;
         // What a tool holds messages above goes with it.
         crate::ui::notice::lift(gpui_kit::px(0.), cx);
         if let Some(key) = self.current_key() {
@@ -398,16 +410,44 @@ impl Shell {
         self.tools.entry(key).or_insert_with(open);
     }
 
-    /// The keyboard is in the title bar, the tool rail or the status bar.
+    /// The keyboard is in the title bar or the tool rail.
     fn outside_the_tool(&self, window: &mut Window, cx: &mut App) -> bool {
         self.screen() == Screen::Tool && !self.work_area.contains_focused(window, cx) && !window.has_active_dialog(cx)
     }
 
     pub(super) fn open_components(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.new(|cx| Components::new(window, cx));
-        page.focus_handle(cx).focus(window, cx);
-        self.page = Some(page);
+        self.show_page("components", page, window, cx);
+    }
+
+    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.new(Settings::new);
+        self.show_page("settings", page, window, cx);
+    }
+
+    /// Takes the place of the tool, and of the palette, but never of a question.
+    fn show_page<P: Render + Focusable>(
+        &mut self,
+        name: &'static str,
+        page: Entity<P>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !crate::state::leave_layer(window, cx) {
+            return;
+        }
+        let focus = page.focus_handle(cx);
+        focus.focus(window, cx);
+        self.page = Some(OwnPage {
+            name,
+            view: page.into(),
+            focus,
+        });
         cx.notify();
+    }
+
+    pub(super) fn page_name(&self) -> Option<&'static str> {
+        self.page.as_ref().map(|p| p.name)
     }
 
     /// Back to where one was.
@@ -420,7 +460,7 @@ impl Shell {
 
     fn focus_tool(&self, window: &mut Window, cx: &mut App) {
         if let Some(page) = &self.page {
-            return page.focus_handle(cx).focus(window, cx);
+            return page.focus.focus(window, cx);
         }
         match self.current() {
             Some(tool) => tool.focus(window, cx),
@@ -565,48 +605,6 @@ impl Shell {
 
     // Drawing
 
-    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        v_flex()
-            .w_20()
-            .h_full()
-            .flex_none()
-            .p(space::SM)
-            .gap(space::XS)
-            .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.sidebar_border)
-            .children(TOOLS.iter().enumerate().map(|(i, tool)| {
-                let selected = i == self.state.tool;
-                Button::new(SharedString::from(format!("tool-{}", tool.id)))
-                    .ghost()
-                    .selected(selected)
-                    .w_full()
-                    .h_auto()
-                    .min_h_12()
-                    .px_0()
-                    .py(space::SM)
-                    .accessibility_label(tool.name)
-                    .aria_selected(selected)
-                    .tooltip_with_action(tool.name, &SelectTool(i), None)
-                    .child(
-                        v_flex()
-                            .items_center()
-                            .gap(space::XS)
-                            .child(Icon::new(tool.icon).when(selected, |i| i.text_color(theme.link)))
-                            .child(
-                                div()
-                                    .w_16()
-                                    .whitespace_normal()
-                                    .text_center()
-                                    .text_small()
-                                    .child(tool.name),
-                            ),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| this.select_tool(i, window, cx)))
-            }))
-    }
-
     /// Shown above a tool that still has its data when the login or the connection is gone.
     fn render_trouble(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         // Without data, the tool's own page tells the same.
@@ -634,108 +632,13 @@ impl Shell {
         })
     }
 
-    fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let words = |e: &CloudError| match e.kind {
-            ErrorKind::Offline => "no connection",
-            ErrorKind::SessionExpired => "session expired",
-            ErrorKind::GcloudMissing => "gcloud not installed",
-            _ => "not signed in",
-        };
-        let trouble = AppState::trouble(cx).filter(|e| e.is_login() || e.kind == ErrorKind::Offline);
-        let account = match (self.state.account.value(), trouble.or(self.state.account.error())) {
-            _ if self.state.signing_in => "Waiting for your browser".into(),
-            (Some(a), Some(e)) => format!("{}, {}", a.email, words(e)),
-            (Some(a), None) => a.email.clone(),
-            _ if self.state.account.is_busy() => "Checking your login".into(),
-            (None, Some(e)) => cloud_core::format::sentence(words(e)),
-            (None, None) => "Not signed in".into(),
-        };
-        let muted = cx.theme().muted_foreground;
-        let refreshing = self.current().is_some_and(|t| t.busy(cx) && t.has_data(cx));
-        // The tool on screen shows its own work better.
-        let elsewhere: Vec<_> = AppState::activities(cx)
-            .iter()
-            .filter(|a| {
-                let home = a.home.as_ref();
-                !home.is_some_and(|(p, t)| AppState::is_on_screen(cx, p, t))
-            })
-            .cloned()
-            .collect();
-        StatusBar::new()
-            .text_color(muted)
-            .left(
-                h_flex()
-                    .id("account")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(account.clone())
-                    .gap(space::XS)
-                    .child(Icon::new(IconName::CircleUser).xsmall())
-                    .child(account),
-            )
-            .right(
-                h_flex()
-                    .gap(space::LG)
-                    .when(refreshing, |row| {
-                        row.child(
-                            h_flex()
-                                .id("refreshing")
-                                .test_support()
-                                .role(Role::Status)
-                                .aria_label("Refreshing")
-                                .gap(space::SM)
-                                .child(gpui_kit::component::spinner::Spinner::new().xsmall())
-                                .child("Refreshing")
-                                .child(Button::new("cancel-refresh").xsmall().ghost().label("Cancel").on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        if let Some(tool) = this.current() {
-                                            tool.cancel(window, cx);
-                                        }
-                                    }),
-                                )),
-                        )
-                    })
-                    .children(elsewhere.into_iter().map(|a| {
-                        let there = a.home.clone();
-                        let name = there.clone().map(|(project, tool)| {
-                            Button::new(("activity-home", a.id))
-                                .xsmall()
-                                .ghost()
-                                .label(a.title.clone())
-                                .accessibility_label(format!("Go to: {}", a.title))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    if let Some(at) = TOOLS.iter().position(|t| t.id == tool) {
-                                        this.go_to((project.clone(), at), window, cx);
-                                    }
-                                }))
-                        });
-                        h_flex()
-                            .id(("activity", a.id))
-                            .test_support()
-                            .role(Role::Status)
-                            .aria_label(a.title.clone())
-                            .gap(space::SM)
-                            .map(|row| match name {
-                                Some(button) => row.child(button),
-                                None => row.child(a.title.clone()),
-                            })
-                            .map(|row| match a.progress {
-                                Some(p) => row
-                                    .child(Progress::new(("activity-bar", a.id)).w_20().value(p * 100.0))
-                                    .child(format!("{:.0}%", p * 100.0)),
-                                None => row.child(gpui_kit::component::spinner::Spinner::new().xsmall()),
-                            })
-                    })),
-            )
-    }
-
     fn render_work_area(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let screen = self.screen();
         if screen != Screen::ChooseProject {
             self.switcher = None;
         }
         if let Some(page) = &self.page {
-            return page.clone().into_any_element();
+            return page.view.clone().into_any_element();
         }
         let login_error = AppState::trouble(cx).filter(|e| e.is_login()).cloned();
         match screen {
@@ -848,7 +751,9 @@ impl Render for Shell {
                     .flex_1()
                     .min_h_0()
                     .items_stretch()
-                    .when(self.screen() == Screen::Tool, |row| row.child(self.render_rail(cx)))
+                    .relative()
+                    // The rail lies over the page when it is wide.
+                    .when(self.has_rail(), |row| row.pl(height::TOP_BAR))
                     .child(
                         v_flex()
                             .flex_1()
@@ -857,8 +762,8 @@ impl Render for Shell {
                                 col.children(self.render_trouble(cx))
                             })
                             .child(div().flex_1().min_h_0().track_focus(&self.work_area).child(work_area)),
-                    ),
+                    )
+                    .when(self.has_rail(), |row| row.child(self.render_rail(window, cx))),
             )
-            .child(self.render_status_bar(cx))
     }
 }

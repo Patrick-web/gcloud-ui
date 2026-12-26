@@ -14,9 +14,8 @@ tests = ['signing_in_opens_the_app_without_a_restart']
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
-find = '''                        None => {
-                            this.open_tool(window, cx);'''
-replace = '''                        None => {'''
+find = '''None => this.open_tool(window, cx),'''
+replace = '''None => {}'''
 tests = ["checking_again_notices_a_login_made_in_the_terminal"]
 
 [[mutant]]
@@ -148,8 +147,9 @@ tests = ['the_last_tool_and_project_open_again', 'the_app_lists_spanner_instance
 
 [[mutant]]
 file = "crates/app/src/shell/settings_view.rs"
-find = '''crate::theme::apply(appearance, size, cx);'''
-replace = '''let _ = (appearance, size);'''
+find = '''AppState::edit_settings(cx, |s| s.appearance = appearance);
+    follow_settings(cx);'''
+replace = '''AppState::edit_settings(cx, |s| s.appearance = appearance);'''
 tests = ["appearance_is_chosen_in_settings"]
 
 [[mutant]]
@@ -178,13 +178,13 @@ tests = ['the_test_endpoint_never_runs_the_real_gcloud']
 
 [[mutant]]
 file = "crates/app/src/shell/title_bar.rs"
-find = '''.max_w(rems(name_width))'''
-replace = '''.flex_none()'''
+find = '''let left = room - taken;'''
+replace = '''let left = room - taken + 20.;'''
 tests = ['the_safety_signs_stay_visible_when_space_is_short']
 
 [[mutant]]
 file = "crates/app/src/shell/title_bar.rs"
-find = '''let search_text = room > 66.;'''
+find = '''let search_text = room > 80.;'''
 replace = '''let search_text = true;'''
 tests = ['the_safety_signs_stay_visible_when_space_is_short']
 
@@ -274,7 +274,7 @@ replace = '''.max_h(rems(27.5))'''
 tests = ["a_selected_line_is_always_in_sight"]
 
 [[mutant]]
-file = "crates/app/src/shell/view.rs"
+file = "crates/app/src/shell/status.rs"
 find = '''ErrorKind::SessionExpired => "session expired",'''
 replace = ''''''
 tests = ['page_and_status_bar_agree_about_the_login']

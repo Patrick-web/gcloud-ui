@@ -1,0 +1,49 @@
+# Breaks of what stands around the tools: path, rail, settings, running work.
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();'''
+replace = '''let _ = (&to_picker, window, cx);'''
+tests = ['the_path_shows_what_is_open_and_every_part_leads_on']
+
+[[mutant]]
+file = "crates/app/src/shell/title_bar.rs"
+find = '''(Some(tool), None) if self.screen()'''
+replace = '''(Some(tool), _) if self.screen()'''
+tests = ['settings_are_a_page_and_escape_leads_back']
+
+[[mutant]]
+file = "crates/app/src/shell/title_bar.rs"
+find = '''let left = room - taken;'''
+replace = '''let left = room - taken + 12.;'''
+tests = ['with_little_room_the_path_is_cut_and_the_safety_signs_stay']
+
+[[mutant]]
+file = "crates/app/src/shell/rail.rs"
+find = '''.w(if open { WIDE } else { height::TOP_BAR })'''
+replace = '''.w(height::TOP_BAR)'''
+tests = ['the_rail_widens_over_the_page_and_moves_nothing']
+
+[[mutant]]
+file = "crates/app/src/shell/rail.rs"
+find = ''' && window.last_input_was_keyboard()'''
+replace = ''' && false'''
+tests = ['the_rail_widens_over_the_page_and_moves_nothing']
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''.when(self.has_rail(), |row| row.pl(height::TOP_BAR))'''
+replace = ''''''
+tests = ['the_rail_widens_over_the_page_and_moves_nothing']
+
+[[mutant]]
+file = "crates/app/src/shell/rail.rs"
+find = '''selected: page == Some("settings"),'''
+replace = '''selected: false,'''
+tests = ['settings_are_a_page_and_escape_leads_back']
+
+[[mutant]]
+file = "crates/app/src/shell/status.rs"
+find = '''for a in work {'''
+replace = '''for a in work.into_iter().take(0) {'''
+tests = ['account_and_running_work_stand_at_the_top_right']

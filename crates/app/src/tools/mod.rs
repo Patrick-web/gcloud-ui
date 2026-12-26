@@ -4,9 +4,10 @@ pub mod spanner;
 pub mod storage;
 
 use crate::shell::actions::Shortcut;
-use crate::state::PaletteEntry;
+use crate::state::{PaletteAction, PaletteEntry};
+use crate::ui::controls::Tone;
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyView, App, Subscription, Window};
+use gpui_kit::{AnyView, App, SharedString, Subscription, Window};
 use std::time::Duration;
 
 pub struct ToolInfo {
@@ -20,9 +21,25 @@ pub struct ToolInfo {
     pub shortcuts: &'static [Shortcut],
 }
 
+/// One step of the way to what is on screen, after the project: an instance, a database, a bucket.
+pub struct PathPart {
+    pub id: &'static str,
+    pub name: SharedString,
+    /// With what it is, such as "Database orders in Commerce main".
+    pub spoken: SharedString,
+    pub icon: IconName,
+    /// What one should know of it, such as that it is public.
+    pub mark: Option<(Tone, &'static str)>,
+    /// A click lets one choose another. Otherwise it opens the page of this one.
+    pub choice: bool,
+    pub open: PaletteAction,
+}
+
 /// An open tool, in one project.
 pub trait Tool {
     fn view(&self) -> AnyView;
+    /// The way to what is on screen, after the project.
+    fn path(&self, cx: &App) -> Vec<PathPart>;
     /// Moves the keyboard into the tool.
     fn focus(&self, window: &mut Window, cx: &mut App);
     /// Loads again what is on screen.

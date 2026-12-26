@@ -27,6 +27,7 @@ mod view;
 
 use super::{Tool, ToolInfo};
 use crate::state::PaletteEntry;
+use crate::tools::PathPart;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyView, App, AppContext as _, Entity, Subscription, Window};
 use std::rc::Rc;
@@ -58,6 +59,10 @@ struct Spanner(Entity<SpannerView>);
 impl Tool for Spanner {
     fn view(&self) -> AnyView {
         self.0.clone().into()
+    }
+
+    fn path(&self, cx: &App) -> Vec<PathPart> {
+        SpannerView::path(&self.0, cx)
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {

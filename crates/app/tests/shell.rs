@@ -1111,3 +1111,192 @@ fn page_and_status_bar_agree_about_the_login(cx: &mut TestAppContext) {
     ui.click("trouble-action");
     assert_eq!(state(&mut ui), "Waiting for your browser");
 }
+
+/// Opens the database of the made-up orders.
+fn in_orders(ui: &mut Ui) {
+    ui.until_label("orders in Commerce main");
+    ui.click_label("orders in Commerce main");
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+}
+
+#[gpui_kit::test]
+fn the_path_shows_what_is_open_and_every_part_leads_on(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_label("orders in Commerce main");
+    assert!(ui.find("path-database").is_none(), "nothing is open yet");
+    in_orders(&mut ui);
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(label(&mut ui, "path-instance"), "Instance Commerce main");
+    assert_eq!(label(&mut ui, "path-database"), "Database orders in Commerce main");
+    let left = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds().left();
+    let order = ["project", "path-instance", "path-database"].map(|id| left(&mut ui, id));
+    assert!(order.is_sorted(), "{order:?}");
+
+    ui.click("path-database");
+    ui.until_label("warehouse in Commerce main");
+    ui.press("escape");
+    assert!(!ui.shows("warehouse in Commerce main"));
+    ui.click("path-instance");
+    ui.until("the page of the instance", |w, _| w.try_find("parts").is_some());
+    // It belongs to what is on screen.
+    ui.press("cmd-2");
+    ui.until_gone("Database orders in Commerce main");
+    ui.press("cmd-1");
+    ui.until_label("Database orders in Commerce main");
+}
+
+#[gpui_kit::test]
+fn with_little_room_the_path_is_cut_and_the_safety_signs_stay(cx: &mut TestAppContext) {
+    for wide in [1000., 1440.] {
+        let mut s = settings_for(PROD);
+        s.set_production(PROD, true);
+        s.window = Some(cloud_core::settings::WindowPlace {
+            x: 0.,
+            y: 0.,
+            width: wide,
+            height: 700.,
+        });
+        let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+        ui.until_text("Northwind Production");
+        in_orders(&mut ui);
+        if wide > 1400. {
+            // Nothing is cut while there is room.
+            assert!(ui.shows("Commerce main") && ui.shows("northwind-prod-4481"));
+        }
+        ui.press("cmd-shift-e");
+        ui.press("tab");
+        ui.press("enter");
+        assert!(ui.can_edit(PROD), "the longer words count");
+        ui.fake.fault(Fault::new("spanner", FaultKind::Slow(60_000)));
+        ui.press("cmd-r");
+        for zoom in 0..9 {
+            let ids = [
+                "refreshing",
+                "project",
+                "production-mark",
+                "path-instance",
+                "path-database",
+                "account",
+                "editing",
+                "palette",
+                "more",
+            ];
+            let there: Vec<_> = ids.iter().filter_map(|id| Some((*id, ui.find(id)?.bounds()))).collect();
+            for must in [
+                "project",
+                "production-mark",
+                "path-database",
+                "editing",
+                "palette",
+                "more",
+            ] {
+                assert!(there.iter().any(|(id, _)| *id == must), "{wide}, zoom {zoom}: {must}");
+            }
+            let mut sorted = there.clone();
+            sorted.sort_by(|a, b| a.1.left().partial_cmp(&b.1.left()).unwrap());
+            for pair in sorted.windows(2) {
+                assert!(
+                    pair[0].1.right() <= pair[1].1.left() + gpui_kit::px(0.5),
+                    "{wide}, zoom {zoom}: {} lies over {}",
+                    pair[0].0,
+                    pair[1].0
+                );
+            }
+            let last = sorted.last().unwrap().1.right();
+            assert!(f32::from(last) <= wide, "{wide}, zoom {zoom}: {last}");
+            ui.press("cmd-=");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_rail_widens_over_the_page_and_moves_nothing(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    in_orders(&mut ui);
+    let place = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds();
+    let (rail, work) = (place(&mut ui, "rail"), place(&mut ui, "table-Orders"));
+    assert!(rail.right() <= work.left(), "the page starts beside the narrow rail");
+    assert!(ui.find("tool-spanner-name").is_none(), "only icons");
+    assert_eq!(ui.find("tool-storage").unwrap().label(), Some("Cloud Storage"));
+
+    ui.with(|w, cx| w.hover("tool-storage", cx));
+    assert!(ui.find("tool-spanner-name").is_some() && ui.find("tool-storage-name").is_some());
+    assert!(place(&mut ui, "rail").size.width > rail.size.width * 2.);
+    assert_eq!(place(&mut ui, "table-Orders"), work, "the page stays where it is");
+    ui.with(|w, cx| w.hover("palette", cx));
+    assert!(ui.find("tool-spanner-name").is_none());
+    assert_eq!(place(&mut ui, "rail"), rail);
+
+    // The keyboard opens it as well.
+    let mut there = false;
+    for _ in 0..80 {
+        ui.press("tab");
+        there = ui.find("tool-spanner-name").is_some();
+        if there {
+            break;
+        }
+    }
+    assert!(there, "Tab never reached the rail");
+}
+
+#[gpui_kit::test]
+fn settings_are_a_page_and_escape_leads_back(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    in_orders(&mut ui);
+    let before = ui.with(|w, cx| w.focused(cx));
+    let there = |ui: &mut Ui| ui.find("settings").is_some() && ui.find("table-Orders").is_none();
+    ui.press("cmd-,");
+    assert!(there(&mut ui));
+    assert_eq!(ui.find("rail-settings").unwrap().selected(), Some(true));
+    assert!(ui.find("path-database").is_none(), "that is not what is on screen");
+    assert_eq!(ui.find("tool-spanner").unwrap().selected(), Some(false));
+    ui.press("escape");
+    assert!(ui.find("settings").is_none() && ui.find("table-Orders").is_some());
+    assert!(ui.with(|w, cx| w.focused(cx)) == before, "the keyboard is back");
+    ui.click("rail-settings");
+    assert!(there(&mut ui));
+    // The tool leads back to the work, too.
+    ui.click("tool-spanner");
+    assert!(ui.find("settings").is_none() && ui.find("table-Orders").is_some());
+    ui.press("cmd-k");
+    ui.input("settings");
+    ui.press("enter");
+    assert!(there(&mut ui));
+    for theme in ["green", "blue", "violet", "grey"] {
+        assert!(ui.find(&format!("accent-{theme}")).is_some(), "{theme}");
+    }
+}
+
+#[gpui_kit::test]
+fn account_and_running_work_stand_at_the_top_right(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Commerce main, instance");
+    let bar = ui.find("more").unwrap().bounds();
+    let at_the_top = |ui: &mut Ui, id: &str| {
+        let b = ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+        assert!(b.top() < bar.bottom() && b.left() > gpui_kit::px(400.), "{id}: {b:?}");
+    };
+    at_the_top(&mut ui, "account");
+    ui.fake.fault(Fault::new("spanner", FaultKind::Slow(60_000)));
+    ui.press("cmd-r");
+    at_the_top(&mut ui, "refreshing");
+    at_the_top(&mut ui, "cancel-refresh");
+    ui.click("cancel-refresh");
+    assert!(ui.find("refreshing").is_none());
+    ui.with(|_, cx| {
+        let home = Some((STAGING.to_string(), "storage"));
+        let id = AppState::start_activity(cx, "Uploading 3 files", home);
+        AppState::set_activity_progress(cx, id, 0.4);
+    });
+    ui.until_text("Uploading 3 files");
+    let chip = ui.with(|w, _| {
+        let all = w.find_all_by_role(Role::Status);
+        all.iter()
+            .find(|e| e.label() == Some("Uploading 3 files, 40%"))
+            .map(|e| e.bounds())
+    });
+    assert!(
+        chip.is_some_and(|c| c.top() < bar.bottom()),
+        "it stands in the bar: {chip:?}"
+    );
+}

@@ -445,32 +445,51 @@
     {
      "id": "F050",
      "text": "The title bar shows the way to what is open: project, then the parts the tool names, and each part with a choice opens it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_path_shows_what_is_open_and_every_part_leads_on",
+      "screen:docs/screens/foundation/path-light-1440.png",
+      "screen:docs/screens/foundation/path-bucket-dark-1000.png"
+     ]
     },
     {
      "id": "F051",
      "text": "With little room the parts of the way are cut first, and the production mark and the editing switch stay",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:with_little_room_the_path_is_cut_and_the_safety_signs_stay",
+      "test:the_safety_signs_stay_visible_when_space_is_short",
+      "screen:docs/screens/foundation/work-elsewhere-dark-1000.png",
+      "screen:docs/screens/foundation/long-name-large-dark-1000.png"
+     ]
     },
     {
      "id": "F052",
      "text": "The tool rail shows icons, and names and shortcuts when the pointer or the keyboard is on it, without moving the work",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_rail_widens_over_the_page_and_moves_nothing",
+      "screen:docs/screens/foundation/rail-open.png"
+     ]
     },
     {
      "id": "F053",
      "text": "Settings are a page that opens with Cmd+comma, from the rail and from Cmd+K, and Escape leads back to the work",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:settings_are_a_page_and_escape_leads_back",
+      "screen:docs/screens/foundation/settings-dark-1440.png"
+     ]
     },
     {
      "id": "F054",
      "text": "The account, a running refresh with Cancel, and work in other tools show at the top right",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:account_and_running_work_stand_at_the_top_right",
+      "screen:docs/screens/foundation/refreshing-light-1440.png",
+      "screen:docs/screens/foundation/work-elsewhere-light-1440.png"
+     ]
     },
     {
      "id": "F055",

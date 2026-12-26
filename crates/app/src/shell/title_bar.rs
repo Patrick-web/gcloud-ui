@@ -1,31 +1,83 @@
 //! Which project, how safe, and the way to everything else. The safety signs never give way.
 
 use super::actions::*;
+use super::path::{self, fit, share, wide};
 use super::state::Screen;
 use super::view::Shell;
 use crate::state::AppState;
 use crate::tools::TOOLS;
 use crate::ui::controls;
 use crate::ui::roles::roles;
-use crate::ui::text::{TEXT, measure, middle};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, height, space};
 use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Role, TestSupportExt as _, Window, div, rems};
+use gpui_kit::{App, Context, Role, TestSupportExt as _, Window, div};
 
-/// Cuts in the middle: copies of one thing differ at the end of their names.
-fn fit(text: &str, width: f32) -> String {
-    // A letter of this font is a little over half as wide as it is high.
-    shorten_middle(text, (width / 0.58) as usize)
+/// How the project is written.
+struct Named {
+    /// In bold.
+    first: String,
+    /// The id after it, when there is room for both.
+    id: Option<String>,
+}
+
+impl Named {
+    /// The bold letters are a little wider than the measured ones.
+    const BOLD: f32 = 1.06;
+    /// Between the name and the id.
+    const GAP: f32 = 0.5;
+
+    fn wide(name: &str, id: Option<&str>, cx: &App) -> f32 {
+        wide(name, cx) * Self::BOLD + id.map_or(0., |id| Self::GAP + wide(id, cx)) + 0.1
+    }
+
+    fn fit(name: &str, id: Option<&str>, room: f32, cx: &App) -> Self {
+        let id = id.map(|id| fit(id, room * 0.45, cx));
+        let taken = id.as_ref().map_or(0., |id| Self::GAP + wide(id, cx));
+        Self {
+            first: fit(name, (room - taken) / Self::BOLD, cx),
+            id,
+        }
+    }
 }
 
 impl Shell {
-    pub(super) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
+    fn render_project(&self, named: Named, open: bool, cx: &mut Context<Self>) -> Button {
+        let project = self.state.project.clone();
+        let name = self.state.project_name(AppState::settings(cx)).map(str::to_string);
+        let muted = cx.theme().muted_foreground;
+        Button::new("project")
+            .min_w_0()
+            .flex_shrink(1.)
+            .ghost()
+            .small()
+            .disabled(!open)
+            .accessibility_label(match (&project, name) {
+                (Some(p), Some(name)) if name != *p => format!("Project {name}, {p}"),
+                (Some(p), _) => format!("Project {p}"),
+                (None, _) => "Choose a project".into(),
+            })
+            .child(
+                h_flex()
+                    .gap(space::SM)
+                    .min_w_0()
+                    .child(Icon::new(IconName::FolderKanban).small())
+                    .child(div().min_w_0().truncate().text_heading().child(named.first))
+                    .children(named.id.map(|id| {
+                        // Switched off, the whole button has one grey.
+                        let id = div().min_w_0().truncate().text_body().child(id);
+                        id.when(open, |d| d.text_color(muted))
+                    }))
+                    .child(Icon::new(IconName::ChevronsUpDown).xsmall()),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.open_switcher(window, cx)))
+    }
+
+    pub(super) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let project = self.state.project.clone();
         let production = project
             .as_deref()
@@ -33,7 +85,6 @@ impl Shell {
         let editing = project.as_deref().is_some_and(|p| AppState::can_edit(cx, p));
         let open = matches!(self.screen(), Screen::Tool | Screen::ChooseProject);
         let name = self.state.project_name(AppState::settings(cx)).map(str::to_string);
-        let shows_name = name.as_ref() != project.as_ref();
 
         let elsewhere = self.unsaved_elsewhere(cx).filter(|_| open).map(|key| {
             let settings = AppState::settings(cx);
@@ -48,10 +99,16 @@ impl Shell {
 
         // Room in letters rather than pixels, so that a larger text size counts as less room.
         let room = window.viewport_size().width / window.rem_size();
-        let search_text = room > 66.;
+        let search_text = room > 80.;
         let says_unsaved = room > 56.;
         let names_place = room > 80.;
-        // The name gets what is left over after everything that must stay visible.
+        let status = self.status(room > 80., cx);
+        let parts = match (self.current(), self.page_name()) {
+            (Some(tool), None) if self.screen() == Screen::Tool => tool.path(cx),
+            _ => vec![],
+        };
+
+        // The path gets what is left over after everything that must stay visible.
         let window_buttons = gpui_kit::px(80.) / window.rem_size();
         let waiting = match &elsewhere {
             None => 0.,
@@ -59,28 +116,47 @@ impl Shell {
             _ if says_unsaved => 11.,
             _ => 3.,
         };
-        let taken =
-            waiting + window_buttons + 9.5 + if production { 7. } else { 0. } + 8. + if search_text { 15. } else { 3. };
-        let left = (room - taken).max(4.);
-        let shows_id = shows_name && left > 22.;
-        // Without room for both, the id: only that names one project for sure.
-        let only_id = shows_name && !shows_id && open;
-        let first = if only_id { project.as_deref() } else { name.as_deref() }.unwrap_or("Choose a project");
-        let (name_width, id_width) = if shows_id {
-            ((left * 0.55).min(24.), (left * 0.45).min(20.))
-        } else {
-            (left.min(28.), 0.)
-        };
+        let marks = parts.iter().filter(|p| p.mark.is_some()).count() as f32 * 4.5;
+        let mark = if production { 6.5 } else { 0. };
+        let search = if search_text { 15. } else { 3. };
+        let taken = window_buttons + 14. + mark + search + waiting + status.room + marks;
+        let left = room - taken;
 
-        let first = {
-            let mut wide = measure(&theme.font_family, TEXT, cx);
-            let mut buffer = [0; 4];
-            // The bold letters are a little wider than the measured ones.
-            middle(first, name_width, |c| wide(c.encode_utf8(&mut buffer)) * 1.06)
+        let id = project.as_deref().filter(|_| name != project);
+        let title = name.as_deref().unwrap_or("Choose a project");
+        let rooms = |project: f32| {
+            let names = parts.iter().map(|p| wide(&p.name, cx));
+            share(&std::iter::once(project).chain(names).collect::<Vec<_>>(), left)
         };
+        let both = Named::wide(title, id, cx);
+        let all = rooms(both);
+        // Without room for both, the id: only that names one project for sure.
+        let whole = all.iter().sum::<f32>() + 0.01 >= both + parts.iter().map(|p| wide(&p.name, cx)).sum::<f32>();
+        let (named, rooms) = match id.filter(|_| open && !whole) {
+            Some(id) => {
+                let rooms = rooms(Named::wide(id, None, cx));
+                (Named::fit(id, None, rooms[0], cx), rooms)
+            }
+            None if whole => {
+                let named = Named {
+                    first: title.into(),
+                    id: id.map(str::to_string),
+                };
+                (named, all)
+            }
+            None => (Named::fit(title, id, all[0], cx), all),
+        };
+        let last = parts.len();
+        let parts: Vec<_> = parts
+            .into_iter()
+            .zip(1..)
+            .filter_map(|(p, i)| path::part(p, rooms[i], i == last, cx))
+            .collect();
+        let project_button = self.render_project(named, open, cx);
+        let theme = cx.theme();
 
         TitleBar::new()
-            .h_11()
+            .h(height::TOP_BAR)
             .when(production, |bar| {
                 bar.bg(theme.background.blend(roles(cx).danger_soft))
                     .border_color(roles(cx).danger_line)
@@ -90,46 +166,7 @@ impl Shell {
                     .gap(space::SM)
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        Button::new("project")
-                            .min_w_0()
-                            .flex_shrink(1.)
-                            .ghost()
-                            .small()
-                            .disabled(!open)
-                            .accessibility_label(match &project {
-                                Some(p) if shows_name => format!("Project {}, {p}", name.clone().unwrap_or_default()),
-                                Some(p) => format!("Project {p}"),
-                                None => "Choose a project".into(),
-                            })
-                            .child(
-                                h_flex()
-                                    .gap(space::SM)
-                                    .min_w_0()
-                                    .child(Icon::new(IconName::FolderKanban).small())
-                                    .child(
-                                        div()
-                                            .max_w(rems(name_width))
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_heading()
-                                            .child(first),
-                                    )
-                                    .when(shows_id, |row| {
-                                        row.child(
-                                            div()
-                                                .max_w(rems(id_width))
-                                                .min_w_0()
-                                                .truncate()
-                                                // Switched off, the whole button has one grey.
-                                                .when(open, |d| d.text_color(theme.muted_foreground))
-                                                .child(fit(project.as_deref().unwrap_or_default(), id_width)),
-                                        )
-                                    })
-                                    .child(Icon::new(IconName::ChevronsUpDown).xsmall()),
-                            )
-                            .on_click(cx.listener(|this, _, window, cx| this.open_switcher(window, cx))),
-                    )
+                    .child(project_button)
                     .when(production, |row| {
                         row.child(
                             div()
@@ -140,13 +177,15 @@ impl Shell {
                                 .aria_label("Production project")
                                 .child(controls::production(cx)),
                         )
-                    }),
+                    })
+                    .children(parts),
             )
             .child(
                 h_flex()
                     .flex_none()
                     .gap(space::SM)
                     .pr(space::SM)
+                    .children(status.elements)
                     .children(elsewhere.map(|(place, minutes, key)| {
                         let full = match minutes {
                             0 => format!("Not saved in {place}"),
@@ -240,18 +279,5 @@ impl Shell {
                             }),
                     ),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fit;
-
-    #[test]
-    fn regional_copies_stay_different_when_cut() {
-        let [a, b] = ["eu-w1", "us-e4"].map(|r| fit(&format!("harbour-booking-widget-integration-{r}"), 14.));
-        assert_ne!(a, b);
-        assert!(a.ends_with("eu-w1") && a.starts_with("harbour"));
-        assert_eq!(fit("shop-prod-1", 14.), "shop-prod-1");
     }
 }

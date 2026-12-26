@@ -2,6 +2,7 @@
 
 use super::actions::*;
 use super::catalog::Catalog;
+use super::catalog::instance_of;
 use super::explorer::{Explorer, ExplorerEvent, Panel};
 use super::library::{LibraryEvent, Shelf};
 use super::picker::{Picked, Picker};
@@ -11,6 +12,7 @@ use super::state::{Doc, Look, Memory, Part, Tab as DocTab};
 use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
 use crate::state::AppState;
+use crate::tools::PathPart;
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice, states};
@@ -29,6 +31,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, rems,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 const ID: &str = "spanner";
@@ -158,6 +161,45 @@ impl SpannerView {
 
     fn show_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = Some(self.new_picker(false, window, cx));
+    }
+
+    /// The instance, whose page tells more, and the database, where another can be chosen.
+    pub fn path(this: &Entity<Self>, cx: &App) -> Vec<PathPart> {
+        let view = this.read(cx);
+        let Some(database) = view.memory.database.clone().filter(|_| view.picker.is_none()) else {
+            return vec![];
+        };
+        let instance = instance_of(&database).to_string();
+        let title = view.common.catalog.read(cx).instance_title(&instance);
+        let name = short_name(&database).to_string();
+        let (to_page, to_picker) = (this.downgrade(), this.downgrade());
+        vec![
+            PathPart {
+                id: "path-instance",
+                spoken: format!("Instance {title}").into(),
+                name: title.clone().into(),
+                icon: IconName::Server,
+                mark: None,
+                choice: false,
+                open: Rc::new(move |window, cx| {
+                    let instance = instance.clone();
+                    to_page
+                        .update(cx, |v, cx| v.open_page(Doc::Instance { instance }, window, cx))
+                        .ok();
+                }),
+            },
+            PathPart {
+                id: "path-database",
+                spoken: format!("Database {name} in {title}").into(),
+                name: name.into(),
+                icon: IconName::Database,
+                mark: None,
+                choice: true,
+                open: Rc::new(move |window, cx| {
+                    to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();
+                }),
+            },
+        ]
     }
 
     pub(super) fn pick_database(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -175,17 +175,22 @@ impl AppState {
     }
 }
 
-/// Opens one of the shell's own layers: palette, switcher, settings, shortcuts. It takes the place
+/// Closes the shell's own layer. False when a question waits for an answer.
+pub fn leave_layer(window: &mut Window, cx: &mut App) -> bool {
+    if let Some(id) = cx.global::<AppState>().layer {
+        window.close_dialog_by_id(id, cx);
+    }
+    !window.has_active_dialog(cx)
+}
+
+/// Opens one of the shell's own layers: palette, switcher, shortcuts. It takes the place
 /// of another one, but never of a question that waits for an answer.
 pub fn open_layer(
     window: &mut Window,
     cx: &mut App,
     build: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
 ) {
-    if let Some(id) = cx.global::<AppState>().layer {
-        window.close_dialog_by_id(id, cx);
-    }
-    if window.has_active_dialog(cx) {
+    if !leave_layer(window, cx) {
         return;
     }
     // Opened by a shortcut many times a day, so it is simply there: no animation.

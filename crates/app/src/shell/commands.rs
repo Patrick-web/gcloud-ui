@@ -60,7 +60,7 @@ fn in_tool(shell: &Entity<Shell>, index: usize, mut entry: PaletteEntry) -> (&'s
     let (shell, run) = (shell.clone(), entry.run.clone());
     entry.run = Rc::new(move |window, cx| {
         shell.update(cx, |s, cx| {
-            if s.state.tool != index {
+            if s.state.tool != index || s.page_name().is_some() {
                 s.select_tool(index, window, cx)
             }
         });

@@ -2,9 +2,9 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** step 2. All distances, heights, widths and text styles are tokens (`ui/tokens.rs`). The shared pieces (rows, details, toolbar, notes, questions, pages, small controls) stand on the Components screen (Cmd+K, "Components"), have their own tests, and both tools use them. `tests/reuse.rs` stops new copies. What is left from before is counted there: 2 own switches and 61 sizes in numbers, which go with steps 3 to 5. Only then F055 and F058 are proven.
+**Just finished:** step 3, the frame. The top bar shows the way to what is open (`Tool::path()`, `shell/path.rs`), the rail widens over the page (`shell/rail.rs`), settings are a page, and account and running work stand at the top right (`shell/status.rs`). The breaks are in `scripts/mutants/frame.toml`, the photo script is `scripts/drive/frame.txt`.
 
-**Next action:** step 3, the frame: the path at the top (`Tool::path()`), the narrow rail, settings as a page, and no status bar. Then real photos on Bridge.
+**Next action:** step 4, Spanner: one column with Tables, Views, Queries and Manage. The database card and the switch in the column go, because the path has the database now. The photos of Spanner and Cloud Storage are still the old ones; they are taken again at the end of steps 4 and 5.
 
 ## State of the tools
 
@@ -43,6 +43,8 @@
 25. Closing a query tab still doesn't ask, although Supabase asks: Cmd+Shift+T brings it back with its text.
 26. Spanner gets no "Delete row" or "Duplicate row", which Supabase has. That would be a new way to change data, and needs your own decision.
 27. Sizes and distances are tokens in rem, not the toolkit's own pixel scale, because that one doesn't follow Cmd +.
+28. With little room the project shows only its id, then the instance is cut, then it goes. The project, the production mark and the editing switch stay last.
+29. Who is signed in shows as an icon with a tip. The words appear when something is wrong with the login.
 
 ## Open problems
 

@@ -1,0 +1,43 @@
+# What stands around the tools: the path, the rail, the settings, and what runs.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!login in
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+!photo foundation/path
+move id:tool-storage
+!until 5 id:tool-storage-name
+!snap foundation/rail-open
+move id:palette
+!gone 5 id:tool-storage-name
+key cmd-,
+!until 5 id:settings
+!photo foundation/settings
+key escape
+!until 5 id:table-Orders
+!fault spanner slow=20000
+key cmd-r
+!until 5 id:refreshing
+!photo foundation/refreshing
+click id:cancel-refresh
+!faults clear
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/pier.jpg
+key enter
+!until 10 id:path-bucket
+wait 300
+!photo foundation/path-bucket
+key cmd-f
+type gs://northwind-data-lake-raw/models/berth-forecast.bin
+key enter
+!until 10 label:"berth-forecast.bin"
+wait 300
+!fault alt=media slow=60000
+key cmd-d
+wait 1200
+key cmd-1
+!until 5 id:table-Orders
+!photo foundation/work-elsewhere
