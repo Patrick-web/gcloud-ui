@@ -2998,4 +2998,10 @@ fn the_open_bucket_stays_in_view_when_the_strip_appears(cx: &mut TestAppContext)
         over(&mut ui);
     }
     ui.until("the open bucket, still", |w, _| seen(w));
+    // Larger text makes the rows higher.
+    for _ in 0..5 {
+        ui.press("cmd-=");
+        ui.settle();
+    }
+    ui.until("the open bucket, with large text", |w, _| seen(w));
 }

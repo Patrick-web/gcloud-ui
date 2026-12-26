@@ -715,7 +715,9 @@ impl Transfers {
 }
 
 impl Render for Transfers {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The files stay the larger part, also in a small window with large text.
+        let most = (window.rem_size() * 15.).min(window.viewport_size().height * 0.3);
         let over = self.jobs.iter().filter(|j| j.stage.is_over()).count();
         let rows: Vec<_> = self.jobs.iter().rev().map(|j| self.render_job(j, cx)).collect();
         v_flex()
@@ -727,7 +729,7 @@ impl Render for Transfers {
             .child(
                 v_flex()
                     .id("transfers-list")
-                    .max_h(rems(15.))
+                    .max_h(most)
                     .overflow_y_scroll()
                     .children(rows),
             )
