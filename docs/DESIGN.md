@@ -122,7 +122,7 @@ Four layers: **inputs → roles → toolkit keys → views**. A theme changes in
 - Google Sans Flex for the interface, monospaced for code (the user's decision). Body text 14px; Supabase uses 12 and 13px, which is too small for us.
 - Page title 24px, section title 18px, both medium weight. Small headings, types and badges 12px.
 - Our own group headings are in capitals with a little space between the letters. Names from the user's data never are.
-- Icons: **Lucide**, which the app already has. 16px, in the rail 18px, thin lines (1.5). No second icon set, no coloured icons.
+- Icons: **Phosphor in two tones** (the user's decision). 16px, in the rail 18px. Arrows and signs have no inside to tint and are plain lines. The code still names them as the toolkit does (`IconName::Table2`): `ui/icons.rs` hands out the Phosphor drawing. A new icon gets a line in `scripts/phosphor.py`, and a test fails when that is forgotten. No second icon set, no coloured icons.
 - Heights: button and field 30px, row in the side column 28px, row of data 32px, row in a list page 44px, toolbar 46px, top bar 48px.
 - Corners: 8px for buttons and fields, 10px for cards, menus and questions. Pills only for the top bar and badges.
 - Shadows only under what floats. Cards belong to pages with lists or settings, never around data or inside each other.

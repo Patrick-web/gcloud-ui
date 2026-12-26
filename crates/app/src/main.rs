@@ -12,7 +12,7 @@ fn main() {
     let data_dir = config.data_dir.clone();
     let cloud = config.cloud();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::AllAssets)
+        .with_assets(gcloud_ui::ui::icons::Assets)
         .run(move |cx| {
             gcloud_ui::init(cloud, data_dir, cx);
             gcloud_ui::shell::actions::set_menus(cx);
