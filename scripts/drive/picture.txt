@@ -1,0 +1,31 @@
+# The picture of a schema.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+click label:"Schema of orders"
+!until 10 id:node-Orders
+wait 500
+!photo spanner/picture
+click id:node-Orders
+wait 300
+!photo spanner/picture-chosen
+key f
+type serialnum
+wait 300
+!photo spanner/picture-find
+key enter
+wait 300
+key 1
+wait 300
+!photo spanner/picture-near
+key escape
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key right
+wait 500
+!photo spanner/picture-large

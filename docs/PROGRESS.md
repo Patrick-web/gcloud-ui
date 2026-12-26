@@ -17,13 +17,14 @@
 3. Done: the full check passes, apart from the scores of the reviews, which were given before the fixes.
 4. Done: the small review, and its fixes. There is no further round, as the rule says. What is open stands below.
 5. Done: the last round on Bridge. The user then decided for the Phosphor two-tone icons, and all icons were switched. App tests and lint passed; the full check (`scripts/check.sh`) was skipped after this change, as the user asked.
-6. Now: five parts that the user chose on Bridge from the Supabase ideas. Each has its own commit. The independent reviews come after all five, by a fresh agent.
+6. Done: five parts that the user chose on Bridge from the Supabase ideas. Each has its own commit. The independent reviews come after all five, by a fresh agent.
    - Done: the messages in the corner form a deck.
    - Done: Restore after deleting files, in the strip and in the message.
    - Done: every part in the header is a name that goes there and a button that switches.
    - Done: second pages in the command palette, for tables, databases, buckets and projects.
-   - Next: a picture of the schema.
-7. Then: the first tool of stage 2 in `docs/BRIEF.md`.
+   - Done: a picture of the schema.
+7. Next: the independent reviews of these five parts, by a fresh agent (`docs/reviews/README.md`): the messages, the path and the palette for foundation, Restore for storage, the picture for spanner. None was started.
+8. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
 
@@ -97,6 +98,11 @@
 60. "Buckets" in the path has no arrows, since there is only one list of buckets.
 61. The palette has four pages: tables, databases, buckets and projects. A page lists everything of its kind, and the first page still finds a table by its name, as before.
 62. Cmd+O and Cmd+P keep their own lists. The palette does not replace them.
+63. In the picture of the schema, F finds a table. Cmd+F still goes to the side column, as everywhere in Spanner.
+64. A schema that would be too small to read opens on the table with the most links, not whole. "Show everything" or 0 shows all of it.
+65. The picture shows the first columns of a wide table and how many more there are. The Schema page of the table has all of them.
+66. The made-up warehouse database now has links between its tables, so that a large picture could be tried. In "Show everything" with 313 tables the boxes have no names, and lines run behind other boxes. Choosing a table makes its own lines stand out.
+67. Smaller Supabase ideas that you did not choose were not built: Connect in the header, the nearest table name after a mistake in a query, a note when the query's own LIMIT cut the list, favourites, Copy as SQL, a palette of a fixed size with a line of key hints and its lists that failed to load, and the date in the question before a delete. Say which ones you want.
 
 ## Open problems
 

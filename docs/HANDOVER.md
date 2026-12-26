@@ -5,6 +5,7 @@
 - The whole interface has a new look, after the design of Supabase, in four colour themes, light and dark. It is built from shared pieces that are all on one screen of the app: press Cmd+K and type "Components".
 - Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. In the new look, Cloud Storage passed its last review. The app shell and Spanner each had one score just below the pass mark. The causes are fixed and tested since, but no reviewer has looked again.
 - Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven.
+- Five ideas from Supabase that the user chose are built: messages that form a deck, Restore after a delete, a path where every name can be opened and switched, a palette with second pages, and a picture of the schema. Nobody has reviewed them yet.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
@@ -29,7 +30,9 @@ The fixes were made after those reviews. Tests and breaks cover them, and all ne
 
 ## What to build next
 
-Stages 0 and 1 of the brief are done. The next tool is the first one of stage 2 in `docs/BRIEF.md`, with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
+First the independent reviews of the five new parts, by a fresh agent that did not build them. `docs/PROGRESS.md` says which part belongs to which tool.
+
+Stages 0 and 1 of the brief are done. After the reviews, the next tool is the first one of stage 2 in `docs/BRIEF.md`, with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
 
 ## Known small problems
 
@@ -50,15 +53,15 @@ Written by `python3 scripts/handover.py`. Run it again after recording proof.
 
 <!-- open -->
 
-### Foundation: 58 of 58 recorded as passing
+### Foundation: 76 of 76 recorded as passing
 
 Nothing open.
 
-### Spanner: 142 of 142 recorded as passing
+### Spanner: 151 of 151 recorded as passing
 
 Nothing open.
 
-### Cloud Storage: 136 of 136 recorded as passing
+### Cloud Storage: 143 of 143 recorded as passing
 
 Nothing open.
 

@@ -1,0 +1,24 @@
+# The picture of a schema with three hundred tables.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+key cmd-o
+!until 10 label:"Search databases"
+type warehouse
+wait 300
+key enter
+!until 20 label:"Schema of warehouse"
+click label:"Schema of warehouse"
+!until 20 id:picture-map
+wait 500
+!photo spanner/picture-many
+key 0
+wait 500
+!photo spanner/picture-all
+key f
+type InventoryAllocation
+key enter
+wait 300
+!photo spanner/picture-many-chosen

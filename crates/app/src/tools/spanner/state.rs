@@ -53,6 +53,7 @@ pub enum Part {
     Main,
     Databases,
     Ddl,
+    Picture,
     Types,
     Backups,
     Operations,
@@ -334,8 +335,9 @@ impl Group {
 }
 
 /// The pages of a database, by the name they have in the side column.
-pub const MANAGE: [(Part, &str); 3] = [
+pub const MANAGE: [(Part, &str); 4] = [
     (Part::Ddl, "DDL"),
+    (Part::Picture, "Schema"),
     (Part::Backups, "Backups"),
     (Part::Operations, "Operations"),
 ];

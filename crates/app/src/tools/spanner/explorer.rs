@@ -553,6 +553,7 @@ impl Explorer {
 /// With what it is a page of, for the palette and for a screen reader.
 pub fn page_title(part: Part, database: &str) -> String {
     let what = match part {
+        Part::Picture => "Schema of",
         Part::Backups => "Backups of",
         Part::Operations => "Operations on",
         _ => "DDL of",
@@ -562,6 +563,7 @@ pub fn page_title(part: Part, database: &str) -> String {
 
 pub fn page_icon(part: Part) -> IconName {
     match part {
+        Part::Picture => IconName::Workflow,
         Part::Backups => IconName::Archive,
         Part::Operations => IconName::Hourglass,
         _ => IconName::Database,

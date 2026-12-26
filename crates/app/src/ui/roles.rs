@@ -31,6 +31,11 @@ pub struct BothRoles {
 
 impl Global for BothRoles {}
 
+/// For what is painted by hand: it stands back while something else is chosen.
+pub fn stand_back(colour: Hsla) -> Hsla {
+    colour.opacity(0.45)
+}
+
 pub fn roles(cx: &App) -> &Roles {
     let both = cx.global::<BothRoles>();
     match cx.theme().mode.is_dark() {

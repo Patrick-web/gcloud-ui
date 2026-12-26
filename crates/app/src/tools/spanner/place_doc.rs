@@ -4,12 +4,13 @@ use super::catalog::{api, instance_of};
 use super::ddl_view::DdlView;
 use super::grid::zone;
 use super::long_work::{self, backup_row, database_row, is_making, operation_row, what};
+use super::picture_view::{PictureEvent, PictureView};
 use super::state::{Doc, Part};
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::shell::questions;
 use crate::state::AppState;
-use crate::ui::controls::{search_field, views};
+use crate::ui::controls::{search_field, tight_views, views};
 use crate::ui::form::Form;
 use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
 use crate::ui::prompt::Confirm;
@@ -46,6 +47,7 @@ pub struct PlaceDoc {
     part: Part,
     search: Entity<InputState>,
     ddl: Entity<DdlView>,
+    picture: Entity<PictureView>,
     databases: Entity<Listing>,
     types: Entity<Listing>,
     backups: Entity<Listing>,
@@ -82,7 +84,14 @@ impl PlaceDoc {
         let operations = listing("Operations", &long_work::OPERATION);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let ddl = cx.new(|cx| DdlView::new(&common, database.as_deref().unwrap_or_default(), "DDL", window, cx));
+        let picture = cx.new(PictureView::new);
         let subscriptions = vec![
+            cx.subscribe(&picture, |this, _, event: &PictureEvent, cx| {
+                let PictureEvent::Open(table) = event;
+                let Some(database) = this.database.clone() else { return };
+                let table = table.clone();
+                cx.emit(DocEvent::Open(Doc::Table { database, table }));
+            }),
             cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     this.fill(cx);
@@ -100,7 +109,7 @@ impl PlaceDoc {
         ];
         let part = match (&database, part) {
             (Some(_), Part::Main) => Part::Ddl,
-            (None, Part::Main | Part::Ddl | Part::Types) => Part::Databases,
+            (None, Part::Main | Part::Ddl | Part::Picture | Part::Types) => Part::Databases,
             (Some(_), Part::Databases) => Part::Ddl,
             (_, part) => part,
         };
@@ -111,6 +120,7 @@ impl PlaceDoc {
             part,
             search,
             ddl,
+            picture,
             databases,
             types,
             backups,
@@ -138,6 +148,7 @@ impl PlaceDoc {
         match self.database {
             Some(_) => &[
                 (Part::Ddl, "DDL"),
+                (Part::Picture, "Schema"),
                 (Part::Types, "Protobuf types"),
                 (Part::Backups, "Backups"),
                 (Part::Operations, "Operations"),
@@ -176,6 +187,7 @@ impl PlaceDoc {
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.part {
             Part::Ddl => self.ddl.update(cx, |d, cx| d.find(window, cx)),
+            Part::Picture => self.picture.update(cx, |p, cx| p.find(window, cx)),
             _ => self.search.update(cx, |s, cx| s.focus(window, cx)),
         }
     }
@@ -285,6 +297,10 @@ impl PlaceDoc {
         let described = self.common.catalog.read(cx).described(database);
         if let Some(d) = described.and_then(|d| d.get().cloned()) {
             self.ddl.update(cx, |v, cx| v.set(&d.statements, window, cx));
+        }
+        let schema = self.common.catalog.read(cx).schema(database);
+        if let Some(s) = schema.and_then(|s| s.get().cloned()) {
+            self.picture.update(cx, |v, cx| v.set(s, cx));
         }
     }
 
@@ -771,22 +787,23 @@ impl PlaceDoc {
 
     fn render_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tight = window.viewport_size().width / window.rem_size() < 56.;
+        let parts = self.parts().iter().map(|(part, name)| {
+            let short = if tight && *part == Part::Types { "Types" } else { name };
+            (*part, (short.to_string(), name.to_string()))
+        });
+        let show = cx.listener(|this, part: &Part, window, cx| this.show(*part, window, cx));
+        let pages = match tight {
+            true => tight_views("parts", parts, self.part, show),
+            false => views("parts", parts, self.part, show),
+        };
         h_flex()
             .px(space::MD)
             .py(space::SM)
             .gap(space::SM)
             .flex_wrap()
-            .child(views(
-                "parts",
-                self.parts().iter().map(|(part, name)| {
-                    let short = if tight && *part == Part::Types { "Types" } else { name };
-                    (*part, (short.to_string(), name.to_string()))
-                }),
-                self.part,
-                cx.listener(|this, part: &Part, window, cx| this.show(*part, window, cx)),
-            ))
+            .child(pages)
             .child(div().flex_1())
-            .when(self.part != Part::Ddl, |bar| {
+            .when(!matches!(self.part, Part::Ddl | Part::Picture), |bar| {
                 bar.child(div().w(width::FIELD).child(search_field(&self.search, "Find", cx)))
             })
             .children(self.render_acts(cx))
@@ -986,6 +1003,41 @@ impl PlaceDoc {
                 );
                 self.render_list(Listed { value, at, all, words }, retry, window, cx)
             }
+            Part::Picture => {
+                let database = self.database.clone().unwrap_or_default();
+                let load = self.common.catalog.read(cx).schema(&database);
+                let at = load.map_or(OffsetDateTime::now_utc(), |l| l.at);
+                let value: Remote<()> = load.map_or(Remote::Loading, |l| l.value.hollow());
+                let retry = handler(cx, move |this: &mut Self, _, cx| {
+                    this.common.catalog.update(cx, |c, cx| c.load_schema(&database, cx));
+                });
+                if value.value().is_some() && !self.picture.read(cx).is_empty() {
+                    let bar = value
+                        .error()
+                        .and_then(|e| states::stale_bar("place-stale", e, at, retry));
+                    return v_flex()
+                        .size_full()
+                        .children(bar)
+                        .child(div().flex_1().min_h_0().child(self.picture.clone()))
+                        .into_any_element();
+                }
+                let words = (
+                    "Loading the schema",
+                    "This database has no tables".to_string(),
+                    "Its tables are drawn here once a CREATE TABLE has run.",
+                );
+                self.render_list(
+                    Listed {
+                        value,
+                        at,
+                        all: 0,
+                        words,
+                    },
+                    retry,
+                    window,
+                    cx,
+                )
+            }
             Part::Main | Part::Ddl | Part::Types => {
                 let database = self.database.clone().unwrap_or_default();
                 let catalog = self.common.catalog.read(cx);
@@ -1032,7 +1084,8 @@ impl Focusable for PlaceDoc {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match self.part {
             Part::Ddl if !self.ddl.read(cx).is_empty() => self.ddl.focus_handle(cx),
-            Part::Ddl => self.focus.clone(),
+            Part::Picture if !self.picture.read(cx).is_empty() => self.picture.focus_handle(cx),
+            Part::Ddl | Part::Picture => self.focus.clone(),
             _ if self.listing().read(cx).len(cx) > 0 => self.listing().focus_handle(cx),
             _ => self.focus.clone(),
         }

@@ -3,7 +3,9 @@
 //! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
 //! that test fails when a public piece of `ui/` is missing here.
 
-use crate::ui::controls::{Tick, Tone, badge, icon_button, line_icon, production, search_field, segments, views};
+use crate::ui::controls::{
+    Tick, Tone, badge, icon_button, line_icon, production, search_field, segments, tight_views, views,
+};
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog::{self};
 use crate::ui::form::Form;
@@ -191,6 +193,15 @@ impl Components {
             )
             .child(specimen("views", cx).child(views(
                 "parts",
+                ["Overview", "Backups", "Activity"].into_iter().enumerate(),
+                self.part,
+                cx.listener(|this, part: &usize, _, cx| {
+                    this.part = *part;
+                    this.say(format!("Part {part}"), cx);
+                }),
+            )))
+            .child(specimen("tight_views", cx).child(tight_views(
+                "tight-parts",
                 ["Overview", "Backups", "Activity"].into_iter().enumerate(),
                 self.part,
                 cx.listener(|this, part: &usize, _, cx| {

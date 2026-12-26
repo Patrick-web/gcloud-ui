@@ -56,13 +56,17 @@ pub mod height {
     /// The bar at the top, and the rail's width.
     pub const TOP_BAR: Rems = pixels(48.);
 
-    pub const ALL: [(&str, Rems); 6] = [
+    /// The small map of a large drawing.
+    pub const MAP: Rems = pixels(112.);
+
+    pub const ALL: [(&str, Rems); 7] = [
         ("LINE", LINE),
         ("SIDE_ROW", SIDE_ROW),
         ("ROW", ROW),
         ("TALL_ROW", TALL_ROW),
         ("TOOLBAR", TOOLBAR),
         ("TOP_BAR", TOP_BAR),
+        ("MAP", MAP),
     ];
 }
 
@@ -71,7 +75,11 @@ pub mod width {
     use super::{Rems, pixels};
 
     /// A search field in a bar, or a small list to choose from.
+    /// The small map of a large drawing.
+    pub const MAP: Rems = pixels(176.);
     pub const FIELD: Rems = pixels(224.);
+    /// What stands beside a drawing.
+    pub const PANEL: Rems = pixels(304.);
     /// A few lines of explanation.
     pub const TEXT: Rems = pixels(384.);
     /// A question with one field.
@@ -85,8 +93,10 @@ pub mod width {
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 7] = [
+    pub const ALL: [(&str, Rems); 9] = [
+        ("MAP", MAP),
         ("FIELD", FIELD),
+        ("PANEL", PANEL),
         ("TEXT", TEXT),
         ("PROMPT", PROMPT),
         ("DIALOG", DIALOG),
@@ -95,6 +105,9 @@ pub mod width {
         ("LIST", LIST),
     ];
 }
+
+/// The weight of names and titles.
+pub const STRONG: FontWeight = FontWeight::SEMIBOLD;
 
 /// The few ways text looks. A size and a weight always go together.
 pub trait TextStyle: Styled + Sized {
@@ -116,7 +129,7 @@ pub trait TextStyle: Styled + Sized {
     fn text_heading(self) -> Self {
         self.text_size(pixels(14.))
             .line_height(height::LINE)
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(STRONG)
     }
 
     /// The name of a field.

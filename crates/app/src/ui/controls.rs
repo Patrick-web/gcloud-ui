@@ -12,7 +12,7 @@ use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, Entity, Hsla, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{AnyElement, App, Div, Entity, Hsla, Rems, SharedString, TestSupportExt as _, Window, div};
 use std::rc::Rc;
 
 /// How serious something is. It never stands alone: a word or an icon always says the same.
@@ -152,7 +152,7 @@ pub fn segments<T: Copy + PartialEq + 'static>(
     chosen: T,
     choose: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    ways(TabBar::new("ways").segmented(), id, values, chosen, choose)
+    ways(TabBar::new("ways").segmented(), id, space::SM, values, chosen, choose)
 }
 
 /// The parts of one thing, such as its data and its schema. A line marks the one that is shown.
@@ -162,12 +162,23 @@ pub fn views<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    ways(TabBar::new("ways").underline(), id, parts, shown, show)
+    ways(TabBar::new("ways").underline(), id, space::SM, parts, shown, show)
+}
+
+/// The same with less room around the words, for many parts in a small window with large text.
+pub fn tight_views<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    parts: impl IntoIterator<Item = (T, impl Into<Way>)>,
+    shown: T,
+    show: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    ways(TabBar::new("ways").underline(), id, space::XS, parts, shown, show)
 }
 
 fn ways<T: Copy + PartialEq + 'static>(
     bar: TabBar,
     id: &'static str,
+    room: Rems,
     ways: impl IntoIterator<Item = (T, impl Into<Way>)>,
     chosen: T,
     choose: impl Fn(&T, &mut Window, &mut App) + 'static,
@@ -180,7 +191,7 @@ fn ways<T: Copy + PartialEq + 'static>(
         .selected_index(at)
         .children(names.into_iter().map(|way| {
             let dot = |colour| div().size(space::SM).mr(space::SM).rounded_full().bg(colour);
-            let tab = Tab::new().px(space::SM).aria_label(way.spoken).label(way.shown);
+            let tab = Tab::new().px(room).aria_label(way.spoken).label(way.shown);
             tab.when_some(way.mark, |tab, colour| tab.prefix(dot(colour)))
         }))
         .on_click(move |i, window, cx| {

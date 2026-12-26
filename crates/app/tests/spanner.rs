@@ -4829,3 +4829,279 @@ fn the_values_of_a_query_start_below_each_other(cx: &mut TestAppContext) {
     let left = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds().left();
     assert_eq!(left(&mut ui, "param-sku"), left(&mut ui, "param-least"));
 }
+
+// The picture of the schema
+
+fn picture<'a>(id: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = Ui::start(with_database(PROD, "commerce-main", id), None, FakeCloud::start(), cx);
+    ui.until_label(&format!("Schema of {id}"));
+    page(&mut ui, &format!("Schema of {id}"));
+    ui.until("the picture", |w, _| {
+        w.try_find("picture-map").is_some() || w.try_find("node-Orders").is_some()
+    });
+    ui
+}
+
+fn node(ui: &mut Ui, table: &str) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    let id = format!("node-{table}");
+    ui.find(&id)
+        .unwrap_or_else(|| panic!("{table} is not in sight"))
+        .bounds()
+}
+
+fn label(ui: &mut Ui, id: &str) -> String {
+    ui.find(id)
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn a_picture_of_three_hundred_tables_moves_without_waiting(cx: &mut TestAppContext) {
+    support::alone();
+    let mut ui = picture("warehouse", cx);
+    for (what, key) in [("near", "1"), ("all", "0")] {
+        ui.press(key);
+        let mut steps = vec![];
+        for i in 0..31 {
+            let started = std::time::Instant::now();
+            ui.press(if i % 2 == 0 { "shift-right" } else { "shift-left" });
+            steps.push(started.elapsed());
+        }
+        steps.sort();
+        eprintln!("{what}: each step took {:?}", steps[15]);
+        assert!(steps[15].as_millis() < 100, "{what}: {:?}", steps[15]);
+    }
+}
+
+fn focus_picture(ui: &mut Ui) {
+    let size = label(ui, "picture-choice");
+    assert_eq!(size, "Nothing chosen");
+    assert!(ui.has_keyboard("picture"), "the keys work at once");
+}
+
+fn zoomed(ui: &mut Ui) -> u32 {
+    let shown = ui.labels_of(Role::Button);
+    let size = shown.iter().find_map(|l| l.strip_suffix('%')).expect("the size");
+    size.parse().unwrap()
+}
+
+#[gpui_kit::test]
+fn a_table_in_the_picture_shows_its_links(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.click("node-Orders");
+    assert!(label(&mut ui, "picture-choice").starts_with("Orders, 11 columns, "));
+    assert_eq!(label(&mut ui, "picture-chosen"), "Orders");
+    ui.until_text("CustomerId of Orders must exist as CustomerId of Customers.");
+    ui.until_text("Rows of OrderLines are stored inside their row of Orders.");
+    ui.click("go-Customers");
+    assert_eq!(label(&mut ui, "picture-chosen"), "Customers");
+    ui.click("picture-close");
+    assert!(ui.find("picture-chosen").is_none());
+    assert_eq!(label(&mut ui, "picture-choice"), "Nothing chosen");
+}
+
+#[gpui_kit::test]
+fn a_line_of_the_picture_says_what_it_means(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.press("1");
+    ui.click("node-Orders");
+    ui.click("picture-close");
+    // Just beside the pointed-at table, somewhere along its edge, the line arrives.
+    let b = node(&mut ui, "Customers");
+    let mut y = b.top();
+    while ui.find("picture-chosen").is_none() && y < b.bottom() {
+        ui.with(|w, cx| {
+            let at = gpui_kit::point(b.right() + gpui_kit::px(14.), y);
+            w.pointer_down(at, gpui_kit::MouseButton::Left, cx);
+            w.pointer_up(at, gpui_kit::MouseButton::Left, cx);
+        });
+        y += gpui_kit::px(5.);
+    }
+    assert_eq!(label(&mut ui, "picture-chosen"), "Orders to Customers");
+    assert_eq!(
+        label(&mut ui, "picture-choice"),
+        "CustomerId of Orders must exist as CustomerId of Customers."
+    );
+    // A click beside everything lets go.
+    ui.press("0");
+    let area = ui.find("picture").unwrap().bounds();
+    let empty = area.bottom_left() + gpui_kit::point(gpui_kit::px(6.), gpui_kit::px(-6.));
+    ui.with(|w, cx| {
+        w.pointer_down(empty, gpui_kit::MouseButton::Left, cx);
+        w.pointer_up(empty, gpui_kit::MouseButton::Left, cx);
+    });
+    assert_eq!(label(&mut ui, "picture-choice"), "Nothing chosen");
+}
+
+#[gpui_kit::test]
+fn the_picture_works_without_a_mouse(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    focus_picture(&mut ui);
+    ui.press("right");
+    let first = label(&mut ui, "picture-chosen");
+    assert!(!first.is_empty());
+    ui.press("down");
+    let second = label(&mut ui, "picture-chosen");
+    assert_ne!(first, second);
+    ui.press("up");
+    assert_eq!(label(&mut ui, "picture-chosen"), first);
+    ui.press("1");
+    assert_eq!(zoomed(&mut ui), 100);
+    ui.press("+");
+    assert_eq!(zoomed(&mut ui), 125);
+    ui.press("-");
+    assert_eq!(zoomed(&mut ui), 100);
+    let before = node(&mut ui, &first);
+    ui.press("shift-right");
+    assert!(node(&mut ui, &first).left() < before.left());
+    ui.press("escape");
+    assert_eq!(label(&mut ui, "picture-choice"), "Nothing chosen");
+    ui.press("0");
+    assert!(ui.find("picture-map").is_none(), "everything is in sight");
+    ui.press("right");
+    let table = label(&mut ui, "picture-chosen");
+    ui.press("enter");
+    ui.until("the table", |w, _| w.try_find("picture").is_none());
+    assert_eq!(active_tab(&mut ui), format!("{table} in orders"));
+}
+
+#[gpui_kit::test]
+fn dragging_moves_the_picture_and_chooses_nothing(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.press("1");
+    let from = node(&mut ui, "Orders");
+    let by = gpui_kit::point(gpui_kit::px(-60.), gpui_kit::px(-40.));
+    ui.with(|w, cx| w.drag(from.center(), from.center() + by, cx));
+    let to = node(&mut ui, "Orders");
+    assert!(
+        (to.left() - from.left() - by.x).abs() < gpui_kit::px(1.),
+        "{from:?} {to:?}"
+    );
+    assert!(
+        (to.top() - from.top() - by.y).abs() < gpui_kit::px(1.),
+        "{from:?} {to:?}"
+    );
+    assert_eq!(label(&mut ui, "picture-choice"), "Nothing chosen");
+    ui.click("node-Orders");
+    assert_eq!(label(&mut ui, "picture-chosen"), "Orders", "the next click works again");
+}
+
+#[gpui_kit::test]
+fn the_wheel_moves_the_picture_and_with_command_makes_it_larger(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.press("1");
+    let before = node(&mut ui, "Customers");
+    let wheel = |y: f32| gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(y)));
+    ui.with(|w, cx| w.scroll("picture", wheel(-50.), cx));
+    let after = node(&mut ui, "Customers");
+    assert_eq!(after.top(), before.top() - gpui_kit::px(50.));
+    let area = ui.find("picture").unwrap().bounds();
+    ui.with(|w, cx| {
+        w.dispatch_event(
+            gpui_kit::PlatformInput::Scroll(gpui_kit::ScrollEvent {
+                position: area.center(),
+                delta: wheel(60.),
+                modifiers: gpui_kit::Modifiers::command(),
+                ..Default::default()
+            }),
+            cx,
+        );
+    });
+    ui.settle();
+    assert_eq!(zoomed(&mut ui), 128);
+}
+
+#[gpui_kit::test]
+fn a_table_is_found_in_the_picture_by_its_column(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.press("cmd-f");
+    assert!(!ui.has_keyboard("picture"), "the keyboard is in the side column");
+    ui.click("picture-find");
+    ui.input("serialnum");
+    ui.until_label("OrderLineSerials, has SerialNumber");
+    ui.press("enter");
+    ui.until("the choice", |w, _| w.try_find("picture-chosen").is_some());
+    assert_eq!(label(&mut ui, "picture-chosen"), "OrderLineSerials");
+    node(&mut ui, "OrderLineSerials");
+    assert!(ui.has_keyboard("picture"), "the arrows go on from there");
+    ui.press("f");
+    ui.input("zeppelin");
+    ui.until_text("No table matches");
+}
+
+#[gpui_kit::test]
+fn the_chosen_table_stays_in_sight_when_the_picture_gets_larger(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.click("node-Customers");
+    ui.settle();
+    ui.press("1");
+    ui.press("=");
+    ui.press("=");
+    ui.settle();
+    let (room, table) = (ui.find("picture").unwrap().bounds(), node(&mut ui, "Customers"));
+    assert!(
+        table.left() >= room.left() && table.right() <= room.right(),
+        "{table:?} in {room:?}"
+    );
+    assert!(
+        table.top() >= room.top() && table.bottom() <= room.bottom(),
+        "{table:?} in {room:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_table_found_in_a_large_picture_can_be_read(cx: &mut TestAppContext) {
+    let mut ui = picture("warehouse", cx);
+    ui.click("picture-all");
+    let small = node(&mut ui, "CarrierManifest").size.width;
+    ui.click("picture-find");
+    ui.input("carriermanifestid");
+    ui.until_label("CarrierManifest, has CarrierManifestId");
+    ui.press("enter");
+    ui.until("the choice", |w, _| w.try_find("picture-chosen").is_some());
+    let large = node(&mut ui, "CarrierManifest").size.width;
+    assert!(large > small * 5., "{small:?} became {large:?}");
+}
+
+#[gpui_kit::test]
+fn the_map_goes_to_another_part_of_a_large_picture(cx: &mut TestAppContext) {
+    let mut ui = picture("warehouse", cx);
+    let shown = |ui: &mut Ui| -> Vec<String> {
+        let all = ui.labels_of(Role::Button);
+        all.into_iter().filter(|l| l.contains(" columns")).collect()
+    };
+    let first = shown(&mut ui);
+    let all = ui.labels_of(Role::Button);
+    assert!(
+        !first.is_empty() && first.len() < 60,
+        "{} are in sight: {all:?}",
+        first.len()
+    );
+    let map = ui.find("picture-map").unwrap().bounds();
+    let far = map.origin + gpui_kit::point(map.size.width * 0.25, map.size.height * 0.85);
+    ui.with(|w, cx| {
+        w.pointer_down(far, gpui_kit::MouseButton::Left, cx);
+        w.pointer_up(far, gpui_kit::MouseButton::Left, cx);
+    });
+    let second = shown(&mut ui);
+    assert!(!second.is_empty() && second != first);
+    ui.click("picture-all");
+    assert_eq!(shown(&mut ui).len(), 313);
+    assert!(ui.find("picture-map").is_none());
+}
+
+#[gpui_kit::test]
+fn a_picture_keeps_its_choice_and_says_when_it_is_old(cx: &mut TestAppContext) {
+    let mut ui = picture("orders", cx);
+    ui.press("1");
+    ui.click("node-Orders");
+    let before = node(&mut ui, "Orders");
+    ui.fake.fault(Fault::new(SQL, FaultKind::Forbidden).times(1));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| w.try_find("place-stale").is_some());
+    assert_eq!(label(&mut ui, "picture-chosen"), "Orders");
+    ui.press("cmd-r");
+    ui.until("the bar to go", |w, _| w.try_find("place-stale").is_none());
+    assert_eq!(label(&mut ui, "picture-chosen"), "Orders");
+    assert_eq!(node(&mut ui, "Orders"), before, "nothing has moved");
+}

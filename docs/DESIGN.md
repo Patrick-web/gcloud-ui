@@ -174,6 +174,8 @@ All sizes are written in rem in the code.
 
 **Preview tabs.** One click opens a table in a tab that the next one replaces. Working in it keeps it.
 
+**A picture of things and their links** (the schema of a database). It fills the page below one bar with Find, the size and what the lines mean. Boxes lie on the ground of the page, lines run in right angles behind them. Colour only says "chosen": what is chosen and its links are green, the rest turns pale. The kind of a link is the line itself, solid or dashed, never a colour. When boxes are too small to read, only the name stays, then only the box. Two fingers move, Cmd with two fingers changes the size, a drag moves too. Everything works from the keyboard, and what lights up is also said in words in a panel.
+
 **Forms.** Label on the left, field on the right, a rule under the label when it helps ("Cannot be changed later"). A mistake turns the label and the edge red, with the reason below, and the focus goes there.
 
 **Keyboard.** The same focus ring everywhere, 2px with a 2px gap; inside the edge for rows. Every tool has a shortcut, shown in the rail, in tooltips and in one searchable list.

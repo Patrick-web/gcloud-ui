@@ -24,11 +24,13 @@ One screen with two parts that stay:
 - **Documents** (right): tabs. Four kinds:
   - *Table*: Data, Schema and DDL. Data is the grid with a filter builder, column picker, sorting and the SQL that is running, always in view.
   - *Query*: its own database (shown, and changeable), editor above, results below. Results have pages for Results, Plan and, for changes, Preview.
-  - *Database*: DDL of everything, protobuf types, and running schema changes.
+  - *Database*: DDL of everything, a picture of the schema, protobuf types, backups and running schema changes.
   - *Instance*: databases, backups, operations.
 - **Row panel** (right side of a grid, Space or Enter): every column of one row in its place, one line per column with a thin line between them. A column without a value shows a grey NULL. Nested values are a tree. Up and Down move to the next row while it is open.
 
 With several rows selected, the toolbar shows how many, and Copy and Export for them.
+
+**The picture of the schema** ("Schema" of a database). Every table is a box with its columns, the key first. A solid line means "stored inside" (interleaved), a dashed one "points at" (a foreign key), and the arrow is at the table that has to exist first. A small schema opens whole. A large one opens readable, on the table with the most links, with a small map in the corner. A click on a table lights up its links and the tables at their ends, and a panel on the right says every link in words. A click on a line says that one. The picture is only for looking: tables can't be moved, and nothing about it is remembered.
 
 A single click on a table opens it in a preview tab that the next click replaces (it carries the word "preview"). Editing a filter, sorting, or a double click keeps the tab. This is how one looks through ten tables without ending up with ten tabs.
 
@@ -112,6 +114,12 @@ An open transaction holds locks, so the bar counts how long it has been open. Go
 | Space, Enter | Open the row panel |
 | Cmd+C | Copy the cell; with rows selected, the rows |
 | Cmd+Option+C | Copy the row as JSON |
+| In the picture of the schema: arrows | The next table on that side |
+| Shift+arrows | Move the picture |
+| Enter | Open the chosen table |
+| F | Find a table by its name or a column |
+| + and -, 0, 1 | Larger and smaller, everything, full size |
+| Esc | Nothing chosen |
 
 ## What can go wrong, and what it costs
 

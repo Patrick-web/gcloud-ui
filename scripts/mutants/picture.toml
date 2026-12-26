@@ -1,0 +1,73 @@
+# Breaks in the picture of a schema. The tests have to notice every one.
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''self.drag.is_some_and(|(_, gone)| gone > STILL)'''
+replace = '''false'''
+tests = ["dragging_moves_the_picture_and_chooses_nothing"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''            Some(link) => self.choose_link(link, cx),'''
+replace = '''            Some(_) => {}'''
+tests = ["a_line_of_the_picture_says_what_it_means"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''            None => self.choose(None, cx),
+        }
+    }'''
+replace = '''            None => {}
+        }
+    }'''
+tests = ["a_line_of_the_picture_says_what_it_means"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''if e.modifiers.platform || e.modifiers.control {'''
+replace = '''if false {'''
+tests = ["the_wheel_moves_the_picture_and_with_command_makes_it_larger"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''                this.focus.focus(window, cx);
+            })
+            .ok();'''
+replace = '''                let _ = window;
+            })
+            .ok();'''
+tests = ["a_table_is_found_in_the_picture_by_its_column"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''cx.emit(PictureEvent::Open(t.clone()));'''
+replace = '''let _ = (t, &cx);'''
+tests = ["the_picture_works_without_a_mouse"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''        if self.chosen().is_none() {
+            self.choice = None;
+        }'''
+replace = '''        self.choice = None;'''
+tests = ["a_picture_keeps_its_choice_and_says_when_it_is_old"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''s.centre((f32::from(from.x) / scale, f32::from(from.y) / scale));'''
+replace = '''let _ = (from, scale);'''
+tests = ["the_map_goes_to_another_part_of_a_large_picture"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''this.sight.read(&d.picture.nodes[node]);'''
+replace = '''let _ = node;'''
+tests = ["a_table_found_in_a_large_picture_can_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/picture_view.rs"
+find = '''.filter(|n| s.contains(n));
+                s.zoom_to'''
+replace = '''.filter(|_| false);
+                s.zoom_to'''
+tests = ["the_chosen_table_stays_in_sight_when_the_picture_gets_larger"]

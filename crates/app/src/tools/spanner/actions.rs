@@ -1,10 +1,11 @@
 //! Commands of the Spanner tool and their keys.
 
 use crate::shell::actions::Shortcut;
+use cloud_core::spanner::picture::Way;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
 use gpui_kit::component::menu::ShowContextMenu;
-use gpui_kit::{App, KeyBinding, actions};
+use gpui_kit::{Action, App, KeyBinding, actions};
 
 pub use crate::ui::actions::{CopyCell, CursorDown, CursorUp, Find, OpenCursor, Stop};
 
@@ -45,8 +46,22 @@ actions!(
         PickCell,
         SwapPane,
         CopyRowJson,
+        ZoomIn,
+        ZoomOut,
+        ShowAll,
+        FullSize,
     ]
 );
+
+/// In the picture of the schema: chooses the table that lies there.
+#[derive(Debug, Clone, Copy, PartialEq, Action)]
+#[action(namespace = spanner, no_json)]
+pub struct NextTable(pub Way);
+
+/// In the picture of the schema: looks further that way.
+#[derive(Debug, Clone, Copy, PartialEq, Action)]
+#[action(namespace = spanner, no_json)]
+pub struct LookFurther(pub Way);
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {
@@ -95,6 +110,13 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("shift-f10", "The menu of the selected cell or value"),
     s("cmd-c", "Copy the cell, or the selected rows"),
     s("alt-cmd-c", "Copy the row as JSON"),
+    s("right", "In the schema: the next table that way"),
+    s("shift-right", "In the schema: look further that way"),
+    s("f", "In the schema: find a table"),
+    s("+", "In the schema: larger"),
+    s("-", "In the schema: smaller"),
+    s("0", "In the schema: show everything"),
+    s("1", "In the schema: full size"),
 ];
 
 pub fn bind_keys(cx: &mut App) {
@@ -103,6 +125,7 @@ pub fn bind_keys(cx: &mut App) {
     let query = Some("Query");
     // The table is deeper than the tool, so its keys are given to it.
     let grid = Some("Grid");
+    let picture = Some("Picture");
     let editor = Some("Input && mode == editor");
     cx.bind_keys([
         KeyBinding::new("cmd-o", PickDatabase, tool),
@@ -178,5 +201,21 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-c", CopyValue, Some("RowPanel && !Input")),
         KeyBinding::new("cmd-c", CopyCell, grid),
         KeyBinding::new("alt-cmd-c", CopyRowJson, grid),
+        KeyBinding::new("left", NextTable(Way::Left), picture),
+        KeyBinding::new("right", NextTable(Way::Right), picture),
+        KeyBinding::new("up", NextTable(Way::Up), picture),
+        KeyBinding::new("down", NextTable(Way::Down), picture),
+        KeyBinding::new("shift-left", LookFurther(Way::Left), picture),
+        KeyBinding::new("shift-right", LookFurther(Way::Right), picture),
+        KeyBinding::new("shift-up", LookFurther(Way::Up), picture),
+        KeyBinding::new("shift-down", LookFurther(Way::Down), picture),
+        KeyBinding::new("enter", OpenCursor, picture),
+        KeyBinding::new("f", AddFilter, picture),
+        KeyBinding::new("+", ZoomIn, picture),
+        KeyBinding::new("=", ZoomIn, picture),
+        KeyBinding::new("shift-=", ZoomIn, picture),
+        KeyBinding::new("-", ZoomOut, picture),
+        KeyBinding::new("0", ShowAll, picture),
+        KeyBinding::new("1", FullSize, picture),
     ]);
 }

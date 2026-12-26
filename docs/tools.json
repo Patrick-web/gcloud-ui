@@ -1931,6 +1931,87 @@
       "test:an_empty_field_of_a_row_stands_in_its_place_with_null",
       "screen:docs/screens/spanner/row-fields-light-1440.png"
      ]
+    },
+    {
+     "id": "S143",
+     "text": "\"Schema\" of a database shows every table as a box, solid lines for tables stored inside others and dashed lines for foreign keys",
+     "passes": true,
+     "evidence": [
+      "test:a_table_in_the_picture_shows_its_links",
+      "screen:docs/screens/spanner/picture-light-1440.png",
+      "screen:docs/screens/spanner/picture-dark-1000.png"
+     ]
+    },
+    {
+     "id": "S144",
+     "text": "A click on a table in the picture lights up its links and the tables at their ends, and a panel says each link in words",
+     "passes": true,
+     "evidence": [
+      "test:a_table_in_the_picture_shows_its_links",
+      "screen:docs/screens/spanner/picture-chosen-light-1440.png"
+     ]
+    },
+    {
+     "id": "S145",
+     "text": "A click on a line in the picture says what that link means, and what happens on a delete",
+     "passes": true,
+     "evidence": [
+      "test:a_line_of_the_picture_says_what_it_means"
+     ]
+    },
+    {
+     "id": "S146",
+     "text": "The picture of the schema works without a mouse: choose, move, larger, smaller, everything and open",
+     "passes": true,
+     "evidence": [
+      "test:the_picture_works_without_a_mouse"
+     ]
+    },
+    {
+     "id": "S147",
+     "text": "A drag moves the picture and chooses nothing; two fingers move it, and with Cmd they change the size",
+     "passes": true,
+     "evidence": [
+      "test:dragging_moves_the_picture_and_chooses_nothing",
+      "test:the_wheel_moves_the_picture_and_with_command_makes_it_larger"
+     ]
+    },
+    {
+     "id": "S148",
+     "text": "A table is found in the picture by its name or by one of its columns, and is then large enough to read",
+     "passes": true,
+     "evidence": [
+      "test:a_table_is_found_in_the_picture_by_its_column",
+      "test:a_table_found_in_a_large_picture_can_be_read",
+      "screen:docs/screens/spanner/picture-find-dark-1000.png"
+     ]
+    },
+    {
+     "id": "S149",
+     "text": "A schema with 313 tables opens readable on a table with links, has a map, and moves without waiting",
+     "passes": true,
+     "evidence": [
+      "test:a_picture_of_three_hundred_tables_moves_without_waiting",
+      "test:the_map_goes_to_another_part_of_a_large_picture",
+      "screen:docs/screens/spanner/picture-many-light-1440.png"
+     ]
+    },
+    {
+     "id": "S150",
+     "text": "The picture keeps what was chosen during a refresh, and says when it is old",
+     "passes": true,
+     "evidence": [
+      "test:a_picture_keeps_its_choice_and_says_when_it_is_old"
+     ]
+    },
+    {
+     "id": "S151",
+     "text": "The chosen table of the picture stays in sight when the picture gets larger or smaller by key or button",
+     "passes": true,
+     "evidence": [
+      "test:the_chosen_table_stays_in_sight_when_the_picture_gets_larger",
+      "screen:docs/screens/spanner/picture-near-light-1440.png"
+     ]
     }
    ]
   },

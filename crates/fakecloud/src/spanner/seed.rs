@@ -550,12 +550,27 @@ pub fn warehouse(db: &mut Database) -> Result<(), String> {
         "Exception",
     ];
     let ends = ["", "History", "ByWarehouse"];
-    for area in areas {
-        for thing in things {
+    // Every table points at another one, as in a database that has grown for years. Areas after the
+    // fourth stand alone.
+    let points_at = |a: usize, t: usize, end: &str| match (a, t, end) {
+        (_, _, "") if t > 0 => Some(format!("{}{}", areas[a], things[(t - 1) / 3])),
+        (1..=3, 0, "") => Some(format!("{}{}", areas[0], things[0])),
+        (_, _, "") => None,
+        _ => Some(format!("{}{}", areas[a], things[t])),
+    };
+    for (a, area) in areas.iter().enumerate() {
+        for (t, thing) in things.iter().enumerate() {
             for end in ends {
                 let name = format!("{area}{thing}{end}");
+                let (column, key) = match points_at(a, t, end) {
+                    Some(to) => (
+                        format!("  {to}Id STRING(36),\n"),
+                        format!("  CONSTRAINT FK_{name} FOREIGN KEY ({to}Id) REFERENCES {to} ({to}Id),\n"),
+                    ),
+                    None => Default::default(),
+                };
                 db.apply_ddl(&format!(
-                    "CREATE TABLE {name} (\n  {name}Id STRING(36) NOT NULL,\n  WarehouseCode STRING(12) NOT NULL,\n  Quantity INT64,\n  Payload JSON,\n  UpdatedAt TIMESTAMP NOT NULL,\n) PRIMARY KEY({name}Id)"
+                    "CREATE TABLE {name} (\n  {name}Id STRING(36) NOT NULL,\n  WarehouseCode STRING(12) NOT NULL,\n  Quantity INT64,\n  Payload JSON,\n  UpdatedAt TIMESTAMP NOT NULL,\n{column}{key}) PRIMARY KEY({name}Id)"
                 ))?;
             }
         }
@@ -574,6 +589,9 @@ pub fn warehouse(db: &mut Database) -> Result<(), String> {
                     Value::Null,
                     json!(time(i * 60)),
                 ]
+                .into_iter()
+                .chain((table != "InventoryAllocation").then_some(Value::Null))
+                .collect()
             })
             .collect();
         db.insert(table, &rows)?;
