@@ -1574,6 +1574,35 @@
      "evidence": [
       "test:small_things_of_the_fourth_review"
      ]
+    },
+    {
+     "id": "S136",
+     "text": "What cannot be undone is marked with a sign and in bold in every question that deletes, drops or gives up the way back",
+     "passes": true,
+     "evidence": [
+      "test:a_drop_in_production_asks_for_the_name",
+      "test:a_delete_in_production_asks_for_the_table",
+      "test:a_backup_in_production_is_deleted_after_its_name_is_typed",
+      "test:a_change_in_pieces_is_explained_first_and_tells_the_least_number",
+      "screen:docs/screens/spanner/backup-delete-light-1440.png"
+     ]
+    },
+    {
+     "id": "S137",
+     "text": "After \"Switch editing on\" the app goes on with the change that was asked for; Commit is pressed once more",
+     "passes": true,
+     "evidence": [
+      "test:a_change_is_refused_while_editing_is_off",
+      "test:changing_backups_needs_editing"
+     ]
+    },
+    {
+     "id": "S138",
+     "text": "The menus show the keys of their actions",
+     "passes": true,
+     "evidence": [
+      "screen:docs/screens/spanner/cell-menu-light-1440.png"
+     ]
     }
    ]
   },

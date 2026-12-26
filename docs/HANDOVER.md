@@ -11,25 +11,21 @@
 
 - See the app with made-up data and no login: `zsh scripts/build-drive.sh`, then `python3 scripts/drive.py --socket`.
 - Start the real app with your own login: `cargo run --release -p gcloud-ui`. Only you do this, never an agent.
-- The full check: `zsh scripts/check.sh`. It ends in CHECK FAIL until Cloud Storage is finished and reviewed.
+- The full check: `zsh scripts/check.sh`.
 
 ## Where each tool stands
 
 | Tool | State | Latest review | Photo |
 |---|---|---|---|
-| Foundation | Finished | `docs/reviews/foundation-3.md`, all seven scores 4 | `docs/screens/foundation/` |
-| Spanner | Finished | `docs/reviews/spanner-4.md`, all seven scores 4 | `docs/screens/spanner/` |
+| Foundation | Finished | `docs/reviews/foundation-3.md`, all seven scores 4 | `docs/screens/foundation/production-light-1440.png` |
+| Spanner | Finished | `docs/reviews/spanner-4.md`, all seven scores 4 | `docs/screens/spanner/query-result-light-1440.png` |
 | Cloud Storage | Finished | `docs/reviews/storage-3.md`, all seven scores 4 | `docs/screens/storage/toolbar-light-1440.png` |
 
-## Next steps for Cloud Storage, in order
+The fixes for the findings of the last review of each tool, and the consistency changes in Spanner, were made after those reviews. Tests, breaks and photos cover them, but no reviewer has seen them.
 
-Everything in `docs/tools/storage.md` is built and photographed.
+## What to build next
 
-### 7. Review, fix, close
-Review rounds by fresh agents (`docs/reviews/README.md`), each fix with a test, at most 4 rounds. Then `scripts/check.sh`.
-
-### 8. The whole app
-A session on consistency between the tools: remove duplication, compare photos side by side, fix drift. Take the foundation and Spanner photos again, since the rail now shows two tools.
+Stages 0 and 1 of the brief are done. The next tool is the first one of stage 2 in `docs/BRIEF.md`, with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
 
 ## Known small problems
 
@@ -53,7 +49,7 @@ Written by `python3 scripts/handover.py`. Run it again after recording proof.
 
 Nothing open.
 
-### Spanner: 135 of 135 recorded as passing
+### Spanner: 138 of 138 recorded as passing
 
 Nothing open.
 

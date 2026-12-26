@@ -420,7 +420,7 @@ impl QueryDoc {
             .code(sql);
         if !drops.is_empty() {
             ask = ask
-                .text(format!("{} will be gone, with everything in it.", drops.join(", ")))
+                .warning(format!("{} will be gone, with everything in it.", drops.join(", ")))
                 .danger();
             if self.is_production(cx) {
                 ask = ask.typed(drops.join(", "));
@@ -453,15 +453,20 @@ impl QueryDoc {
             format!("Run this {} in pieces, without a transaction?", verb.word()),
             "Run in pieces",
         );
-        if everything {
+        // The gravest point has the mark, and is not said twice.
+        let preview = if everything {
             ask = ask.warning(transaction::reaches_all(verb, &table));
-        }
+            "There is no preview and it cannot be rolled back."
+        } else {
+            ask = ask.warning("This cannot be rolled back.");
+            "There is no preview."
+        };
         if let Some(later) = self.count_first(&job, window, cx) {
             ask = ask.later(later);
         }
         ask = ask
         .text("Spanner splits the work and saves each piece at once. That suits very many rows, more than one transaction can hold.")
-        .text("There is no preview and it cannot be rolled back. If it stops half way, some rows are changed and others are not. A row can be reached more than once, so the statement must give the same result when it is repeated.")
+        .text(format!("{preview} If it stops half way, some rows are changed and others are not. A row can be reached more than once, so the statement must give the same result when it is repeated."))
         .text("Spanner only tells the least number of rows that it changed.")
         .code(job.sql)
         .danger();
@@ -531,9 +536,8 @@ impl QueryDoc {
         let deleted = tables.join(", ");
         let session = self.session.clone();
         Confirm::new(format!("Delete from {deleted} in production?"), "Commit")
-            .text(format!(
-                "The transaction changes {summary}. After the commit this cannot be undone."
-            ))
+            .warning("After the commit this cannot be undone.")
+            .text(format!("The transaction changes {summary}."))
             .typed(deleted)
             .danger()
             .ask(move |_, cx| session.update(cx, |s, cx| s.commit(cx)), window, cx);

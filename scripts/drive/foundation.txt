@@ -75,7 +75,7 @@ click id:more
 key escape
 
 # Trouble while working
-!fault spanner expired
+!fault googleapis expired
 key cmd-r
 !until 5 id:trouble
 !photo foundation/session-expired
@@ -156,6 +156,7 @@ key enter
 # The project list fails
 !fault projects:search forbidden
 !restart
+!until 10 id:account
 key cmd-p
 !until 10 id:projects-retry
 !photo foundation/switcher-failed

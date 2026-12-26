@@ -725,3 +725,27 @@ file = "crates/app/src/tools/spanner/place_doc.rs"
 find = '''view.update(cx, |this, cx| again(this, window, cx)).ok();'''
 replace = '''let _ = (&view, &again, window, cx);'''
 tests = ["changing_backups_needs_editing"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''.warning(format!("{} will be gone'''
+replace = '''.text(format!("{} will be gone'''
+tests = ["a_drop_in_production_asks_for_the_name"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''ask = ask.warning("This cannot be rolled back.");'''
+replace = ''''''
+tests = ["a_change_in_pieces_is_explained_first_and_tells_the_least_number"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/query_doc.rs"
+find = '''.warning("After the commit this cannot be undone.")'''
+replace = ''''''
+tests = ["a_delete_in_production_asks_for_the_table"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/place_doc.rs"
+find = '''.warning("The backup is gone for good. This cannot be undone.")'''
+replace = ''''''
+tests = ["a_backup_in_production_is_deleted_after_its_name_is_typed"]

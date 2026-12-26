@@ -623,8 +623,9 @@ impl PlaceDoc {
         let production = AppState::settings(cx).is_production(&self.common.project);
         let made = date_time(&b.create_time, zone(&self.common, cx).0);
         let ask = Confirm::new(format!("Delete the backup {short}?"), "Delete the backup")
+            .warning("The backup is gone for good. This cannot be undone.")
             .text(format!(
-                "The backup of {} made on {made} is deleted for good. The database itself stays.",
+                "It was made of {} on {made}. The database itself stays.",
                 short_name(&b.database)
             ))
             .danger();

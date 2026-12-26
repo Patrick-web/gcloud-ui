@@ -1,20 +1,18 @@
 # Progress
 
-**Now:** stage 1, Cloud Storage passed its review. Next is the consistency session over the whole app.
+**Now:** stages 0 and 1 are finished: foundation, Spanner and Cloud Storage.
 
-**Just finished:** review round 3 of Cloud Storage (`docs/reviews/storage-3.md`): every score 4. Its seven findings are fixed too, each with a test and a break that the test notices. The stand-in no longer hands out real Google addresses.
+**Just finished:** the consistency session. The photos of both tools were compared side by side: Spanner now marks what cannot be undone the way Cloud Storage does, goes on after "Switch editing on", and shows keys in its menus. All foundation and Spanner photos are new.
 
-**Next action:** compare the two tools side by side, fix what drifted, take the foundation and Spanner photos again, then run `scripts/check.sh`.
-
-`scripts/check.sh` ends in CHECK FAIL until Cloud Storage is finished.
+**Next action:** the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
-| foundation | 6 of 7, review passed in round 3, F027 waits for Cloud Storage |
+| foundation | closed, review passed in round 3 |
 | spanner | closed, review passed in round 4 |
-| storage | 7 of 7, review passed in round 3 |
+| storage | closed, review passed in round 3 |
 
 ## Decisions for the user to check
 

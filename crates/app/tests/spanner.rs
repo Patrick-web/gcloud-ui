@@ -1843,6 +1843,14 @@ fn can_commit(ui: &mut Ui) {
     });
 }
 
+/// What cannot be undone stands first in the question, with a sign.
+fn marked(ui: &mut Ui, text: &str) {
+    ui.until(text, |w, _| {
+        let mark = w.try_find("confirm-warning");
+        mark.is_some_and(|m| m.label().is_some_and(|l| l.contains(text)))
+    });
+}
+
 fn end_waits(ui: &mut Ui) {
     let started = std::time::Instant::now();
     while ui.fake.open_transactions() > 0 {
@@ -1947,6 +1955,7 @@ fn a_delete_in_production_asks_for_the_table(cx: &mut TestAppContext) {
     assert!(said.contains("The DELETE reaches every row of Payments"), "{said}");
     ui.click("commit");
     ui.until_text("Delete from Payments in production?");
+    marked(&mut ui, "cannot be undone");
     ui.input("Payment");
     ui.press("enter");
     ui.settle();
@@ -2080,7 +2089,7 @@ fn a_change_in_pieces_is_explained_first_and_tells_the_least_number(cx: &mut Tes
     replace_sql(&mut ui, "UPDATE Customers SET Vip = true WHERE Country = 'IS'");
     ui.click_label("More ways to run");
     ui.click_role(Role::MenuItem, "Run in pieces, without a transaction…");
-    ui.until_text("cannot be rolled back");
+    marked(&mut ui, "cannot be rolled back");
     assert_eq!(ui.fake.count(":beginTransaction"), 0);
     ui.click("confirm-ok");
     ui.until_text("At least ");
@@ -2115,7 +2124,7 @@ fn a_drop_in_production_asks_for_the_name(cx: &mut TestAppContext) {
     ui.press("cmd-t");
     replace_sql(&mut ui, "DROP TABLE LateRefunds");
     ui.press("cmd-enter");
-    ui.until_text("LateRefunds will be gone");
+    marked(&mut ui, "LateRefunds will be gone");
     ui.input("Late");
     ui.press("enter");
     ui.settle();
@@ -2484,6 +2493,7 @@ fn a_backup_in_production_is_deleted_after_its_name_is_typed(cx: &mut TestAppCon
     ui.click_role(Role::Cell, "before-pricing-migration");
     ui.click("act-delete");
     ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    marked(&mut ui, "gone for good");
     ui.press("enter");
     ui.input("before-pricing");
     ui.press("enter");
