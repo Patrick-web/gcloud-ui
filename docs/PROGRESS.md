@@ -16,7 +16,7 @@
 2. Done: those photos were taken again, looked at and committed.
 3. Done: the full check passes, apart from the scores of the reviews, which were given before the fixes.
 4. Done: the small review, and its fixes. There is no further round, as the rule says. What is open stands below.
-5. Done: the last round on Bridge. The user then decided for the Phosphor two-tone icons, and all icons were switched.
+5. Done: the last round on Bridge. The user then decided for the Phosphor two-tone icons, and all icons were switched. App tests and lint passed; the full check (`scripts/check.sh`) was skipped after this change, as the user asked.
 6. Next: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
@@ -78,7 +78,8 @@
 47. Replacing a file on this Mac only takes the file that the question showed, as in a bucket. A folder with that name is never offered for replacing.
 48. In a small window with large text, the icon of the project goes first, so that the name of the database or bucket can stay.
 49. Up and Down go to the next file while a preview covers the list. Beside the list they belong to what has the keyboard, and Option+Up and Option+Down always work.
-i. All icons are Phosphor in two tones, as the user decided. Download, Upload, arrows and signs are plain lines, because the tint looked like a grey block there.
+50. The app has the icon that the user chose on 26 December: a green cloud with a command line in it ("Console" in the colours "Green"). The page `docs/icon/index.html` keeps the other marks.
+51. All icons are Phosphor in two tones, as the user decided. Download, Upload, arrows and signs are plain lines, because the tint looked like a grey block there.
 
 ## Open problems
 
