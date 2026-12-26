@@ -36,6 +36,8 @@ const FORMATS: [Format; 4] = [Format::Csv, Format::Json, Format::JsonLines, Form
 /// What can be written.
 #[derive(Clone)]
 pub struct Rows {
+    /// What the question says it writes, such as "Orders" or "2 rows of Orders".
+    pub title: String,
     /// For the file's name, and for INSERT.
     pub name: String,
     pub database: String,
@@ -303,7 +305,7 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
     if window.has_active_dialog(cx) {
         return;
     }
-    let title: SharedString = format!("Export {}", rows.name).into();
+    let title: SharedString = format!("Export {}", rows.title).into();
     let stem: String = rows
         .name
         .chars()

@@ -1,10 +1,10 @@
 //! What Cmd+K offers of this tool: its tabs, commands, databases, saved queries and tables.
 
 use super::actions::*;
-use super::explorer::Panel;
-use super::library::LibraryEvent;
+use super::explorer::{Panel, page_icon, page_title};
 use super::picker::Picked;
-use super::state::{Doc, Part};
+use super::saved;
+use super::state::{Doc, MANAGE};
 use super::view::{Page, SpannerView};
 use crate::state::{AppState, PaletteEntry};
 use cloud_core::Remote;
@@ -196,18 +196,8 @@ impl SpannerView {
             );
             for (label, panel, icon, keys) in [
                 ("Find a table", Panel::Tables, IconName::Search, "cmd-f"),
-                (
-                    "Queries that ran",
-                    Panel::Queries(super::library::Shelf::History),
-                    IconName::ListClock,
-                    "cmd-y",
-                ),
-                (
-                    "Saved queries",
-                    Panel::Queries(super::library::Shelf::Saved),
-                    IconName::Bookmark,
-                    "alt-cmd-s",
-                ),
+                ("Queries that ran", Panel::History, IconName::ListClock, "cmd-y"),
+                ("Saved queries", Panel::Saved, IconName::Bookmark, "alt-cmd-s"),
             ] {
                 out.add(label, "", icon, Some(keys), move |v, window, cx| {
                     v.show_panel(panel, window, cx)
@@ -229,18 +219,14 @@ impl SpannerView {
     fn offer_databases(&self, out: &mut Offers, cx: &App) {
         let catalog = self.common.catalog.read(cx);
         if let Some(database) = &self.memory.database {
-            for (what, part, icon) in [
-                ("DDL of", Part::Ddl, IconName::Database),
-                ("Backups of", Part::Backups, IconName::Archive),
-                ("Operations on", Part::Operations, IconName::Hourglass),
-            ] {
+            for (part, _) in MANAGE {
                 let doc = Doc::Database {
                     database: database.clone(),
                 };
                 out.add(
-                    format!("{what} {}", short_name(database)),
+                    page_title(part, database),
                     "",
-                    icon,
+                    page_icon(part),
                     None,
                     move |v, window, cx| v.open_place(doc.clone(), part, window, cx),
                 );
@@ -284,17 +270,13 @@ impl SpannerView {
         let settings = AppState::settings(cx);
         let project: &str = &self.common.project;
         for q in settings.saved_queries.get(project).into_iter().flatten() {
-            let open = LibraryEvent::Open {
-                database: q.database.clone(),
-                sql: q.sql.clone(),
-                saved_as: Some(q.name.clone()),
-            };
+            let open = saved::open(q);
             out.add(
                 q.name.clone(),
                 format!("Saved query on {}", short_name(&q.database)),
                 IconName::Bookmark,
                 None,
-                move |v, window, cx| v.on_library(&open, window, cx),
+                move |v, window, cx| v.on_query(&open, window, cx),
             );
         }
     }

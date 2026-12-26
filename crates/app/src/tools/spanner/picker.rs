@@ -13,7 +13,7 @@ use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, FocusHandle, SharedString, Subscription, Window, div};
+use gpui_kit::{App, Context, Entity, FocusHandle, Subscription, Window, div};
 use std::rc::Rc;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -385,10 +385,4 @@ fn item(line: Line, title: String, current: bool, searching: bool) -> CommandIte
                 .child(quiet("Try again".into())),
         }
     })
-}
-
-/// The name of a database as the title of a control.
-pub fn database_title(catalog: &Catalog, database: &str) -> SharedString {
-    let instance = catalog.instance_title(super::catalog::instance_of(database));
-    format!("Database {} in {instance}", short_name(database)).into()
 }

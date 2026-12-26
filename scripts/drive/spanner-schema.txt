@@ -23,13 +23,7 @@ wait 300
 !snap spanner/schema-child
 
 # The page of the database
-click id:database-more
-wait 200
-!snap spanner/database-menu
-key escape
-click id:database-more
-wait 200
-click label:"DDL of orders"
+click id:manage-DDL
 !until 10 id:place
 wait 300
 !photo spanner/database-ddl

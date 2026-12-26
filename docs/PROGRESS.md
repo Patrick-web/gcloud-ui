@@ -2,9 +2,9 @@
 
 **Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
 
-**Just finished:** step 3, the frame. The top bar shows the way to what is open (`Tool::path()`, `shell/path.rs`), the rail widens over the page (`shell/rail.rs`), settings are a page, and account and running work stand at the top right (`shell/status.rs`). The breaks are in `scripts/mutants/frame.toml`, the photo script is `scripts/drive/frame.txt`.
+**Just finished:** step 4, Spanner. One side column holds tables, views, saved queries and history, with one search, and Manage (DDL, backups, operations) stays in sight below it. The database card, its menu and the three-way switch are gone. The parts of one thing are underline tabs (`controls::views`). Several selected rows turn the toolbar into their count with Copy and Export (`ui/toolbar.rs`). New photo script: `scripts/drive/spanner-column.txt`.
 
-**Next action:** step 4, Spanner: one column with Tables, Views, Queries and Manage. The database card and the switch in the column go, because the path has the database now. The photos of Spanner and Cloud Storage are still the old ones; they are taken again at the end of steps 4 and 5.
+**Next action:** step 5, Cloud Storage: the buckets become a page with a sorted list, Cmd+O and the path change the bucket, several files use the same selection toolbar, tick boxes, and one way to show details. The bucket column and Cmd+B in Cloud Storage go. The photos of Cloud Storage are still the old ones.
 
 ## State of the tools
 
@@ -45,6 +45,9 @@
 27. Sizes and distances are tokens in rem, not the toolkit's own pixel scale, because that one doesn't follow Cmd +.
 28. With little room the project shows only its id, then the instance is cut, then it goes. The project, the production mark and the editing switch stay last.
 29. Who is signed in shows as an icon with a tip. The words appear when something is wrong with the login.
+30. In a narrow window the tab "Protobuf types" is called "Types", so that all tabs fit. A screen reader still says the whole name.
+31. A selection of rows starts at two. One selected row keeps the normal toolbar, because every click selects one.
+32. Exporting selected rows writes only those rows; the question doesn't offer the whole table there.
 
 ## Open problems
 

@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 
 /// Never outside `ui/`, and what to use instead.
-const NEVER: [(&str, &[&str]); 8] = [
+const NEVER: [(&str, &[&str]); 9] = [
+    ("`segments` or `views`", &[".segmented()", ".underline()"]),
     ("`search_field`", &["Icon::new(IconName::Search)"]),
     ("`Row` or `RowStates`", &["list_hover", "list_active", ".ring)"]),
     ("`badge` or `production`", &["Tag::"]),
@@ -33,10 +34,8 @@ const STEPS: [&str; 16] = [
 ];
 
 /// Still there from before. A number only ever goes down; at nothing, the line moves up to `NEVER`.
-const LEFT: [(&str, &str, usize); 3] = [
-    // The panels of the explorer and the parts of a place.
-    ("own switches instead of `segments`", ".segmented()", 2),
-    ("sizes in numbers instead of tokens", "size", 58),
+const LEFT: [(&str, &str, usize); 2] = [
+    ("sizes in numbers instead of tokens", "size", 57),
     ("see-through colours instead of roles", ".opacity(", 5),
 ];
 

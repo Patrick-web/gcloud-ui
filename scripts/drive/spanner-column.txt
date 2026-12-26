@@ -1,0 +1,50 @@
+# The side column of Spanner: tables, queries, and what is there to manage.
+!project northwind-prod-4481
+!login in
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+key cmd-t
+type SELECT Status, COUNT(*) AS n FROM Orders GROUP BY Status
+key escape
+key cmd-enter
+!until 10 id:result-status
+key cmd-s
+wait 300
+type "Orders by status"
+key enter
+wait 500
+click id:table-Orders
+!until 10 id:grid-status
+wait 300
+!photo spanner/column
+move id:"saved-Orders by status"
+wait 200
+!snap spanner/column-saved
+click id:manage-Backups
+!until 10 label:"nightly-2026-12-23"
+!photo spanner/column-manage
+key cmd-y
+wait 300
+!photo spanner/column-history
+key escape
+key cmd-f
+type status
+wait 300
+!snap spanner/column-search
+key escape
+click id:table-Orders
+!until 10 id:grid-status
+wait 300
+click label:"ORD-1000001"
+key shift-space
+key shift-down
+key shift-down
+wait 200
+!photo spanner/rows-selected
+key escape
+click label:"ORD-1000000"
+key space
+!until 5 id:row-panel
+wait 300
+!photo spanner/row-fields

@@ -95,6 +95,23 @@ fn instances_and_databases_are_listed_and_one_is_opened(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn the_path_changes_the_database_and_the_instance(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let part = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    ui.click("path-database");
+    ui.until_label("warehouse in Commerce main");
+    ui.input("web-events");
+    ui.press("enter");
+    ui.until_label("Database web-events in Analytics replica");
+    assert_eq!(part(&mut ui, "path-instance"), "Instance Analytics replica");
+    ui.until_gone("table-Orders");
+    // The instance leads to its databases.
+    ui.click("path-instance");
+    ui.until("the page of the instance", |w, _| w.try_find("parts").is_some());
+    ui.until_text("regional-europe-west1");
+}
+
+#[gpui_kit::test]
 fn a_failed_database_list_is_told_in_its_place_and_can_be_repeated(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("analytics-replica/databases", FaultKind::Forbidden));
@@ -143,7 +160,7 @@ fn tables_are_grouped_and_interleaved_ones_follow_their_parent(cx: &mut TestAppC
     assert_eq!(at("OrderLines, inside Orders"), at("Orders") + 1);
     assert_eq!(at("OrderLineSerials, inside OrderLines"), at("Orders") + 2);
     assert!(at("Views, 1") < at("OpenOrders"));
-    assert_eq!(all.last().unwrap(), "System tables, 9", "system tables are folded");
+    assert_eq!(at("Manage"), at("System tables, 9") + 1, "system tables are folded");
     let (parent, child) = (
         ui.find("table-name-Orders").unwrap(),
         ui.find("table-name-OrderLines").unwrap(),
@@ -173,7 +190,7 @@ fn one_table_among_300_is_found_by_part_or_initials(cx: &mut TestAppContext) {
     ui.press("cmd-f");
     ui.press("cmd-a");
     ui.input("nothing like this");
-    assert!(ui.shows("No table matches"));
+    assert!(ui.shows("No table or query matches"));
 }
 
 #[gpui_kit::test]
@@ -886,6 +903,88 @@ fn the_row_panel_works_from_the_keyboard(cx: &mut TestAppContext) {
     ui.press("cmd-a");
     ui.press("escape");
     assert!(ui.find("row-panel").is_none(), "Escape closes it");
+}
+
+#[gpui_kit::test]
+fn an_empty_field_of_a_row_stands_in_its_place_with_null(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Orders");
+    ui.click_role(Role::GridCell, "ORD-1000000");
+    ui.press("space");
+    ui.until("the panel", |w, _| w.try_find("row-panel").is_some());
+    let fields = panel(&mut ui);
+    let name = |f: &String| f.split([':', ',']).next().unwrap_or_default().to_string();
+    let names: Vec<String> = fields.iter().map(name).collect();
+    let at = |wanted: &str| {
+        names
+            .iter()
+            .position(|n| n == wanted)
+            .unwrap_or_else(|| panic!("{wanted} in {names:?}"))
+    };
+    // The order of the table, whether a field holds something or not.
+    assert!(at("Currency") < at("State") && at("State") < at("Detail"), "{names:?}");
+    assert_eq!(fields[at("State")], "State: NULL");
+    assert!(!ui.shows("empty field"), "nothing is folded away");
+    // Each one starts where the one before it ends, line included.
+    let place = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds();
+    let (above, below) = (place(&mut ui, "value-Total"), place(&mut ui, "value-Currency"));
+    assert_eq!(above.bottom(), below.top());
+}
+
+#[gpui_kit::test]
+fn several_rows_turn_the_toolbar_into_their_count(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    open_table(&mut ui, "Group");
+    let first = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::GridCell);
+            let cell = all.iter().find(|c| c.label() == Some("Group 1")).unwrap();
+            cell.bounds().top()
+        })
+    };
+    let before = first(&mut ui);
+    ui.click_role(Role::GridCell, "Group 1");
+    ui.press("shift-space");
+    assert!(ui.find("selected").is_none(), "one row is no selection yet");
+    ui.press("shift-down");
+    assert_eq!(ui.find("selected").unwrap().label(), Some("2 rows selected"));
+    assert_eq!(first(&mut ui), before, "the rows stay where they are");
+    assert!(ui.find("add-filter").is_none_or(|b| !b.visible()));
+
+    ui.click("copy-rows");
+    pick(&mut ui, "Copy as CSV");
+    assert_eq!(
+        clipboard(&mut ui),
+        "\"GroupId\",\"Order\",\"Name\"\r\n\"1\",\"11\",\"Group 1\"\r\n\"2\",\"10\",\"Group 2\"\r\n"
+    );
+    // Only these two go into the file.
+    ui.click("export-rows");
+    ui.until_text("Export 2 rows of Group");
+    ui.click_label("CSV");
+    let folder = ui.dir.path().to_string_lossy().to_string();
+    ui.click("export-folder");
+    ui.press("cmd-a");
+    ui.input(&folder);
+    ui.click("export-start");
+    ui.until_text("Exported 2 rows to Group");
+    let file = ui.dir.path().join("Group.csv");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
+    assert!(text.contains("Group 1") && text.contains("Group 2"), "{text}");
+
+    ui.click_role(Role::GridCell, "Group 1");
+    assert!(ui.find("selected").is_none());
+    ui.press("shift-space");
+    ui.press("shift-down");
+    assert!(ui.find("selected").is_some());
+    ui.press("escape");
+    assert!(ui.find("selected").is_none(), "Escape brings the toolbar back");
+    assert!(ui.find("add-filter").is_some_and(|b| b.visible()));
+    ui.click_role(Role::GridCell, "Group 1");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    ui.click("clear-selection");
+    assert!(ui.find("selected").is_none());
 }
 
 // Copies
@@ -1715,6 +1814,8 @@ fn one_history_line_or_all_of_it_can_be_deleted(cx: &mut TestAppContext) {
     }
     ui.press("cmd-y");
     ui.until_text("SELECT 3 AS three, ");
+    // The button shows on the line under the pointer.
+    ui.with(|w, cx| w.hover("query-1", cx));
     ui.click_label("Delete SELECT 2 AS two");
     ui.until_gone("SELECT 2 AS two, ");
     assert_eq!(ui.settings().history[PROD].len(), 2);
@@ -1769,9 +1870,122 @@ fn a_query_is_saved_found_renamed_and_deleted(cx: &mut TestAppContext) {
     assert_eq!(active_tab(&mut ui), "Weekly check in orders");
     ui.press("alt-cmd-s");
     ui.click_label("Delete Weekly check");
+    ui.until_gone("Weekly check, SELECT 1 AS one");
     ui.until_text("No saved queries");
     ui.click_label("Undo");
     ui.until_text("Weekly check, SELECT 1 AS one");
+}
+
+#[gpui_kit::test]
+fn one_column_leads_to_tables_queries_and_pages(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    let all = listed(&mut ui);
+    let at = |name: &str| {
+        let found = all.iter().position(|l| l.starts_with(name));
+        found.unwrap_or_else(|| panic!("{name} in {all:?}"))
+    };
+    let order = [
+        "Tables, 11",
+        "Views, 1",
+        "Queries, 0",
+        "No saved queries",
+        "History, 0",
+        "System tables, 9",
+        "Manage",
+        "DDL of orders",
+        "Backups of orders",
+        "Operations on orders",
+    ];
+    assert!(order.map(at).is_sorted(), "{all:?}");
+
+    // Every group folds.
+    ui.click("group-Queries");
+    assert!(ui.find("history-row").is_none());
+    ui.click("group-Queries");
+    ui.click("group-Manage");
+    assert!(ui.find("manage-Backups").is_none() && ui.find("group-Manage").is_some());
+    ui.click("group-Manage");
+
+    // A page is marked while it is in front.
+    ui.click("manage-Backups");
+    ui.until("the page", |w, _| w.try_find("place").is_some());
+    assert_eq!(active_tab(&mut ui), "orders in orders");
+    let marked = |ui: &mut Ui, id: &str| {
+        let row = ui.find(id).unwrap();
+        row.description() == Some("Open")
+    };
+    assert!(marked(&mut ui, "manage-Backups") && !marked(&mut ui, "manage-DDL"));
+    ui.click("table-Orders");
+    ui.until("the table in front", |w, _| w.try_find("grid-status").is_some());
+    assert!(marked(&mut ui, "table-Orders") && !marked(&mut ui, "manage-Backups"));
+
+    // One search finds a table, a query and a page.
+    write(&mut ui, "SELECT 41 AS earlier");
+    ui.press("cmd-s");
+    ui.until_text("Save the query");
+    ui.input("Payment check");
+    ui.press("enter");
+    ui.until_text("Saved as “Payment check”");
+    // In the text of a query Cmd+F finds words of the query.
+    ui.click_label("Find a table or query");
+    ui.input("payment");
+    let found = listed(&mut ui);
+    assert!(found.iter().any(|l| l.starts_with("Payments")), "{found:?}");
+    assert!(found.iter().any(|l| l.starts_with("Payment check")), "{found:?}");
+    assert!(!found.iter().any(|l| l.starts_with("Manage")), "{found:?}");
+    ui.press("cmd-a");
+    ui.input("backups");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(active_tab(&mut ui), "orders in orders");
+
+    // The history takes the place of the list, and Escape leads back.
+    ui.press("cmd-f");
+    ui.press("escape");
+    ui.click("history-row");
+    assert!(ui.find("history").is_some() && ui.find("table-Orders").is_none());
+    ui.input("earlier");
+    ui.press("escape");
+    assert!(ui.find("history").is_some(), "first the search is cleared");
+    ui.press("escape");
+    assert!(ui.find("history").is_none() && ui.find("table-Orders").is_some());
+    ui.press("cmd-y");
+    ui.click("leave-history");
+    assert!(ui.find("table-Orders").is_some());
+}
+
+#[gpui_kit::test]
+fn what_is_there_to_manage_stays_in_sight_below_300_tables(cx: &mut TestAppContext) {
+    let mut ui = Ui::start(
+        with_database(PROD, "commerce-main", "warehouse"),
+        None,
+        FakeCloud::start(),
+        cx,
+    );
+    ui.until_text("CarrierAllocation");
+    let bottom = ui.with(|w, _| w.viewport_size().height);
+    let last = ui.find("manage-Operations").unwrap().bounds();
+    assert!(last.bottom() <= bottom, "{last:?}");
+    // The keys walk through both parts.
+    ui.press("cmd-f");
+    ui.press("cmd-a");
+    ui.press("backspace");
+    ui.press("up");
+    ui.press("enter");
+    ui.until("the page", |w, _| w.try_find("place").is_some());
+}
+
+#[gpui_kit::test]
+fn queries_and_pages_are_there_while_the_tables_are_not(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(SQL, FaultKind::Forbidden).times(5));
+    let mut ui = Ui::start(with_database(PROD, "commerce-main", "orders"), None, fake, cx);
+    ui.until("the error", |w, _| w.try_find("schema-error").is_some());
+    let error = ui.find("schema-error").unwrap().bounds();
+    for id in ["history-row", "manage-Backups"] {
+        let line = ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+        assert!(line.top() >= error.bottom(), "{id}: {line:?} {error:?}");
+    }
 }
 
 #[gpui_kit::test]
@@ -2288,11 +2502,9 @@ fn a_ddl_that_could_not_be_read_says_why(cx: &mut TestAppContext) {
 
 // The pages of a database and an instance
 
-/// Opens one from the menu beside the name of the database.
+/// Opens one from the side column, or the instance from the path at the top.
 fn page(ui: &mut Ui, item: &str) {
-    ui.click("database-more");
-    ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
-    ui.click_role(Role::MenuItem, item);
+    ui.click_label(item);
     ui.until("the page", |w, _| w.try_find("place").is_some());
 }
 
@@ -2675,7 +2887,7 @@ fn the_palette_does_what_the_tab_in_front_can(cx: &mut TestAppContext) {
     find_anything(&mut ui, "hide the table list");
     ui.press("enter");
     ui.settle();
-    assert!(!ui.shows("Find a table"));
+    assert!(!ui.shows("Find a table or query"));
 }
 
 #[gpui_kit::test]
@@ -3035,8 +3247,15 @@ fn nothing_is_cut(ui: &mut Ui, place: &str) {
             one.map(|e| f32::from(e.bounds().right())).unwrap()
         })
     };
-    let (tab, menu) = (right(ui, Role::Tab, "Saved"), right(ui, Role::Button, "DDL, backups"));
-    assert!(tab <= menu + 1., "{place}: Saved ends at {tab}, the list at {menu}");
+    // The column holds what is in it, and its last lines are in the window.
+    let column = ui.find("explorer").unwrap().bounds();
+    let end = right(ui, Role::TreeItem, "Operations on");
+    assert!(
+        end <= f32::from(column.right()),
+        "{place}: a line ends at {end}, {column:?}"
+    );
+    let last = ui.find("manage-Operations").unwrap().bounds();
+    assert!(f32::from(last.bottom()) <= height, "{place}: {last:?}");
     for (name, [l, t, r, b]) in &buttons {
         assert!(
             *l >= 0. && *t >= 0. && *r <= width + 0.5 && *b <= height + 0.5,
@@ -3297,13 +3516,13 @@ fn tabs_of_the_same_table_name_their_database(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
     ui.cx
         .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, true));
-    ui.until_label("Find a table");
+    ui.until_label("Find a table or query");
     write(&mut ui, "CREATE TABLE Orders (Id STRING(36)) PRIMARY KEY(Id)");
     ui.press("cmd-enter");
     ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
     ui.click("confirm-ok");
     ui.until_text("The schema was changed");
-    ui.click_label("Find a table");
+    ui.click_label("Find a table or query");
     ui.input("Orders");
     ui.until("the new table", |w, _| w.try_find("table-Orders").is_some());
     ui.with(|w, cx| w.double_click("table-Orders", cx));
@@ -3837,6 +4056,32 @@ fn a_large_answer_proves_that_the_connection_works(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_actions_stay_on_the_first_line_when_the_filters_need_two(cx: &mut TestAppContext) {
+    let mut s = with_database(PROD, "commerce-main", "orders");
+    s.window = Some(cloud_core::settings::WindowPlace {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 700.,
+    });
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
+    open_table(&mut ui, "Orders");
+    add_filter(&mut ui, "Status", "is", "SHIPPED");
+    ui.press("enter");
+    ui.until("the filter", |w, _| w.try_find("clear-filters").is_some());
+    let place = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds();
+    let (first, second) = (place(&mut ui, "add-filter"), place(&mut ui, "clear-filters"));
+    assert!(
+        second.top() >= first.bottom(),
+        "there are two lines: {first:?} {second:?}"
+    );
+    let columns = place(&mut ui, "columns");
+    let apart = f32::from(columns.center().y - first.center().y).abs();
+    assert!(apart < 5., "{first:?} {columns:?}");
+}
+
+#[gpui_kit::test]
 fn values_and_pages_fit_a_small_window_with_large_text(cx: &mut TestAppContext) {
     let mut s = with_database(PROD, "commerce-main", "orders");
     s.window = Some(cloud_core::settings::WindowPlace {
@@ -3874,15 +4119,23 @@ fn values_and_pages_fit_a_small_window_with_large_text(cx: &mut TestAppContext) 
     // Changes in several tables, each with a warning.
     write(
         &mut ui,
-        "DELETE FROM Payments; DELETE FROM LateRefunds; UPDATE Customers SET Name = 'x' WHERE true; UPDATE `Group` SET Name = 'x' WHERE true",
+        "DELETE FROM Payments; DELETE FROM LateRefunds; UPDATE Customers SET Name = 'x' WHERE true; UPDATE `Group` SET Name = 'x' WHERE true; UPDATE Orders SET Note = 'x' WHERE true; UPDATE OrderLines SET Quantity = 1 WHERE true; UPDATE RawMessages SET Body = NULL WHERE true",
     );
     ui.press("cmd-shift-enter");
-    ui.until_text("These changes reach every row of Payments, LateRefunds, Customers, Group");
+    ui.until_text("These changes reach every row of Payments, LateRefunds, Customers, Group, Orders, OrderLines, RawMessages");
     let (save, status) = (place(&mut ui, "transaction"), place(&mut ui, "result-status"));
     assert!(save[1] >= status[3], "{save:?} {status:?}");
     assert!(place(&mut ui, "commit")[3] <= 700., "the buttons stay");
     ui.click("roll-back");
     ui.settle();
+    // With this little room the actions of the toolbar get a line of their own.
+    open_table(&mut ui, "Orders");
+    let (looks, columns) = (place(&mut ui, "looks"), place(&mut ui, "columns"));
+    assert!(
+        looks[2] <= columns[0] || looks[3] <= columns[1],
+        "{looks:?} {columns:?}"
+    );
+    assert!(place(&mut ui, "export")[2] <= 1000.);
     page(&mut ui, "Operations on orders");
     ui.settle();
     for name in ["Backups", "Operations"] {

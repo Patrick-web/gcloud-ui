@@ -230,7 +230,7 @@ tests = ['a_delete_in_production_asks_for_the_table']
 [[mutant]]
 file = "crates/app/src/tools/spanner/query_doc.rs"
 find = '''ask = ask.typed(drops.join(", "));'''
-replace = ''''''
+replace = '''let _ = &drops;'''
 tests = ['a_drop_in_production_asks_for_the_name']
 
 [[mutant]]
@@ -263,9 +263,9 @@ replace = '''        if true {
 tests = ['closing_or_switching_asks_while_something_is_not_saved']
 
 [[mutant]]
-file = "crates/app/src/ui/prompt.rs"
-find = '''            let dialog = dialog.on_ok(|_, _, _| false);'''
-replace = ''''''
+file = "crates/app/src/ui/dialog.rs"
+find = '''self.on_ok(|_, _, _| false).w('''
+replace = '''self.w('''
 tests = ['a_drop_in_production_asks_for_the_name']
 
 [[mutant]]
@@ -693,11 +693,9 @@ tests = ['the_row_panel_starts_at_the_selected_column_and_has_a_menu_by_key']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/explorer.rs"
-find = '''
-                if this.search.read(cx).value().is_empty() {
+find = '''} else if this.search.read(cx).value().is_empty() {
                     cx.propagate();'''
-replace = '''
-                if true {
+replace = '''} else if true {
                     cx.propagate();'''
 tests = ['small_things_of_the_fourth_review']
 
@@ -749,3 +747,70 @@ file = "crates/app/src/tools/spanner/place_doc.rs"
 find = '''.warning("The backup is gone for good. This cannot be undone.")'''
 replace = ''''''
 tests = ["a_backup_in_production_is_deleted_after_its_name_is_typed"]
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/explorer.rs"
+find = '''below.unwrap_or(self.rows.len())'''
+replace = '''self.rows.len()'''
+tests = ['what_is_there_to_manage_stays_in_sight_below_300_tables']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/state.rs"
+find = '''if all.saved.is_empty() && !searching {'''
+replace = '''if false {'''
+tests = ['one_column_leads_to_tables_queries_and_pages']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/explorer.rs"
+find = '''.chosen(self.front == Some(Front::Page(part)))'''
+replace = '''.chosen(false)'''
+tests = ['one_column_leads_to_tables_queries_and_pages']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/explorer.rs"
+find = '''if !this.history.update(cx, |h, cx| h.clear_search(window, cx)) {'''
+replace = '''if true {'''
+tests = ['one_column_leads_to_tables_queries_and_pages']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/explorer.rs"
+find = '''.children(message.map(|m| div().flex_1().min_h_0().child(m)))
+            .child(list)'''
+replace = '''.children(message.map(|m| div().flex_1().min_h_0().child(m)))'''
+tests = ['queries_and_pages_are_there_while_the_tables_are_not']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''chosen.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect()'''
+replace = '''cells.rows.clone()'''
+tests = ['several_rows_turn_the_toolbar_into_their_count']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/grid.rs"
+find = '''(rows.len() > 1).then_some(rows)'''
+replace = '''(!rows.is_empty()).then_some(rows)'''
+tests = ['several_rows_turn_the_toolbar_into_their_count']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/table_doc.rs"
+find = '''.selection(self.selection(cx))'''
+replace = ''''''
+tests = ['several_rows_turn_the_toolbar_into_their_count']
+
+[[mutant]]
+file = "crates/app/src/ui/toolbar.rs"
+find = '''            .items_start()'''
+replace = ''''''
+tests = ['the_actions_stay_on_the_first_line_when_the_filters_need_two']
+
+[[mutant]]
+file = "crates/app/src/tools/spanner/view.rs"
+find = '''to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();'''
+replace = '''let _ = (&to_picker, window, cx);'''
+tests = ['the_path_changes_the_database_and_the_instance']
+
+[[mutant]]
+file = "crates/app/src/ui/toolbar.rs"
+find = '''h_flex().min_h(line).flex_wrap()'''
+replace = '''h_flex().min_h(line).min_w_0().flex_wrap()'''
+tests = ['values_and_pages_fit_a_small_window_with_large_text']

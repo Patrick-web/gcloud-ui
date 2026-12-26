@@ -6,7 +6,7 @@ use super::query_doc::QueryDoc;
 use super::session::{Outcome, Phase};
 use super::table_doc::zone_button;
 use super::{plan_view, session};
-use crate::ui::controls::{Tone, segments};
+use crate::ui::controls::{Tone, segments, views};
 use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, on_click, states};
@@ -16,7 +16,6 @@ use cloud_core::spanner::request::{explain, line_and_column};
 use cloud_gcp::spanner::{Mode, Query};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -78,18 +77,14 @@ impl QueryDoc {
                 // Looking at another result doesn't take the keyboard away from the SQL.
                 .capture_any_mouse_down(|_, window, _| window.prevent_default())
                 .when(several, |h| {
-                    h.child(
-                        TabBar::new("results")
-                            .underline()
-                            .small()
-                            .selected_index(shown)
-                            .children(names.iter().enumerate().map(|(i, words)| {
-                                Tab::new()
-                                    .label(format!("{} · {words}", i + 1))
-                                    .aria_label(format!("Result {}, {words}", i + 1))
-                            }))
-                            .on_click(move |i, _, cx| tabs.update(cx, |s, cx| s.show(*i, cx))),
-                    )
+                    let words = |(i, words): (usize, String)| {
+                        let n = i + 1;
+                        (i, (format!("{n} · {words}"), format!("Result {n}, {words}")))
+                    };
+                    let results = names.into_iter().enumerate().map(words);
+                    h.child(views("results", results, shown, move |i, _, cx| {
+                        tabs.update(cx, |s, cx| s.show(*i, cx))
+                    }))
                 })
                 .child(div().flex_1())
                 .when(both, |h| {
@@ -396,6 +391,7 @@ impl QueryDoc {
         let Some(grid) = o.grid.as_ref() else { return };
         let cells = grid.read(cx).cells(cx);
         let rows = Rows {
+            title: "query".into(),
             name: "query".into(),
             database: o.database.clone(),
             fields: cells.fields.clone(),

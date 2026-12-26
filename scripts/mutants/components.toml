@@ -79,3 +79,15 @@ file = "crates/app/src/theme.json"
 find = '''"text": "#030303", "muted": "#464646", "quiet": "#696969"'''
 replace = '''"text": "#030303", "muted": "#464646", "quiet": "#8a8a8a"'''
 tests = ['every_text_is_readable_on_everything_it_stands_on']
+
+[[mutant]]
+file = "crates/app/src/ui/row.rs"
+find = '''b.invisible().group_hover(group, |s| s.visible())'''
+replace = '''b.invisible()'''
+tests = ['the_button_of_a_row_shows_under_the_pointer_and_keeps_its_place']
+
+[[mutant]]
+file = "crates/app/src/ui/row.rs"
+find = '''(self.id.clone(), !(self.chosen || self.keyboard))'''
+replace = '''(self.id.clone(), true)'''
+tests = ['the_button_of_a_row_shows_under_the_pointer_and_keeps_its_place']

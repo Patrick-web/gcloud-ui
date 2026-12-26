@@ -1709,26 +1709,39 @@
     {
      "id": "S139",
      "text": "One side column holds tables, views, saved queries, history, and the way to backups and operations, in groups that fold",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:one_column_leads_to_tables_queries_and_pages",
+      "test:what_is_there_to_manage_stays_in_sight_below_300_tables",
+      "screen:docs/screens/spanner/column-light-1440.png"
+     ]
     },
     {
      "id": "S140",
      "text": "The way at the top names the instance and the database, and both can be changed there",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_path_changes_the_database_and_the_instance",
+      "screen:docs/screens/spanner/table-light-1440.png"
+     ]
     },
     {
      "id": "S141",
      "text": "Several selected rows turn the toolbar into their count with Copy and Export, and Escape brings the toolbar back",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:several_rows_turn_the_toolbar_into_their_count",
+      "screen:docs/screens/spanner/rows-selected-light-1440.png"
+     ]
     },
     {
      "id": "S142",
      "text": "In the row panel a line separates the fields, and an empty field stands in its place with NULL",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_empty_field_of_a_row_stands_in_its_place_with_null",
+      "screen:docs/screens/spanner/row-fields-light-1440.png"
+     ]
     }
    ]
   },

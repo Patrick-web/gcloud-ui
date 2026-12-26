@@ -11,10 +11,12 @@ use super::schema_view::SchemaView;
 use super::state::{Doc, Look};
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
-use crate::ui::controls::segments;
+use crate::ui::controls::views;
 use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, states};
 use cloud_core::format::{count, duration_ms, plural};
+use cloud_core::spanner::export::Format;
 use cloud_core::spanner::filter::{Bound, Filter, condition, ops_for};
 use cloud_core::spanner::page::{self, Sort, View};
 use cloud_core::spanner::schema::{Table, ddl_of};
@@ -91,6 +93,7 @@ impl TableDoc {
         let ddl = cx.new(|cx| DdlView::new(&common, &database, "DDL", window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&grid, window, Self::on_grid),
+            cx.observe(&grid, |_, _, cx| cx.notify()),
             cx.observe(&exporter, |_, _, cx| cx.notify()),
             cx.observe_in(&common.catalog, window, |this, _, window, cx| {
                 this.on_schema(window, cx)
@@ -453,6 +456,7 @@ impl TableDoc {
         let cells = grid.cells(cx);
         let filtered = self.filters.iter().any(|f| f.on);
         let rows = Rows {
+            title: self.name.clone(),
             name: self.name.clone(),
             database: self.database.clone(),
             fields: cells.fields.clone(),
@@ -465,6 +469,60 @@ impl TableDoc {
             types: cells.types.clone(),
         };
         export::ask(&self.exporter, rows, window, cx);
+    }
+
+    fn export_rows(&self, chosen: &[usize], window: &mut Window, cx: &mut Context<Self>) {
+        let cells = self.grid.read(cx).cells(cx);
+        let rows = Rows {
+            title: format!("{} of {}", plural(chosen.len() as i128, "row", "rows"), self.name),
+            name: self.name.clone(),
+            database: self.database.clone(),
+            fields: cells.fields.clone(),
+            loaded: chosen.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect(),
+            every: None,
+            every_label: String::new(),
+            types: cells.types.clone(),
+        };
+        export::ask(&self.exporter, rows, window, cx);
+    }
+
+    /// Several selected rows, and what can be done with them.
+    fn selection(&self, cx: &mut Context<Self>) -> Option<Selection> {
+        let rows = self.grid.read(cx).several(cx)?;
+        let clear = handler(cx, |this: &mut Self, window, cx| {
+            this.grid.update(cx, |g, cx| g.let_go(window, cx))
+        });
+        let (grid, copies) = (self.grid.clone(), rows.clone());
+        let copy = Button::new("copy-rows")
+            .small()
+            .outline()
+            .icon(IconName::Copy)
+            .label("Copy")
+            .dropdown_menu(move |menu, _, _| {
+                let formats = [Format::Text].into_iter().chain(Format::ALL);
+                formats.fold(menu, |menu, format| {
+                    let (grid, rows) = (grid.clone(), copies.clone());
+                    menu.item(PopupMenuItem::new(format!("Copy as {}", format.label())).on_click(
+                        move |_, window, cx| {
+                            let rows = rows.clone();
+                            grid.update(cx, |g, cx| g.copy_rows(rows, format, window, cx))
+                        },
+                    ))
+                })
+            });
+        let words = format!("{} selected", plural(rows.len() as i128, "row", "rows"));
+        let export = Button::new("export-rows")
+            .small()
+            .outline()
+            .icon(IconName::Download)
+            .label("Export…")
+            .disabled(self.exporter.read(cx).is_busy())
+            .on_click(cx.listener(move |this, _, window, cx| this.export_rows(&rows, window, cx)));
+        Some(
+            Selection::new(words, clear)
+                .actions([copy.into_any_element()])
+                .actions([export]),
+        )
     }
 
     fn open_as_query(&mut self, cx: &mut Context<Self>) {
@@ -595,7 +653,7 @@ impl TableDoc {
     }
 
     fn render_looks(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        segments(
+        views(
             "looks",
             LOOKS,
             self.look,
@@ -650,13 +708,10 @@ impl TableDoc {
             .map(|(i, f)| self.render_filter(i, f, cx))
             .collect();
         let many = chips.len() > 1;
-        h_flex()
-            .px(space::MD)
-            .py(space::SM)
-            .gap(space::SM)
-            .flex_wrap()
-            .child(self.render_looks(cx))
-            .child(
+        let mut bar = Toolbar::new("table-toolbar")
+            .selection(self.selection(cx))
+            .left(self.render_looks(cx))
+            .left(
                 Button::new("add-filter")
                     .small()
                     .outline()
@@ -664,20 +719,21 @@ impl TableDoc {
                     .label("Filter")
                     .tooltip_with_action("Add a filter", &AddFilter, Some("Spanner"))
                     .on_click(cx.listener(|this, _, window, cx| this.edit_filter(None, None, window, cx))),
-            )
-            .children(chips)
-            .when(!self.filters.is_empty(), |row| {
-                row.child(
-                    Button::new("clear-filters")
-                        .small()
-                        .ghost()
-                        .label(if many { "Clear all" } else { "Clear" })
-                        .accessibility_label("Clear the filters")
-                        .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
-                )
-            })
-            .children(self.sort.as_ref().map(|s| {
-                let way = if s.descending { "descending" } else { "ascending" };
+            );
+        bar = chips.into_iter().fold(bar, Toolbar::left);
+        if !self.filters.is_empty() {
+            bar = bar.left(
+                Button::new("clear-filters")
+                    .small()
+                    .ghost()
+                    .label(if many { "Clear all" } else { "Clear" })
+                    .accessibility_label("Clear the filters")
+                    .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
+            );
+        }
+        if let Some(s) = &self.sort {
+            let way = if s.descending { "descending" } else { "ascending" };
+            bar = bar.left(
                 Button::new("sort-chip")
                     .small()
                     .outline()
@@ -692,45 +748,45 @@ impl TableDoc {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.sort = None;
                         this.read_anew(cx);
-                    }))
-            }))
-            .child(div().flex_1())
-            .child(
-                Popover::new("columns-popover")
-                    .anchor(gpui_kit::Anchor::TopRight)
-                    .open(self.picking)
-                    .on_open_change(move |open, window, cx| {
-                        let open = *open;
-                        view.update(cx, |this, cx| {
-                            this.picking = open;
-                            if open {
-                                let picker = this.picker.clone();
-                                window.defer(cx, move |window, cx| picker.update(cx, |p, cx| p.opened(window, cx)));
-                            }
-                            cx.notify();
-                        })
+                    })),
+            );
+        }
+        bar.right(
+            Popover::new("columns-popover")
+                .anchor(gpui_kit::Anchor::TopRight)
+                .open(self.picking)
+                .on_open_change(move |open, window, cx| {
+                    let open = *open;
+                    view.update(cx, |this, cx| {
+                        this.picking = open;
+                        if open {
+                            let picker = this.picker.clone();
+                            window.defer(cx, move |window, cx| picker.update(cx, |p, cx| p.opened(window, cx)));
+                        }
+                        cx.notify();
                     })
-                    .trigger(
-                        Button::new("columns")
-                            .small()
-                            .outline()
-                            .icon(IconName::Columns3)
-                            .label(match hidden {
-                                0 => "Columns".to_string(),
-                                n => format!("Columns, {n} hidden"),
-                            }),
-                    )
-                    .content(move |_, _, _| picker.clone()),
-            )
-            .child(
-                Button::new("export")
-                    .small()
-                    .outline()
-                    .icon(IconName::Download)
-                    .label("Export")
-                    .disabled(self.table.is_none() || self.exporter.read(cx).is_busy())
-                    .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
-            )
+                })
+                .trigger(
+                    Button::new("columns")
+                        .small()
+                        .outline()
+                        .icon(IconName::Columns3)
+                        .label(match hidden {
+                            0 => "Columns".to_string(),
+                            n => format!("Columns, {n} hidden"),
+                        }),
+                )
+                .content(move |_, _, _| picker.clone()),
+        )
+        .right(
+            Button::new("export")
+                .small()
+                .outline()
+                .icon(IconName::Download)
+                .label("Export")
+                .disabled(self.table.is_none() || self.exporter.read(cx).is_busy())
+                .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+        )
     }
 
     fn render_footer(&self, narrow: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -980,7 +1036,7 @@ impl Render for TableDoc {
                 _ => self.schema.clone().into_any_element(),
             };
             return page
-                .child(h_flex().px(space::MD).py(space::SM).child(self.render_looks(cx)))
+                .child(Toolbar::new("table-toolbar").left(self.render_looks(cx)))
                 .child(div().flex_1().min_h_0().child(body));
         }
         page.child(self.render_toolbar(cx))

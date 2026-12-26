@@ -9,7 +9,7 @@ use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::shell::questions;
 use crate::state::AppState;
-use crate::ui::controls::search_field;
+use crate::ui::controls::{search_field, views};
 use crate::ui::form::Form;
 use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
 use crate::ui::prompt::Confirm;
@@ -24,7 +24,6 @@ use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -771,31 +770,21 @@ impl PlaceDoc {
     }
 
     fn render_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let at = self.parts().iter().position(|p| p.0 == self.part).unwrap_or(0);
-        let parts = self.parts();
         let tight = window.viewport_size().width / window.rem_size() < 56.;
         h_flex()
             .px(space::MD)
             .py(space::SM)
             .gap(space::SM)
             .flex_wrap()
-            .child(
-                div().id("parts").test_support().child(
-                    TabBar::new("part-tabs")
-                        .segmented()
-                        .small()
-                        .selected_index(at)
-                        .children(parts.iter().map(|(part, name)| {
-                            let label = match part {
-                                Part::Types if tight => "Types",
-                                _ => name,
-                            };
-                            let tab = Tab::new().label(label).aria_label(*name);
-                            if tight { tab.px(space::XS) } else { tab.px(space::MD) }
-                        }))
-                        .on_click(cx.listener(|this, i: &usize, window, cx| this.show_at(*i, window, cx))),
-                ),
-            )
+            .child(views(
+                "parts",
+                self.parts().iter().map(|(part, name)| {
+                    let short = if tight && *part == Part::Types { "Types" } else { name };
+                    (*part, (short.to_string(), name.to_string()))
+                }),
+                self.part,
+                cx.listener(|this, part: &Part, window, cx| this.show(*part, window, cx)),
+            ))
             .child(div().flex_1())
             .when(self.part != Part::Ddl, |bar| {
                 bar.child(div().w(rems(12.)).child(search_field(&self.search, "Find", cx)))

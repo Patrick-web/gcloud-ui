@@ -1,25 +1,23 @@
-//! The tables of the open database: search, walk, open.
+//! The side column: the tables of the open database, the queries, and what is there to manage.
 
 use super::Common;
 use super::actions::*;
-use super::catalog::instance_of;
-use super::library::{Library, LibraryEvent, Shelf};
-use super::picker::database_title;
-use super::state::{Doc, Part, Row, rows};
+use super::history::{History, QueryEvent};
+use super::saved;
+use super::state::{Group, Listed, Part, Row, rows};
+use crate::state::AppState;
 use crate::ui::controls::search_field;
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{height, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::console;
 use cloud_core::format::{count, short_name};
-use cloud_core::spanner::schema::TableKind;
+use cloud_core::spanner::schema::{Schema, TableKind};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollStrategy, Subscription,
@@ -28,42 +26,49 @@ use gpui_kit::{
 use std::collections::HashSet;
 
 pub enum ExplorerEvent {
-    PickDatabase,
-    Page(Doc, Part),
+    /// A page of the open database.
+    Page(Part),
     /// `keep` opens a tab of its own; `enter` moves the keyboard into it.
     Open {
         table: String,
         keep: bool,
         enter: bool,
     },
-    Query(String),
-    Library(LibraryEvent),
+    /// A new query on this table.
+    Ask(String),
+    Query(QueryEvent),
 }
 
-/// What the panel lists.
+/// Where a shortcut leads in the column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
     Tables,
-    Queries(Shelf),
+    Saved,
+    History,
 }
 
-const PANELS: [(Panel, &str); 3] = [
-    (Panel::Tables, "Tables"),
-    (Panel::Queries(Shelf::History), "History"),
-    (Panel::Queries(Shelf::Saved), "Saved"),
-];
+/// What the tab in front shows, so that the column marks it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Front {
+    Table(String),
+    Saved(String),
+    Page(Part),
+}
+
+/// More lines than this, and the ones below a message scroll.
+const BELOW_A_MESSAGE: usize = 6;
 
 pub struct Explorer {
     common: Common,
-    panel: Panel,
-    library: Entity<Library>,
+    history: Entity<History>,
+    /// The history is there in place of the list.
+    in_history: bool,
     database: String,
-    /// The table of the tab in front.
-    shown: Option<String>,
+    front: Option<Front>,
     search: Entity<InputState>,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
-    folded: HashSet<TableKind>,
+    folded: HashSet<Group>,
     rows: Vec<Row>,
     cursor: Option<usize>,
     _subscriptions: Vec<Subscription>,
@@ -79,11 +84,21 @@ impl Focusable for Explorer {
 
 impl Explorer {
     pub fn new(common: Common, database: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a table"));
-        let library = cx.new(|cx| Library::new(common.clone(), window, cx));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a table or query"));
+        let history = cx.new(|cx| History::new(common.clone(), window, cx));
         let subscriptions = vec![
-            cx.subscribe(&library, |_: &mut Self, _, event: &LibraryEvent, cx| {
-                cx.emit(ExplorerEvent::Library(event.clone()));
+            cx.subscribe_in(
+                &history,
+                window,
+                |this: &mut Self, _, event: &QueryEvent, window, cx| match event {
+                    QueryEvent::Leave => this.show_panel(Panel::Tables, window, cx),
+                    event => cx.emit(ExplorerEvent::Query(event.clone())),
+                },
+            ),
+            // Saved queries, and how many ran.
+            cx.observe_global::<AppState>(|this: &mut Self, cx| {
+                this.arrange(cx);
+                cx.notify();
             }),
             cx.observe(&common.catalog, |this: &mut Self, _, cx| {
                 this.arrange(cx);
@@ -93,7 +108,7 @@ impl Explorer {
                 if matches!(event, InputEvent::Change) {
                     this.arrange(cx);
                     // The first find is one Enter away.
-                    let first = this.rows.iter().position(|r| matches!(r, Row::Table { .. }));
+                    let first = this.rows.iter().position(|r| !matches!(r, Row::Group { .. }));
                     let searching = !this.query(cx).trim().is_empty();
                     this.cursor = first.and_then(|f| if searching { this.best(cx) } else { Some(f) });
                     this.show_cursor();
@@ -103,14 +118,14 @@ impl Explorer {
         ];
         let mut this = Self {
             common,
-            panel: Panel::Tables,
-            library,
+            history,
+            in_history: false,
             database,
-            shown: None,
+            front: None,
             search,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
-            folded: HashSet::from([TableKind::System]),
+            folded: HashSet::from([Group::Kind(TableKind::System)]),
             rows: vec![],
             cursor: None,
             _subscriptions: subscriptions,
@@ -130,24 +145,34 @@ impl Explorer {
         }
     }
 
-    pub fn set_shown(&mut self, table: Option<String>, cx: &mut Context<Self>) {
-        if self.shown != table {
-            self.shown = table;
+    pub fn set_front(&mut self, front: Option<Front>, cx: &mut Context<Self>) {
+        if self.front != front {
+            self.front = front;
             cx.notify();
         }
     }
 
+    pub(super) fn set_cursor(&mut self, index: usize) {
+        self.cursor = Some(index);
+    }
+
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
-        match self.panel {
-            Panel::Tables => self.search.update(cx, |s, cx| s.focus(window, cx)),
-            Panel::Queries(_) => self.library.update(cx, |l, cx| l.focus_search(window, cx)),
+        match self.in_history {
+            true => self.history.update(cx, |h, cx| h.focus_search(window, cx)),
+            false => self.search.update(cx, |s, cx| s.focus(window, cx)),
         }
     }
 
     pub fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        self.panel = panel;
-        if let Panel::Queries(shelf) = panel {
-            self.library.update(cx, |l, cx| l.show(shelf, window, cx));
+        self.in_history = panel == Panel::History;
+        if panel == Panel::Saved {
+            self.search.update(cx, |s, cx| s.set_value("", window, cx));
+            self.folded.remove(&Group::Queries);
+            self.arrange(cx);
+            let first = self.rows.iter().position(|r| r.group() == Group::Queries);
+            // The line below the name of the group.
+            self.cursor = first.map(|g| g + 1);
+            self.show_cursor();
         }
         self.focus_search(window, cx);
         cx.notify();
@@ -159,14 +184,18 @@ impl Explorer {
 
     fn arrange(&mut self, cx: &App) {
         let at = self.cursor.and_then(|c| self.rows.get(c)).cloned();
-        self.rows = match self.common.catalog.read(cx).ready_schema(&self.database) {
-            Some(schema) => rows(&schema, &self.query(cx), &self.folded),
-            None => vec![],
+        let ran = AppState::settings(cx).history.get(&*self.common.project);
+        let schema = self.common.catalog.read(cx).ready_schema(&self.database);
+        let all = Listed {
+            schema: schema.as_deref(),
+            saved: &saved::of(&self.common, cx),
+            ran: ran.map_or(0, Vec::len),
         };
-        self.cursor = at.and_then(|row| self.rows.iter().position(|r| same(r, &row)));
+        self.rows = rows(all, &self.query(cx), &self.folded);
+        self.cursor = at.and_then(|row| self.rows.iter().position(|r| r.is(&row)));
     }
 
-    /// The table that fits a search best: the one whose name is closest to it, not its parent.
+    /// The line that fits a search best: the one whose name is closest to it, not its parent.
     fn best(&self, cx: &App) -> Option<usize> {
         let query = self.query(cx);
         let query = query.trim();
@@ -186,14 +215,24 @@ impl Explorer {
         tables
             .filter_map(|(i, r)| match r {
                 Row::Table { name, .. } => Some((fit(name), i)),
-                Row::Group { .. } => None,
+                Row::Saved(q) => Some((fit(&q.name), i)),
+                Row::Page(_, name) => Some((fit(name), i)),
+                Row::History(_) => Some((fit("History"), i)),
+                Row::Group { .. } | Row::NoneSaved => None,
             })
             .min()
             .map(|(_, i)| i)
     }
 
+    /// Where the part begins that stays in sight below the list.
+    fn split(&self) -> usize {
+        let below = self.rows.iter().position(|r| r.group() == Group::Manage);
+        below.unwrap_or(self.rows.len())
+    }
+
     fn show_cursor(&self) {
-        if let Some(c) = self.cursor {
+        // What stands below the list is always in sight.
+        if let Some(c) = self.cursor.filter(|c| *c < self.split()) {
             self.scroll.scroll_to_item(c, ScrollStrategy::Nearest);
         }
     }
@@ -213,40 +252,39 @@ impl Explorer {
         cx.notify();
     }
 
-    fn fold(&mut self, kind: TableKind, folded: Option<bool>, cx: &mut Context<Self>) {
-        let is = self.folded.contains(&kind);
+    fn fold(&mut self, group: Group, folded: Option<bool>, cx: &mut Context<Self>) {
+        let is = self.folded.contains(&group);
         if folded.unwrap_or(!is) {
-            self.folded.insert(kind);
+            self.folded.insert(group);
         } else {
-            self.folded.remove(&kind);
+            self.folded.remove(&group);
         }
         self.arrange(cx);
         cx.notify();
     }
 
-    fn at_cursor(&mut self, keep: bool, enter: bool, cx: &mut Context<Self>) {
+    fn at_cursor(&mut self, keep: bool, enter: bool, window: &mut Window, cx: &mut Context<Self>) {
         match self.cursor.and_then(|c| self.rows.get(c)).cloned() {
             Some(Row::Table { name, .. }) => cx.emit(ExplorerEvent::Open {
                 table: name,
                 keep,
                 enter,
             }),
-            Some(Row::Group { kind, .. }) => self.fold(kind, None, cx),
-            None => {}
+            Some(Row::Group { group, .. }) => self.fold(group, None, cx),
+            Some(Row::Saved(query)) => cx.emit(ExplorerEvent::Query(saved::open(&query))),
+            Some(Row::History(_)) => self.show_panel(Panel::History, window, cx),
+            Some(Row::Page(part, _)) => cx.emit(ExplorerEvent::Page(part)),
+            Some(Row::NoneSaved) | None => {}
         }
     }
 
     fn fold_at_cursor(&mut self, folded: bool, cx: &mut Context<Self>) {
-        let kind = match self.cursor.and_then(|c| self.rows.get(c)) {
-            Some(Row::Group { kind, .. } | Row::Table { kind, .. }) => *kind,
-            None => return,
+        let Some(group) = self.cursor.and_then(|c| self.rows.get(c)).map(Row::group) else {
+            return;
         };
-        self.fold(kind, Some(folded), cx);
+        self.fold(group, Some(folded), cx);
         if folded {
-            self.cursor = self
-                .rows
-                .iter()
-                .position(|r| matches!(r, Row::Group { kind: k, .. } if *k == kind));
+            self.cursor = self.rows.iter().position(|r| r.group() == group);
             self.show_cursor();
         }
     }
@@ -257,24 +295,73 @@ impl Explorer {
         let at_cursor = self.cursor == Some(index);
         let keyboard = at_cursor && has_keyboard;
         match row {
-            Row::Group { kind, count: n, open } => {
-                let name = div().text_color(cx.theme().muted_foreground).child(kind.label());
-                ui::row::Row::new(
-                    format!("group-{}", kind.label()),
-                    name,
-                    format!("{}, {n}", kind.label()),
-                )
+            Row::Group { group, count: n, open } => {
+                let label = group.label();
+                let name = div().text_color(cx.theme().muted_foreground).child(label);
+                let spoken = match n {
+                    Some(n) => format!("{label}, {n}"),
+                    None => label.to_string(),
+                };
+                let mut row = ui::row::Row::new(format!("group-{label}"), name, spoken)
+                    .role(Role::TreeItem)
+                    .open(open)
+                    .keyboard(keyboard);
+                if let Some(n) = n {
+                    row = row.end(count(n as i128));
+                }
+                row.cursor(at_cursor)
+                    .draw(cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.cursor = Some(index);
+                        this.fold(group, None, cx);
+                    }))
+                    .into_any_element()
+            }
+            Row::Saved(query) => {
+                let at = saved::Place {
+                    index,
+                    chosen: self.front == Some(Front::Saved(query.name.clone())),
+                    at_cursor,
+                    keyboard,
+                };
+                saved::line(&self.common, query, at, cx)
+            }
+            Row::NoneSaved => {
+                let text = "Cmd+S keeps a query here";
+                let name = div().text_color(cx.theme().muted_foreground).child(text);
+                ui::row::Row::new("none-saved", name, format!("No saved queries. {text}"))
+                    .role(Role::TreeItem)
+                    .icon(IconName::Bookmark)
+                    .keyboard(keyboard)
+                    .cursor(at_cursor)
+                    .draw(cx)
+                    .into_any_element()
+            }
+            Row::History(n) => ui::row::Row::new("history-row", "History", format!("History, {n}"))
                 .role(Role::TreeItem)
-                .open(open)
+                .icon(IconName::ListClock)
                 .end(count(n as i128))
                 .keyboard(keyboard)
+                .cursor(at_cursor)
                 .draw(cx)
-                .aria_selected(at_cursor)
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     this.cursor = Some(index);
-                    this.fold(kind, None, cx);
+                    this.show_panel(Panel::History, window, cx);
                 }))
-                .into_any_element()
+                .into_any_element(),
+            Row::Page(part, name) => {
+                ui::row::Row::new(format!("manage-{name}"), name, page_title(part, &self.database))
+                    .role(Role::TreeItem)
+                    .icon(page_icon(part))
+                    .chosen(self.front == Some(Front::Page(part)))
+                    .keyboard(keyboard)
+                    .cursor(at_cursor)
+                    .draw(cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.cursor = Some(index);
+                        cx.emit(ExplorerEvent::Page(part));
+                    }))
+                    .into_any_element()
             }
             Row::Table { name, kind, depth } => {
                 let parent = self
@@ -287,7 +374,7 @@ impl Explorer {
                     Some(p) => format!("{name}, inside {p}"),
                     None => name.clone(),
                 };
-                let shown = self.shown.as_ref() == Some(&name);
+                let shown = self.front == Some(Front::Table(name.clone()));
                 let icon = match kind {
                     TableKind::Table => IconName::Table2,
                     TableKind::View => IconName::Eye,
@@ -308,8 +395,8 @@ impl Explorer {
                     .depth(depth)
                     .chosen(shown)
                     .keyboard(keyboard)
+                    .cursor(at_cursor)
                     .draw(cx)
-                    .aria_selected(at_cursor)
                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                         this.cursor = Some(index);
                         this.focus.focus(window, cx);
@@ -341,7 +428,7 @@ impl Explorer {
                         .item(
                             PopupMenuItem::new("New query on this table")
                                 .icon(IconName::SquareTerminal)
-                                .on_click(send(ExplorerEvent::Query)),
+                                .on_click(send(ExplorerEvent::Ask)),
                         )
                         .separator()
                         .item(
@@ -360,105 +447,64 @@ impl Explorer {
         }
     }
 
-    /// The pages of the database and its instance.
-    fn render_more(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let database = Doc::Database {
-            database: self.database.clone(),
-        };
-        let instance = instance_of(&self.database).to_string();
-        let title = self.common.catalog.read(cx).instance_title(&instance);
-        let (name, url) = (
-            short_name(&self.database).to_string(),
-            self.common.console(&self.database, None),
-        );
-        let instance = Doc::Instance { instance };
-        let view = cx.entity();
-        Button::new("database-more")
-            .ghost()
-            .small()
-            .icon(IconName::Ellipsis)
-            .accessibility_label("DDL, backups and operations")
-            .tooltip("DDL, backups and operations")
-            .dropdown_menu(move |menu, _, _| {
-                let to = |doc: &Doc, part| {
-                    let (view, doc) = (view.clone(), doc.clone());
-                    move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
-                        view.update(cx, |_, cx| cx.emit(ExplorerEvent::Page(doc.clone(), part)))
-                    }
-                };
-                let url = url.clone();
-                menu.item(
-                    PopupMenuItem::new(format!("DDL of {name}"))
-                        .icon(IconName::Database)
-                        .on_click(to(&database, Part::Ddl)),
-                )
-                .item(
-                    PopupMenuItem::new(format!("Backups of {name}"))
-                        .icon(IconName::Archive)
-                        .on_click(to(&database, Part::Backups)),
-                )
-                .item(
-                    PopupMenuItem::new(format!("Operations on {name}"))
-                        .icon(IconName::Hourglass)
-                        .on_click(to(&database, Part::Operations)),
-                )
-                .separator()
-                .item(
-                    PopupMenuItem::new(format!("Instance {title}"))
-                        .icon(IconName::Server)
-                        .on_click(to(&instance, Part::Databases)),
-                )
-                .separator()
-                .item(
-                    PopupMenuItem::new("Open in the web console")
-                        .icon(IconName::ExternalLink)
-                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                )
-            })
-    }
-
-    fn render_tables(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let database = self.database.clone();
-        let retry = ui::handler(cx, move |this: &mut Self, _, cx| {
-            let database = this.database.clone();
-            this.common.catalog.update(cx, |c, cx| c.load_schema(&database, cx));
-        });
+    /// What to say in place of the tables. `None` when they are there.
+    fn message(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        let retry = self.retry(cx);
         let catalog = self.common.catalog.read(cx);
-        let Some(load) = catalog.schema(&database) else {
-            return states::cancelled(retry, cx).into_any_element();
-        };
-        match &load.value {
-            Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
-            Remote::Loading => {
+        let load = catalog.schema(&self.database);
+        match load.map(|l| &l.value) {
+            None | Some(Remote::Idle) => return Some(states::cancelled(retry, cx).into_any_element()),
+            Some(Remote::Loading) => {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.common.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                return states::loading("Loading tables", 10, stop, window, cx).into_any_element();
+                return Some(states::loading("Loading tables", 10, stop, window, cx).into_any_element());
             }
-            Remote::Failed(e, None) => return states::error("schema-error", e, retry, cx).into_any_element(),
+            Some(Remote::Failed(e, None)) => {
+                return Some(states::error("schema-error", e, retry, cx).into_any_element());
+            }
             _ => {}
         }
-        let stale = load.value.error().cloned().zip(Some(load.at));
-        let stale = stale.and_then(|(e, at)| states::stale_bar("schema-stale", &e, at, retry));
-        let empty = load
-            .get()
-            .is_some_and(|s| !s.tables.iter().any(|t| t.kind != TableKind::System));
-        let searching = !self.query(cx).trim().is_empty();
-        let nothing = match (searching, empty) {
-            (true, _) if self.rows.is_empty() => Some(states::empty(
-                "No table matches",
+        let mine = |s: &Schema| s.tables.iter().any(|t| t.kind != TableKind::System);
+        let empty = load.and_then(|l| l.get()).is_some_and(|s| !mine(s));
+        let (title, text) = match self.query(cx).trim().is_empty() {
+            false if self.rows.is_empty() => (
+                "No table or query matches",
                 "Any part of a name finds it, or its initials.",
-                cx,
-            )),
-            (false, true) => {
-                let text = "Create one with a CREATE TABLE statement in a new query (Cmd+T).";
-                Some(states::empty("No tables yet", text, cx))
-            }
-            _ => None,
+            ),
+            true if empty => (
+                "No tables yet",
+                "Create one with a CREATE TABLE statement in a new query (Cmd+T).",
+            ),
+            _ => return None,
         };
+        Some(states::empty(title, text, cx).into_any_element())
+    }
+
+    fn retry(&self, cx: &mut Context<Self>) -> ui::Handler {
+        ui::handler(cx, |this: &mut Self, _, cx| {
+            let database = this.database.clone();
+            this.common.catalog.update(cx, |c, cx| c.load_schema(&database, cx));
+        })
+    }
+
+    /// Old tables say how old they are.
+    fn stale(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let retry = self.retry(cx);
+        let load = self.common.catalog.read(cx).schema(&self.database)?;
+        load.get()?;
+        states::stale_bar("schema-stale", load.value.error()?, load.at, retry)
+    }
+
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let message = self.message(window, cx);
+        let split = self.split();
+        let below: Vec<_> = (split..self.rows.len())
+            .map(|i| self.render_row(i, window, cx))
+            .collect();
         let list = uniform_list(
             "tables",
-            self.rows.len(),
+            split,
             cx.processor(|this, range: std::ops::Range<usize>, window, cx| {
                 range.map(|i| this.render_row(i, window, cx)).collect::<Vec<_>>()
             }),
@@ -466,56 +512,81 @@ impl Explorer {
         .track_scroll(&self.scroll)
         .size_full()
         .px(space::XS);
+        let list = div()
+            .relative()
+            .min_h_0()
+            .map(|list| match message.is_some() {
+                true => list.flex_none().h(height::SIDE_ROW * split.min(BELOW_A_MESSAGE) as f32),
+                false => list.flex_1(),
+            })
+            .child(list)
+            .child(Scrollbar::vertical(&self.scroll));
         v_flex()
             .size_full()
-            .children(stale)
-            .child(match nothing {
-                Some(n) => div().flex_1().min_h_0().child(n).into_any_element(),
-                None => div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(list)
-                    .child(Scrollbar::vertical(&self.scroll))
-                    .into_any_element(),
+            .child(
+                div()
+                    .px(space::MD)
+                    .py(space::SM)
+                    .child(search_field(&self.search, "Find a table or query", cx)),
+            )
+            .children(self.stale(cx))
+            .children(message.map(|m| div().flex_1().min_h_0().child(m)))
+            .child(list)
+            .when(!below.is_empty(), |column| {
+                column.child(
+                    v_flex()
+                        .flex_none()
+                        .p(space::XS)
+                        .border_t_1()
+                        .border_color(cx.theme().sidebar_border)
+                        .children(below),
+                )
             })
-            .into_any_element()
     }
 }
 
-/// The same thing, also when a count changed.
-fn same(a: &Row, b: &Row) -> bool {
-    match (a, b) {
-        (Row::Group { kind: a, .. }, Row::Group { kind: b, .. }) => a == b,
-        (Row::Table { name: a, .. }, Row::Table { name: b, .. }) => a == b,
-        _ => false,
+/// With what it is a page of, for the palette and for a screen reader.
+pub fn page_title(part: Part, database: &str) -> String {
+    let what = match part {
+        Part::Backups => "Backups of",
+        Part::Operations => "Operations on",
+        _ => "DDL of",
+    };
+    format!("{what} {}", short_name(database))
+}
+
+pub fn page_icon(part: Part) -> IconName {
+    match part {
+        Part::Backups => IconName::Archive,
+        Part::Operations => IconName::Hourglass,
+        _ => IconName::Database,
     }
 }
 
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let title = database_title(self.common.catalog.read(cx), &self.database);
-        let instance = self
-            .common
-            .catalog
-            .read(cx)
-            .instance_title(super::catalog::instance_of(&self.database));
-        let muted = cx.theme().muted_foreground;
-        let tables = self.render_tables(window, cx);
+        let content = match self.in_history {
+            true => self.history.clone().into_any_element(),
+            false => self.render_list(window, cx).into_any_element(),
+        };
         v_flex()
             .id("explorer")
             .key_context("Explorer")
             .track_focus(&self.focus)
             .test_support()
             .role(Role::Tree)
-            .aria_label("Tables")
+            .aria_label("Tables and queries")
             .size_full()
             .bg(cx.theme().sidebar)
             .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| {
-                // First the search, then what is running.
-                if this.search.read(cx).value().is_empty() {
+                // First the search, then the history, then what is running.
+                if this.in_history {
+                    if !this.history.update(cx, |h, cx| h.clear_search(window, cx)) {
+                        this.show_panel(Panel::Tables, window, cx);
+                    }
+                } else if this.search.read(cx).value().is_empty() {
                     cx.propagate();
                 } else {
                     this.search.update(cx, |s, cx| s.set_value("", window, cx));
@@ -523,77 +594,11 @@ impl Render for Explorer {
                     cx.notify();
                 }
             }))
-            .on_action(cx.listener(|this, _: &OpenCursor, _, cx| this.at_cursor(true, true, cx)))
-            .on_action(cx.listener(|this, _: &LookAtCursor, _, cx| this.at_cursor(false, false, cx)))
+            .on_action(cx.listener(|this, _: &OpenCursor, window, cx| this.at_cursor(true, true, window, cx)))
+            .on_action(cx.listener(|this, _: &LookAtCursor, window, cx| this.at_cursor(false, false, window, cx)))
             .on_action(cx.listener(|this, _: &FoldCursor, _, cx| this.fold_at_cursor(true, cx)))
             .on_action(cx.listener(|this, _: &UnfoldCursor, _, cx| this.fold_at_cursor(false, cx)))
-            .child(
-                h_flex()
-                    .p(space::SM)
-                    .pb(space::XS)
-                    .gap(space::XS)
-                    .child(
-                        Button::new("database")
-                            .ghost()
-                            .flex_1()
-                            .min_w_0()
-                            .h_12()
-                            .px(space::SM)
-                            .accessibility_label(title)
-                            .tooltip_with_action("Choose a database", &PickDatabase, Some("Spanner"))
-                            .child(
-                                h_flex()
-                                    .w_full()
-                                    .gap(space::SM)
-                                    .child(Icon::new(IconName::Database).small().text_color(muted))
-                                    .child(
-                                        v_flex()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .items_start()
-                                            .child(
-                                                div()
-                                                    .w_full()
-                                                    .truncate()
-                                                    .text_heading()
-                                                    .child(short_name(&self.database).to_string()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .w_full()
-                                                    .truncate()
-                                                    .text_small()
-                                                    .text_color(muted)
-                                                    .child(instance),
-                                            ),
-                                    )
-                                    .child(Icon::new(IconName::ChevronsUpDown).small().text_color(muted)),
-                            )
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ExplorerEvent::PickDatabase))),
-                    )
-                    .child(self.render_more(cx)),
-            )
-            .child(
-                div().px(space::MD).pb(space::SM).child(
-                    TabBar::new("panels")
-                        .segmented()
-                        .small()
-                        .selected_index(PANELS.iter().position(|p| p.0 == self.panel).unwrap_or(0))
-                        .children(PANELS.map(|(_, name)| Tab::new().flex_1().label(name).aria_label(name)))
-                        .on_click(cx.listener(|this, i: &usize, window, cx| this.show_panel(PANELS[*i].0, window, cx))),
-                ),
-            )
-            .map(|panel| match self.panel {
-                Panel::Tables => panel
-                    .child(
-                        div()
-                            .px(space::MD)
-                            .pb(space::SM)
-                            .child(search_field(&self.search, "Find a table", cx)),
-                    )
-                    .child(div().flex_1().min_h_0().child(tables)),
-                Panel::Queries(_) => panel.child(div().flex_1().min_h_0().child(self.library.clone())),
-            })
+            .child(content)
     }
 }
 

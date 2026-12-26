@@ -1,5 +1,6 @@
 //! Tabs and the table list, without any drawing.
 
+use cloud_core::settings::SavedQuery;
 use cloud_core::spanner::filter::Filter;
 use cloud_core::spanner::page::Sort;
 use cloud_core::spanner::request::Param;
@@ -314,12 +315,37 @@ impl Default for Memory {
     }
 }
 
-/// A line of the table list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the side column is divided into. The last one always stays in sight, below the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Group {
+    Kind(TableKind),
+    Queries,
+    Manage,
+}
+
+impl Group {
+    pub fn label(self) -> &'static str {
+        match self {
+            Group::Kind(kind) => kind.label(),
+            Group::Queries => "Queries",
+            Group::Manage => "Manage",
+        }
+    }
+}
+
+/// The pages of a database, by the name they have in the side column.
+pub const MANAGE: [(Part, &str); 3] = [
+    (Part::Ddl, "DDL"),
+    (Part::Backups, "Backups"),
+    (Part::Operations, "Operations"),
+];
+
+/// A line of the side column.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Row {
     Group {
-        kind: TableKind,
-        count: usize,
+        group: Group,
+        count: Option<usize>,
         open: bool,
     },
     Table {
@@ -327,29 +353,92 @@ pub enum Row {
         kind: TableKind,
         depth: usize,
     },
+    Saved(SavedQuery),
+    /// Stands where the saved queries would be.
+    NoneSaved,
+    /// The way to the queries that ran, and how many there are.
+    History(usize),
+    Page(Part, &'static str),
 }
 
-/// The lines to show. A search looks into folded groups too.
-pub fn rows(schema: &Schema, search: &str, folded: &HashSet<TableKind>) -> Vec<Row> {
-    let found = schema.search(search);
+impl Row {
+    /// The same thing, also when a count changed.
+    pub fn is(&self, other: &Row) -> bool {
+        match (self, other) {
+            (Row::Group { group: a, .. }, Row::Group { group: b, .. }) => a == b,
+            (Row::Table { name: a, .. }, Row::Table { name: b, .. }) => a == b,
+            (Row::Saved(a), Row::Saved(b)) => a.name == b.name,
+            (Row::History(_), Row::History(_)) => true,
+            (a, b) => a == b,
+        }
+    }
+
+    pub fn group(&self) -> Group {
+        match self {
+            Row::Group { group, .. } => *group,
+            Row::Table { kind, .. } => Group::Kind(*kind),
+            Row::Saved(_) | Row::NoneSaved | Row::History(_) => Group::Queries,
+            Row::Page(..) => Group::Manage,
+        }
+    }
+}
+
+/// What the side column lists. The tables are missing while they are not known.
+pub struct Listed<'a> {
+    pub schema: Option<&'a Schema>,
+    pub saved: &'a [SavedQuery],
+    pub ran: usize,
+}
+
+/// The lines to show. A search looks into folded groups too, and leaves out what it finds nothing in.
+pub fn rows(all: Listed, search: &str, folded: &HashSet<Group>) -> Vec<Row> {
+    let words: Vec<String> = search.to_lowercase().split_whitespace().map(str::to_string).collect();
+    let searching = !words.is_empty();
+    let fits = |text: &str| {
+        let text = text.to_lowercase();
+        words.iter().all(|w| text.contains(w))
+    };
+    let tables = all.schema.map(|s| (s, s.search(search)));
+    let of_kind = |kind: TableKind| {
+        let found = tables.iter().flat_map(|(s, found)| found.iter().map(move |t| (s, t)));
+        let lines = found.filter(|(_, t)| t.kind == kind).map(|(s, t)| Row::Table {
+            name: t.name.clone(),
+            kind,
+            depth: s.depth(t),
+        });
+        lines.collect::<Vec<_>>()
+    };
+    let saved = all.saved.iter().filter(|q| fits(&format!("{} {}", q.name, q.sql)));
+    let mut queries: Vec<Row> = saved.cloned().map(Row::Saved).collect();
+    let kept = queries.len();
+    if all.saved.is_empty() && !searching {
+        queries.push(Row::NoneSaved);
+    }
+    if fits("History") {
+        queries.push(Row::History(all.ran));
+    }
+    let pages = MANAGE.iter().filter(|(_, name)| fits(name));
+    let pages: Vec<Row> = pages.map(|(part, name)| Row::Page(*part, name)).collect();
+    let kinds = |kind| {
+        let lines = of_kind(kind);
+        (Group::Kind(kind), Some(lines.len()), lines)
+    };
+    let groups = [
+        kinds(TableKind::Table),
+        kinds(TableKind::View),
+        (Group::Queries, Some(kept), queries),
+        kinds(TableKind::System),
+        (Group::Manage, None, pages),
+    ];
     let mut out = vec![];
-    for kind in [TableKind::Table, TableKind::View, TableKind::System] {
-        let of_kind: Vec<_> = found.iter().filter(|t| t.kind == kind).collect();
-        if of_kind.is_empty() {
+    for (group, count, lines) in groups {
+        if lines.is_empty() {
             continue;
         }
-        let open = !search.trim().is_empty() || !folded.contains(&kind);
-        out.push(Row::Group {
-            kind,
-            count: of_kind.len(),
-            open,
-        });
+        let open = searching || !folded.contains(&group);
+        out.push(Row::Group { group, count, open });
         if open {
-            out.extend(of_kind.iter().map(|t| Row::Table {
-                name: t.name.clone(),
-                kind,
-                depth: schema.depth(t),
-            }));
+            out.extend(lines);
         }
     }
     out

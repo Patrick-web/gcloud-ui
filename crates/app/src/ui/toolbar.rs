@@ -9,7 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Role, SharedString, TestSupportExt as _, Window, div};
 
 /// While something is selected, the bar shows what can be done with that instead. It keeps its
-/// height, so nothing below it moves.
+/// height, also when it has several lines, so nothing below it moves.
 #[derive(IntoElement)]
 pub struct Toolbar {
     id: SharedString,
@@ -80,36 +80,55 @@ impl RenderOnce for Toolbar {
             .flex_none()
             // In a small window the actions go to a second line, and are never cut off.
             .flex_wrap()
+            // No side gets narrower than its widest item, or it would cover the other.
+            // Both start on the first line, also when one of them needs a second.
+            .items_start()
             .px(space::MD)
             .py(space::XS)
             .gap(space::SM)
             .border_b_1()
             .border_color(cx.theme().border);
-        let group = || h_flex().min_w_0().flex_wrap().gap(space::SM);
-        match self.selection {
-            Some(s) => bar
-                .bg(cx.theme().list_active)
-                .child(
-                    icon_button("clear-selection", IconName::X, "Clear the selection")
-                        .tooltip("Clear the selection (Esc)")
-                        .on_click(on_click(&s.clear)),
-                )
-                .child(
-                    div()
-                        .id("selected")
-                        .test_support()
-                        .role(Role::Status)
-                        .aria_label(s.words.clone())
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_label()
-                        .child(s.words),
-                )
-                .child(group().children(s.actions)),
-            None => bar
-                .child(group().flex_1().children(self.left))
-                .child(group().justify_end().children(self.right)),
-        }
+        let line = height::TOOLBAR - space::XS - space::XS;
+        let group = || h_flex().min_h(line).flex_wrap().gap(space::SM);
+        let bar = bar
+            .child(group().flex_1().children(self.left))
+            .child(group().ml_auto().justify_end().children(self.right));
+        let Some(s) = self.selection else {
+            return bar.into_any_element();
+        };
+        let selected = h_flex()
+            .absolute()
+            .inset_0()
+            .px(space::MD)
+            .gap(space::SM)
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().list_active)
+            .child(
+                icon_button("clear-selection", IconName::X, "Clear the selection")
+                    .tooltip("Clear the selection (Esc)")
+                    .on_click(on_click(&s.clear)),
+            )
+            .child(
+                div()
+                    .id("selected")
+                    .test_support()
+                    .role(Role::Status)
+                    .aria_label(s.words.clone())
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_label()
+                    .child(s.words),
+            )
+            .child(h_flex().flex_none().gap(space::SM).children(s.actions));
+        // The bar below gives the height, and is neither seen nor reached.
+        div()
+            .relative()
+            .flex_none()
+            .w_full()
+            .child(bar.invisible())
+            .child(selected)
+            .into_any_element()
     }
 }

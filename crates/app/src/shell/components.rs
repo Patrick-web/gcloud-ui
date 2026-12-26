@@ -3,7 +3,7 @@
 //! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
 //! that test fails when a public piece of `ui/` is missing here.
 
-use crate::ui::controls::{Tone, badge, icon_button, line_icon, production, search_field, segments};
+use crate::ui::controls::{Tone, badge, icon_button, line_icon, production, search_field, segments, views};
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog::{self};
 use crate::ui::form::Form;
@@ -36,6 +36,7 @@ pub struct Components {
     search: Entity<InputState>,
     field: Entity<InputState>,
     way: usize,
+    part: usize,
     row: usize,
     selected: bool,
     on: bool,
@@ -50,6 +51,7 @@ impl Components {
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
             field: cx.new(|cx| InputState::new(window, cx).default_value("orders-copy")),
             way: 0,
+            part: 0,
             row: 1,
             selected: false,
             on: true,
@@ -167,6 +169,15 @@ impl Components {
                         .child(Button::new("works").small().outline().label("Working").loading(true)),
                 ),
             )
+            .child(specimen("views", cx).child(views(
+                "parts",
+                ["Overview", "Backups", "Activity"].into_iter().enumerate(),
+                self.part,
+                cx.listener(|this, part: &usize, _, cx| {
+                    this.part = *part;
+                    this.say(format!("Part {part}"), cx);
+                }),
+            )))
             .child(specimen("segments", cx).child(segments(
                 "ways",
                 ["Data", "Schema", "DDL"].into_iter().enumerate(),
@@ -232,7 +243,7 @@ impl Components {
             )
             .icon(IconName::FileCode)
             .below("SELECT * FROM Orders WHERE CreatedAt > CURRENT_DATE()")
-            .end(icon_button("row-more", IconName::Ellipsis, "More about Orders of today").xsmall()),
+            .button(icon_button("row-more", IconName::Ellipsis, "More about Orders of today").xsmall()),
         ];
         let rows: Vec<_> = rows
             .into_iter()

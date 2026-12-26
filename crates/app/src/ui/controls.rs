@@ -101,24 +101,68 @@ pub fn search_field(state: &Entity<InputState>, name: impl Into<SharedString>, c
     Input::new(state).small().cleanable(true).aria_label(name).prefix(icon)
 }
 
-/// Two to five ways to look at the same thing, one of them chosen.
+/// What a choice shows, and what a screen reader says when that is more.
+pub struct Way {
+    shown: SharedString,
+    spoken: SharedString,
+}
+
+impl From<&'static str> for Way {
+    fn from(name: &'static str) -> Self {
+        Self {
+            shown: name.into(),
+            spoken: name.into(),
+        }
+    }
+}
+
+/// Shown, then spoken.
+impl From<(String, String)> for Way {
+    fn from((shown, spoken): (String, String)) -> Self {
+        Self {
+            shown: shown.into(),
+            spoken: spoken.into(),
+        }
+    }
+}
+
+/// A choice between two to five values, such as how to look at a result.
 pub fn segments<T: Copy + PartialEq + 'static>(
     id: &'static str,
-    ways: impl IntoIterator<Item = (T, impl Into<SharedString>)>,
+    values: impl IntoIterator<Item = (T, impl Into<Way>)>,
     chosen: T,
     choose: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let (values, names): (Vec<T>, Vec<SharedString>) = ways.into_iter().map(|(v, name)| (v, name.into())).unzip();
+    ways(TabBar::new("ways").segmented(), id, values, chosen, choose)
+}
+
+/// The parts of one thing, such as its data and its schema. A line marks the one that is shown.
+pub fn views<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    parts: impl IntoIterator<Item = (T, impl Into<Way>)>,
+    shown: T,
+    show: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    ways(TabBar::new("ways").underline(), id, parts, shown, show)
+}
+
+fn ways<T: Copy + PartialEq + 'static>(
+    bar: TabBar,
+    id: &'static str,
+    ways: impl IntoIterator<Item = (T, impl Into<Way>)>,
+    chosen: T,
+    choose: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    let (values, names): (Vec<T>, Vec<Way>) = ways.into_iter().map(|(v, name)| (v, name.into())).unzip();
     let at = values.iter().position(|v| *v == chosen).unwrap_or(0);
     // In a row, so that it is only as wide as its words also when it stands in a column.
-    let bar = TabBar::new("ways")
-        .segmented()
+    let bar = bar
         .small()
         .selected_index(at)
         .children(
             names
                 .into_iter()
-                .map(|name| Tab::new().px(space::SM).aria_label(name.clone()).label(name)),
+                .map(|way| Tab::new().px(space::SM).aria_label(way.spoken).label(way.shown)),
         )
         .on_click(move |i, window, cx| {
             if let Some(value) = values.get(*i) {

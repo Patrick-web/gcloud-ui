@@ -857,7 +857,7 @@ impl Grid {
         let subscriptions = vec![
             cx.subscribe_in(&table, window, Self::on_table),
             cx.subscribe_in(&panel, window, Self::on_panel),
-            cx.observe(&table, |_, table, cx| {
+            cx.observe(&table, |_: &mut Self, table, cx| {
                 let t = table.read(cx);
                 let (cell, rows) = (t.selected_cell(), t.selected_rows(cx));
                 let d = t.delegate();
@@ -866,6 +866,8 @@ impl Grid {
                         t.delegate_mut().selected_cell = cell;
                         t.delegate_mut().selected_rows = rows;
                     });
+                    // The toolbar around the rows says how many are selected.
+                    cx.notify();
                 }
             }),
             cx.observe(&common.prefs, |this, prefs, cx| {
@@ -1314,6 +1316,22 @@ impl Grid {
     pub fn reach(&self, cx: &App) -> usize {
         let seen = self.table.read(cx).visible_range().rows().end;
         self.current(cx).map_or(seen, |r| seen.max(r + 1))
+    }
+
+    /// The selected rows from top to bottom, when there are several.
+    pub fn several(&self, cx: &App) -> Option<Vec<usize>> {
+        let mut rows = self.cells(cx).selected_rows.clone();
+        rows.sort_unstable();
+        (rows.len() > 1).then_some(rows)
+    }
+
+    pub fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| t.clear_selection(cx));
+        self.focus_handle(cx).focus(window, cx);
+    }
+
+    pub fn copy_rows(&mut self, rows: Vec<usize>, format: Format, window: &mut Window, cx: &mut Context<Self>) {
+        self.on_ask(Ask::Copy(CopyAs::Rows(rows, format)), window, cx);
     }
 
     fn select_row(&mut self, cx: &mut Context<Self>) {

@@ -38,10 +38,12 @@ pub struct Row {
     icon: Option<AnyElement>,
     below: Option<AnyElement>,
     end: Vec<AnyElement>,
+    buttons: Vec<AnyElement>,
     /// For a line that holds others: whether they are shown.
     open: Option<bool>,
     depth: usize,
     chosen: bool,
+    cursor: Option<bool>,
     keyboard: bool,
 }
 
@@ -59,9 +61,11 @@ impl Row {
             icon: None,
             below: None,
             end: vec![],
+            buttons: vec![],
             open: None,
             depth: 0,
             chosen: false,
+            cursor: None,
             keyboard: false,
         }
     }
@@ -88,6 +92,12 @@ impl Row {
         self
     }
 
+    /// What can be done with this line. It shows under the pointer, and on the chosen line.
+    pub fn button(mut self, button: impl IntoElement) -> Self {
+        self.buttons.push(button.into_any_element());
+        self
+    }
+
     pub fn open(mut self, open: bool) -> Self {
         self.open = Some(open);
         self
@@ -103,6 +113,13 @@ impl Row {
         self
     }
 
+    /// For a list where the arrow keys move on their own: whether they are at this line. A screen
+    /// reader then calls that line selected, and the chosen one open.
+    pub fn cursor(mut self, here: bool) -> Self {
+        self.cursor = Some(here);
+        self
+    }
+
     pub fn keyboard(mut self, keyboard: bool) -> Self {
         self.keyboard = keyboard;
         self
@@ -112,12 +129,15 @@ impl Row {
         let quiet = roles(cx).quiet;
         let tall = self.below.is_some();
         let indent = space::SM + space::LG * self.depth.min(DEEPEST) as f32;
+        let (group, hidden) = (self.id.clone(), !(self.chosen || self.keyboard));
         h_flex()
             .id(self.id)
+            .group(group.clone())
             .test_support()
             .role(self.role)
             .aria_label(self.spoken)
-            .aria_selected(self.chosen)
+            .aria_selected(self.cursor.unwrap_or(self.chosen))
+            .when(self.chosen && self.cursor.is_some(), |row| row.aria_description("Open"))
             .when_some(self.open, |row, open| row.aria_expanded(open))
             .h(if tall { height::TALL_ROW } else { height::SIDE_ROW })
             .w_full()
@@ -147,6 +167,15 @@ impl Row {
                     .text_color(quiet)
                     .child(e)
             }))
+            .when(!self.buttons.is_empty(), |row| {
+                row.child(
+                    h_flex()
+                        .flex_none()
+                        .gap(space::XXS)
+                        .when(hidden, |b| b.invisible().group_hover(group, |s| s.visible()))
+                        .children(self.buttons),
+                )
+            })
     }
 }
 

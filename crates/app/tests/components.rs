@@ -115,6 +115,37 @@ fn segments_give_the_value_that_was_chosen(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn views_show_the_part_that_was_chosen(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let shown = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::Tab);
+            let of = |name: &str| all.iter().find(|t| t.label() == Some(name)).unwrap().selected();
+            [of("Overview"), of("Backups"), of("Activity")]
+        })
+    };
+    assert_eq!(shown(&mut ui), [Some(true), Some(false), Some(false)]);
+    ui.click_role(Role::Tab, "Backups");
+    assert_eq!(said(&mut ui), "Part 1");
+    assert_eq!(shown(&mut ui), [Some(false), Some(true), Some(false)]);
+}
+
+#[gpui_kit::test]
+fn the_button_of_a_row_shows_under_the_pointer_and_keeps_its_place(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let seen = |ui: &mut Ui| ui.find("row-more").is_some_and(|b| b.visible());
+    ui.click("piece-row-0");
+    assert!(!seen(&mut ui), "the line is neither chosen nor under the pointer");
+    ui.with(|w, cx| w.hover("piece-row-3", cx));
+    assert!(seen(&mut ui));
+    let there = place(&mut ui, "row-more");
+    ui.click("piece-row-3");
+    ui.with(|w, cx| w.hover("piece-row-0", cx));
+    assert!(seen(&mut ui), "a chosen line shows it, for the keyboard");
+    assert_eq!(place(&mut ui, "row-more"), there);
+}
+
+#[gpui_kit::test]
 fn a_row_says_what_it_shows_and_one_is_chosen(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     assert_eq!(ui.find("piece-row-1").unwrap().label(), Some("Orders, 1,204 rows"));
@@ -179,7 +210,7 @@ fn the_toolbar_turns_into_the_selection_and_nothing_below_moves(cx: &mut TestApp
     let (bar, below) = (place(&mut ui, "piece-toolbar"), place(&mut ui, "Notes"));
     ui.click("select-two");
     assert_eq!(ui.find("selected").unwrap().label(), Some("2 files selected"));
-    assert!(ui.find("piece-files").is_none());
+    assert!(ui.find("piece-files").is_none_or(|b| !b.visible()));
     assert_eq!((place(&mut ui, "piece-toolbar"), place(&mut ui, "Notes")), (bar, below));
     ui.click("piece-move");
     assert_eq!(said(&mut ui), "Move");
