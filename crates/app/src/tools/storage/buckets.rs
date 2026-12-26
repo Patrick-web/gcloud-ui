@@ -16,10 +16,15 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollStrategy, Subscription,
-    TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Role, ScrollStrategy, Subscription,
+    TestSupportExt as _, UniformListScrollHandle, Window, canvas, div, px, rems, uniform_list,
 };
+use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
+
+/// How high a bucket is, in rems.
+const ROW: f32 = 2.75;
 
 pub enum BucketsEvent {
     /// `enter` moves the keyboard into the files.
@@ -38,6 +43,7 @@ pub struct Buckets {
     rows: Vec<String>,
     cursor: Option<usize>,
     shown: Option<String>,
+    height: Rc<Cell<Pixels>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -54,6 +60,7 @@ impl Buckets {
             rows: vec![],
             cursor: None,
             shown: None,
+            height: Rc::default(),
             _subscriptions: vec![
                 cx.observe(&catalog, |this, _, cx| {
                     this.arrange(cx);
@@ -122,6 +129,19 @@ impl Buckets {
         }
     }
 
+    /// The list became lower: the open bucket stays in it, unless one had scrolled away from it.
+    fn lower(&mut self, before: Pixels, window: &Window, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.iter().position(|b| Some(b) == self.shown.as_ref()) else {
+            return;
+        };
+        let high = window.rem_size() * ROW;
+        let top = high * row as f32 + self.scroll.0.borrow().base_handle.offset().y;
+        if top + high > px(0.) && top < before {
+            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+            cx.notify();
+        }
+    }
+
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
         let last = self.rows.len() as isize - 1;
         if last < 0 {
@@ -167,7 +187,7 @@ impl Buckets {
             .role(Role::ListItem)
             .aria_label(label)
             .aria_selected(at_cursor)
-            .h_11()
+            .h(rems(ROW))
             .w_full()
             .px_2()
             .gap_2()
@@ -264,6 +284,7 @@ impl Buckets {
         .track_scroll(&self.scroll)
         .size_full()
         .px_1();
+        let (height, view) = (self.height.clone(), cx.entity());
         v_flex()
             .size_full()
             .children(stale)
@@ -273,6 +294,21 @@ impl Buckets {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .child(
+                        canvas(
+                            move |b, window, cx| {
+                                let before = height.replace(b.size.height);
+                                if b.size.height < before {
+                                    window.defer(cx, move |window, cx| {
+                                        view.update(cx, |this, cx| this.lower(before, window, cx));
+                                    });
+                                }
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
                     .child(list)
                     .child(Scrollbar::vertical(&self.scroll))
                     .into_any_element(),

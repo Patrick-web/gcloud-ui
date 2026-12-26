@@ -217,6 +217,8 @@ pub struct Rows {
     pub sort: Option<(By, bool)>,
     /// Places in `files`, in the order of the screen.
     order: Vec<u32>,
+    /// How much of their folder all files share, when some are in folders below this one.
+    shared: Option<usize>,
 }
 
 impl Rows {
@@ -258,7 +260,14 @@ impl Rows {
         }
         self.next = page.next;
         self.pages += pages;
+        self.shared = shared(self.files.iter().map(|f| parent(self.short(&f.object.name))));
         self.arrange();
+    }
+
+    /// How many bytes of the folder of a file are the same in all rows. None when all files are in
+    /// the folder on screen.
+    pub fn shared(&self) -> Option<usize> {
+        self.shared
     }
 
     fn add_folder(&mut self, name: String) {
@@ -333,6 +342,22 @@ impl Rows {
     }
 }
 
+fn shared<'a>(mut folders: impl Iterator<Item = &'a str>) -> Option<usize> {
+    let first = folders.next()?;
+    let (mut same, mut below) = (first.len(), !first.is_empty());
+    for f in folders {
+        below |= !f.is_empty();
+        let bytes = first[..same].bytes().zip(f.bytes());
+        let n = bytes.take_while(|(a, b)| a == b).count();
+        // Only whole folders.
+        same = first.as_bytes()[..n]
+            .iter()
+            .rposition(|b| *b == b'/')
+            .map_or(0, |i| i + 1);
+    }
+    below.then_some(same)
+}
+
 fn compare(a: &File, b: &File, by: By, down: bool) -> Ordering {
     let turn = |o: Ordering| if down { o.reverse() } else { o };
     let text = |a: &str, b: &str| match (a.is_empty(), b.is_empty()) {
@@ -383,6 +408,17 @@ pub fn go_to(text: &str) -> Option<Spot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_folders_of_all_files_share_is_known() {
+        let of = |all: &[&str]| shared(all.iter().copied());
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&["", ""]), None);
+        assert_eq!(of(&["", "a/"]), Some(0));
+        assert_eq!(of(&["a/bee/x/", "a/be/", "a/bee/y/"]), Some(2));
+        assert_eq!(of(&["é/a/", "è/a/"]), Some(0), "whole letters only");
+        assert_eq!(of(&["a/b/"]), Some(4));
+    }
 
     fn file(name: &str, size: u64, kind: &str) -> Object {
         Object {

@@ -102,6 +102,7 @@ pub struct Confirm {
     action: SharedString,
     cancel: SharedString,
     danger: bool,
+    on_action: bool,
     other: Option<(SharedString, Then)>,
 }
 
@@ -117,6 +118,7 @@ impl Confirm {
             action: action.into(),
             cancel: "Cancel".into(),
             danger: false,
+            on_action: false,
             other: None,
         }
     }
@@ -163,6 +165,12 @@ impl Confirm {
     /// A second way to go on.
     pub fn or(mut self, label: impl Into<SharedString>, done: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.other = Some((label.into(), Rc::new(done)));
+        self
+    }
+
+    /// Starts on the action instead of Cancel, where the action is the safer answer.
+    pub fn start_on_action(mut self) -> Self {
+        self.on_action = true;
         self
     }
 
@@ -295,7 +303,7 @@ impl Confirm {
                             .child(
                                 Button::new("confirm-cancel")
                                     .label(self.cancel.clone())
-                                    .track_focus(&handle)
+                                    .when(!self.on_action, |b| b.track_focus(&handle))
                                     .on_click(|_, window, cx| window.close_dialog(cx)),
                             )
                             .children(self.other.clone().map(|(label, done)| {
@@ -312,6 +320,7 @@ impl Confirm {
                                     .map(|b| if self.danger { b.danger() } else { b.primary() })
                                     .label(self.action.clone())
                                     .disabled(!ready)
+                                    .when(self.on_action, |b| b.track_focus(&handle))
                                     .on_click(move |_, window, cx| go(window, cx)),
                             ),
                     ),

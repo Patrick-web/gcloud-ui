@@ -176,7 +176,7 @@ pub fn after_replace(bucket: Option<&Bucket>, files: usize) -> String {
             if files == 1 { "es" } else { "" }
         ),
         Some((false, n)) => format!(
-            "{are} go{} away. {they} can be restored for {}.",
+            "{are} go{} away. {they} can be restored for {}, from Versions.",
             if files == 1 { "es" } else { "" },
             seconds(n)
         ),

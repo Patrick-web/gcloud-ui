@@ -3,7 +3,7 @@
 
 use super::ask::typed_for;
 use super::catalog::{Catalog, api};
-use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, keep_both};
+use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, keep_both, there_now};
 use super::upload::some_names;
 use crate::shell::questions;
 use crate::state::AppState;
@@ -13,8 +13,8 @@ use crate::ui::{self, notice};
 use cloud_core::CloudError;
 use cloud_core::format::plural;
 use cloud_core::storage::place::leaf;
-use cloud_core::storage::words;
-use cloud_gcp::storage::jobs::{Meter, Work, run};
+use cloud_core::storage::{Object, words};
+use cloud_gcp::storage::jobs::{Existing, Meter, Work, run};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
@@ -55,8 +55,6 @@ pub struct Order {
     pub becomes: Vec<String>,
     /// Shown in the Finder, or opened, when all of it worked.
     pub folder: Option<PathBuf>,
-    /// Allow overwriting names that already exist.
-    pub replace: bool,
 }
 
 struct Job {
@@ -146,6 +144,12 @@ impl Transfers {
         self.going().map(|j| format!("{}: {}", j.title(), j.text())).collect()
     }
 
+    /// The same for jobs that change something in a bucket.
+    pub fn changing(&self) -> Vec<String> {
+        let all = self.going().filter(|j| j.verb.changes());
+        all.map(|j| format!("{}: {}", j.title(), j.text())).collect()
+    }
+
     pub fn start(&mut self, order: Order, cx: &mut Context<Self>) {
         // What went well has been seen.
         self.jobs.retain(|j| !(j.stage == Stage::Ended && j.outcome.is_clean()));
@@ -168,9 +172,10 @@ impl Transfers {
             activity: None,
             task: None,
         });
-        self.go(id, order.prepare, order.replace, cx);
+        self.go(id, order.prepare, false, cx);
     }
 
+    /// `replace` is about files on this Mac.
     fn go(&mut self, id: u64, prepare: Box<dyn FnOnce(Arc<Meter>) -> Prepare>, replace: bool, cx: &mut Context<Self>) {
         let api = api(cx);
         let home = (self.project.clone(), super::ID);
@@ -264,7 +269,11 @@ impl Transfers {
             // Nobody sees the strip.
             let text = match clean {
                 true => job.title(),
-                false => format!("{}: {}", job.what, job.text()),
+                false => format!("{}: {}", job.title(), job.text()),
+            };
+            let text = match AppState::settings(cx).last_project.as_ref() == Some(&self.project) {
+                true => text,
+                false => format!("{text}. In {}", self.project),
             };
             let window = self.window;
             cx.defer(move |cx| {
@@ -313,6 +322,11 @@ impl Transfers {
         ids.into_iter().for_each(|id| self.stop(id, cx));
     }
 
+    pub fn stop_changes(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<u64> = self.going().filter(|j| j.verb.changes()).map(|j| j.id).collect();
+        ids.into_iter().for_each(|id| self.stop(id, cx));
+    }
+
     /// Goes on with a part of the files: the ones that failed, or whose names exist.
     fn again(&mut self, id: u64, work: Vec<Work>, replace: bool, cx: &mut Context<Self>) {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
@@ -347,14 +361,16 @@ impl Transfers {
         let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
             return;
         };
-        let work = &job.outcome.existing;
-        let Some(bucket) = work.first().and_then(|w| w.into_bucket()) else {
+        let there: Vec<&Existing> = job.outcome.existing.iter().filter(|e| e.there.is_some()).collect();
+        // None is known for files on this Mac, and for those that went away meanwhile.
+        let Some(bucket) = there.first().and_then(|e| e.work.into_bucket()) else {
             self.existing(id, true, cx);
             return;
         };
         let known = self.catalog.read(cx).bucket(bucket);
-        let after = words::after_replace(known, work.len());
-        let names: Vec<String> = work.iter().map(Work::goes_to).collect();
+        let after = words::after_replace(known, there.len());
+        let lost = there_now(there.iter().filter_map(|e| e.there.as_ref()), ui::local_offset());
+        let names: Vec<String> = there.iter().map(|e| e.work.goes_to()).collect();
         let what = match &names[..] {
             [one] => leaf(one).to_string(),
             all => plural(all.len() as i128, "file", "files"),
@@ -366,6 +382,7 @@ impl Transfers {
             true => question.danger().warning(after),
             false => question.text(after),
         };
+        question = lost.into_iter().fold(question, Confirm::text);
         if is_final && production {
             question = question.typed(typed_for(bucket, &names));
         }
@@ -387,14 +404,22 @@ impl Transfers {
         let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
             return;
         };
-        let names: Vec<String> = job.outcome.failed.iter().map(|(w, _)| w.goes_to()).collect();
+        let failed = &job.outcome.failed;
+        let names: Vec<String> = failed.iter().map(|(w, _)| w.goes_to()).collect();
         let verb = job.verb.plain();
         let action = verb.split(' ').next().unwrap_or(verb);
         let files = plural(names.len() as i128, "file", "files");
         let mut question = Confirm::new(format!("{verb} {files}?"), action).code(some_names(names.iter()));
         if job.verb == Verb::Delete {
-            question = question.danger();
             let bucket = job.buckets.first().map_or("", String::as_str);
+            let objects = failed.iter().filter_map(|(w, _)| w.object());
+            let size = objects.clone().map(|o| o.size).sum();
+            let after = match self.catalog.read(cx).bucket(bucket) {
+                Some(b) if objects.clone().all(Object::is_live) => words::after_delete(b),
+                Some(b) => words::after_version_delete(b),
+                None => "The settings of this bucket are not known, so take it as final.".into(),
+            };
+            question = question.danger().text(words::amount(names.len(), size)).text(after);
             if AppState::settings(cx).is_production(&self.project) {
                 question = question.typed(typed_for(bucket, &names));
             }
@@ -415,8 +440,11 @@ impl Transfers {
 
     fn existing(&mut self, id: u64, replace: bool, cx: &mut Context<Self>) {
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) {
-            let work = std::mem::take(&mut job.outcome.existing);
-            let work = if replace { work } else { keep_both(work) };
+            let found = std::mem::take(&mut job.outcome.existing).into_iter();
+            let work = match replace {
+                true => found.map(Existing::replacing).collect(),
+                false => keep_both(found.map(|e| e.work).collect()),
+            };
             self.again(id, work, replace, cx);
         }
     }
@@ -502,31 +530,35 @@ impl Transfers {
                 None => Spinner::new().small().into_any_element(),
             })
             .child(
-                div()
-                    .min_w_0()
-                    .max_w(rems(33.))
-                    .truncate()
-                    .font_weight(gpui_kit::FontWeight::MEDIUM)
-                    .child(short),
-            )
-            .when(job.stage == Stage::Running, |row| {
-                let part = job.numbers().part() * 100.;
-                row.child(
-                    Progress::new(ui::id(format!("transfer-bar-{}", job.id)))
-                        .w(rems(8.))
-                        .flex_none()
-                        .value(part),
-                )
-            })
-            .child(
-                div()
+                // Below each other where there is no room beside each other.
+                h_flex()
                     .flex_1()
-                    // What happened is worth more than the end of a long title.
-                    .min_w(rems(10.))
-                    .truncate()
-                    .font_features(ui::tabular())
-                    .text_color(muted)
-                    .child(text),
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap_x_3()
+                    .child(
+                        div()
+                            .max_w_full()
+                            .truncate()
+                            .font_weight(gpui_kit::FontWeight::MEDIUM)
+                            .child(short),
+                    )
+                    .when(job.stage == Stage::Running, |row| {
+                        let part = job.numbers().part() * 100.;
+                        row.child(
+                            Progress::new(ui::id(format!("transfer-bar-{}", job.id)))
+                                .w(rems(8.))
+                                .flex_none()
+                                .value(part),
+                        )
+                    })
+                    .child(
+                        div()
+                            .max_w_full()
+                            .font_features(ui::tabular())
+                            .text_color(muted)
+                            .child(text),
+                    ),
             );
         let line = if !over {
             line.child(self.button("stop-transfer", job, "Cancel", cx, |t, id, _, cx| t.stop(id, cx)))
@@ -601,7 +633,7 @@ impl Transfers {
     fn render_files(&self, job: &Job, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const MOST: usize = 100;
         let muted = cx.theme().muted_foreground;
-        let all = job.outcome.lines();
+        let all = job.outcome.lines(job.verb);
         let more = all.len().saturating_sub(MOST);
         let whole: String = all.iter().map(|(n, why)| format!("{n}\t{why}\n")).collect();
         let mut wide = measure(&cx.theme().font_family, TEXT, cx);
@@ -614,7 +646,10 @@ impl Transfers {
                 .id(ui::id(format!("transfer-file-{i}")))
                 .test_support()
                 .role(Role::ListItem)
-                .aria_label(format!("{name}: {why}"))
+                .aria_label(match why.is_empty() {
+                    true => name.clone(),
+                    false => format!("{name}: {why}"),
+                })
                 .items_start()
                 .gap_3()
                 .child(
@@ -627,6 +662,25 @@ impl Transfers {
                 )
                 .child(div().flex_1().min_w_0().text_color(muted).child(why))
         };
+        let mut rows = vec![];
+        let shown = all.into_iter().take(MOST).collect();
+        for group in grouped(shown) {
+            if let Some(why) = group.shared {
+                let n = group.files.len();
+                let text = format!("{}: {why}", plural(n as i128, "file", "files"));
+                let line = div()
+                    .id(ui::id(format!("transfer-why-{}", rows.len())))
+                    .test_support()
+                    .role(Role::Paragraph)
+                    .aria_label(text.clone())
+                    .text_color(muted)
+                    .child(text);
+                rows.push(line.into_any_element());
+            }
+            for (name, why) in group.files {
+                rows.push(row(rows.len(), name, why).into_any_element());
+            }
+        }
         h_flex()
             .items_start()
             .pl(rems(2.75))
@@ -642,12 +696,7 @@ impl Transfers {
                     .max_h(rems(8.))
                     .overflow_y_scroll()
                     .gap_1()
-                    .children(
-                        all.into_iter()
-                            .take(MOST)
-                            .enumerate()
-                            .map(|(i, (n, why))| row(i, n, why)),
-                    )
+                    .children(rows)
                     .when(more > 0, |col| {
                         let text: SharedString = format!("And {more} more. Copy the list to see all of them.").into();
                         col.child(div().text_color(muted).child(text))

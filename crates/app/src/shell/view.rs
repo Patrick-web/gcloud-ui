@@ -188,7 +188,7 @@ impl Shell {
         }
         if !running.is_empty() {
             ask = running.into_iter().fold(ask, Confirm::text);
-            ask = ask.text("Files that are complete stay. The rest is not transferred.");
+            ask = ask.text("What is done already stays done. The rest is left as it is.");
         }
         let shell = cx.entity();
         ask.ask(
@@ -462,6 +462,7 @@ impl Shell {
         };
         if AppState::can_edit(cx, &project) {
             AppState::set_editing(cx, &project, false);
+            self.ask_about_running(&project, window, cx);
         } else if !window.has_active_dialog(cx) {
             let name = self
                 .state
@@ -472,14 +473,52 @@ impl Shell {
         }
     }
 
+    /// Editing went off. Work that began before it goes on by itself, so this asks what becomes of it.
+    fn ask_about_running(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let of_project = |key: &(String, usize)| key.0 == project;
+        let tools = self.tools.iter().filter(|(key, _)| of_project(key));
+        let running: Vec<String> = tools.flat_map(|(_, t)| t.changing(cx)).collect();
+        if running.is_empty() {
+            return;
+        }
+        let (shell, project) = (cx.weak_entity(), project.to_string());
+        let question = Confirm::new("Stop what is still running?", "Stop it")
+            .cancel("Let it finish")
+            .start_on_action()
+            .text(format!("{project} is read-only now. This began before that:"));
+        running
+            .into_iter()
+            .fold(question, Confirm::text)
+            .text("What is done already stays done. The rest is left as it is.")
+            .ask(
+                move |_, cx| {
+                    shell
+                        .update(cx, |this, cx| {
+                            let tools = this.tools.iter().filter(|(key, _)| key.0 == project);
+                            tools.for_each(|(_, t)| t.stop_changing(cx));
+                        })
+                        .ok();
+                },
+                window,
+                cx,
+            );
+    }
+
     fn toggle_production(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.open_project_id() else {
             return;
         };
         if !AppState::settings(cx).is_production(&project) {
             questions::mark_as_production(&project, cx);
+            self.ask_about_running(&project, window, cx);
         } else if !window.has_active_dialog(cx) {
-            questions::remove_production_mark(project, window, cx);
+            let (shell, of) = (cx.weak_entity(), project.clone());
+            let then = move |window: &mut Window, cx: &mut App| {
+                shell
+                    .update(cx, |this, cx| this.ask_about_running(&of, window, cx))
+                    .ok();
+            };
+            questions::remove_production_mark(project, then, window, cx);
         }
     }
 

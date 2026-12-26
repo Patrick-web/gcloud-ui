@@ -1,0 +1,72 @@
+# What the second review asked for: work that runs when editing goes off, moves that stop half way, what is lost for good.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!pick notes.txt=mine
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-invoices-eu/2026/nope.txt
+key enter
+!until 10 label:"summary.csv"
+wait 600
+!photo storage/address-of-nothing
+key cmd-shift-e
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 500
+!fault DELETE slow=1500
+click role:Row label:"02/"
+key cmd-backspace
+!until 10 id:ask-typed
+wait 300
+type 02
+click id:ask-ok
+!until 10 id:transfer-1
+wait 400
+key cmd-shift-e
+!until 10 id:confirm-ok
+wait 200
+!photo storage/stop-what-runs
+click id:confirm-ok
+wait 500
+!faults clear
+key cmd-shift-e
+!until 10 label:"Switch editing on"
+click label:"Switch editing on"
+wait 500
+!fault DELETE forbidden 1
+click role:Row label:"summary.csv"
+key alt-cmd-m
+!until 10 id:ask-ok
+wait 300
+key cmd-a
+type gs://northwind-does-not-exist/x/
+click id:ask-ok
+wait 800
+!photo storage/no-such-bucket
+key cmd-a
+type gs://northwind-data-lake-raw/models/
+wait 300
+click id:ask-ok
+!until 10 label:"Try again"
+wait 500
+!photo storage/move-half-way
+!fault DELETE forbidden
+click role:Row label:"03/"
+key cmd-backspace
+!until 10 id:ask-typed
+wait 300
+type 03
+click id:ask-ok
+!until 10 label:"Try these again"
+wait 500
+!photo storage/one-reason
+resize 1000 700
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 500
+!snap storage/small-150-strip

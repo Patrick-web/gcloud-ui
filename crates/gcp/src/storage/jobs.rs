@@ -34,6 +34,8 @@ pub enum Work {
         from: PathBuf,
         size: u64,
         name: String,
+        /// The live file that it may take the place of.
+        over: Option<u64>,
     },
     Copy {
         at: At,
@@ -86,6 +88,49 @@ impl Work {
         }
     }
 
+    /// The file in a bucket that it is about.
+    pub fn object(&self) -> Option<&Object> {
+        match self {
+            Work::Upload { .. } => None,
+            Work::Download { object, .. }
+            | Work::Copy { object, .. }
+            | Work::Delete { object, .. }
+            | Work::Restore { object, .. } => Some(object),
+        }
+    }
+
+    /// The live file that it may take the place of.
+    fn over(&self) -> Option<u64> {
+        match self {
+            Work::Copy { to, .. } => to.over,
+            Work::Upload { over, .. } | Work::Restore { over, .. } => *over,
+            Work::Download { .. } | Work::Delete { .. } => None,
+        }
+    }
+
+    /// What is there now, under the name that it wants.
+    async fn there(&self, api: &dyn StorageApi) -> Result<Option<Object>, CloudError> {
+        let found = match self {
+            Work::Download { .. } => return Ok(None),
+            Work::Upload { at, name, .. } => api.object(at, name, None).await,
+            Work::Copy { at, to, .. } => api.object(&at.other(&to.bucket), &to.name, None).await,
+            Work::Delete { at, object } | Work::Restore { at, object, .. } => api.object(at, &object.name, None).await,
+        };
+        match found {
+            Ok(o) => Ok(Some(o)),
+            Err(e) if e.kind == ErrorKind::NotFound => Ok(None),
+            Err(e) if e.is_login() || e.kind == ErrorKind::Offline => Err(e),
+            Err(e) => Err(CloudError::new(
+                ErrorKind::Conflict,
+                format!(
+                    "The name exists already, and what is there could not be looked at. {}. {}",
+                    e.title(),
+                    e.explanation()
+                ),
+            )),
+        }
+    }
+
     pub fn size(&self) -> u64 {
         match self {
             Work::Download { object, .. } | Work::Copy { object, .. } => object.size,
@@ -95,13 +140,36 @@ impl Work {
     }
 }
 
+/// Left alone, because the name exists.
+#[derive(Debug, Clone)]
+pub struct Existing {
+    pub work: Work,
+    /// The file that has the name. None for files on this Mac.
+    pub there: Option<Object>,
+    /// It is another file than the one that was to be replaced.
+    pub changed: bool,
+}
+
+impl Existing {
+    /// The same work, allowed to take the place of exactly the file that was found.
+    pub fn replacing(self) -> Work {
+        let found = self.there.map(|o| o.generation);
+        let mut work = self.work;
+        match &mut work {
+            Work::Copy { to, .. } => to.over = found,
+            Work::Upload { over, .. } | Work::Restore { over, .. } => *over = found,
+            Work::Download { .. } | Work::Delete { .. } => {}
+        }
+        work
+    }
+}
+
 /// What happened, also while the job runs and after it was stopped.
 #[derive(Debug, Clone, Default)]
 pub struct Report {
     pub done: usize,
     pub failed: Vec<(Work, CloudError)>,
-    /// Left alone, because the name exists.
-    pub existing: Vec<Work>,
+    pub existing: Vec<Existing>,
 }
 
 /// Read by the interface while the job runs.
@@ -138,7 +206,23 @@ impl Count<'_> {
     }
 }
 
-/// Does all the work. `replace` allows it to write over names that exist.
+/// How one piece of work ended.
+enum End {
+    Done,
+    /// The name exists, or is another file than the one that may be replaced.
+    Taken,
+    /// The copy is there, and the original could not be removed.
+    Left(CloudError),
+}
+
+impl End {
+    fn new(written: bool) -> Self {
+        if written { End::Done } else { End::Taken }
+    }
+}
+
+/// Does all the work. `replace` allows it to write over files on this Mac. In a bucket only the
+/// file goes that the work itself names.
 pub async fn run(
     api: Arc<dyn StorageApi>,
     work: Vec<Work>,
@@ -163,107 +247,137 @@ pub async fn run(
                 counted: AtomicU64::new(0),
             };
             let result = one(api.as_ref(), &w, replace, &count).await;
-            let mut report = meter.report.lock().unwrap();
-            match result {
-                Ok(true) => {
+            let (w, e) = match result {
+                Ok(End::Done) => {
                     count.set(w.size());
-                    report.done += 1;
+                    meter.report.lock().unwrap().done += 1;
                     meter.files_done.fetch_add(1, Relaxed);
+                    return;
                 }
-                Ok(false) => {
-                    count.set(0);
-                    report.existing.push(w);
-                }
-                Err(e) => {
-                    count.set(0);
-                    if e.is_login() || e.kind == ErrorKind::Offline {
-                        *stop.lock().unwrap() = Some(e.clone());
-                        stopped.store(true, Relaxed);
+                Ok(End::Taken) => match w.there(api.as_ref()).await {
+                    Ok(there) => {
+                        count.set(0);
+                        let changed = w.over().is_some();
+                        let mut report = meter.report.lock().unwrap();
+                        report.existing.push(Existing {
+                            work: w,
+                            there,
+                            changed,
+                        });
+                        return;
                     }
-                    report.failed.push((w, e));
-                }
+                    Err(e) => (w, e),
+                },
+                // Only the second half is left to do.
+                Ok(End::Left(e)) => match w {
+                    Work::Copy { at, object, .. } => (Work::Delete { at, object }, e),
+                    other => (other, e),
+                },
+                Err(e) => (w, e),
+            };
+            count.set(0);
+            if e.is_login() || e.kind == ErrorKind::Offline {
+                *stop.lock().unwrap() = Some(e.clone());
+                stopped.store(true, Relaxed);
             }
+            meter.report.lock().unwrap().failed.push((w, e));
         })
         .await;
     Ok(())
 }
 
-/// False when the name exists and was left alone.
-async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>) -> Result<bool, CloudError> {
+async fn one(api: &dyn StorageApi, work: &Work, replace: bool, count: &Count<'_>) -> Result<End, CloudError> {
     match work {
-        Work::Download { at, object, to } => download(api, at, object, to, replace, count).await,
-        Work::Upload { at, from, size, name } => upload(api, at, (from, *size), name, replace, count).await,
+        Work::Download { at, object, to } => match download(api, at, object, to, replace, count).await {
+            Err(e) if e.kind == ErrorKind::NotFound => Err(why_gone(api, at, object, None, e).await),
+            other => other.map(End::new),
+        },
+        Work::Upload {
+            at,
+            from,
+            size,
+            name,
+            over,
+        } => upload(api, at, (from, *size), name, *over, count).await.map(End::new),
         Work::Copy {
             at,
             object,
             to,
             and_remove,
         } => {
-            let to = Target {
-                only_new: !replace && to.over.is_none(),
-                ..to.clone()
-            };
-            if !copy(api, at, object, &to, count).await.map_err(|e| match e.kind {
-                ErrorKind::Conflict if to.over.is_some() => CloudError::new(
+            let in_place = at.bucket == to.bucket && object.name == to.name;
+            match copy(api, at, object, to, count).await {
+                Ok(true) => {}
+                Ok(false) if in_place => {
+                    return Err(CloudError::new(
+                        ErrorKind::Conflict,
+                        "The file changed meanwhile, so it was left as it was.",
+                    ));
+                }
+                Ok(false) => return Ok(End::Taken),
+                Err(e) if e.kind == ErrorKind::NotFound => {
+                    return Err(why_gone(api, at, object, Some(&to.bucket), e).await);
+                }
+                Err(e) => return Err(e),
+            }
+            if !*and_remove {
+                return Ok(End::Done);
+            }
+            // Only the version that was copied goes. One that was written meanwhile stays.
+            Ok(match api.delete(at, &object.name, object.generation, true).await {
+                Ok(()) => End::Done,
+                Err(e) if e.kind == ErrorKind::NotFound => End::Done,
+                Err(e) if e.kind == ErrorKind::Conflict => End::Left(CloudError::new(
                     ErrorKind::Conflict,
-                    "The file changed meanwhile, so it was left as it was.",
-                ),
-                _ => e,
-            })? {
-                return Ok(false);
-            }
-            if *and_remove {
-                // Only the version that was copied goes. One that was written meanwhile stays.
-                api.delete(at, &object.name, object.generation, true)
-                    .await
-                    .map_err(|e| match e.kind {
-                        ErrorKind::Conflict => CloudError::new(
-                            ErrorKind::Conflict,
-                            "It was copied, but the original changed meanwhile and was kept.",
-                        ),
-                        _ => e,
-                    })?;
-            }
-            Ok(true)
+                    "It was copied, but the original changed meanwhile and was kept.",
+                )),
+                Err(e) => End::Left(e),
+            })
         }
         Work::Delete { at, object } => {
             let live = object.is_live();
             match api.delete(at, &object.name, object.generation, live).await {
-                Ok(()) => Ok(true),
+                Ok(()) => Ok(End::Done),
                 Err(e) if e.kind == ErrorKind::Conflict => Err(CloudError::new(
                     ErrorKind::Conflict,
                     "It changed after it was counted, so it was kept.",
                 )),
+                Err(e) if e.kind == ErrorKind::NotFound => Err(why_gone(api, at, object, None, e).await),
                 Err(e) => Err(e),
             }
         }
         Work::Restore { at, object, over } => {
-            let over = match (over, replace) {
-                // Asked and answered: the one that is live now may go.
-                (None, true) => api.object(at, &object.name, None).await.ok().map(|o| o.generation),
-                (over, _) => *over,
-            };
             let back = match object.soft_delete_time.is_empty() {
-                false => exists(api.restore(at, &object.name, object.generation, over).await),
+                false => exists(api.restore(at, &object.name, object.generation, *over).await),
                 // An older version comes back as a copy on top of the live one.
                 true => {
                     let to = Target {
                         bucket: at.bucket.clone(),
                         name: object.name.clone(),
                         class: None,
-                        only_new: over.is_none(),
-                        over,
+                        over: *over,
                     };
                     copy(api, at, object, &to, count).await
                 }
             };
-            let changed = || CloudError::new(ErrorKind::Conflict, "The live file changed meanwhile, so it was kept.");
-            match (back, over) {
-                (Ok(false), Some(_)) => Err(changed()),
-                (Err(e), Some(_)) if e.kind == ErrorKind::Conflict => Err(changed()),
-                (back, _) => back,
-            }
+            back.map(End::new)
         }
+    }
+}
+
+/// "Not found" is said about the file, and also about the bucket it should go to. Looks which it is.
+async fn why_gone(api: &dyn StorageApi, at: &At, o: &Object, into: Option<&str>, e: CloudError) -> CloudError {
+    let conflict = |text: &str| CloudError::new(ErrorKind::Conflict, text);
+    let version = (!o.is_live()).then_some(o.generation);
+    match (api.object(at, &o.name, version).await, into) {
+        (Ok(now), _) if now.generation != o.generation => {
+            conflict("It changed after it was counted, so it was left as it was.")
+        }
+        (Ok(_), Some(bucket)) => conflict(&format!("There is no bucket named {bucket}.")),
+        (Err(now), _) if now.kind == ErrorKind::NotFound => {
+            conflict("It is no longer there: somebody deleted or renamed it.")
+        }
+        _ => e,
     }
 }
 
@@ -289,13 +403,11 @@ async fn copy(api: &dyn StorageApi, at: &At, o: &Object, to: &Target, count: &Co
                 }
                 attempt = 1;
             }
-            Err(e) if e.kind == ErrorKind::Conflict && to.only_new => {
-                // After a lost answer, the copy that exists may be our own.
-                if attempt > 1 && same_as(api, at, o, to).await {
-                    return Ok(true);
-                }
-                return Ok(false);
+            // After a lost answer, the copy that exists may be our own.
+            Err(e) if e.kind == ErrorKind::Conflict && attempt > 1 && same_as(api, at, o, to).await => {
+                return Ok(true);
             }
+            Err(e) if e.kind == ErrorKind::Conflict => return Ok(false),
             Err(e) if worth_repeating(&e) && attempt < ATTEMPTS => {
                 tokio::time::sleep(api.pause(attempt)).await;
                 attempt += 1;
@@ -306,12 +418,9 @@ async fn copy(api: &dyn StorageApi, at: &At, o: &Object, to: &Target, count: &Co
 }
 
 async fn same_as(api: &dyn StorageApi, at: &At, o: &Object, to: &Target) -> bool {
-    let there = At {
-        bucket: to.bucket.clone(),
-        ..at.clone()
-    };
-    let found = api.object(&there, &to.name, None).await;
-    found.is_ok_and(|f| f.size == o.size && f.crc32c == o.crc32c && !f.crc32c.is_empty())
+    let found = api.object(&at.other(&to.bucket), &to.name, None).await;
+    let class = |f: &Object| to.class.as_ref().is_none_or(|c| *c == f.storage_class);
+    found.is_ok_and(|f| f.size == o.size && f.crc32c == o.crc32c && !f.crc32c.is_empty() && class(&f))
 }
 
 fn worth_repeating(e: &CloudError) -> bool {
@@ -464,7 +573,7 @@ async fn upload(
     at: &At,
     (from, size): (&Path, u64),
     name: &str,
-    replace: bool,
+    over: Option<u64>,
     count: &Count<'_>,
 ) -> Result<bool, CloudError> {
     let mut file = tokio::fs::File::open(from).await.map_err(|e| disk(&e))?;
@@ -473,7 +582,7 @@ async fn upload(
         return Err(changed());
     }
     let kind = kind::content_type(name);
-    let start = || api.start_upload(at, name, kind, size, !replace);
+    let start = || api.start_upload(at, name, kind, size, over);
     let mut session = match start().await {
         Err(e) if e.kind == ErrorKind::Conflict => return Ok(false),
         other => other?,
@@ -511,7 +620,7 @@ async fn upload(
                 sent = now;
             }
             // Another file with this name arrived first.
-            Err(e) if e.kind == ErrorKind::Conflict && !replace => return Ok(false),
+            Err(e) if e.kind == ErrorKind::Conflict => return Ok(false),
             // Google forgot the session.
             Err(e) if e.kind == ErrorKind::NotFound && attempt < ATTEMPTS => {
                 attempt += 1;

@@ -122,10 +122,17 @@ pub fn mark_as_production(project: &str, cx: &mut App) {
     AppState::edit_settings(cx, |s| s.set_production(project, true));
 }
 
-pub fn remove_production_mark(project: String, window: &mut Window, cx: &mut App) {
+/// `then` comes after the mark is gone.
+pub fn remove_production_mark(
+    project: String,
+    then: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let then: Then = Rc::new(then);
     ask(window, cx, move |dialog, opening, _, _| {
         let opening = opening.clone();
-        let target = project.clone();
+        let (target, then) = (project.clone(), then.clone());
         dialog
             .confirm()
             .title(format!("Remove the production mark from {project}?"))
@@ -140,6 +147,8 @@ pub fn remove_production_mark(project: String, window: &mut Window, cx: &mut App
                 }
                 AppState::set_editing(cx, &target, false);
                 AppState::edit_settings(cx, |s| s.set_production(&target, false));
+                let then = then.clone();
+                window.defer(cx, move |window, cx| then(window, cx));
                 true
             })
     });

@@ -82,6 +82,15 @@ impl Tool for Storage {
         self.0.read(cx).transfers.read(cx).running()
     }
 
+    fn changing(&self, cx: &App) -> Vec<String> {
+        self.0.read(cx).transfers.read(cx).changing()
+    }
+
+    fn stop_changing(&self, cx: &mut App) {
+        let transfers = self.0.read(cx).transfers.clone();
+        transfers.update(cx, |t, cx| t.stop_changes(cx));
+    }
+
     fn abandon(&self, cx: &mut App) {
         let transfers = self.0.read(cx).transfers.clone();
         transfers.update(cx, |t, cx| t.stop_all(cx));

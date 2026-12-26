@@ -6,7 +6,7 @@ use super::deeds::{DEEDS, Deed, Picked};
 use super::reads::{self, Read};
 use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
-use crate::ui::text::{TEXT, end, measure, middle};
+use crate::ui::text::{TEXT, ends, measure, middle};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::format::{bytes, date_time, parse_time, relative};
@@ -36,6 +36,8 @@ pub enum FilesEvent {
     /// The folder is loaded, or could not be.
     Loaded,
     ClearSearch,
+    /// The file of an address is not there.
+    Missing(String),
     /// The same search in the folders below as well.
     SearchDeeper,
 }
@@ -117,15 +119,22 @@ impl Table {
         if let Some(w) = self.chosen.get(&col) {
             return *w;
         }
+        // Files of many folders need the room to be told apart.
+        let below = self.rows.shared().is_some();
         if col > 0 {
-            return HEADS[col].width;
+            return match (below, HEADS[col].by) {
+                (true, By::Type) => 6.,
+                (true, By::Class) => 5.,
+                _ => HEADS[col].width,
+            };
         }
         let others: f32 = (1..HEADS.len()).map(|c| self.width(c)).sum();
-        (self.room - others - 0.8).max(HEADS[0].width)
+        (self.room - others - 0.8).max(if below { 24. } else { HEADS[0].width })
     }
 
     /// The name, cut in the middle where it does not fit: its end says the most. A file of a folder
-    /// below is told apart by its folder, which gets a good part of the room and keeps its end.
+    /// below is told apart by its folder, which gets a good part of the room. Of that, what all rows
+    /// share goes first; where the folders part and where they end stays.
     fn fitted(&mut self, path: &str, cx: &App) -> (String, String) {
         let room = self.width(0) - 2.4;
         let mut one = measure(&cx.theme().font_family, TEXT, cx);
@@ -138,9 +147,16 @@ impl Table {
         }
         let mut width = |s: &str| s.chars().map(&mut wide).sum::<f32>();
         let (name, room) = (leaf(path), room - 0.6);
-        let for_folder = (room - width(name)).max(room * 0.45);
+        let for_folder = (room - width(name)).max(room * 0.6);
         let for_name = room - width(folder).min(for_folder);
-        (middle(name, for_name, &mut wide), end(folder, for_folder, &mut wide))
+        let folder = match self.rows.shared().filter(|n| *n > 0 && width(folder) > for_folder) {
+            Some(shared) => format!("…/{}", &folder[shared..]),
+            None => folder.to_string(),
+        };
+        (
+            middle(name, for_name, &mut wide),
+            ends(&folder, for_folder, 0.33, &mut wide),
+        )
     }
 
     fn cell(&self, row: usize, col: usize) -> (String, Option<String>) {
@@ -382,6 +398,8 @@ pub struct Files {
     want: Vec<String>,
     /// The wanted file may be far down: then its name is searched.
     hunt: bool,
+    /// The file of an address. It is told when it is not there.
+    sought: Option<String>,
     /// The row to scroll back to.
     top: usize,
     /// Where the selected rows were before they were deleted or renamed.
@@ -432,6 +450,7 @@ impl Files {
             left: vec![],
             want: vec![],
             hunt: false,
+            sought: None,
             top: 0,
             near: None,
             sort_stopped: false,
@@ -528,6 +547,7 @@ impl Files {
         self.sort_stopped = false;
         self.near = None;
         (self.want, self.hunt, self.top) = (spot.selected.clone(), hunt, 0);
+        self.sought = spot.selected.first().cloned().filter(|_| hunt);
         self.spot = Spot {
             selected: vec![],
             ..spot
@@ -686,7 +706,9 @@ impl Files {
             return;
         }
         let rows = self.rows(cx);
-        let found: Vec<usize> = want.iter().filter_map(|k| rows.find(k)).collect();
+        // A folder is also meant without its last /.
+        let find = |k: &String| rows.find(k).or_else(|| rows.find(&format!("{k}/")));
+        let found: Vec<usize> = want.iter().filter_map(find).collect();
         match found.first() {
             Some(first) => {
                 let first = *first;
@@ -695,7 +717,7 @@ impl Files {
                     t.scroll_to_row(first, cx);
                 });
                 self.on_selection(self.table.clone(), cx);
-                self.hunt = false;
+                (self.hunt, self.sought) = (false, None);
             }
             None if !newest => self.want = want,
             None if self.hunt && !self.spot.is_search() && !rows.complete() => {
@@ -707,10 +729,19 @@ impl Files {
                 };
                 let view = cx.weak_entity();
                 cx.defer(move |cx| {
-                    view.update(cx, |this, cx| this.show(spot, false, cx)).ok();
+                    view.update(cx, |this, cx| {
+                        let sought = this.sought.take();
+                        this.show(spot, false, cx);
+                        this.sought = sought;
+                    })
+                    .ok();
                 });
             }
-            None => {}
+            None => {
+                if let Some(name) = self.sought.take() {
+                    cx.emit(FilesEvent::Missing(name));
+                }
+            }
         }
     }
 
@@ -972,7 +1003,7 @@ impl Files {
         Some(match (self.spot.deleted, self.spot.is_search()) {
             (true, _) => states::empty(
                 "Nothing deleted here",
-                "Files that were deleted and can still come back are listed here.",
+                "Files that were deleted and can still come back are listed here. A file that was replaced is not: select the new one and open its Versions.",
                 cx,
             )
             .into_any_element(),

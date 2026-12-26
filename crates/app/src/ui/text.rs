@@ -28,49 +28,40 @@ pub fn measure<'a>(family: &SharedString, size: f32, cx: &'a App) -> impl FnMut(
 
 /// The text, or its start and its end around "…" when it is wider than there is room for.
 /// `width` gives the width of one letter.
-pub fn middle(text: &str, room: f32, mut width: impl FnMut(char) -> f32) -> String {
+pub fn middle(text: &str, room: f32, width: impl FnMut(char) -> f32) -> String {
+    ends(text, room, 0.5, width)
+}
+
+/// The same with a chosen part of the room for the start.
+pub fn ends(text: &str, room: f32, share: f32, mut width: impl FnMut(char) -> f32) -> String {
     if text.chars().map(&mut width).sum::<f32>() <= room {
         return text.to_string();
     }
-    let half = (room - width('…')).max(0.) / 2.;
-    let mut keep = |letters: &mut dyn Iterator<Item = (usize, char)>| {
+    let room = (room - width('…')).max(0.);
+    let mut keep = |letters: &mut dyn Iterator<Item = (usize, char)>, part: f32| {
         let mut used = 0.;
         letters
             .take_while(|(_, c)| {
                 used += width(*c);
-                used <= half
+                used <= room * part
             })
             .last()
     };
-    let start = keep(&mut text.char_indices()).map_or(0, |(i, c)| i + c.len_utf8());
-    let end = keep(&mut text.char_indices().rev()).map_or(text.len(), |(i, _)| i);
+    let start = keep(&mut text.char_indices(), share).map_or(0, |(i, c)| i + c.len_utf8());
+    let end = keep(&mut text.char_indices().rev(), 1. - share).map_or(text.len(), |(i, _)| i);
     format!("{}…{}", &text[..start], &text[end..])
-}
-
-/// The text, or only its end after "…".
-pub fn end(text: &str, room: f32, mut width: impl FnMut(char) -> f32) -> String {
-    if text.chars().map(&mut width).sum::<f32>() <= room {
-        return text.to_string();
-    }
-    let mut left = room - width('…');
-    let fits = text.char_indices().rev().take_while(|(_, c)| {
-        left -= width(*c);
-        left >= 0.
-    });
-    let from = fits.last().map_or(text.len(), |(i, _)| i);
-    format!("…{}", &text[from..])
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{end, middle};
+    use super::{ends, middle};
 
     #[test]
     fn a_long_way_keeps_its_end() {
         let one = |_| 1.;
-        assert_eq!(end("a/b/", 4., one), "a/b/");
-        assert_eq!(end("year=2026/day=03/", 8., one), "…day=03/");
-        assert_eq!(end("abc", 0.5, one), "…");
+        assert_eq!(ends("a/b/", 4., 0.3, one), "a/b/");
+        assert_eq!(ends("sales/year=2026/day=03/", 11., 0.3, one), "sal…day=03/");
+        assert_eq!(ends("abc", 0.5, 0.3, one), "…");
     }
 
     #[test]

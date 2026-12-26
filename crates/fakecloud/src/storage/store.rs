@@ -169,7 +169,8 @@ pub struct Session {
     pub bucket: String,
     pub name: String,
     pub kind: String,
-    pub only_new: bool,
+    /// The generation that has to be live when it ends, or 0 for none.
+    pub wanted: String,
     pub have: Vec<u8>,
 }
 

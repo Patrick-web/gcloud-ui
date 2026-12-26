@@ -2,109 +2,82 @@
 
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
-find = '''
-                only_new: !replace && to.over.is_none(),'''
-replace = '''
-                only_new: false,'''
-tests = ['a_move_keeps_a_file_that_changed_meanwhile']
+find = '''                Ok(false) => return Ok(End::Taken),'''
+replace = '''                Ok(false) => {}'''
+tests = ["a_move_keeps_a_file_that_changed_meanwhile"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
-find = '''
-if !o.crc32c.is_empty() && sum.text() != o.crc32c {'''
-replace = '''
-if false && sum.text() != o.crc32c {'''
-tests = ['a_damaged_download_is_not_kept']
+find = '''if !o.crc32c.is_empty() && sum.text() != o.crc32c {'''
+replace = '''if false && sum.text() != o.crc32c {'''
+tests = ["a_damaged_download_is_not_kept"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
-find = '''
-let start = || api.start_upload(at, name, kind, size, !replace);'''
-replace = '''
-let start = || api.start_upload(at, name, kind, size, false);'''
-tests = ['an_upload_never_replaces_unless_it_is_told_to']
+find = '''let start = || api.start_upload(at, name, kind, size, over);'''
+replace = '''let start = || { let _ = over; async { let there = api.object(at, name, None).await.ok().map(|o| o.generation); api.start_upload(at, name, kind, size, there).await } };'''
+tests = ["an_upload_never_replaces_unless_it_is_told_to"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
-find = '''
-if attempt > 1 && same_as('''
-replace = '''
-if false && same_as('''
-tests = ['a_copy_whose_answer_was_lost_is_not_a_conflict_with_itself']
+find = '''&& attempt > 1 && same_as('''
+replace = '''&& false && same_as('''
+tests = ["a_copy_whose_answer_was_lost_is_not_a_conflict_with_itself"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
-find = '''
-                        stopped.store(true, Relaxed);'''
-replace = '''
-'''
-tests = ['a_lost_login_stops_the_rest_at_once']
+find = '''                stopped.store(true, Relaxed);'''
+replace = ''''''
+tests = ["a_lost_login_stops_the_rest_at_once"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/mod.rs"
-find = '''
-true => r.query("ifGenerationMatch", generation),'''
-replace = '''
-true => r,'''
-tests = ['a_move_keeps_a_file_that_changed_meanwhile']
+find = '''true => r.query("ifGenerationMatch", generation),'''
+replace = '''true => r,'''
+tests = ["a_move_keeps_a_file_that_changed_meanwhile"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/mod.rs"
-find = '''
-            .query("ifMetagenerationMatch", o.metageneration.to_string());'''
-replace = '''
-;'''
-tests = ['metadata_that_changed_meanwhile_is_not_overwritten']
+find = '''            .query("ifMetagenerationMatch", o.metageneration.to_string());'''
+replace = ''';'''
+tests = ["metadata_that_changed_meanwhile_is_not_overwritten"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/mod.rs"
-find = '''
-        if let Some(g) = to.over {
-            r = r.query("ifGenerationMatch", g.to_string());
-        } else if to.only_new {'''
-replace = '''
-        if false {
-            r = r;
-        } else if to.only_new {'''
-tests = ['metadata_that_changed_meanwhile_is_not_overwritten']
+find = '''.query("ifGenerationMatch", to.over.unwrap_or(0).to_string())'''
+replace = '''.query("sourceGeneration", o.generation.to_string())'''
+tests = ["metadata_that_changed_meanwhile_is_not_overwritten"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/ask.rs"
-find = '''
-                if object.bucket == bucket && object.name == name {
+find = '''                if object.bucket == bucket && object.name == name {
                     return Err("That is the same place. Choose another name or folder.".into());
                 }'''
-replace = '''
-'''
-tests = ['files_and_folders_are_copied_and_the_same_place_is_refused']
+replace = ''''''
+tests = ["files_and_folders_are_copied_and_the_same_place_is_refused"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/ask.rs"
-find = '''
-                    if path.starts_with(folder.as_str()) {
+find = '''                    if path.starts_with(folder.as_str()) {
                         return Err("A folder cannot go into itself.".into());
                     }'''
-replace = '''
-'''
-tests = ['files_and_folders_are_copied_and_the_same_place_is_refused']
+replace = ''''''
+tests = ["files_and_folders_are_copied_and_the_same_place_is_refused"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/ask.rs"
-find = '''
-    if !production {
+find = '''    if !production {
         return None;
     }'''
-replace = '''
-    let _ = production;
+replace = '''    let _ = production;
     return None;'''
-tests = ['deleting_counts_first_warns_properly_and_deletes_only_what_was_counted']
+tests = ["deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/view.rs"
-find = '''
-        if !self.may_change(move |v, w, cx| v.ask(kind, again.clone(), w, cx), window, cx) {'''
+find = '''        if !self.may_change(move |v, w, cx| v.ask(kind, again.clone(), w, cx), window, cx) {'''
 replace = '''        if { let _ = &again; false } {'''
-tests = ['files_and_folders_are_copied_and_the_same_place_is_refused', 'deleting_counts_first_warns_properly_and_deletes_only_what_was_counted']
+tests = ["files_and_folders_are_copied_and_the_same_place_is_refused", "deleting_counts_first_warns_properly_and_deletes_only_what_was_counted"]
 
 # Editing metadata.
 [[mutant]]
@@ -115,11 +88,11 @@ tests = ["metadata_changed_by_somebody_else_is_shown_and_not_overwritten"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/mod.rs"
+package = "gcloud-ui"
 find = '''            .json(changes)
             .query("ifGenerationMatch", o.generation.to_string())
             .query("ifMetagenerationMatch", o.metageneration.to_string());'''
 replace = '''            .json(changes);'''
-package = "gcloud-ui"
 tests = ["metadata_changed_by_somebody_else_is_shown_and_not_overwritten"]
 
 [[mutant]]
@@ -150,17 +123,17 @@ tests = ["a_file_that_is_public_by_itself_is_marked"]
 # Versions and deleted files.
 [[mutant]]
 file = "crates/app/src/tools/storage/restore.rs"
-find = '''            Ok(live) => Some(live.generation),'''
+find = '''            Ok(live) => Some(live),'''
 replace = '''            Ok(_) => None,'''
 tests = ["an_older_version_comes_back_and_the_live_one_stays_as_a_version"]
 
 [[mutant]]
 file = "crates/gcp/src/storage/jobs.rs"
-find = '''            let over = match (over, replace) {'''
+package = "gcloud-ui"
+find = '''            let back = match object.soft_delete_time.is_empty() {'''
 replace = '''            let live = api.object(at, &object.name, None).await.ok().map(|o| o.generation);
             let over = &over.and(live);
-            let over = match (over, replace) {'''
-package = "gcloud-ui"
+            let back = match object.soft_delete_time.is_empty() {'''
 tests = ["a_newer_live_file_is_not_lost_by_restoring"]
 
 [[mutant]]
@@ -253,8 +226,11 @@ tests = ["replacing_a_file_says_first_what_is_lost"]
 
 [[mutant]]
 file = "crates/app/src/shell/questions.rs"
-find = '''                window.defer(cx, move |window, cx| then(window, cx));'''
-replace = '''                let _ = then;'''
+find = '''                AppState::set_editing(cx, &target, true);
+                let then = then.clone();
+                window.defer(cx, move |window, cx| then(window, cx));'''
+replace = '''                AppState::set_editing(cx, &target, true);
+                let _ = (&then, window);'''
 tests = ["uploading_needs_editing_and_says_what_goes_where"]
 
 [[mutant]]
@@ -316,3 +292,78 @@ file = "crates/app/src/tools/storage/files.rs"
 find = '''                            .when(!deep, |row| {'''
 replace = '''                            .when(false && !deep, |row| {'''
 tests = ["a_search_that_finds_nothing_offers_what_to_do"]
+
+# After the second review.
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''            AppState::set_editing(cx, &project, false);
+            self.ask_about_running(&project, window, cx);'''
+replace = '''            AppState::set_editing(cx, &project, false);'''
+tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''tools.for_each(|(_, t)| t.stop_changing(cx));'''
+replace = '''let _ = (tools, cx);'''
+tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''            .start_on_action()
+'''
+replace = ''''''
+tests = ["switching_to_read_only_asks_about_work_that_goes_on"]
+
+[[mutant]]
+file = "crates/gcp/src/storage/mod.rs"
+package = "gcloud-ui"
+find = '''        .query("ifGenerationMatch", over.unwrap_or(0).to_string());
+        let response'''
+replace = '''        .query("ifGenerationMatch", over.map(|_| String::new()).unwrap_or("0".into()));
+        let response'''
+tests = ["replacing_takes_only_the_file_that_the_question_showed"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/restore.rs"
+find = '''Some(_) if words::is_final(bucket.as_ref()) => {'''
+replace = '''Some(_) if false => {'''
+tests = ["restoring_over_a_file_that_is_lost_for_good_asks_for_its_name"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''this.looked.insert(bucket, exists);'''
+replace = '''this.looked.insert(bucket, exists || true);'''
+tests = ["a_bucket_that_does_not_exist_is_told_before_anything_starts"]
+
+[[mutant]]
+file = "crates/gcp/src/storage/jobs.rs"
+package = "gcloud-ui"
+find = '''Work::Copy { at, object, .. } => (Work::Delete { at, object }, e),
+'''
+replace = ''''''
+tests = ["a_move_that_left_the_old_file_says_so_and_only_removes_that"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''cx.emit(FilesEvent::Missing(name));'''
+replace = '''let _ = name;'''
+tests = ["an_address_of_a_file_that_is_not_there_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/jobs.rs"
+find = '''let same = shared.contains(&why).then(|| why.clone());'''
+replace = '''let same = shared.contains("").then(|| why.clone());'''
+tests = ["a_reason_that_many_files_share_is_said_once"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/transfers.rs"
+find = '''false => format!("{text}. In {}", self.project),'''
+replace = '''false => text,'''
+tests = ["a_failure_in_another_project_names_the_work_and_the_project"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/buckets.rs"
+find = '''            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+            cx.notify();'''
+replace = '''            cx.notify();'''
+tests = ["the_open_bucket_stays_in_view_when_the_strip_appears"]

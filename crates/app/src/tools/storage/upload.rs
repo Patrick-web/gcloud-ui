@@ -88,7 +88,6 @@ impl StorageView {
             buckets: vec![],
             becomes: vec![],
             folder: Some(show),
-            replace: false,
             prepare: Box::new(move |meter| {
                 Box::pin(async move {
                     let mut all = picked.files;
@@ -146,7 +145,6 @@ impl StorageView {
             buckets: vec![],
             becomes: vec![],
             folder: path,
-            replace: false,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
         };
         self.transfers.update(cx, |t, cx| t.start(order, cx));
@@ -213,6 +211,7 @@ impl StorageView {
                         from,
                         size,
                         name,
+                        over: None,
                     })
                     .collect();
                 let transfers = this.transfers.clone();
@@ -230,7 +229,6 @@ impl StorageView {
                                 buckets: vec![bucket.clone()],
                                 becomes: vec![],
                                 folder: None,
-                                replace: false,
                                 prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
                             };
                             transfers.update(cx, |t, cx| t.start(order, cx));

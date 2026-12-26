@@ -1,15 +1,16 @@
 //! What is known about a transfer while it runs and after it ended. No drawing.
 
-use cloud_core::format::{bytes, count, plural};
+use cloud_core::format::{bytes, count, date_time, plural};
 use cloud_core::storage::place::{below, leaf};
 use cloud_core::storage::{Object, local, words};
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::storage::At;
-use cloud_gcp::storage::jobs::{Meter, Report, Work};
-use std::collections::{HashSet, VecDeque};
+use cloud_gcp::storage::jobs::{Existing, Meter, Report, Work};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
+use time::UtcOffset;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verb {
@@ -196,8 +197,7 @@ pub struct Outcome {
     pub done: usize,
     pub bytes: u64,
     pub failed: Vec<(Work, CloudError)>,
-    /// Left alone, because the name exists.
-    pub existing: Vec<Work>,
+    pub existing: Vec<Existing>,
     /// It could not even begin.
     pub error: Option<CloudError>,
 }
@@ -208,6 +208,9 @@ impl Outcome {
         self.bytes += bytes;
         self.failed.extend(report.failed);
         self.existing.extend(report.existing);
+        // They come in the order in which they ended.
+        self.failed.sort_by(|a, b| a.0.name().cmp(b.0.name()));
+        self.existing.sort_by(|a, b| a.work.name().cmp(b.work.name()));
     }
 
     pub fn is_clean(&self) -> bool {
@@ -247,33 +250,115 @@ impl Outcome {
             };
             out.push(format!("{} {amount}", verb.done()));
         }
-        if !self.failed.is_empty() {
-            out.push(format!("{} failed", count(self.failed.len() as i128)));
+        let left = self.failed.iter().filter(|(w, _)| is_left(verb, w)).count();
+        if left > 0 {
+            let files = match left {
+                1 => "1 file was copied, but the old one is".into(),
+                n => format!("{} files were copied, but the old ones are", count(n as i128)),
+            };
+            out.push(format!("{files} still there"));
         }
-        if !self.existing.is_empty() {
-            let n = self.existing.len() as i128;
-            out.push(match n {
-                1 => "1 name exists already, and was left alone".into(),
-                _ => format!("{} names exist already, and were left alone", count(n)),
-            });
+        if self.failed.len() > left {
+            out.push(format!("{} failed", count((self.failed.len() - left) as i128)));
+        }
+        let changed = self.existing.iter().filter(|e| e.changed).count();
+        match self.existing.len() - changed {
+            0 => {}
+            1 => out.push("1 name exists already, and was left alone".into()),
+            n => out.push(format!("{} names exist already, and were left alone", count(n as i128))),
+        }
+        match changed {
+            0 => {}
+            1 => out.push("1 file there changed meanwhile, and was left alone".into()),
+            n => out.push(format!(
+                "{} files there changed meanwhile, and were left alone",
+                count(n as i128)
+            )),
         }
         out.join(". ")
     }
 
     /// One line for each file that needs a decision.
-    pub fn lines(&self) -> Vec<(String, String)> {
-        let existing = self
-            .existing
-            .iter()
-            .map(|w| (w.goes_to(), "exists already".to_string()));
+    pub fn lines(&self, verb: Verb) -> Vec<(String, String)> {
+        let existing = self.existing.iter().map(|e| {
+            let why = match (e.changed, &e.there) {
+                (false, _) => "exists already",
+                (true, Some(_)) => "The file there changed meanwhile, so it was kept.",
+                (true, None) => "The file there went away meanwhile.",
+            };
+            (e.work.goes_to(), why.to_string())
+        });
         let why = |e: &CloudError| match e.kind {
             // Said about this very file, by the job or by this Mac.
             ErrorKind::Conflict | ErrorKind::Invalid if !e.detail.is_empty() => e.detail.clone(),
             _ => format!("{}. {}", e.title(), e.explanation()),
         };
-        let failed = self.failed.iter().map(|(w, e)| (w.name().to_string(), why(e)));
+        let failed = self.failed.iter().map(|(w, e)| {
+            let why = match is_left(verb, w) && e.kind != ErrorKind::Conflict {
+                true => format!("Copied, but the old file could not be removed. {}", why(e)),
+                false => why(e),
+            };
+            (w.name().to_string(), why)
+        });
         existing.chain(failed).collect()
     }
+}
+
+/// The copy of a move is made, and the old file is still there.
+fn is_left(verb: Verb, work: &Work) -> bool {
+    matches!(verb, Verb::Move | Verb::Rename) && matches!(work, Work::Delete { .. })
+}
+
+/// How large and how new the files are that go away. Nothing when none is known.
+pub fn there_now<'a>(files: impl Iterator<Item = &'a Object>, zone: UtcOffset) -> Option<String> {
+    let (mut n, mut size, mut newest) = (0, 0, "");
+    for o in files {
+        n += 1;
+        size += o.size;
+        newest = newest.max(&o.updated);
+    }
+    let when = date_time(newest, zone);
+    match n {
+        0 => None,
+        1 => Some(format!("There now: {}, changed {when}.", bytes(size))),
+        _ => Some(format!(
+            "There now: {}. The newest was changed {when}.",
+            words::amount(n, size)
+        )),
+    }
+}
+
+/// Files with the reason why they need a decision. A long reason that several share is said once.
+#[derive(Debug, PartialEq)]
+pub struct Group {
+    pub shared: Option<String>,
+    pub files: Vec<(String, String)>,
+}
+
+pub fn grouped(lines: Vec<(String, String)>) -> Vec<Group> {
+    const LONG: usize = 30;
+    let mut times: HashMap<&str, usize> = HashMap::new();
+    for (_, why) in &lines {
+        *times.entry(why).or_default() += 1;
+    }
+    let shared: HashSet<String> = times
+        .into_iter()
+        .filter(|(why, n)| *n > 1 && why.len() > LONG)
+        .map(|(why, _)| why.to_string())
+        .collect();
+    let mut out: Vec<Group> = vec![];
+    for (name, why) in lines {
+        let same = shared.contains(&why).then(|| why.clone());
+        let why = if same.is_some() { String::new() } else { why };
+        match out.iter_mut().find(|g| g.shared == same) {
+            Some(g) => g.files.push((name, why)),
+            None => out.push(Group {
+                shared: same,
+                files: vec![(name, why)],
+            }),
+        }
+    }
+    out
 }
 
 /// Where each file goes on this Mac. One file goes straight into `dir`, more keep their folders.
@@ -401,13 +486,79 @@ mod tests {
             object: Object::default(),
         };
         o.failed.push((work.clone(), failed));
-        o.existing.push(work);
+        o.existing.push(Existing {
+            work,
+            there: None,
+            changed: false,
+        });
         let text = o.summary(Verb::Download, false);
         assert!(text.contains(". 1 failed. 1 name exists already"), "{text}");
         assert!(
             o.summary(Verb::Download, true)
                 .starts_with("Stopped. Downloaded 2 files")
         );
-        assert_eq!(o.lines().len(), 2);
+        assert_eq!(o.lines(Verb::Download).len(), 2);
+        // The second half of a move: the copy is there.
+        let text = o.summary(Verb::Move, false);
+        assert!(
+            text.contains("1 file was copied, but the old one is still there"),
+            "{text}"
+        );
+        assert!(!text.contains("failed"), "{text}");
+        let (_, why) = o.lines(Verb::Move).pop().unwrap();
+        assert!(
+            why.starts_with("Copied, but the old file could not be removed"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn files_that_failed_are_listed_by_name() {
+        let work = |name: &str| Work::Delete {
+            at: at(),
+            object: Object {
+                name: name.into(),
+                ..Object::default()
+            },
+        };
+        let mut o = Outcome::default();
+        let failed = ["b", "c", "a"].map(|n| (work(n), CloudError::invalid("no")));
+        let report = Report {
+            failed: failed.to_vec(),
+            ..Report::default()
+        };
+        o.add(report, 0);
+        let names: Vec<_> = o.lines(Verb::Delete).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn a_long_reason_is_said_once() {
+        let long = "You don't have access to this. Somebody can grant it.";
+        let line = |n: &str, why: &str| (n.to_string(), why.to_string());
+        let all = grouped(vec![line("a", long), line("b", "exists already"), line("c", long)]);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].shared.as_deref(), Some(long));
+        assert_eq!(all[0].files, [line("a", ""), line("c", "")]);
+        assert_eq!(all[1].files, [line("b", "exists already")]);
+        // Alone, it stays with its file.
+        assert_eq!(grouped(vec![line("a", long)])[0].files, [line("a", long)]);
+    }
+
+    #[test]
+    fn it_says_what_goes_away() {
+        let o = |size, updated: &str| Object {
+            size,
+            updated: updated.into(),
+            ..Object::default()
+        };
+        let (a, b) = (o(22, "2026-12-26T09:50:00Z"), o(10, "2026-01-02T00:00:00Z"));
+        let say = |all: &[&Object]| there_now(all.iter().copied(), UtcOffset::UTC);
+        assert_eq!(say(&[]), None);
+        assert_eq!(say(&[&a]).unwrap(), "There now: 22 B, changed 26 Dec 2026, 09:50.");
+        assert_eq!(
+            say(&[&b, &a]).unwrap(),
+            "There now: 2 files, 32 B. The newest was changed 26 Dec 2026, 09:50."
+        );
     }
 }

@@ -2,7 +2,7 @@
 
 use super::catalog::api;
 use super::deeds::Picked;
-use super::jobs::Verb;
+use super::jobs::{Verb, there_now};
 use super::reads;
 use super::transfers::Order;
 use super::upload::some_names;
@@ -22,7 +22,7 @@ use gpui_kit::{Context, Window};
 use std::sync::Arc;
 
 /// What comes back, and the live file that each one takes the place of.
-type Plan = Vec<(Object, Option<u64>)>;
+type Plan = Vec<(Object, Option<Object>)>;
 
 struct Found {
     at: At,
@@ -51,7 +51,7 @@ async fn plan(api: Arc<dyn StorageApi>, at: At, picked: Picked, bucket: Option<B
     let mut all = vec![];
     for o in picked.files {
         let live = match api.object(&at, &o.name, None).await {
-            Ok(live) => Some(live.generation),
+            Ok(live) => Some(live),
             Err(e) if e.kind == ErrorKind::NotFound => None,
             Err(e) => return Err(e),
         };
@@ -67,7 +67,7 @@ fn replaced(bucket: Option<&Bucket>) -> String {
     };
     match (b.versioning.enabled, b.soft_delete_policy.retention_duration_seconds) {
         (true, _) => "It becomes the live file. The one that is live now stays as an older version.".into(),
-        (false, 0) => "It takes the place of the live file, which can't come back after that.".into(),
+        (false, 0) => words::after_replace(Some(b), 1),
         (false, _) => format!(
             "It takes the place of the live file. {}",
             words::after_version_delete(b)
@@ -133,16 +133,30 @@ impl StorageView {
         } = found;
         let what = what.trim_end_matches('/').to_string();
         let names = some_names(plan.iter().map(|(o, _)| o.name.clone()));
+        let zone = ui::local_offset();
+        let production = AppState::settings(cx).is_production(&self.project);
+        let alone = plan.len() == 1 && !folder;
         let question = match &plan[..] {
-            [(o, live)] if !folder => Confirm::new(format!("Restore {}?", leaf(&o.name)), "Restore")
-                .text(format!(
-                    "The version from {} comes back.",
-                    written(o, ui::local_offset())
-                ))
-                .text(match live {
-                    Some(_) => replaced(bucket.as_ref()),
-                    None => "Nothing is replaced: there is no live file with this name.".into(),
-                }),
+            [(o, live)] if !folder => {
+                let name = leaf(&o.name);
+                let question = Confirm::new(format!("Restore {name}?"), "Restore")
+                    .text(format!("The version from {} comes back.", written(o, zone)));
+                let after = replaced(bucket.as_ref());
+                let question = match live {
+                    // As bad as replacing it with another file, so it asks the same.
+                    Some(_) if words::is_final(bucket.as_ref()) => {
+                        let question = question.danger().warning(after);
+                        if production {
+                            question.typed(name.to_string())
+                        } else {
+                            question
+                        }
+                    }
+                    Some(_) => question.text(after),
+                    None => question.text("Nothing is replaced: there is no live file with this name."),
+                };
+                there_now(live.iter(), zone).into_iter().fold(question, Confirm::text)
+            }
             _ => Confirm::new(
                 match folder {
                     true => format!("Restore the folder {what}?"),
@@ -165,7 +179,7 @@ impl StorageView {
                 .map(|(object, over)| Work::Restore {
                     at: at.clone(),
                     object: object.clone(),
-                    over: *over,
+                    over: over.as_ref().filter(|_| alone).map(|o| o.generation),
                 })
                 .collect();
             view.update(cx, |this, cx| {
@@ -183,7 +197,6 @@ impl StorageView {
             buckets: vec![bucket.into()],
             becomes: vec![],
             folder: None,
-            replace: false,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
         };
         self.transfers.update(cx, |t, cx| t.start(order, cx));

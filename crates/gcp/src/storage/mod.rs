@@ -29,6 +29,16 @@ pub struct At {
     pub pays: bool,
 }
 
+impl At {
+    /// Another bucket, asked for by the same project.
+    pub fn other(&self, bucket: &str) -> Self {
+        Self {
+            bucket: bucket.into(),
+            ..self.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Show {
     #[default]
@@ -66,9 +76,7 @@ pub struct Target {
     pub bucket: String,
     pub name: String,
     pub class: Option<String>,
-    /// Refuse when a file with this name exists.
-    pub only_new: bool,
-    /// Refuse when the live file is no longer this version.
+    /// The live file that it may take the place of. Refused when another one has the name.
     pub over: Option<u64>,
 }
 
@@ -109,14 +117,15 @@ pub trait StorageApi: Send + Sync {
 
     async fn rewrite(&self, at: &At, o: &Object, to: &Target, token: Option<&str>) -> Result<Rewrite, CloudError>;
 
-    /// The address that takes the parts of a new file.
+    /// The address that takes the parts of a new file. It is refused when another live file has the
+    /// name than `over`.
     async fn start_upload(
         &self,
         at: &At,
         name: &str,
         content_type: &str,
         size: u64,
-        only_new: bool,
+        over: Option<u64>,
     ) -> Result<String, CloudError>;
     async fn send_part(&self, session: &str, from: u64, total: u64, part: Bytes) -> Result<Sent, CloudError>;
     /// Asks how much has arrived.
@@ -371,13 +380,9 @@ impl StorageApi for RestStorage {
         };
         let mut r = Request::post(HOST, path, body)
             .query("sourceGeneration", o.generation.to_string())
+            .query("ifGenerationMatch", to.over.unwrap_or(0).to_string())
             .timeout(Duration::from_secs(120))
             .at(at);
-        if let Some(g) = to.over {
-            r = r.query("ifGenerationMatch", g.to_string());
-        } else if to.only_new {
-            r = r.query("ifGenerationMatch", "0");
-        }
         if let Some(t) = token {
             r = r.query("rewriteToken", t);
         }
@@ -400,9 +405,9 @@ impl StorageApi for RestStorage {
         name: &str,
         content_type: &str,
         size: u64,
-        only_new: bool,
+        over: Option<u64>,
     ) -> Result<String, CloudError> {
-        let mut r = Request::post(
+        let r = Request::post(
             HOST,
             format!("/upload/storage/v1/b/{}/o", encode(&at.bucket)),
             json!({"name": name, "contentType": content_type}),
@@ -412,10 +417,8 @@ impl StorageApi for RestStorage {
         .header("x-upload-content-length", size.to_string())
         // An unused session does nothing, so asking twice is safe.
         .repeatable()
-        .at(at);
-        if only_new {
-            r = r.query("ifGenerationMatch", "0");
-        }
+        .at(at)
+        .query("ifGenerationMatch", over.unwrap_or(0).to_string());
         let response = self.0.send(&r).await?;
         let address = response.headers().get("location").and_then(|v| v.to_str().ok());
         let address = address.ok_or_else(|| missing("upload address"))?.to_string();

@@ -480,11 +480,11 @@ fn upload(shelf: &Shelf, call: &Call, bucket: &str) -> Response {
             .or(call.query.get("name").map(String::as_str))
             .unwrap_or_default()
             .to_string();
-        let only_new = call.param("ifGenerationMatch") == "0";
+        let wanted = call.param("ifGenerationMatch").to_string();
         let Some(b) = store.buckets.get(bucket) else {
             return error(404, "notFound", "The specified bucket does not exist.");
         };
-        if only_new && b.live(&name).is_some() {
+        if !condition(b, &name, &wanted) {
             return precondition();
         }
         let id = format!("session-{}", store::next_generation());
@@ -497,7 +497,7 @@ fn upload(shelf: &Shelf, call: &Call, bucket: &str) -> Response {
                     .as_str()
                     .unwrap_or("application/octet-stream")
                     .into(),
-                only_new,
+                wanted,
                 have: vec![],
             },
         );
@@ -549,7 +549,7 @@ fn upload(shelf: &Shelf, call: &Call, bucket: &str) -> Response {
     }
     let s = store.sessions.remove(&id).unwrap();
     let b = store.buckets.get_mut(&s.bucket).unwrap();
-    if s.only_new && b.live(&s.name).is_some() {
+    if !condition(b, &s.name, &s.wanted) {
         return precondition();
     }
     let v = Version::new(&s.name, &s.kind, Arc::new(Blob::new(s.have)), 0.);

@@ -17,7 +17,7 @@ use crate::state::AppState;
 use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::{self, notice, states};
 use cloud_core::console;
-use cloud_core::storage::place::Place;
+use cloud_core::storage::place::{Place, leaf};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -329,6 +329,14 @@ impl StorageView {
             }
             FilesEvent::Do(deed) => self.do_it(*deed, window, cx),
             FilesEvent::ClearSearch => self.clear_search(window, cx),
+            FilesEvent::Missing(name) => {
+                let place = &self.spot(cx).place;
+                let folder = match leaf(&place.folder) {
+                    "" => &place.bucket,
+                    folder => folder,
+                };
+                notice::warn(format!("There is no {} in {folder}", leaf(name)), window, cx);
+            }
             FilesEvent::SearchDeeper => {
                 self.set_deep(true, window, cx);
                 self.focus_files(window, cx);
@@ -530,7 +538,7 @@ impl StorageView {
         }
         let view = cx.weak_entity();
         let bucket = object.bucket.clone();
-        let name = cloud_core::storage::place::leaf(&object.name).to_string();
+        let name = leaf(&object.name).to_string();
         let done = move |_: Subject, window: &mut Window, cx: &mut App| {
             notice::done(format!("Saved {name}"), window, cx);
             view.update(cx, |this, cx| {

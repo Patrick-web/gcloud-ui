@@ -41,6 +41,12 @@ pub trait Tool {
     fn running(&self, _cx: &App) -> Vec<String> {
         vec![]
     }
+    /// Work that goes on and changes something in the project, one line each.
+    fn changing(&self, _cx: &App) -> Vec<String> {
+        vec![]
+    }
+    /// Breaks that work off. What is done already stays done.
+    fn stop_changing(&self, _cx: &mut App) {}
     /// Gives up what is not saved and stops what runs, before the app quits.
     fn abandon(&self, cx: &mut App);
     /// Resources and actions for the palette.

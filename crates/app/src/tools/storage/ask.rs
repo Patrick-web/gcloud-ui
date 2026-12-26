@@ -8,10 +8,10 @@ use super::transfers::{Order, Transfers};
 use super::upload::some_names;
 use crate::state::AppState;
 use crate::ui;
-use cloud_core::CloudError;
 use cloud_core::format::count;
 use cloud_core::storage::place::{below, leaf, parent};
 use cloud_core::storage::{Bucket, CLASSES, Object, words};
+use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::StorageApi;
 use cloud_gcp::storage::jobs::{Meter, Work, everything};
 use cloud_gcp::storage::{At, Show, Target};
@@ -26,6 +26,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, rems,
 };
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
@@ -278,6 +279,10 @@ pub struct Ask {
     held: Option<String>,
     /// Of everything that was counted.
     size: u64,
+    /// Looks whether the bucket exists, before anything is started.
+    looking: Option<Task<()>>,
+    /// Buckets that were looked for, and whether they exist.
+    looked: HashMap<String, bool>,
     /// The answer was changed. Before that, nothing in it is a mistake.
     touched: bool,
     cancel_focus: FocusHandle,
@@ -378,6 +383,8 @@ impl Ask {
             held: None,
             size: 0,
             touched: false,
+            looking: None,
+            looked: HashMap::new(),
             cancel_focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
@@ -527,28 +534,66 @@ impl Ask {
         if objects.is_empty() {
             return Some(Err("There are no files in this selection.".into()));
         }
-        Some(aims(
-            self.kind,
-            objects,
-            &self.picked,
-            &self.base,
-            &self.target_value(cx),
-        ))
+        let to = self.target_value(cx);
+        let missing = self.bucket_in(&to).filter(|b| self.looked.get(b) == Some(&false));
+        if let Some(bucket) = missing {
+            return Some(Err(format!("There is no bucket named {bucket}.")));
+        }
+        Some(aims(self.kind, objects, &self.picked, &self.base, &to))
+    }
+
+    fn bucket_in(&self, to: &str) -> Option<String> {
+        matches!(self.kind, Kind::Copy | Kind::Move)
+            .then(|| parse_target(to).ok())
+            .flatten()
+            .map(|(bucket, _)| bucket)
+    }
+
+    /// True when the bucket has to be looked for first. Then it goes on by itself.
+    fn look_for_bucket(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let to = self.target_value(cx);
+        let Some(bucket) = self
+            .bucket_in(&to)
+            .filter(|b| *b != self.at.bucket && !self.bucket_names.contains(b) && !self.looked.contains_key(b))
+        else {
+            return false;
+        };
+        let (api, at) = (self.api.clone(), self.at.other(&bucket));
+        let call = AppState::cloud(cx).runtime.run(async move { api.bucket(&at).await });
+        self.looking = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = call.await;
+            this.update_in(cx, |this, window, cx| {
+                this.looking = None;
+                // Any other answer is no proof: then the files say what is wrong.
+                let exists = !result.is_err_and(|e| e.kind == ErrorKind::NotFound);
+                this.looked.insert(bucket, exists);
+                this.check(cx);
+                if this.target_value(cx) == to {
+                    this.submit(window, cx);
+                }
+            })
+            .ok();
+        }));
+        cx.notify();
+        true
     }
 
     fn can_submit(&self, cx: &App) -> bool {
-        matches!(self.says, Some(Ok(_))) && self.typed_ok(cx)
+        matches!(self.says, Some(Ok(_))) && self.typed_ok(cx) && self.looking.is_none()
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.typed_ok(cx) {
+        if !self.typed_ok(cx) || self.looking.is_some() {
             return;
         }
         let Some(Ok(planned)) = self.plan(cx) else {
             return;
         };
+        if self.look_for_bucket(window, cx) {
+            return;
+        }
         let mut buckets = vec![self.at.bucket.clone()];
-        let (work, replace) = match self.kind {
+        let work: Vec<Work> = match self.kind {
             Kind::Copy | Kind::Move | Kind::Rename => {
                 let and_remove = matches!(self.kind, Kind::Move | Kind::Rename);
                 let mut out = Vec::with_capacity(planned.len());
@@ -563,27 +608,23 @@ impl Ask {
                             bucket: aim.bucket,
                             name: aim.name,
                             class: None,
-                            only_new: true,
                             over: None,
                         },
                         and_remove,
                     });
                 }
-                (out, false)
+                out
             }
-            Kind::Delete => {
-                let out = planned
-                    .into_iter()
-                    .map(|aim| Work::Delete {
-                        at: self.at.clone(),
-                        object: aim.object,
-                    })
-                    .collect();
-                (out, false)
-            }
+            Kind::Delete => planned
+                .into_iter()
+                .map(|aim| Work::Delete {
+                    at: self.at.clone(),
+                    object: aim.object,
+                })
+                .collect(),
             Kind::Class => {
                 let class = self.class.clone();
-                let out = planned
+                planned
                     .into_iter()
                     .map(|aim| {
                         let generation = aim.object.generation;
@@ -594,14 +635,12 @@ impl Ask {
                                 bucket: aim.bucket,
                                 name: aim.name,
                                 class: Some(class.clone()),
-                                only_new: false,
                                 over: Some(generation),
                             },
                             and_remove: false,
                         }
                     })
-                    .collect();
-                (out, true)
+                    .collect()
             }
         };
         let what = self.what.trim_end_matches('/');
@@ -614,7 +653,6 @@ impl Ask {
             buckets,
             becomes: self.renamed(cx),
             folder: None,
-            replace,
             prepare: Box::new(move |_| Box::pin(async move { Ok(work) })),
         };
         let transfers = self.transfers.clone();

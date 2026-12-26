@@ -81,6 +81,7 @@ impl Setup {
             from,
             size: content.len() as u64,
             name: name.into(),
+            over: None,
         }
     }
 
@@ -327,8 +328,78 @@ fn an_upload_never_replaces_unless_it_is_told_to() {
     let report = s.run(vec![s.upload(b"new", MEDIA, "robots.txt")], false);
     assert_eq!((report.done, report.existing.len()), (0, 1));
     assert_eq!(s.fake.content(MEDIA, "robots.txt"), before);
-    assert_eq!(s.run(vec![s.upload(b"new", MEDIA, "robots.txt")], true).done, 1);
+    // Told to replace what was found, it does. A file that came meanwhile stays, and is shown.
+    let told = |r: Report| r.existing.into_iter().map(|e| e.replacing()).collect::<Vec<_>>();
+    let work = told(report);
+    s.fake.put(MEDIA, "robots.txt", "text/plain", "written by a colleague");
+    let report = s.run(work, true);
+    assert_eq!((report.done, report.existing.len()), (0, 1));
+    assert!(report.existing[0].changed);
+    assert_eq!(report.existing[0].there.as_ref().unwrap().size, 22);
+    assert_eq!(s.fake.content(MEDIA, "robots.txt").unwrap(), b"written by a colleague");
+    assert_eq!(s.run(told(report), false).done, 1);
     assert_eq!(s.fake.content(MEDIA, "robots.txt").unwrap(), b"new");
+}
+
+#[test]
+fn a_copy_replaces_only_the_file_that_was_found() {
+    let s = setup();
+    let o = s.object(MEDIA, "robots.txt");
+    let report = s.run(vec![copy(o, MEDIA, INVOICES, "readme.txt", false)], false);
+    assert_eq!(report.done, 1);
+    let o = s.object(MEDIA, "index.html");
+    let mut report = s.run(vec![copy(o, MEDIA, INVOICES, "readme.txt", false)], false);
+    s.fake.put(INVOICES, "readme.txt", "text/plain", "newer");
+    report = s.run(vec![report.existing.remove(0).replacing()], false);
+    assert!(report.existing[0].changed && report.done == 0);
+    assert_eq!(s.fake.content(INVOICES, "readme.txt").unwrap(), b"newer");
+    // Somebody deleted it: then nothing is in the way.
+    s.fake.fault(Fault::new("rewriteTo", FaultKind::DropAfter).times(1));
+    report = s.run(vec![report.existing.remove(0).replacing()], false);
+    assert_eq!(report.done, 1, "a lost answer is no conflict: {report:?}");
+}
+
+#[test]
+fn what_is_missing_is_named() {
+    let s = setup();
+    let o = s.object(MEDIA, "robots.txt");
+    let why = |r: Report| r.failed[0].1.detail.clone();
+    let lost = s.run(vec![copy(o.clone(), MEDIA, "no-such-bucket", "a", true)], false);
+    assert_eq!(why(lost), "There is no bucket named no-such-bucket.");
+    // In a bucket without versions, the old content is gone.
+    s.fake.put(LAKE, "a.txt", "text/plain", "one");
+    let old = s.object(LAKE, "a.txt");
+    s.fake.put(LAKE, "a.txt", "text/plain", "two");
+    let changed = s.run(vec![copy(old.clone(), LAKE, MEDIA, "a.txt", true)], false);
+    assert!(why(changed).starts_with("It changed after it was counted"));
+    let now = s.object(LAKE, "a.txt");
+    assert_eq!(
+        s.run(
+            vec![Work::Delete {
+                at: at(LAKE),
+                object: now.clone()
+            }],
+            false
+        )
+        .done,
+        1
+    );
+    let gone = s.run(vec![copy(now, LAKE, MEDIA, "a.txt", true)], false);
+    assert!(why(gone).starts_with("It is no longer there"));
+}
+
+#[test]
+fn a_move_that_stops_half_way_only_has_the_old_file_left_to_remove() {
+    let s = setup();
+    let o = s.object(MEDIA, "robots.txt");
+    s.fake.fault(Fault::new("DELETE", FaultKind::Forbidden).times(1));
+    let mut report = s.run(vec![copy(o, MEDIA, INVOICES, "robots.txt", true)], false);
+    let (left, e) = report.failed.remove(0);
+    assert!(matches!(e.kind, ErrorKind::PermissionDenied { .. }));
+    assert!(matches!(left, Work::Delete { .. }));
+    assert!(s.fake.content(INVOICES, "robots.txt").is_some());
+    assert_eq!(s.run(vec![left], false).done, 1);
+    assert!(s.fake.content(MEDIA, "robots.txt").is_none());
 }
 
 #[test]
@@ -480,7 +551,6 @@ fn metadata_that_changed_meanwhile_is_not_overwritten() {
         bucket: MEDIA.into(),
         name: "robots.txt".into(),
         class: Some("NEARLINE".into()),
-        only_new: false,
         over: Some(gone.generation),
     };
     s.wait(s.api().rewrite(&at(MEDIA), &gone, &to, None)).unwrap();
