@@ -652,6 +652,62 @@
       "test:the_name_of_the_bucket_leads_to_its_top_folder",
       "screen:docs/screens/foundation/path-bucket-light-1440.png"
      ]
+    },
+    {
+     "id": "F071",
+     "text": "In the palette, \"Open a table…\" opens a page with every table of the open database and nothing else",
+     "passes": true,
+     "evidence": [
+      "test:a_page_of_the_palette_lists_only_tables",
+      "screen:docs/screens/foundation/palette-tables-light-1440.png"
+     ]
+    },
+    {
+     "id": "F072",
+     "text": "\"Choose a database…\", \"Open another bucket…\" and \"Switch project…\" open a page of databases, buckets and projects",
+     "passes": true,
+     "evidence": [
+      "test:a_page_of_the_palette_lists_only_databases",
+      "test:a_page_of_the_palette_lists_every_bucket",
+      "test:a_project_is_opened_from_its_page_in_the_palette",
+      "screen:docs/screens/foundation/palette-projects-light-1440.png"
+     ]
+    },
+    {
+     "id": "F073",
+     "text": "Escape in the palette goes one step back at a time: the typed text, then the page, then the palette",
+     "passes": true,
+     "evidence": [
+      "test:escape_leaves_a_page_of_the_palette_one_step_at_a_time",
+      "screen:docs/screens/foundation/palette-tables-dark-1000.png"
+     ]
+    },
+    {
+     "id": "F074",
+     "text": "Backspace in an empty search leaves a page of the palette, and what was typed before is back",
+     "passes": true,
+     "evidence": [
+      "test:backspace_on_an_empty_search_leaves_the_page",
+      "screen:docs/screens/foundation/palette-first-light-1440.png"
+     ]
+    },
+    {
+     "id": "F075",
+     "text": "The first page of the palette still finds a table by its name",
+     "passes": true,
+     "evidence": [
+      "test:the_palette_opens_tables_databases_tabs_and_saved_queries",
+      "screen:docs/screens/foundation/palette-first-dark-1000.png"
+     ]
+    },
+    {
+     "id": "F076",
+     "text": "A page of the palette only says what is missing on that page, and has its own words when nothing matches",
+     "passes": true,
+     "evidence": [
+      "test:a_page_says_only_what_is_missing_on_it",
+      "screen:docs/screens/foundation/palette-page-empty-light-1440.png"
+     ]
     }
    ]
   },

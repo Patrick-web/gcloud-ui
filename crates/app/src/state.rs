@@ -210,7 +210,27 @@ pub struct PaletteEntry {
     pub production: bool,
     /// The shortcut that does the same, such as `cmd-r`.
     pub keys: Option<&'static str>,
-    pub run: PaletteAction,
+    /// The page that lists it, besides the first one.
+    pub page: Option<&'static PalettePage>,
+    pub leads: Leads,
+}
+
+/// What Enter does on a line of the palette.
+#[derive(Clone)]
+pub enum Leads {
+    Run(PaletteAction),
+    /// To the lines of one kind, in the palette itself.
+    Page(&'static PalettePage),
+}
+
+/// Lines of one kind, on a page of their own.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PalettePage {
+    pub name: &'static str,
+    pub find: &'static str,
+    pub no_match: &'static str,
+    /// Said when there is nothing of this kind at all.
+    pub none: &'static str,
 }
 
 pub type PaletteAction = Rc<dyn Fn(&mut gpui_kit::Window, &mut App)>;

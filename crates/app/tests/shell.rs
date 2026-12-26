@@ -217,6 +217,120 @@ fn the_palette_finds_tools_projects_and_actions(cx: &mut TestAppContext) {
     assert_eq!(ui.project().as_deref(), Some(STAGING));
 }
 
+/// The palette, on its page of projects, opened from the words "switch".
+fn projects_page(cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = Ui::open(PROD, cx);
+    ui.until_text("Commerce main, instance");
+    ui.press("cmd-k");
+    ui.input("switch");
+    ui.press("down");
+    ui.press("up");
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.find("page-back").is_some(), "the page is open");
+    ui
+}
+
+#[gpui_kit::test]
+fn escape_leaves_a_page_of_the_palette_one_step_at_a_time(cx: &mut TestAppContext) {
+    let mut ui = projects_page(cx);
+    let everything = |ui: &mut Ui| ui.labels_of(Role::ListBoxOption).iter().any(|o| o == "Switch project…");
+    // The page behind the palette has lines of its own.
+    let projects = |ui: &mut Ui| {
+        let all = ui.labels_of(Role::ListBoxOption);
+        all.iter().filter(|o| o.contains("atlas-services-")).count()
+    };
+    assert!(!everything(&mut ui), "only projects");
+    assert!(projects(&mut ui) > 1);
+    ui.input("zeppelin");
+    ui.until_text("No project matches");
+    assert_eq!(projects(&mut ui), 0);
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("page-back").is_some(), "the text went, the page stays");
+    assert!(projects(&mut ui) > 1);
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("page-back").is_none(), "the page went");
+    assert!(everything(&mut ui), "what was typed before is back");
+    assert!(
+        ui.with(|w, _| w
+            .find_all_by_role(Role::TextInput)
+            .iter()
+            .any(|e| e.value() == Some("switch"))),
+        "and stands in the field"
+    );
+    ui.press("escape");
+    ui.settle();
+    assert!(everything(&mut ui), "the text went");
+    ui.press("escape");
+    ui.settle();
+    assert!(!everything(&mut ui), "the palette went");
+}
+
+#[gpui_kit::test]
+fn backspace_on_an_empty_search_leaves_the_page(cx: &mut TestAppContext) {
+    let mut ui = projects_page(cx);
+    ui.input("s");
+    ui.press("backspace");
+    ui.settle();
+    assert!(ui.find("page-back").is_some(), "it took the letter");
+    ui.press("backspace");
+    ui.settle();
+    assert!(ui.find("page-back").is_none());
+    // On the line it came from, also when that isn't the first one, so Enter goes there again.
+    ui.press("backspace");
+    for _ in 0..6 {
+        ui.press("backspace");
+    }
+    ui.settle();
+    ui.press("down");
+    ui.press("enter");
+    ui.settle();
+    let page = ui.find("page-name").expect("a page").label().map(str::to_string);
+    assert_ne!(page.as_deref(), Some("Projects"), "another line than the first");
+    ui.click("page-back");
+    ui.settle();
+    assert!(ui.find("page-back").is_none());
+    ui.press("enter");
+    ui.settle();
+    let again = ui.find("page-name").expect("a page").label().map(str::to_string);
+    assert_eq!(again, page);
+}
+
+#[gpui_kit::test]
+fn a_page_says_only_what_is_missing_on_it(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("storage/v1/b", FaultKind::Slow(20_000)));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until_text("Commerce main, instance");
+    ui.press("cmd-k");
+    ui.until_text("Buckets are still loading.");
+    ui.input("switch");
+    ui.press("enter");
+    ui.settle();
+    assert!(!ui.shows("Buckets are still loading."), "not among the projects");
+    ui.press("backspace");
+    ui.settle();
+    assert!(ui.shows("Buckets are still loading."));
+    ui.press("escape");
+    ui.input("open another");
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.shows("Buckets are still loading."), "here it matters");
+}
+
+#[gpui_kit::test]
+fn a_project_is_opened_from_its_page_in_the_palette(cx: &mut TestAppContext) {
+    let mut ui = projects_page(cx);
+    ui.input("zeppelin");
+    ui.until_text("No project matches");
+    ui.press("escape");
+    ui.input("northwind stag");
+    ui.press("enter");
+    assert_eq!(ui.project().as_deref(), Some(STAGING));
+}
+
 #[gpui_kit::test]
 fn escape_gives_the_keyboard_back(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);

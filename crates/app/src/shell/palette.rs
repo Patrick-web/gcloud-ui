@@ -1,21 +1,25 @@
 //! Cmd+K: everything by name.
 
-use super::commands::ACTIONS;
+use super::commands::{ACTIONS, GO_TO, PROJECTS};
 use super::switcher::projects_note;
 use super::view::Shell;
-use crate::state::PaletteEntry;
+use crate::state::{Leads, PaletteEntry, PalettePage};
 use crate::tools::TOOLS;
 use crate::ui::controls;
 use crate::ui::dialog::Frame as _;
-use crate::ui::search_list::SearchList;
+use crate::ui::search_list::{SearchList, page_head};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::fuzzy;
+use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::command::{CommandGroup, CommandItem};
+use gpui_kit::component::input::Backspace;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Entity, Keystroke, Role, Subscription, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, Entity, Keystroke, Role, SharedString, Subscription, TestSupportExt as _, Window, div,
+};
 use std::collections::HashMap;
 
 /// More rows than this are slower to read than another letter is to type.
@@ -24,10 +28,22 @@ const LIMIT: usize = 60;
 /// The rows of each tool before anything is typed.
 const AT_FIRST: usize = 12;
 
+/// A page with the lines of one kind.
+struct Page {
+    of: &'static PalettePage,
+    /// What was typed on the first page, and the line that led here.
+    from: (String, SharedString),
+}
+
+fn key(group: &str, e: &PaletteEntry) -> SharedString {
+    format!("{group}: {}, {}", e.label, e.detail).into()
+}
+
 pub struct Palette {
     list: SearchList<PaletteEntry>,
     shell: Entity<Shell>,
     query: String,
+    page: Option<Page>,
     /// The tools were asked to load what they offer.
     fed: bool,
     changes: Vec<Subscription>,
@@ -42,6 +58,7 @@ impl Palette {
         let mut this = Self {
             list: SearchList::new(window, cx),
             query: String::new(),
+            page: None,
             fed: false,
             changes,
             shell,
@@ -83,18 +100,69 @@ impl Palette {
         let Some(entry) = self.list.at(index) else {
             return;
         };
+        let run = match entry.leads {
+            Leads::Run(run) => run,
+            Leads::Page(of) => {
+                let from = (std::mem::take(&mut self.query), key(GO_TO, &entry));
+                self.page = Some(Page { of, from });
+                self.list.turn("", None, window, cx);
+                return cx.notify();
+            }
+        };
         window.close_dialog(cx);
         // After the dialog gave the focus back, so the command reaches the view below.
         // The palette itself is gone by then, so the window does the waiting.
-        window.defer(cx, move |window, cx| (entry.run)(window, cx));
+        window.defer(cx, move |window, cx| run(window, cx));
+    }
+
+    /// One step back, from a page to where it was opened. False on the first page.
+    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(page) = self.page.take() else {
+            return false;
+        };
+        let (query, line) = page.from;
+        self.list.turn(&query, Some(line), window, cx);
+        self.query = query;
+        cx.notify();
+        true
+    }
+
+    /// Escape and Backspace leave a page when there is nothing more to clear.
+    fn on_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.list.typed(cx).is_empty() && self.back(window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    /// The lines of the page, all of them: it is there to look through.
+    fn on_page(&self, page: &PalettePage, cx: &App) -> Vec<(&'static str, Vec<PaletteEntry>)> {
+        let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
+        entries.retain(|(_, e)| e.page == Some(page));
+        let best = fuzzy::rank(&entries, &self.query, usize::MAX, |(_, e)| {
+            format!("{} {}", e.label, e.detail)
+        });
+        let found: Vec<_> = best.into_iter().map(|(_, e)| e.clone()).collect();
+        match found.is_empty() {
+            true => vec![],
+            false => vec![(page.name, found)],
+        }
     }
 
     /// Groups in the order of their best match.
     fn arrange(&self, cx: &App) -> Vec<(&'static str, Vec<PaletteEntry>)> {
+        if let Some(page) = &self.page {
+            return self.on_page(page.of, cx);
+        }
         if let Some((group, entry)) = self.shell.read(cx).palette_address(&self.shell, &self.query) {
             return vec![(group, vec![entry])];
         }
         let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
+        for (group, _) in entries.iter_mut().filter(|(_, e)| matches!(e.leads, Leads::Page(_))) {
+            *group = GO_TO;
+        }
+        // The ways to a page come first, but not before what has to be done, such as signing in.
+        let urgent = entries.iter().take_while(|(group, _)| *group == ACTIONS).count();
+        entries[urgent..].sort_by_key(|(group, _)| *group != GO_TO);
         if self.query.trim().is_empty() {
             // Hundreds of tables would hide everything after them.
             let mut seen = HashMap::new();
@@ -106,7 +174,7 @@ impl Palette {
         }
         let best = fuzzy::rank(&entries, &self.query, LIMIT, |(group, e)| match *group {
             // Otherwise a search for a project would offer to change it before offering to open it.
-            ACTIONS => e.label.to_string(),
+            ACTIONS | GO_TO => e.label.to_string(),
             _ => format!("{} {}", e.label, e.detail),
         });
         let mut groups: Vec<(&'static str, Vec<PaletteEntry>)> = vec![];
@@ -120,22 +188,45 @@ impl Palette {
         let query = self.query.trim().to_lowercase();
         let named =
             |(_, list): &(&str, Vec<PaletteEntry>)| list.iter().any(|e| e.label.to_lowercase().starts_with(&query));
-        if let Some(at) = groups.iter().position(|g| g.0 == ACTIONS)
-            && !query.is_empty()
-            && !named(&groups[at])
-        {
-            let actions = groups.remove(at);
-            groups.push(actions);
+        for name in [GO_TO, ACTIONS] {
+            if let Some(at) = groups.iter().position(|g| g.0 == name)
+                && !query.is_empty()
+                && !named(&groups[at])
+            {
+                let group = groups.remove(at);
+                groups.push(group);
+            }
         }
         groups
+    }
+}
+
+impl Palette {
+    /// Why something may be missing here.
+    fn gaps(&self, cx: &App) -> Vec<String> {
+        let shell = self.shell.read(cx);
+        // A page misses only what its own tool did not load.
+        let of = self.page.as_ref().map(|page| {
+            let entries = shell.palette_entries(&self.shell, cx);
+            let to = |e: &PaletteEntry| matches!(e.leads, Leads::Page(to) if to == page.of);
+            entries.iter().find(|(_, e)| to(e)).map(|(tool, _)| *tool)
+        });
+        let gaps = shell.palette_gaps(cx).into_iter();
+        gaps.filter(|(tool, _)| of.is_none_or(|of| of == Some(*tool)))
+            .map(|(_, gap)| gap)
+            .collect()
     }
 }
 
 impl Render for Palette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let groups = self.arrange(cx);
-        let mut notes: Vec<AnyElement> = projects_note(&self.shell, cx).into_iter().collect();
-        for (i, gap) in self.shell.read(cx).palette_gaps(cx).into_iter().enumerate() {
+        let page = self.page.as_ref().map(|p| p.of);
+        let mut notes: Vec<AnyElement> = vec![];
+        if page.is_none_or(|p| *p == PROJECTS) {
+            notes.extend(projects_note(&self.shell, cx));
+        }
+        for (i, gap) in self.gaps(cx).into_iter().enumerate() {
             let theme = cx.theme();
             notes.push(
                 div()
@@ -154,7 +245,6 @@ impl Render for Palette {
             );
         }
         let incomplete = !notes.is_empty();
-        let key = |group: &str, e: &PaletteEntry| format!("{group}: {}, {}", e.label, e.detail).into();
         let rows = groups.iter().map(|(group, entries)| {
             let entries = entries.iter().map(|e| (key(group, e), e.clone()));
             entries.collect()
@@ -171,25 +261,40 @@ impl Render for Palette {
                 .ok();
             }
         };
-        let words = "Find a table, bucket, project or action";
+        let (words, name) = match page {
+            Some(p) => (p.find, p.find),
+            None => ("Find a table, bucket, project or action", "Find anything"),
+        };
+        let nothing_typed = self.query.trim().is_empty();
         let mut command = self
             .list
-            .command(words, "Find anything", false, cx)
-            .max_h(ui::list_height(27.5, incomplete, window))
-            .empty(move |_, _, cx| match incomplete {
-                true => states::empty(
+            .command(words, name, false, cx)
+            .max_h(ui::list_height(27.5, incomplete || page.is_some(), window))
+            .empty(move |_, _, cx| match (incomplete, page) {
+                (true, _) => states::empty(
                     "Nothing matches yet",
                     "Not everything is here yet, so this may be incomplete.",
                     cx,
                 ),
-                false => states::empty("Nothing matches", "Try fewer letters.", cx),
+                (false, None) => states::empty("Nothing matches", "Try fewer letters.", cx),
+                (false, Some(p)) if nothing_typed => states::empty(p.none, "Press Backspace to look everywhere.", cx),
+                (false, Some(p)) => states::empty(
+                    p.no_match,
+                    "Try fewer letters, or press Escape twice to look everywhere.",
+                    cx,
+                ),
             })
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {
                 view.update(cx, |this, cx| this.run(index, window, cx)).ok();
             });
         for (name, entries) in groups {
-            command = command.group(CommandGroup::new().label(name).items(entries.into_iter().map(|e| {
+            let group = match page {
+                None => CommandGroup::new().label(name),
+                // Its name stands above the search.
+                Some(_) => CommandGroup::new(),
+            };
+            command = command.group(group.items(entries.into_iter().map(|e| {
                 CommandItem::new().label(described(&e)).child(move |_, cx| {
                     h_flex()
                         .w_full()
@@ -209,7 +314,22 @@ impl Render for Palette {
                 })
             })));
         }
-        v_flex().w_full().children(notes).child(self.list.frame(command))
+        let head = page.map(|p| {
+            let back = ui::handler(cx, |this: &mut Self, window, cx| {
+                this.back(window, cx);
+            });
+            page_head(p.name, back, cx)
+        });
+        v_flex()
+            .w_full()
+            // The ground of the list, so that the heading above it doesn't look like another piece.
+            .bg(cx.theme().popover)
+            .rounded(cx.theme().radius_lg)
+            .capture_action(cx.listener(|this, _: &Cancel, window, cx| this.on_leave(window, cx)))
+            .capture_action(cx.listener(|this, _: &Backspace, window, cx| this.on_leave(window, cx)))
+            .children(head)
+            .children(notes)
+            .child(self.list.frame(command))
     }
 }
 

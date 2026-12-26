@@ -4,7 +4,7 @@ use super::actions::*;
 use super::settings_view::set_appearance;
 use super::state::Screen;
 use super::view::Shell;
-use crate::state::{AppState, PaletteEntry};
+use crate::state::{AppState, Leads, PaletteEntry, PalettePage};
 use crate::tools::{TOOLS, Tool};
 use cloud_core::settings::Appearance;
 use cloud_core::{CloudError, ErrorKind};
@@ -14,6 +14,16 @@ use std::rc::Rc;
 
 /// The palette group of the shell's own commands.
 pub(super) const ACTIONS: &str = "Actions";
+
+/// The palette group of the lines that open a page of the palette.
+pub(super) const GO_TO: &str = "Go to";
+
+pub(super) const PROJECTS: PalettePage = PalettePage {
+    name: "Projects",
+    find: "Find a project",
+    no_match: "No project matches",
+    none: "No projects",
+};
 
 /// The shortcuts of the tools, in the order of the rail.
 const TOOL_KEYS: &[&str] = &[
@@ -33,7 +43,8 @@ fn direct(
         icon,
         production: false,
         keys,
-        run: Rc::new(run),
+        page: None,
+        leads: Leads::Run(Rc::new(run)),
     };
     (ACTIONS, entry)
 }
@@ -57,15 +68,18 @@ fn looks() -> Vec<(&'static str, PaletteEntry)> {
 
 /// Brings the tool to the front first.
 fn in_tool(shell: &Entity<Shell>, index: usize, mut entry: PaletteEntry) -> (&'static str, PaletteEntry) {
-    let (shell, run) = (shell.clone(), entry.run.clone());
-    entry.run = Rc::new(move |window, cx| {
+    let Leads::Run(run) = entry.leads.clone() else {
+        return (TOOLS[index].name, entry);
+    };
+    let shell = shell.clone();
+    entry.leads = Leads::Run(Rc::new(move |window, cx| {
         shell.update(cx, |s, cx| {
             if s.state.tool != index || s.page_name().is_some() {
                 s.select_tool(index, window, cx)
             }
         });
         run(window, cx);
-    });
+    }));
     (TOOLS[index].name, entry)
 }
 
@@ -106,10 +120,10 @@ impl Shell {
         out
     }
 
-    pub(super) fn palette_gaps(&self, cx: &App) -> Vec<String> {
-        self.open_tools()
-            .iter()
-            .filter_map(|(_, t)| t.palette_gap(cx))
+    /// What may be missing, with the tool that misses it.
+    pub(super) fn palette_gaps(&self, cx: &App) -> Vec<(&'static str, String)> {
+        let open = self.open_tools().into_iter();
+        open.filter_map(|(i, t)| Some((TOOLS[i].name, t.palette_gap(cx)?)))
             .collect()
     }
 
@@ -133,7 +147,10 @@ impl Shell {
                     icon,
                     production: false,
                     keys,
-                    run: Rc::new(move |window, cx| window.dispatch_action(action.boxed_clone(), cx)),
+                    page: None,
+                    leads: Leads::Run(Rc::new(move |window, cx| {
+                        window.dispatch_action(action.boxed_clone(), cx)
+                    })),
                 },
             )
         };
@@ -276,12 +293,17 @@ impl Shell {
             IconName::RotateCw,
             Box::new(Refresh),
         ));
-        out.push(command(
-            "Switch project…",
-            "",
-            Some("cmd-p"),
-            IconName::FolderKanban,
-            Box::new(SwitchProject),
+        out.push((
+            GO_TO,
+            PaletteEntry {
+                label: "Switch project…".into(),
+                detail: "".into(),
+                icon: IconName::FolderKanban,
+                production: false,
+                keys: Some("cmd-p"),
+                page: None,
+                leads: Leads::Page(&PROJECTS),
+            },
         ));
         out.push(settings);
         out.push(shortcuts);
@@ -299,7 +321,10 @@ impl Shell {
                     icon: IconName::FolderKanban,
                     production,
                     keys: None,
-                    run: Rc::new(move |window, cx| shell.update(cx, |s, cx| s.open_project(&id, window, cx))),
+                    page: Some(&PROJECTS),
+                    leads: Leads::Run(Rc::new(move |window, cx| {
+                        shell.update(cx, |s, cx| s.open_project(&id, window, cx))
+                    })),
                 },
             ));
         }

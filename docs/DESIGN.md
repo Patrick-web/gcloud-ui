@@ -16,6 +16,7 @@ Sources: the live dashboard, tried out on 26 December 2026 (query editor, storag
 |---|---|
 | Top bar, left | Project / instance / database, or Project / Buckets / bucket. Every part is two buttons: its name goes there, and the arrows beside it open a searchable list of the others. The production mark stands beside the project |
 | Top bar, right | Read-only switch, search (Cmd+K), account |
+| Palette (Cmd+K) | One search over everything. A line that ends in "…" and names a kind of thing opens a page with only those: its name and a back arrow stand above the search. Escape goes back one step at a time |
 | Rail | One icon per tool. It widens over the page on hover, with names and shortcuts. Settings at the bottom |
 | Side column | What is inside the tool, in groups with a small heading. Spanner: Tables, Views, Queries, Manage. Storage has none |
 | Tabs | Open tables and queries together |

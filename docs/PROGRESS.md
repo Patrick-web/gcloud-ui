@@ -21,7 +21,8 @@
    - Done: the messages in the corner form a deck.
    - Done: Restore after deleting files, in the strip and in the message.
    - Done: every part in the header is a name that goes there and a button that switches.
-   - Next: second pages in the command palette; a picture of the schema.
+   - Done: second pages in the command palette, for tables, databases, buckets and projects.
+   - Next: a picture of the schema.
 7. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
@@ -94,6 +95,8 @@
 58. A click on the name of the project goes to where the open tool starts: all databases, or all buckets. The open tabs stay as they are, and Enter in the list of databases leads back to the open one.
 59. The arrows beside an instance list only instances. The page of another instance shows no database in the path, because the open one is not in it.
 60. "Buckets" in the path has no arrows, since there is only one list of buckets.
+61. The palette has four pages: tables, databases, buckets and projects. A page lists everything of its kind, and the first page still finds a table by its name, as before.
+62. Cmd+O and Cmd+P keep their own lists. The palette does not replace them.
 
 ## Open problems
 

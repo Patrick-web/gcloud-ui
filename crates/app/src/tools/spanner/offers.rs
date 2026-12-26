@@ -6,13 +6,27 @@ use super::picker::Picked;
 use super::saved;
 use super::state::{Doc, MANAGE};
 use super::view::{Page, SpannerView};
-use crate::state::{AppState, PaletteEntry};
+use crate::state::{AppState, Leads, PaletteEntry, PalettePage};
 use cloud_core::Remote;
 use cloud_core::format::short_name;
 use cloud_core::spanner::schema::TableKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::{Action, App, Context, Entity, Focusable as _, SharedString, Window};
 use std::rc::Rc;
+
+const TABLES: PalettePage = PalettePage {
+    name: "Tables",
+    find: "Find a table",
+    no_match: "No table matches",
+    none: "No tables",
+};
+
+const DATABASES: PalettePage = PalettePage {
+    name: "Databases",
+    find: "Find a database",
+    no_match: "No database matches",
+    none: "No databases",
+};
 
 /// The offers of one view.
 struct Offers<'a> {
@@ -28,7 +42,7 @@ impl Offers<'_> {
         icon: IconName,
         keys: Option<&'static str>,
         run: impl Fn(&mut SpannerView, &mut Window, &mut Context<SpannerView>) + 'static,
-    ) {
+    ) -> &mut PaletteEntry {
         let view = self.view.clone();
         self.list.push(PaletteEntry {
             label: label.into(),
@@ -36,7 +50,29 @@ impl Offers<'_> {
             icon,
             production: false,
             keys,
-            run: Rc::new(move |window, cx| view.update(cx, |v, cx| run(v, window, cx))),
+            page: None,
+            leads: Leads::Run(Rc::new(move |window, cx| view.update(cx, |v, cx| run(v, window, cx)))),
+        });
+        self.list.last_mut().expect("just added")
+    }
+
+    /// A line that opens a page of the palette.
+    fn page(
+        &mut self,
+        label: &'static str,
+        detail: String,
+        icon: IconName,
+        keys: Option<&'static str>,
+        to: &'static PalettePage,
+    ) {
+        self.list.push(PaletteEntry {
+            label: label.into(),
+            detail: detail.into(),
+            icon,
+            production: false,
+            keys,
+            page: None,
+            leads: Leads::Page(to),
         });
     }
 
@@ -60,6 +96,17 @@ impl Offers<'_> {
 impl SpannerView {
     pub fn palette(&self, view: &Entity<Self>, cx: &App) -> Vec<PaletteEntry> {
         let mut out = Offers { view, list: vec![] };
+        if let Some(d) = &self.memory.database {
+            let place = format!("In {}", short_name(d));
+            out.page("Open a table…", place, IconName::Table2, None, &TABLES);
+        }
+        out.page(
+            "Choose a database…",
+            String::new(),
+            IconName::Database,
+            Some("cmd-o"),
+            &DATABASES,
+        );
         self.offer_tabs(&mut out);
         self.offer_commands(&mut out, cx);
         self.offer_databases(&mut out, cx);
@@ -187,13 +234,6 @@ impl SpannerView {
                     |v, window, cx| v.reopen(window, cx),
                 );
             }
-            out.add(
-                "Choose a database…",
-                "",
-                IconName::Database,
-                Some("cmd-o"),
-                |v, window, cx| v.pick_database(window, cx),
-            );
             for (label, panel, icon, keys) in [
                 ("Find a table", Panel::Tables, IconName::Search, "cmd-f"),
                 ("Queries that ran", Panel::History, IconName::ListClock, "cmd-y"),
@@ -244,7 +284,8 @@ impl SpannerView {
                         IconName::ExternalLink,
                         None,
                         move |_, _, cx| cx.open_url(&url),
-                    );
+                    )
+                    .page = Some(&DATABASES);
                     continue;
                 }
                 out.add(
@@ -253,7 +294,8 @@ impl SpannerView {
                     IconName::Database,
                     None,
                     move |v, window, cx| v.on_picked(Picked::Database(name.clone()), window, cx),
-                );
+                )
+                .page = Some(&DATABASES);
             }
             let instance = i.name.clone();
             out.add(
@@ -304,7 +346,8 @@ impl SpannerView {
                     icon,
                     None,
                     move |v, window, cx| v.open_page(doc.clone(), window, cx),
-                );
+                )
+                .page = Some(&TABLES);
             }
         }
     }

@@ -1,0 +1,43 @@
+# Breaks in the pages of the palette. The tests have to notice every one.
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''if self.list.typed(cx).is_empty() && self.back(window, cx)'''
+replace = '''if self.back(window, cx)'''
+tests = ["escape_leaves_a_page_of_the_palette_one_step_at_a_time"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''            cx.stop_propagation();'''
+replace = ''''''
+tests = ["escape_leaves_a_page_of_the_palette_one_step_at_a_time"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''.capture_action(cx.listener(|this, _: &Backspace, window, cx| this.on_leave(window, cx)))'''
+replace = ''''''
+tests = ["backspace_on_an_empty_search_leaves_the_page"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''entries.retain(|(_, e)| e.page == Some(page));'''
+replace = ''''''
+tests = ["a_page_of_the_palette_lists_only_tables"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''usize::MAX, |(_, e)|'''
+replace = '''12, |(_, e)|'''
+tests = ["a_page_of_the_palette_lists_every_bucket"]
+
+[[mutant]]
+file = "crates/app/src/ui/search_list.rs"
+find = '''(kept.chosen, kept.start) = (None, line);'''
+replace = '''(kept.chosen, kept.start) = (None, line.filter(|_| false));'''
+tests = ["backspace_on_an_empty_search_leaves_the_page"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''gaps.filter(|(tool, _)| of.is_none_or(|of| of == Some(*tool)))'''
+replace = '''gaps.filter(|(tool, _)| of.is_none_or(|of| of == Some(*tool)) || true)'''
+tests = ["a_page_says_only_what_is_missing_on_it"]

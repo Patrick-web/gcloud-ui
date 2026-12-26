@@ -13,6 +13,7 @@ use crate::ui::page::{Page, Section, Setting};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading, group_name};
+use crate::ui::search_list::page_head;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
@@ -216,6 +217,11 @@ impl Components {
                     cx,
                 ))),
             )
+            .child(specimen("page_head", cx).child(page_head(
+                "Tables",
+                handler(cx, |this: &mut Self, _, cx| this.say("Back", cx)),
+                cx,
+            )))
             .child(
                 specimen("line_icon", cx).child(
                     h_flex()

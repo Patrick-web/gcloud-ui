@@ -3,12 +3,19 @@
 use super::deeds::DEEDS;
 use super::state::{Sheet, Spot, go_to};
 use super::view::StorageView;
-use crate::state::PaletteEntry;
+use crate::state::{Leads, PaletteEntry, PalettePage};
 use cloud_core::Remote;
 use cloud_core::storage::place::Place;
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Context, Entity, SharedString, Window};
 use std::rc::Rc;
+
+const BUCKETS: PalettePage = PalettePage {
+    name: "Buckets",
+    find: "Find a bucket",
+    no_match: "No bucket matches",
+    none: "No buckets",
+};
 
 type Run = fn(&mut StorageView, &mut Window, &mut Context<StorageView>);
 
@@ -39,7 +46,7 @@ impl Offers<'_> {
         icon: IconName,
         keys: Option<&'static str>,
         run: impl Fn(&mut StorageView, &mut Window, &mut Context<StorageView>) + 'static,
-    ) {
+    ) -> &mut PaletteEntry {
         let view = self.view.clone();
         self.list.push(PaletteEntry {
             label: label.into(),
@@ -47,31 +54,53 @@ impl Offers<'_> {
             icon,
             production: false,
             keys,
-            run: Rc::new(move |window, cx| view.update(cx, |v, cx| run(v, window, cx))),
+            page: None,
+            leads: Leads::Run(Rc::new(move |window, cx| view.update(cx, |v, cx| run(v, window, cx)))),
+        });
+        self.list.last_mut().expect("just added")
+    }
+
+    /// A line that opens a page of the palette.
+    fn page(
+        &mut self,
+        label: &'static str,
+        detail: String,
+        icon: IconName,
+        keys: Option<&'static str>,
+        to: &'static PalettePage,
+    ) {
+        self.list.push(PaletteEntry {
+            label: label.into(),
+            detail: detail.into(),
+            icon,
+            production: false,
+            keys,
+            page: None,
+            leads: Leads::Page(to),
         });
     }
 
-    fn place(&mut self, label: String, detail: &'static str, icon: IconName, place: Place) {
+    fn place(&mut self, label: String, detail: &'static str, icon: IconName, place: Place) -> &mut PaletteEntry {
         self.add(label, detail, icon, None, move |v, window, cx| {
             v.go(Spot::at(place.clone()), window, cx);
             v.focus_files(window, cx);
-        });
+        })
     }
 }
 
 impl StorageView {
     pub fn palette(&self, view: &Entity<Self>, cx: &App) -> Vec<PaletteEntry> {
         let mut out = Offers { view, list: vec![] };
+        out.page(
+            "Open another bucket…",
+            String::new(),
+            IconName::Archive,
+            Some("cmd-o"),
+            &BUCKETS,
+        );
         for p in self.memory.recent.iter().filter(|p| !p.is_top()) {
             out.place(p.gs(), "Recent folder", IconName::Folder, p.clone());
         }
-        out.add(
-            "Open another bucket",
-            "",
-            IconName::Search,
-            Some("cmd-o"),
-            Self::find_bucket,
-        );
         out.add("All buckets", "", IconName::List, None, Self::all_buckets);
         if self.has_place(cx) {
             for (sheet, label, icon, keys) in [
@@ -142,7 +171,8 @@ impl StorageView {
                 "Bucket",
                 IconName::Archive,
                 Place::new(b.name.clone(), ""),
-            );
+            )
+            .page = Some(&BUCKETS);
         }
         out.list
     }
@@ -220,12 +250,13 @@ impl StorageView {
             icon: IconName::ArrowRight,
             production: false,
             keys: None,
-            run: Rc::new(move |window, cx| {
+            page: None,
+            leads: Leads::Run(Rc::new(move |window, cx| {
                 view.update(cx, |v, cx| {
                     v.go_hunting(to.clone(), window, cx);
                     v.focus_files(window, cx);
                 })
-            }),
+            })),
         })
     }
 

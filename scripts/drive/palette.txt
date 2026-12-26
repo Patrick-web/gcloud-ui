@@ -1,0 +1,30 @@
+# The pages of the palette: tables, databases, buckets and projects.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+key cmd-k
+wait 800
+!photo foundation/palette-first
+type open a tab
+key enter
+wait 300
+!photo foundation/palette-tables
+type zeppelin
+wait 300
+!photo foundation/palette-page-empty
+key escape
+key escape
+key escape
+type switch
+key enter
+wait 300
+!photo foundation/palette-projects
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+key cmd-=
+wait 400
+!photo foundation/palette-page-large

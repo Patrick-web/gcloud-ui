@@ -2627,6 +2627,27 @@ fn transfers_go_on_behind_another_folder_and_another_project(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn a_page_of_the_palette_lists_every_bucket(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    ui.until_label("42 buckets");
+    ui.press("cmd-k");
+    ui.input("open another");
+    ui.press("enter");
+    ui.settle();
+    let mut offered = std::collections::BTreeSet::new();
+    for _ in 0..42 {
+        offered.extend(ui.labels_of(Role::ListBoxOption));
+        ui.press("down");
+        ui.settle();
+    }
+    assert!(offered.iter().all(|o| o.ends_with(" Bucket")), "{offered:?}");
+    assert_eq!(offered.len(), 42, "{offered:?}");
+    ui.input("invoices-eu");
+    ui.press("enter");
+    at(&mut ui, "gs://northwind-invoices-eu/");
+}
+
+#[gpui_kit::test]
 fn cmd_k_finds_buckets_recent_folders_and_every_action(cx: &mut TestAppContext) {
     let mut ui = folder(MEDIA, "photos/", cx);
     ui.until_label("42 buckets");

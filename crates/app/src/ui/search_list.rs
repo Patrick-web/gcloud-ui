@@ -3,11 +3,18 @@
 //! The toolkit remembers the place of the selected line. Lines arrive while the list is open, and
 //! Enter would then act on another one. This remembers what was selected, by its key.
 
+use super::controls::icon_button;
+use super::tokens::{TextStyle as _, space};
+use crate::ui;
+use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::{SelectDown, SelectUp};
 use gpui_kit::component::command::{Command, CommandState};
-use gpui_kit::component::{ActiveTheme as _, IndexPath, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, DispatchPhase, Div, Entity, Pixels, Point, ScrollEvent, SharedString, Window, canvas, div};
+use gpui_kit::{
+    App, DispatchPhase, Div, Entity, Pixels, Point, Role, ScrollEvent, SharedString, TestSupportExt as _, Window,
+    canvas, div,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -88,6 +95,24 @@ impl<T: Clone> SearchList<T> {
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    /// What stands in the search field.
+    pub fn typed(&self, cx: &App) -> SharedString {
+        self.state.read(cx).query(cx)
+    }
+
+    /// Other lines take the place of these: with this in the search field, and on this line.
+    pub fn turn(&self, query: &str, line: Option<SharedString>, window: &mut Window, cx: &mut App) {
+        {
+            let mut kept = self.kept.borrow_mut();
+            kept.query = query.to_string().into();
+            kept.keys = vec![];
+            (kept.chosen, kept.start) = (None, line);
+        }
+        self.state
+            .update(cx, |state, cx| state.set_query(query.to_string(), window, cx));
+        self.focus(window, cx);
     }
 
     pub fn at(&self, index: IndexPath) -> Option<T> {
@@ -188,6 +213,30 @@ impl<T: Clone> SearchList<T> {
             )
             .child(command)
     }
+}
+
+/// Above the search, on a page of a list: which one it is, and the way back.
+pub fn page_head(name: &'static str, back: ui::Handler, cx: &App) -> Div {
+    h_flex()
+        .w_full()
+        .gap(space::XS)
+        .px(space::SM)
+        .pt(space::SM)
+        .child(
+            icon_button("page-back", IconName::ArrowLeft, "Back to everything")
+                .tooltip("Back to everything")
+                .on_click(ui::on_click(&back)),
+        )
+        .child(
+            div()
+                .id("page-name")
+                .test_support()
+                .role(Role::Heading)
+                .aria_label(name)
+                .text_body()
+                .text_color(cx.theme().muted_foreground)
+                .child(name),
+        )
 }
 
 trait Select {

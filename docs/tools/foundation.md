@@ -68,7 +68,7 @@ A was chosen. Each tool needs its own navigation (300 tables, 40 folders deep), 
 
 | Keys | Does |
 |---|---|
-| Cmd+K | Command palette: tools, projects, resources, actions |
+| Cmd+K | Command palette: tools, projects, resources, actions. "Open a table…", "Choose a database…", "Open another bucket…" and "Switch project…" open a page with only those. Escape goes back one step at a time: the text, the page, the palette. Backspace in an empty search leaves the page |
 | Cmd+P | Switch project |
 | Cmd+1, Cmd+2 … | Switch tool |
 | Cmd+R | Refresh the current view |

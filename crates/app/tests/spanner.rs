@@ -3088,6 +3088,41 @@ fn the_palette_opens_tables_databases_tabs_and_saved_queries(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn a_page_of_the_palette_lists_only_tables(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-k");
+    ui.until("the list", |w, _| w.try_find("palette-gap-0").is_none());
+    ui.input("open a tab");
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.find("page-back").is_some());
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(
+        offered.len() > 3 && offered.iter().all(|o| o.ends_with("in orders")),
+        "{offered:?}"
+    );
+    ui.input("paym");
+    ui.press("enter");
+    ui.until("the table", |w, _| w.try_find("shown-sql").is_some());
+    assert_eq!(active_tab(&mut ui), "Payments in orders");
+}
+
+#[gpui_kit::test]
+fn a_page_of_the_palette_lists_only_databases(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.press("cmd-k");
+    ui.until("the list", |w, _| w.try_find("palette-gap-0").is_none());
+    ui.input("choose a database");
+    ui.press("enter");
+    ui.settle();
+    let offered = ui.labels_of(Role::ListBoxOption);
+    assert!(
+        offered.len() > 3 && offered.iter().all(|o| o.to_lowercase().contains("database in")),
+        "{offered:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn the_palette_does_what_the_tab_in_front_can(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
     open_table(&mut ui, "Orders");
