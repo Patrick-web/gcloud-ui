@@ -1,9 +1,17 @@
 use crate::http::{Call, page};
-use crate::{DISABLED, EMPTY, LOCKED, PROD, SLOW, STAGING};
+use crate::{DISABLED, EMPTY, LOCKED, PROD, SLOW, STAGING, iam};
 use axum::response::Response;
 use serde_json::{Value, json};
 
+/// The number that Google gives a project beside its name.
+pub(crate) fn number(project: &str) -> usize {
+    100000 + all().iter().position(|p| p["projectId"] == project).unwrap_or(0)
+}
+
 pub(crate) fn handle(call: &Call) -> Response {
+    if let Some(answer) = iam::levels(call) {
+        return answer;
+    }
     // Pages of 20, so reading only the first page is noticed.
     let size = call.param("pageSize").parse::<usize>().unwrap_or(20).min(20);
     let mut call = Call {

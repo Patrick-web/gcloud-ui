@@ -1,5 +1,5 @@
 use crate::faults::FaultKind;
-use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, projects, spanner, storage};
+use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, projects, spanner, storage};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -36,7 +36,12 @@ impl Call {
     /// The project in `/v1/projects/{project}/...`.
     pub fn project(&self) -> &str {
         match self.parts.iter().position(|p| p == "projects") {
-            Some(i) => self.parts.get(i + 1).map(String::as_str).unwrap_or_default(),
+            // Without the verb in `projects/{project}:getIamPolicy`.
+            Some(i) => self
+                .parts
+                .get(i + 1)
+                .and_then(|p| p.split(':').next())
+                .unwrap_or_default(),
             None => self.param("project"),
         }
     }
@@ -95,7 +100,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
             FaultKind::Slow(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
             FaultKind::Forbidden => {
                 let permission = match call.host.split('.').next() {
-                    Some("cloudresourcemanager") => "resourcemanager.projects.get",
+                    _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     Some("storage") => match call.method.as_str() {
                         "PATCH" => "storage.objects.update",
                         "DELETE" => "storage.objects.delete",
@@ -164,6 +169,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                 call,
                 match call.host.as_str() {
                     "storage.googleapis.com" => "storage.buckets.list",
+                    _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     _ => "spanner.instances.list",
                 },
             );
@@ -177,7 +183,10 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "cloudresourcemanager.googleapis.com" => projects::handle(call),
         "spanner.googleapis.com" => spanner::handle(state, call).await,
         "storage.googleapis.com" => storage::handle(state, call).await,
-        "iam.googleapis.com" | "iamcredentials.googleapis.com" => storage::accounts(call),
+        "iam.googleapis.com" => iam::handle(call),
+        "iamcredentials.googleapis.com" => storage::sign(call),
+        "policyanalyzer.googleapis.com" => iam::last_use(call),
+        "logging.googleapis.com" => iam::log(call),
         _ => not_found("Unknown service"),
     }
 }
@@ -237,13 +246,21 @@ pub(crate) fn not_found(message: &str) -> Response {
 }
 
 pub(crate) fn forbidden(call: &Call, permission: &str) -> Response {
-    let project = call.project();
+    let resource = match call.parts.iter().position(|p| p == "folders" || p == "organizations") {
+        Some(i) => call.parts[i..]
+            .join("/")
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_string(),
+        None => format!("projects/{}", call.project()),
+    };
     let body = json!({"error": {
         "code": 403, "status": "PERMISSION_DENIED",
-        "message": format!("Caller is missing IAM permission {permission} on resource projects/{project}."),
+        "message": format!("Caller is missing IAM permission {permission} on resource {resource}."),
         "details": [{
             "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "IAM_PERMISSION_DENIED",
-            "domain": call.host, "metadata": {"permission": permission, "resource": format!("projects/{project}")}
+            "domain": call.host, "metadata": {"permission": permission, "resource": resource}
         }]
     }});
     (StatusCode::FORBIDDEN, axum::Json(body)).into_response()

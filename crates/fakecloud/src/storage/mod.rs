@@ -562,18 +562,12 @@ fn upload(shelf: &Shelf, call: &Call, bucket: &str) -> Response {
     ok(b.write(&s.name, v).show(&s.bucket))
 }
 
-/// The service accounts of a project, and their signatures.
-pub(crate) fn accounts(call: &Call) -> Response {
-    let project = call.project();
-    if call.host.starts_with("iamcredentials") {
-        let account = call.parts.last().map(|p| decode(p)).unwrap_or_default();
-        if account.starts_with("legacy-export") {
-            return forbidden(call, "iam.serviceAccounts.signBlob");
-        }
-        let signature = base64::engine::general_purpose::STANDARD.encode([0xAB; 256]);
-        return ok(json!({"keyId": "k1", "signedBlob": signature}));
+/// Only what signs links. The accounts themselves belong to `iam`.
+pub(crate) fn sign(call: &Call) -> Response {
+    let account = call.parts.last().map(|p| decode(p)).unwrap_or_default();
+    if account.starts_with("legacy-export") {
+        return forbidden(call, "iam.serviceAccounts.signBlob");
     }
-    let all = ["link-signer", "legacy-export", "web-frontend"]
-        .map(|n| json!({"email": format!("{n}@{project}.iam.gserviceaccount.com"), "displayName": n}));
-    ok(json!({"accounts": all}))
+    let signature = base64::engine::general_purpose::STANDARD.encode([0xAB; 256]);
+    ok(json!({"keyId": "k1", "signedBlob": signature}))
 }

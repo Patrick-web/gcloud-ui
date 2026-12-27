@@ -38,3 +38,13 @@ Use a project that is **not** marked as production, and leave it Read-only.
 8. **A bucket that charges the reader,** if you have one. It opens, and says who pays.
 
 Only with a change, so not read-only. Do these in a test bucket when it suits you: an upload and stopping it half way, copying a file of several GB to another place, editing metadata, restoring an older version and a deleted file, turning versioning on, adding a lifecycle rule and removing it.
+
+## IAM
+
+Everything here only reads. These points come from Google's documents and could not be tried against the real thing.
+
+1. **Access of all levels.** Compare "Access" of one project with the console, with "Include inherited" there. Roles of the organisation and of each folder appear with the name of their level.
+2. **A level you may not read.** Without `resourcemanager.organizations.getIamPolicy` a bar says that the organisation is missing. The list never looks complete.
+3. **Conditions.** A role with a condition shows its real name, not one with `_withcond_` in it.
+4. **Last use.** The last use of a few service accounts and keys agrees with the console. The app asks at the place `global`, which the documents don't confirm. Keys that are off have no last use there.
+5. **Changes.** Give and take away a harmless role in a test project; both appear within a few minutes. Google doesn't say under which names newer versions log this, so the app looks for every name that contains `SetIamPolicy`. If a change is missing, this is the first place to look.

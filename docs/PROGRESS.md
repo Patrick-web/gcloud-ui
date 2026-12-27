@@ -1,6 +1,11 @@
 # Progress
 
-**Now:** the interface is being rebuilt in the Supabase style, on the branch `supabase-style`. The plan has steps 0 to 7: rules, colours and themes, shared pieces, frame, Spanner, Cloud Storage, finish, review. The rules are in `docs/DESIGN.md`.
+**Now:** the IAM tool, on the branch `supabase-style`, because of a security incident. The plan is `docs/tools/iam-plan.md` (parts 1 to 7), the design is `docs/tools/iam.md`. Before it, the interface was rebuilt in the Supabase style; its notes stand below.
+
+**IAM, part by part:**
+
+1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
+2. **Next action:** the Access page. Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
 
 **Just finished:** the last small review of the new look (`docs/reviews/foundation-5.md`, `spanner-6.md`, `storage-5.md`), and the fixes for all but one part of what it found. Cloud Storage passed, with 4 everywhere. Foundation and Spanner had Clarity 3 and 4 or more for the rest. Both causes are fixed: the name of the open database that disappeared, and the path that named another database than the rows on screen. No reviewer has seen these fixes. Every fix has a test, and most have a break in `scripts/mutants/` that the test catches.
 
@@ -29,12 +34,13 @@
    - Done: code files have colours. An 8 MB file never holds up the interface: colouring gets 16 ms, and the rest is finished in the background (measured: 0.5 to 1.3 seconds for the whole file, in a build for development).
    - Done: HEIC and AVIF pictures, through ImageIO. Files of a camera (RAW) and PSD are not included. macOS gets only HEIC, AVIF and TIFF, whatever a file says it is, because it would open many more kinds.
    - Not built: the first page of Office files (27 December). A test with an invented Word, Excel and PowerPoint file showed that Quick Look draws them well, in 0.2 to 1.1 seconds, away from the interface thread. But it keeps the drawn page: two minutes after the file was removed from its folder, another program still got it from the store (0.01 seconds, against 0.2 for a new copy). The app promises that private files leave nothing behind, macOS offers no way to switch the store off, and the app may not look into it. One limit of the test: a second link kept the file itself on the disk, so it does not show what happens when the last copy is gone. These files keep "No preview" with "Open with another app".
-10. The reviews of points 7 to 9 are paused by the user (27 December); no review was written. IAM comes first because of a security incident: its plan is approved (`docs/tools/iam-plan.md`), nothing is built. **Next action: part 1 of that plan.** The paused reviews (foundation 6, spanner 7, storage 6) come after IAM. Logging comes after it (the order in `docs/BRIEF.md` is changed).
+10. The reviews of points 7 to 9 are paused by the user (27 December); no review was written. IAM comes first because of a security incident, see the top. The paused reviews (foundation 6, spanner 7, storage 6) come after IAM. Logging comes after it (the order in `docs/BRIEF.md` is changed).
 
 ## State of the tools
 
 | Tool | Step |
 |---|---|
+| iam | design and stand-in finished, nothing of the app built |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -115,6 +121,8 @@
 72. Colours for 21 more languages make the app 24 MB larger: 97 MB instead of 73 MB. Taking a language out again is one line in `crates/app/Cargo.toml` and one in `language()`.
 73. A HEIC or AVIF that was not uploaded completely is refused. macOS calls such a photo complete and draws it with a part missing, so the app checks the lengths that stand in the file itself.
 74. Word, Excel and PowerPoint files have no preview, because macOS keeps a picture of their first page. See point 9 of what is next.
+75. IAM opens on the full list with the findings as filters above it, not on a page of findings. Both can be tried in the prototype on Bridge.
+76. `CLOUDSDK_CONFIG` was not set in the session that built IAM, so no gcloud command was run in it. The tests and the photos use the stand-in for gcloud in `scripts/fake-gcloud`.
 
 ## Open problems
 

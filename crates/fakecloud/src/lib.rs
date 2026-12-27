@@ -3,6 +3,7 @@
 
 mod faults;
 mod http;
+pub mod iam;
 mod projects;
 mod spanner;
 mod storage;
