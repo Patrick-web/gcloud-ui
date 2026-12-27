@@ -175,39 +175,6 @@ pub struct Website {
     pub not_found_page: String,
 }
 
-/// Who has access: roles with their members.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct Policy {
-    pub bindings: Vec<Binding>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct Binding {
-    pub role: String,
-    pub members: Vec<String>,
-    pub condition: Option<Condition>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct Condition {
-    pub title: String,
-    pub expression: String,
-}
-
-impl Policy {
-    /// Anybody on the internet, or anybody with a Google account, has a role.
-    pub fn is_public(&self) -> bool {
-        self.bindings.iter().flat_map(|b| &b.members).any(|m| everybody(m))
-    }
-}
-
-pub fn everybody(member: &str) -> bool {
-    matches!(member, "allUsers" | "allAuthenticatedUsers")
-}
-
 pub const CLASSES: [&str; 4] = ["STANDARD", "NEARLINE", "COLDLINE", "ARCHIVE"];
 
 #[cfg(test)]
@@ -228,18 +195,5 @@ mod tests {
         .unwrap();
         assert!(b.versioning.enabled);
         assert_eq!(b.soft_delete_policy.retention_duration_seconds, 604_800);
-    }
-
-    #[test]
-    fn public_access_is_noticed() {
-        let policy = |member: &str| Policy {
-            bindings: vec![Binding {
-                role: "roles/storage.objectViewer".into(),
-                members: vec!["user:a@example.com".into(), member.into()],
-                condition: None,
-            }],
-        };
-        assert!(policy("allUsers").is_public() && policy("allAuthenticatedUsers").is_public());
-        assert!(!policy("group:all@example.com").is_public());
     }
 }

@@ -7,7 +7,8 @@ use crate::load::Load;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::format::date_time;
-use cloud_core::storage::{Bucket, Policy, everybody, words};
+use cloud_core::iam::{Member, Policy, everybody};
+use cloud_core::storage::{Bucket, words};
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
@@ -173,11 +174,11 @@ pub fn access(policy: &Policy) -> Vec<Group> {
             false => format!("Only when {}: {}", c.title, c.expression),
         });
         let people = b.members.iter().map(|m| {
-            let (kind, name) = words::member(m);
+            let member = Member::read(m);
             Fact {
                 warn: everybody(m),
                 raw: Some(m.clone()),
-                ..fact(kind, name, note.clone().unwrap_or_default())
+                ..fact(member.word(), member.name, note.clone().unwrap_or_default())
             }
         });
         match all.iter_mut().find(|g| g.0 == title) {

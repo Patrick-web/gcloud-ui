@@ -24,6 +24,9 @@ impl RestProjects {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Raw {
+    /// "projects/" and the number.
+    #[serde(default)]
+    name: String,
     project_id: String,
     #[serde(default)]
     display_name: String,
@@ -46,6 +49,7 @@ impl ProjectsApi for RestProjects {
                     p.display_name
                 },
                 id: p.project_id,
+                number: p.name.trim_start_matches("projects/").to_string(),
             })
             .collect())
     }

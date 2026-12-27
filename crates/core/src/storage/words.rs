@@ -297,31 +297,6 @@ pub fn role(name: &str) -> String {
     .to_string()
 }
 
-/// Who a member is, in words, and its name.
-pub fn member(name: &str) -> (&'static str, String) {
-    if let Some(deleted) = name.strip_prefix("deleted:") {
-        let (_, name) = member(deleted);
-        return ("Deleted account", name.split('?').next().unwrap_or(&name).to_string());
-    }
-    match name {
-        "allUsers" => return ("Public", "Everybody on the internet".into()),
-        "allAuthenticatedUsers" => return ("Public", "Everybody with a Google account".into()),
-        _ => {}
-    }
-    let (kind, rest) = name.split_once(':').unwrap_or(("", name));
-    let kind = match kind {
-        "user" => "Person",
-        "group" => "Group",
-        "serviceAccount" => "Service account",
-        "domain" => "Everybody in the domain",
-        "projectOwner" => "Owners of the project",
-        "projectEditor" => "Editors of the project",
-        "projectViewer" => "Viewers of the project",
-        _ => return ("Other", name.to_string()),
-    };
-    (kind, rest.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,16 +355,6 @@ mod tests {
         assert_eq!(kept.text(1, UtcOffset::UTC), "Kept as an older version");
         assert_eq!(kept.text(2, UtcOffset::UTC), "Kept as older versions");
         assert!(!kept.is_over(now + Duration::from_secs(604_800)));
-    }
-
-    #[test]
-    fn members_have_a_kind_and_a_name() {
-        assert_eq!(member("allUsers").0, "Public");
-        assert_eq!(member("user:a@example.com"), ("Person", "a@example.com".to_string()));
-        assert_eq!(
-            member("deleted:user:a@example.com?uid=1"),
-            ("Deleted account", "a@example.com".to_string())
-        );
     }
 
     #[test]

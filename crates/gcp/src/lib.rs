@@ -1,6 +1,7 @@
 //! Google Cloud over REST. One trait per service, one shared transport.
 
 mod auth;
+pub mod iam;
 mod projects;
 mod runtime;
 pub mod spanner;
@@ -8,6 +9,7 @@ pub mod storage;
 mod transport;
 
 pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
+pub use iam::{IamApi, RestIam};
 pub use projects::{ProjectsApi, RestProjects};
 pub use runtime::{Call, Runtime};
 pub use spanner::{RestSpanner, SpannerApi};
@@ -26,6 +28,7 @@ pub struct Cloud {
     pub projects: Arc<dyn ProjectsApi>,
     pub spanner: Arc<dyn SpannerApi>,
     pub storage: Arc<dyn StorageApi>,
+    pub iam: Arc<dyn IamApi>,
 }
 
 impl Cloud {
@@ -37,7 +40,8 @@ impl Cloud {
             auth,
             projects: Arc::new(RestProjects::new(transport.clone())),
             spanner: Arc::new(RestSpanner::new(transport.clone())),
-            storage: Arc::new(RestStorage::new(transport)),
+            storage: Arc::new(RestStorage::new(transport.clone())),
+            iam: Arc::new(RestIam::new(transport)),
         }
     }
 }

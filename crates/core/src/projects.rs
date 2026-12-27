@@ -2,10 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Project {
     pub id: String,
     pub name: String,
+    /// Google names some service accounts after it. Empty when it is not known.
+    pub number: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +41,7 @@ pub fn arrange(all: &[Project], favourites: &[String], recents: &[String], query
         all.iter().find(|p| &p.id == id).cloned().unwrap_or(Project {
             id: id.clone(),
             name: id.clone(),
+            ..Project::default()
         })
     };
     let mut out: Vec<Listed> = Vec::new();
@@ -109,6 +113,7 @@ mod tests {
         Project {
             id: id.into(),
             name: name.into(),
+            ..Project::default()
         }
     }
 

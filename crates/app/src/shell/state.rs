@@ -110,6 +110,7 @@ impl ShellState {
                 all.push(Project {
                     id: id.clone(),
                     name: name.into(),
+                    ..Project::default()
                 });
             }
         }
