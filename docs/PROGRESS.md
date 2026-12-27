@@ -16,7 +16,7 @@
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Next: part 7,** the independent review of IAM.
+- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. Fixed: 1, 3, 7, 12.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -176,6 +176,8 @@
 112. When a refresh fails, the old roles stay, and every place that could say "no role" (Cmd+K, the panel, the page of an account, an empty list) says from when they are and that something new can be missing.
 113. A cell of a list that is cut shows its whole text when it is pointed at, in every tool. Long addresses and roles go on at the next line after an "@" or a dot, and not in the middle of a word. What is copied stays exactly as Google writes it.
 114. The stand-in for Google now keeps the times of its events. They moved along with every request before, which made a test fail now and then, and hid that one event stood exactly on the edge of 30 days.
+115. A refresh that fails for a part (one project, one folder, the keys of one account) keeps what was known of that part. A bar says once what is older, from when, and which permissions are missing. The panel of a row says it only for what that row comes from. An account of which nothing could be read has "Roles not known", never "No roles".
+116. In a window narrower than about 1150 pixels the panel covers the list instead of standing beside it. Beside it, names were cut and the columns "Last used" and "Given on" were off the screen. The arrows in the panel go to the next row.
 
 ## Open problems
 

@@ -1,5 +1,6 @@
 //! What the rows of the service accounts say, and what is missing to say more. Nothing here draws.
 
+use super::older;
 use super::roster::{Held, Roster, held};
 use super::state::{Clock, copy_address, open_account};
 use crate::ui::controls::Tone;
@@ -105,6 +106,10 @@ impl Roster {
                 .exact(why.clone()),
             _ => Item::text(word).icon(icon).tone(tone),
         };
+        let state = match self.older_keys(&a.email) {
+            Some(older) => state.also(older::say(&[("the keys".into(), older)]).unwrap_or_default()),
+            None => state,
+        };
         let (number, age) = match keys {
             Held::Here(keys) => (
                 Item::number(keys.len() as f64, count(keys.len() as i128)),
@@ -167,12 +172,7 @@ impl Roster {
         if unread.is_empty() {
             return None;
         }
-        let names: Vec<&str> = unread.iter().take(NAMES).map(|(email, _)| *email).collect();
-        let more = unread.len() - names.len();
-        let names = match more {
-            0 => names.join(", "),
-            _ => format!("{} and {} more", names.join(", "), count(more as i128)),
-        };
+        let names = listed(unread.iter().map(|(email, _)| *email));
         let mut why: Vec<&str> = unread.iter().map(|(_, why)| why.as_str()).collect();
         why.sort_unstable();
         why.dedup();
@@ -182,6 +182,15 @@ impl Roster {
             "The keys of {of} could not be read: {names}. {}",
             why.join(" ")
         ))
+    }
+
+    /// Which accounts have keys that are from an earlier time.
+    pub fn older_gap(&self) -> Option<String> {
+        let all = self.older_accounts();
+        let oldest = all.values().min_by_key(|o| o.at)?;
+        let of = plural(all.len() as i128, "service account", "service accounts");
+        let names = listed(all.keys().map(String::as_str));
+        older::say(&[(format!("the keys of {of} ({names})"), oldest.clone())])
     }
 
     /// Why last use is not known: for the keys, and for the accounts when that is another reason.
@@ -215,6 +224,17 @@ impl Roster {
             (_, false) if self.keys.value.is_busy() => accounts,
             (n, false) => format!("{accounts}, at least {}", plural(n as i128, "key", "keys")),
         }
+    }
+}
+
+/// The first few names. The others are counted.
+fn listed<'a>(all: impl Iterator<Item = &'a str>) -> String {
+    let mut names: Vec<&str> = all.collect();
+    let more = names.len().saturating_sub(NAMES);
+    names.truncate(NAMES);
+    match more {
+        0 => names.join(", "),
+        _ => format!("{} and {} more", names.join(", "), count(more as i128)),
     }
 }
 

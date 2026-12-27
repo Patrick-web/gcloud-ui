@@ -100,6 +100,15 @@ impl Item {
         self
     }
 
+    /// Adds a sentence to what is shown when pointed at.
+    pub fn also(mut self, more: String) -> Self {
+        self.exact = Some(match self.exact {
+            Some(exact) => format!("{}. {more}", exact.trim_end_matches('.')).into(),
+            None => more.into(),
+        });
+        self
+    }
+
     fn copied(&self) -> &SharedString {
         self.exact.as_ref().unwrap_or(&self.text)
     }

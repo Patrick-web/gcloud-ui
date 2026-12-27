@@ -26,7 +26,7 @@ use std::rc::Rc;
 /// The panel when it was never dragged, and the window that has room for it and the list. In the size
 /// of the text.
 const PANEL: f32 = 28.;
-const BOTH: f32 = 56.;
+const BOTH: f32 = 72.;
 
 /// The pages of the tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

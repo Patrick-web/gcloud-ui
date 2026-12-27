@@ -1,12 +1,11 @@
 //! What was read about access: the roles given on the project, those given above it, and what each
 //! role is.
 
+use super::older::{self, Older, keep};
 use super::state::{Clock, Eye, need};
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::local_offset;
 use cloud_core::Remote;
-use cloud_core::format::at_time;
 use cloud_core::iam::access::{self, Grant, Known, Reading, Roles};
 use cloud_core::iam::member::Homes;
 use cloud_core::iam::{Level, Policy};
@@ -19,6 +18,8 @@ pub struct Catalog {
     project: String,
     pub own: Load<Policy>,
     pub above: Load<Vec<Reading>>,
+    /// The levels above whose roles are from an earlier time.
+    older: Vec<(Level, Older)>,
     pub roles: Load<Roles>,
     /// Names of roles that still have to be read.
     wanted: BTreeSet<String>,
@@ -28,22 +29,13 @@ pub struct Catalog {
     _subscriptions: [Subscription; 2],
 }
 
-/// What is on screen from an earlier time, because it could not be read again.
-fn old<T>(what: &str, load: &Load<T>) -> Option<String> {
-    let e = load.value.error().filter(|_| load.get().is_some())?;
-    let at = at_time(load.at, local_offset());
-    Some(format!(
-        "{what} could not be read again and are from {at}, so something new can be missing here. {}",
-        need(e)
-    ))
-}
-
 impl Catalog {
     pub fn new(project: String, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             project,
             own: Load::default(),
             above: Load::default(),
+            older: vec![],
             roles: Load::default(),
             wanted: BTreeSet::new(),
             grants: vec![],
@@ -107,9 +99,31 @@ impl Catalog {
         let work = async move { api.above(&project).await };
         let place = load::place(|c: &mut Self| &mut c.above);
         load::start_with(self, cx, place, work, |c, readings, cx| {
+            let readings = c.renewed(readings);
             c.want(&readings, cx);
             readings
         });
+    }
+
+    /// Keeps the roles that were known before of a level that is refused now.
+    fn renewed(&mut self, new: Vec<Reading>) -> Vec<Reading> {
+        let same = |a: &Level, b: &Level| (a.kind, &a.id) == (b.kind, &b.id);
+        let was = std::mem::take(&mut self.older);
+        let known = self.above.get().map_or(&[][..], Vec::as_slice);
+        let mut all = vec![];
+        for r in new {
+            let before = known.iter().find(|k| same(&k.level, &r.level));
+            let old = was.iter().find(|(level, _)| same(level, &r.level)).map(|(_, o)| o);
+            let (policy, older) = keep(r.policy, before.map(|b| &b.policy), old, self.above.at);
+            // The name can be refused together with the roles.
+            let level = match (&older, before) {
+                (Some(_), Some(before)) => before.level.clone(),
+                _ => r.level,
+            };
+            self.older.extend(older.map(|o| (level.clone(), o)));
+            all.push(Reading { level, policy });
+        }
+        all
     }
 
     /// Reads the roles named here that are not known yet.
@@ -187,13 +201,38 @@ impl Catalog {
             Remote::Loading => Some(STILL.into()),
             _ => self.gap(),
         };
-        let said = [
-            old("The roles of this project", &self.own),
-            old("The roles from above this project", &self.above),
-            gap,
-        ];
+        let said = [self.older_gap(), gap];
         let said: Vec<String> = said.into_iter().flatten().collect();
         (!said.is_empty()).then(|| said.join(" "))
+    }
+
+    /// Which levels above are from an earlier time.
+    pub fn older_levels(&self) -> Option<String> {
+        older::say(&self.levels())
+    }
+
+    fn levels(&self) -> Vec<(String, Older)> {
+        let name = |(level, o): &(Level, Older)| (format!("the roles from {}", level.phrase()), o.clone());
+        self.older.iter().map(name).collect()
+    }
+
+    /// Everything that is from an earlier time.
+    fn older_gap(&self) -> Option<String> {
+        let own = older::older(&self.own).map(|o| ("the roles of this project".into(), o));
+        let above = older::older(&self.above).map(|o| ("the roles from above this project".into(), o));
+        let mut all: Vec<_> = own.into_iter().chain(above).collect();
+        all.extend(self.levels());
+        older::say(&all)
+    }
+
+    /// The roles of the project and those from above are from before, and for the same reason.
+    pub fn old_for_one_reason(&self) -> bool {
+        let Some(own) = older::older(&self.own) else {
+            return false;
+        };
+        let above = older::older(&self.above);
+        let mut above = self.older.iter().map(|(_, o)| o).chain(&above).peekable();
+        above.peek().is_some() && above.all(|o| o.why.kind == own.why.kind)
     }
 
     /// What the list does not have, in words. `None` when it is whole, or still being read.

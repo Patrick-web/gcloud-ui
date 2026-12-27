@@ -3,6 +3,7 @@
 use super::about::{SHOW_ROLE, Told, command, given, line};
 use super::catalog::Catalog;
 use super::keys::{NO_RECORD, NOT_KNOWN};
+use super::older;
 use super::roster::{Held, Roster, held};
 use super::state::{Clock, Eye, unsure};
 use crate::ui::controls::Tone;
@@ -31,7 +32,7 @@ pub fn credentials(project: &str, email: &str, roster: &Roster, catalog: &Catalo
     let eye = catalog.eye();
     let mut groups = vec![
         ("The account".to_string(), about(project, a, roster, eye.clock)),
-        ("Keys".to_string(), summary(roster.keys_of(email))),
+        ("Keys".to_string(), summary(email, roster)),
     ];
     if let Held::Here(keys) = roster.keys_of(email) {
         groups.extend(keys.iter().map(|k| one(project, email, k, roster, eye.clock)));
@@ -86,13 +87,20 @@ fn about(project: &str, a: &ServiceAccount, roster: &Roster, clock: Clock) -> Ve
     all
 }
 
-fn summary(keys: Held<[Key]>) -> Vec<FactLine> {
+fn summary(email: &str, roster: &Roster) -> Vec<FactLine> {
     let made = "Keys that people made";
-    let made = match keys {
+    let made = match roster.keys_of(email) {
         Held::Here([]) => line(made, "None"),
         Held::Here(keys) => line(made, count(keys.len() as i128)),
         Held::Reading => line(made, READING),
         Held::Gone(why) => unknown(made, why),
+    };
+    let made = match roster.older_keys(email) {
+        Some(older) => FactLine {
+            tone: Some(Tone::Warning),
+            ..noted(made, older::say(&[("they".into(), older)]).unwrap_or_default())
+        },
+        None => made,
     };
     let googles = noted(
         line("Google's own keys", "Not shown"),
@@ -229,6 +237,8 @@ fn acting(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -> Vec
         Held::Reading => all.push(line(HERE, READING)),
         Held::Gone(why) => all.push(unknown(HERE, why)),
     }
+    let old = older::older(&roster.policy).and_then(|o| older::say(&[("the roles on the account".into(), o)]));
+    all.extend(old.map(|why| unknown("Newer roles on the account", why)));
     // Whoever may act as every account of a level may act as this one.
     let through = |g: &&Grant| eye.known.finds(Look::Acting, g) == Some(true);
     let found: Vec<&Grant> = catalog.grants.iter().filter(through).collect();

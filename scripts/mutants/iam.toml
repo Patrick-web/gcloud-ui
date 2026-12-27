@@ -644,3 +644,52 @@ file = "crates/gcp/src/iam.rs"
 find = '''"/v2/entries:list"'''
 replace = '''"/v2/entries:write"'''
 tests = ["the_tool_only_asks_and_never_changes_anything"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/older.rs"
+find = '''(Err(why), Some(Ok(known))) => {'''
+replace = '''(Err(why), Some(Ok(known))) if false => {'''
+tests = ["the_page_of_an_account_keeps_its_roles_when_a_refresh_fails", "a_level_that_can_not_be_read_again_keeps_its_roles", "an_exposed_key_is_not_forgotten_when_a_refresh_fails"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/older.rs"
+find = '''let at = older.map_or(at, |o| o.at);'''
+replace = '''let at = if older.is_some() { OffsetDateTime::UNIX_EPOCH } else { at };'''
+tests = ["a_level_that_can_not_be_read_again_keeps_its_roles"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''|| from_before(&p.part.load).is_some();'''
+replace = ''';'''
+tests = ["the_page_of_an_account_keeps_its_roles_when_a_refresh_fails"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/catalog.rs"
+find = '''            self.older_gap(),
+'''
+replace = ''''''
+tests = ["a_level_that_can_not_be_read_again_keeps_its_roles"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''let older = catalog.older_levels().filter(|_| !catalog.old_for_one_reason());'''
+replace = '''let older = catalog.older_levels();'''
+tests = ["one_reason_for_everything_is_said_once"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/found.rs"
+find = '''0 if survey.read() == 0 => "Roles not known".into(),'''
+replace = ''''''
+tests = ["an_account_of_which_nothing_could_be_read_is_not_known"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''Some(older) => state.also(older.say("The keys")),'''
+replace = '''Some(_) => state,'''
+tests = ["an_exposed_key_is_not_forgotten_when_a_refresh_fails"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = "const BOTH: f32 = 72.;"
+replace = "const BOTH: f32 = 56.;"
+tests = ["a_small_window_shows_the_panel_alone_and_a_refresh_keeps_it"]

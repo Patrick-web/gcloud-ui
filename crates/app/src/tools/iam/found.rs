@@ -2,6 +2,7 @@
 //! Nothing here draws.
 
 use super::about::{Told, given, line};
+use super::older;
 use super::state::{COPY_ROLE, Eye, copy_role, matches, row_id, show_role, when};
 use super::survey::Survey;
 use crate::ui::controls::Tone;
@@ -161,10 +162,12 @@ pub fn total(spots: &[Spot], shown: Option<usize>, survey: &Survey) -> String {
         return format!("{} of {} lines", count(shown as i128), count(spots.len() as i128));
     }
     let of = plural(survey.projects().len() as i128, "project", "projects");
-    let least = if survey.whole() { "" } else { "At least " };
-    match (all, least) {
-        (0, "") => format!("No roles in {of}"),
-        (0, _) => format!("No roles so far in {of}"),
+    let least = if survey.known() { "" } else { "At least " };
+    match all {
+        0 if survey.busy() => format!("No roles so far in {of}"),
+        0 if survey.read() == 0 => "Roles not known".into(),
+        0 if survey.whole() => format!("No roles in {of}"),
+        0 => format!("No roles in what was read of {of}"),
         _ => format!(
             "{least}{} in {} of {of}",
             plural(all as i128, "role", "roles"),
@@ -205,8 +208,43 @@ pub fn gap(survey: &Survey) -> Option<String> {
     (!said.is_empty()).then(|| said.join(" "))
 }
 
-/// Everything about one line, for the panel.
-pub fn tell(spot: &Spot, who: &Who, eye: &Eye) -> Told {
+/// What is from an earlier time. `None` when nothing is.
+pub fn older(survey: &Survey) -> Option<String> {
+    let (projects, all) = (survey.older(), survey.projects().len());
+    let of = plural(all as i128, "project", "projects");
+    let of = match projects.len() {
+        1 => format!("the roles of {}", projects[0].0),
+        n if n == all => format!("the roles in all {of}"),
+        n => format!("the roles in {} of {of}", count(n as i128)),
+    };
+    let oldest = projects.into_iter().map(|(_, o)| o).min_by_key(|o| o.at);
+    let mut said: Vec<_> = oldest.map(|o| (of, o)).into_iter().collect();
+    let levels = survey.older_above().into_iter();
+    said.extend(levels.map(|(level, o)| (format!("the roles from {}", level.phrase()), o)));
+    older::say(&said)
+}
+
+/// The same for what one line comes from.
+pub fn older_of(spot: &Spot, survey: &Survey) -> Option<String> {
+    let Spot::Role(f) = spot else { return None };
+    let level = &f.grant.level;
+    let (name, older) = match level.kind {
+        LevelKind::Project => {
+            let mut all = survey.older().into_iter();
+            let (name, older) = all.find(|(name, _)| *name == spot.project())?;
+            (format!("the roles of {name}"), older)
+        }
+        _ => {
+            let mut all = survey.older_above().into_iter();
+            let (level, older) = all.find(|(l, _)| (l.kind, &l.id) == (level.kind, &level.id))?;
+            (format!("the roles from {}", level.phrase()), older)
+        }
+    };
+    older::say(&[(name, older)])
+}
+
+/// Everything about one line, for the panel. `older` says what is from an earlier time.
+pub fn tell(spot: &Spot, who: &Who, older: Option<String>, eye: &Eye) -> Told {
     let project = line("Project", spot.project().to_string());
     let groups = match spot {
         Spot::Gap { why, .. } => vec![(
@@ -229,7 +267,13 @@ pub fn tell(spot: &Spot, who: &Who, eye: &Eye) -> Told {
                 };
             }
             let through = line("Through", through(who, f.way));
-            vec![("Where".into(), vec![project, through]), (name, lines)]
+            let older = older.map(|why| FactLine {
+                note: Some(why),
+                tone: Some(Tone::Warning),
+                ..line("Now", NOT_KNOWN)
+            });
+            let place = [project, through].into_iter().chain(older).collect();
+            vec![("Where".into(), place), (name, lines)]
         }
     };
     Told {

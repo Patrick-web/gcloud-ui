@@ -850,10 +850,12 @@ fn a_small_window_shows_the_panel_alone_and_a_refresh_keeps_it(cx: &mut TestAppC
     ui.press("cmd-r");
     loaded(&mut ui);
     assert_eq!(panel(&mut ui), before);
-    let size = gpui_kit::size(gpui_kit::px(700.), gpui_kit::px(700.));
-    ui.cx.simulate_window_resize(ui.window, size);
-    assert!(ui.find("iam-panel").is_some() && ui.find("search-access").is_some());
-    assert!(rows(&mut ui).is_empty(), "the list is covered");
+    for width in [1000., 700.] {
+        let size = gpui_kit::size(gpui_kit::px(width), gpui_kit::px(700.));
+        ui.cx.simulate_window_resize(ui.window, size);
+        assert!(ui.find("iam-panel").is_some() && ui.find("search-access").is_some());
+        assert!(rows(&mut ui).is_empty(), "the list is covered at {width}");
+    }
     ui.click("close-panel");
     assert_eq!(rows(&mut ui).len(), 1);
 }
@@ -2917,4 +2919,134 @@ fn the_tool_only_asks_and_never_changes_anything(cx: &mut TestAppContext) {
         let fine = method == "GET" || (method == "POST" && reads.iter().any(|r| path.ends_with(r)));
         assert!(fine, "{line}");
     }
+}
+
+/// Asks again and waits for the end, with this on screen.
+fn asked_again(ui: &mut Ui, id: &'static str) {
+    ui.press("cmd-r");
+    ui.until(id, |w, _| {
+        w.try_find(id).is_some() && w.try_find("refreshing").is_none() && w.try_find("reach-reading").is_none()
+    });
+}
+
+#[gpui_kit::test]
+fn the_page_of_an_account_keeps_its_roles_when_a_refresh_fails(cx: &mut TestAppContext) {
+    for kind in [FaultKind::Unavailable, FaultKind::Forbidden] {
+        let mut ui = access(PROD, FakeCloud::start(), cx);
+        page_of(&mut ui, "ci-deployer");
+        all_read(&mut ui);
+        let before = says(&mut ui, "reach-count");
+        let known = rows(&mut ui);
+        ui.fake.fault(Fault::new("getIamPolicy", kind));
+        asked_again(&mut ui, "reach-stale");
+        assert_eq!(says(&mut ui, "reach-count"), before);
+        assert_eq!(rows(&mut ui), known);
+        let bar = says(&mut ui, "reach-stale");
+        assert!(
+            bar.contains("could not be read again") && bar.contains("are from"),
+            "{bar}"
+        );
+        // The panel doesn't call it everything either.
+        find_role(&mut ui, "editor northwind-prod");
+        ui.press("down");
+        ui.press("enter");
+        ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+        let lines = panel(&mut ui);
+        assert!(
+            lines.iter().any(|l| l.contains("could not be read again")),
+            "{lines:#?}"
+        );
+        // Asked again, only those that failed.
+        ui.fake.clear_faults();
+        ui.click("reach-stale-again");
+        ui.until("the new answer", |w, _| w.try_find("reach-stale").is_none());
+        all_read(&mut ui);
+        ui.click("search-reach");
+        ui.press("cmd-a");
+        ui.press("backspace");
+        assert_eq!(says(&mut ui, "reach-count"), before);
+    }
+}
+
+#[gpui_kit::test]
+fn an_account_of_which_nothing_could_be_read_is_not_known(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Forbidden));
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    assert_eq!(says(&mut ui, "reach-count"), "Roles not known");
+    assert!(!ui.shows("No roles"));
+}
+
+#[gpui_kit::test]
+fn a_level_that_can_not_be_read_again_keeps_its_roles(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Unavailable));
+    asked_again(&mut ui, "above-older");
+    let bar = says(&mut ui, "above-older");
+    assert!(
+        bar.contains("northwind.example") && bar.contains("could not be read again") && bar.contains("are from"),
+        "{bar}"
+    );
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+    // A second failure doesn't make them younger or lose them.
+    asked_again(&mut ui, "above-older");
+    assert_eq!(says(&mut ui, "above-older"), bar);
+    let lines = opened(&mut ui, "mara");
+    assert!(
+        lines.iter().any(|l| l.contains("could not be read again")),
+        "{lines:#?}"
+    );
+    ui.press("escape");
+    // What is exported says it as well.
+    ui.click("export");
+    ui.until_text("The list is not complete");
+    ui.fake.clear_faults();
+    ui.click("above-again");
+    ui.until("the new answer", |w, _| w.try_find("above-older").is_none());
+}
+
+#[gpui_kit::test]
+fn one_reason_for_everything_is_said_once(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Quota));
+    asked_again(&mut ui, "access-stale");
+    assert!(ui.find("above-older").is_none() && ui.find("above-stale").is_none());
+    ui.fake.clear_faults();
+    ui.click("access-stale-action");
+    ui.until("the new answer", |w, _| w.try_find("access-stale").is_none());
+    loaded(&mut ui);
+    assert!(ui.find("above-older").is_none());
+}
+
+#[gpui_kit::test]
+fn an_exposed_key_is_not_forgotten_when_a_refresh_fails(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let exposed = says(&mut ui, "look-exposed");
+    ui.fake
+        .fault(Fault::new("serviceAccounts/ci-deployer", FaultKind::Unavailable));
+    asked_again(&mut ui, "keys-older");
+    let bar = says(&mut ui, "keys-older");
+    assert!(
+        bar.contains(&email("ci-deployer")) && bar.contains("could not be read again") && bar.contains("are from"),
+        "{bar}"
+    );
+    assert_eq!(says(&mut ui, "look-exposed"), exposed);
+    assert_eq!(says(&mut ui, "accounts-count"), "8 service accounts, 7 keys");
+    let row = cells(&mut ui, "ci-deployer");
+    cell(&row[1], "On, with an exposed key", "could not be read again");
+    // One without a warning says as well that it is from before.
+    ui.fake.clear_faults();
+    ui.fake
+        .fault(Fault::new("serviceAccounts/report-builder", FaultKind::Unavailable));
+    asked_again(&mut ui, "keys-older");
+    let row = cells(&mut ui, "report-builder");
+    cell(&row[1], "On", "could not be read again");
+    let lines = account(&mut ui, "report-builder");
+    let keys = line(&lines, "Keys that people made");
+    assert!(keys.contains("could not be read again"), "{keys}");
+    ui.press("escape");
+    ui.fake.clear_faults();
+    ui.click("keys-again");
+    ui.until("the new answer", |w, _| w.try_find("keys-older").is_none());
 }

@@ -107,7 +107,9 @@ impl Reach {
     fn fill(&mut self, cx: &mut Context<Self>) {
         let Some(row) = &self.about else { return };
         let catalog = self.catalog.read(cx);
-        let told = self.at(row).map(|s| found::tell(s, &self.who, &catalog.eye()));
+        let told = self
+            .at(row)
+            .map(|s| found::tell(s, &self.who, found::older_of(s, self.survey.read(cx)), &catalog.eye()));
         let gap = found::gap(self.survey.read(cx)).unwrap_or_default();
         self.desk.panel.update(cx, |p, cx| match told {
             Some(told) => p.show(told, cx),
@@ -125,10 +127,14 @@ impl Reach {
             let text = "The list of your projects is not known, so only this project was read.";
             all.push(strip("reach-alone", Tone::Warning, text).into_any_element());
         }
+        let again = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.survey.update(cx, |s, cx| s.again(cx));
+        });
+        if let Some(older) = found::older(survey) {
+            let button = ("reach-stale-again", "Try these again", &again);
+            all.push(missing_from("reach-stale", older, button, None).into_any_element());
+        }
         if let Some(gap) = found::gap(survey) {
-            let again = ui::handler(cx, |this: &mut Self, _, cx| {
-                this.survey.update(cx, |s, cx| s.again(cx));
-            });
             let note = missing_from("reach-missing", gap, ("reach-again", "Try these again", &again), None);
             all.push(note.into_any_element());
         }

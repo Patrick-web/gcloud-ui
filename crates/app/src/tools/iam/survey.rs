@@ -1,6 +1,7 @@
 //! The roles given on every project that can be opened, and on what is above each. Read a few at a
 //! time, once for all accounts. Nothing here draws.
 
+use super::older::{Older, keep, older};
 use super::state::need;
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -17,6 +18,23 @@ pub struct Own {
     policy: Result<Policy, CloudError>,
     /// What is above it, from near to far.
     above: Result<Vec<Level>, CloudError>,
+    /// What of the two is from an earlier time.
+    older: [Option<Older>; 2],
+}
+
+impl Own {
+    /// Keeps what was known before of that which was refused now.
+    fn renewed(self, before: &Load<Own>) -> Self {
+        let was = before.get();
+        let [policy, above] = was.map_or([None, None], |w| [w.older[0].as_ref(), w.older[1].as_ref()]);
+        let (policy, old_policy) = keep(self.policy, was.map(|w| &w.policy), policy, before.at);
+        let (above, old_above) = keep(self.above, was.map(|w| &w.above), above, before.at);
+        Self {
+            policy,
+            above,
+            older: [old_policy, old_above],
+        }
+    }
 }
 
 /// One thing to read, and whether it still has to be.
@@ -54,6 +72,13 @@ pub struct Stand {
 struct Above {
     level: Level,
     part: Part<Reading>,
+    older: Option<Older>,
+}
+
+impl Above {
+    fn earlier(&self) -> Option<Older> {
+        self.older.clone().or_else(|| older(&self.part.load))
+    }
 }
 
 pub struct Survey {
@@ -146,12 +171,19 @@ impl Survey {
                 _ => Ok(reading),
             }
         };
-        load::start(
-            self,
-            cx,
-            load::place(move |s: &mut Self| &mut s.above[i].part.load),
-            work,
-        );
+        let place = load::place(move |s: &mut Self| &mut s.above[i].part.load);
+        load::start_with(self, cx, place, work, move |s, new: Reading, _| {
+            let above = &mut s.above[i];
+            let (was, at) = (above.part.load.get(), above.part.load.at);
+            let (policy, older) = keep(new.policy, was.map(|r| &r.policy), above.older.as_ref(), at);
+            // The name can be refused together with the roles.
+            let level = match (&older, was) {
+                (Some(_), Some(was)) => was.level.clone(),
+                _ => new.level,
+            };
+            above.older = older;
+            Reading { level, policy }
+        });
     }
 
     fn read_project(&mut self, i: usize, cx: &mut Context<Self>) {
@@ -164,16 +196,22 @@ impl Survey {
             match (policy, above) {
                 (Err(e), Err(_)) => Err(e),
                 (Err(e), _) | (_, Err(e)) if e.is_login() => Err(e),
-                (policy, above) => Ok(Own { policy, above }),
+                (policy, above) => Ok(Own {
+                    policy,
+                    above,
+                    older: [None, None],
+                }),
             }
         };
         let place = load::place(move |s: &mut Self| &mut s.projects[i].part.load);
-        load::start_with(self, cx, place, work, |s, own, _| {
+        load::start_with(self, cx, place, work, move |s, own: Own, _| {
+            let own = own.renewed(&s.projects[i].part.load);
             for level in own.above.iter().flatten() {
                 if !s.above.iter().any(|a| same(&a.level, level)) {
                     s.above.push(Above {
                         level: level.clone(),
                         part: Part::new(),
+                        older: None,
                     });
                 }
             }
@@ -191,10 +229,10 @@ impl Survey {
     /// Reads only that again which could not be read.
     pub fn again(&mut self, cx: &mut Context<Self>) {
         for p in &mut self.projects {
-            p.part.due |= refused(&p.part.load).is_some();
+            p.part.due |= refused(&p.part.load).is_some() || from_before(&p.part.load).is_some();
         }
         for a in &mut self.above {
-            a.part.due |= unread(&a.part.load).is_some();
+            a.part.due |= unread(&a.part.load).is_some() || a.earlier().is_some();
         }
         self.go_on(cx);
     }
@@ -278,9 +316,28 @@ impl Survey {
         all.collect()
     }
 
+    /// The projects that are from an earlier time.
+    pub fn older(&self) -> Vec<(&str, Older)> {
+        let all = self.projects.iter();
+        all.filter_map(|p| Some((p.id.as_str(), from_before(&p.part.load)?)))
+            .collect()
+    }
+
+    /// The levels above that are from an earlier time.
+    pub fn older_above(&self) -> Vec<(Level, Older)> {
+        let all = self.above.iter();
+        all.filter_map(|a| Some((a.part.load.get()?.level.clone(), a.earlier()?)))
+            .collect()
+    }
+
+    /// Every project and every level has an answer, now or from an earlier time.
+    pub fn known(&self) -> bool {
+        !self.open() && self.refused().is_empty() && self.refused_above().is_empty()
+    }
+
     /// Nothing is missing that could have been read.
     pub fn whole(&self) -> bool {
-        !self.open() && self.refused().is_empty() && self.refused_above().is_empty()
+        self.known() && self.older().is_empty() && self.older_above().is_empty()
     }
 }
 
@@ -292,10 +349,10 @@ fn same(a: &Level, b: &Level) -> bool {
     (a.kind, &a.id) == (b.kind, &b.id)
 }
 
-/// Why a project was not read, or what of it.
+/// Why nothing is known of a project, or of what is above it.
 fn refused(load: &Load<Own>) -> Option<String> {
     match &load.value {
-        Remote::Failed(e, _) => Some(need(e)),
+        Remote::Failed(e, None) => Some(need(e)),
         value => match value.value()? {
             Own { policy: Err(e), .. } => Some(need(e)),
             Own { above: Err(e), .. } => Some(format!("What is above it could not be found out. {}", need(e))),
@@ -306,7 +363,16 @@ fn refused(load: &Load<Own>) -> Option<String> {
 
 fn unread(load: &Load<Reading>) -> Option<String> {
     match &load.value {
-        Remote::Failed(e, _) => Some(need(e)),
+        Remote::Failed(e, None) => Some(need(e)),
         value => value.value()?.policy.as_ref().err().map(need),
     }
+}
+
+/// The older of the two parts, when something of the project could not be read again.
+fn from_before(load: &Load<Own>) -> Option<Older> {
+    let parts = load
+        .get()
+        .into_iter()
+        .flat_map(|own| own.older.iter().flatten().cloned());
+    parts.chain(older(load)).min_by_key(|o| o.at)
 }

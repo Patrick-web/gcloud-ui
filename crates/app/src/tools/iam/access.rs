@@ -221,7 +221,11 @@ impl Access {
         });
         let above = &catalog.above;
         let old = above.value.error().filter(|_| above.get().is_some());
+        // One reason for everything is said once, and its button reads everything again.
+        let old = old.filter(|_| !catalog.old_for_one_reason());
         let above_stale = old.and_then(|e| states::stale_bar("above-stale", e, above.at, again.clone()));
+        let older = catalog.older_levels().filter(|_| !catalog.old_for_one_reason());
+        let older = older.map(|text| missing("above-older", text, ("above-again", &again), None));
         let gap = catalog.gap();
         let bar = gap
             .clone()
@@ -269,6 +273,7 @@ impl Access {
             .size_full()
             .children(stale)
             .children(above_stale)
+            .children(older)
             .children(bar)
             .children(reading)
             .child(self.render_looks(cx))

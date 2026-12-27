@@ -1,0 +1,35 @@
+# What was known stays when it can't be read again, and says how old it is.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!fault getIamPolicy forbidden
+key cmd-r
+!until 20 id:access-stale
+wait 500
+!photo iam/older-access
+!faults clear
+key cmd-r
+!gone 20 id:access-stale
+click id:search-access
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:open-account
+click id:open-account
+!until 10 id:reach-reading
+!gone 30 id:reach-reading
+!fault getIamPolicy forbidden
+key cmd-r
+!until 30 id:reach-stale
+!gone 30 id:reach-reading
+wait 300
+!photo iam/older-account
+key down
+key enter
+!until 10 id:iam-panel
+wait 500
+!photo iam/older-panel

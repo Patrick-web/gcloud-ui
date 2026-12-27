@@ -162,6 +162,13 @@ impl Accounts {
         let unread = keys_gap
             .clone()
             .map(|text| missing("keys-missing", text, ("keys-again", &keys_again), None));
+        let again = if keys_gap.is_some() {
+            "keys-older-again"
+        } else {
+            "keys-again"
+        };
+        let older = roster.older_gap().filter(|_| roster.keys.value.error().is_none());
+        let older = older.map(|text| missing("keys-older", text, (again, &keys_again), None));
         let (keys_use, accounts_use) = roster.use_gaps();
         // A service that is switched off is switched on in the console.
         let enable = |id, error: Option<&CloudError>| {
@@ -215,6 +222,7 @@ impl Accounts {
         v_flex()
             .size_full()
             .children(old.into_iter().flatten())
+            .children(older)
             .children(unread)
             .children(keys_use)
             .children(accounts_use)

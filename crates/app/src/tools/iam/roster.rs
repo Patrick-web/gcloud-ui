@@ -1,6 +1,7 @@
 //! What was read about the service accounts of the project: their keys, when both were last used, and
 //! who can act as the one that is open.
 
+use super::older::{Older, keep, older};
 use super::state::need;
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -8,6 +9,7 @@ use cloud_core::Remote;
 use cloud_core::iam::Policy;
 use cloud_core::iam::service::{Key, Keys, ServiceAccount, Uses};
 use gpui_kit::Context;
+use std::collections::BTreeMap;
 
 /// Something that was asked for: here, on its way, or not there and why.
 pub enum Held<'a, T: ?Sized> {
@@ -32,6 +34,8 @@ pub struct Roster {
     project: String,
     pub accounts: Load<Vec<ServiceAccount>>,
     pub keys: Load<Keys>,
+    /// The accounts whose keys are from an earlier time.
+    older: BTreeMap<String, Older>,
     pub key_uses: Load<Uses>,
     pub account_uses: Load<Uses>,
     /// Who was given a role on the account that is open.
@@ -81,7 +85,32 @@ impl Roster {
         let emails = accounts.iter().map(|a| &a.email);
         let emails: Vec<String> = emails.filter(|e| about.is_none_or(|a| a == *e)).cloned().collect();
         let work = async move { api.keys(&project, &emails).await };
-        load::start(self, cx, load::place(|r: &mut Self| &mut r.keys), work);
+        let place = load::place(|r: &mut Self| &mut r.keys);
+        load::start_with(self, cx, place, work, |r, keys, _| r.renewed(keys));
+    }
+
+    /// Keeps the keys that were known before of an account whose keys are refused now. A warning
+    /// about one of them must not disappear.
+    fn renewed(&mut self, new: Keys) -> Keys {
+        let was = std::mem::take(&mut self.older);
+        let known = self.keys.get();
+        let renew = |(email, keys): (String, _)| {
+            let before = known.and_then(|k| k.get(&email));
+            let (keys, older) = keep(keys, before, was.get(&email), self.keys.at);
+            self.older.extend(older.map(|o| (email.clone(), o)));
+            (email, keys)
+        };
+        new.into_iter().map(renew).collect()
+    }
+
+    /// Why the keys of this account are from an earlier time, and from when.
+    pub fn older_keys(&self, email: &str) -> Option<Older> {
+        self.older.get(email).cloned().or_else(|| older(&self.keys))
+    }
+
+    /// The accounts whose keys could not be read again, while those of others were.
+    pub fn older_accounts(&self) -> &BTreeMap<String, Older> {
+        &self.older
     }
 
     pub fn load_keys_again(&mut self, cx: &mut Context<Self>) {
@@ -132,7 +161,7 @@ impl Roster {
     /// Something about this account could not be read, or not again.
     pub fn lacks(&self, email: &str) -> bool {
         matches!(self.keys_of(email), Held::Gone(_))
-            || self.keys.value.error().is_some()
+            || self.older_keys(email).is_some()
             || matches!(held(&self.key_uses), Held::Gone(_))
             || self.key_uses.value.error().is_some()
             || matches!(held(&self.account_uses), Held::Gone(_))
