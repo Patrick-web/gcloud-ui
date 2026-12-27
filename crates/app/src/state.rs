@@ -39,8 +39,8 @@ pub struct AppState {
     layer: Option<DialogId>,
     /// The address of whoever is signed in.
     account: Option<String>,
-    /// Names and numbers of the projects that this account can open.
-    projects: Option<Vec<String>>,
+    /// The projects that this account can open.
+    projects: Option<Vec<Project>>,
 }
 
 impl Global for AppState {}
@@ -94,15 +94,13 @@ impl AppState {
     }
 
     /// `None` until the list was read.
-    pub fn projects(cx: &App) -> Option<&[String]> {
+    pub fn projects(cx: &App) -> Option<&[Project]> {
         cx.global::<Self>().projects.as_deref()
     }
 
     pub fn set_projects(all: &[Project], cx: &mut App) {
-        let names = all.iter().flat_map(|p| [p.id.clone(), p.number.clone()]);
-        let names = Some(names.filter(|n| !n.is_empty()).collect());
-        if cx.global::<Self>().projects != names {
-            cx.update_global::<Self, _>(|s, _| s.projects = names);
+        if Self::projects(cx) != Some(all) {
+            cx.update_global::<Self, _>(|s, _| s.projects = Some(all.to_vec()));
         }
     }
 

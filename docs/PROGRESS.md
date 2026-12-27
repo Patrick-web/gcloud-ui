@@ -123,12 +123,15 @@
 74. Word, Excel and PowerPoint files have no preview, because macOS keeps a picture of their first page. See point 9 of what is next.
 75. IAM opens on the full list with the findings as filters above it, not on a page of findings. Both can be tried in the prototype on Bridge.
 76. `CLOUDSDK_CONFIG` was not set in the session that built IAM, so no gcloud command was run in it. The tests and the photos use the stand-in for gcloud in `scripts/fake-gcloud`.
-77. In IAM, Google's service accounts that work for one project (builds, for example), workload identities and "Owners of the project" count as outside when their project is not one that you can open. A member that the app doesn't know is counted as "can't be judged". Google's service accounts with Owner or Editor are in that filter too, so many projects show at least one.
+77. In IAM, Google's service accounts that work for one project (builds, for example), workload identities and "Owners of the project" count as outside when their project is not one of yours. Which projects are yours: see 83. A member that the app doesn't know is counted as "can't be judged". Google's service accounts with Owner or Editor are in that filter too, so many projects show at least one.
 78. In every table that uses the shared list (`ui/listing.rs`), the widest columns now give room so that all columns are in sight. Below 10 rem each the table scrolls sideways, and a width chosen by hand stays.
 79. A login at gmail.com gives no own domain, so everybody counts as outside until you write your domains in Settings. Otherwise every stranger with a Gmail address would look like one of yours, and gmail.com can't be added either.
 80. A filter in IAM is not remembered when the app closes, because a list that opens narrowed down would hide the rest. Search, then filter, then loading: that is the order in which Esc gives them back.
 81. The filters count roles, also when the table shows accounts. A "+" means that something could not be read or judged, and the reason stands above the table.
 82. Only public access and Owner for somebody outside your domains are red in IAM. An ended role is not.
+83. A project counts as your own in IAM only when it is the one you look at, or when it stands directly in a folder or organisation above it. A project that you can only open is "not known", because anybody can give you a role in a project of theirs. This also holds for projects of your company in other folders. Reading the folders of the company could settle those later.
+84. A public mail provider, such as gmail.com, can't be the own domain. That list can never be complete, so the own domains stand in Settings to be checked.
+85. When somebody else signs in, the list of projects of the one before is dropped, so that it is never used to judge who is outside.
 
 ## Open problems
 

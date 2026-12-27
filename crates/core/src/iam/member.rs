@@ -1,5 +1,8 @@
 //! Who a role is given to, read from the way Google writes it.
 
+use super::Level;
+use crate::projects::Project;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
     Public,
@@ -94,9 +97,9 @@ impl Member {
         host.strip_suffix(".iam.gserviceaccount.com")
     }
 
-    /// Not of these domains, and for what belongs to a project not of these (names or numbers).
+    /// Not of these domains, and for what belongs to a project not of the own ones.
     /// `None` when that can't be told. Public access is not meant here: it has a filter of its own.
-    pub fn outside(&self, domains: Option<&[String]>, projects: Option<&[String]>) -> Option<bool> {
+    pub fn outside(&self, domains: Option<&[String]>, projects: Option<&Homes>) -> Option<bool> {
         let strange = |domain: &str| domains.map(|all| !all.iter().any(|d| d.eq_ignore_ascii_case(domain)));
         match self.kind {
             Kind::Person | Kind::Group => strange(self.name.rsplit_once('@')?.1),
@@ -111,9 +114,44 @@ impl Member {
             Kind::Google if self.home().is_none() => Some(false),
             Kind::Google | Kind::ServiceAccount | Kind::Workload | Kind::Holders => {
                 let home = self.home()?;
-                projects.map(|all| !all.iter().any(|p| is_project(p, home)))
+                projects?.own(home).map(|own| !own)
             }
             Kind::Other => None,
+        }
+    }
+}
+
+/// Which projects are the own ones, by name and by number.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Homes {
+    own: Vec<String>,
+    /// Can be opened, which says little: anybody can give somebody a role in a project of theirs.
+    open: Vec<String>,
+}
+
+impl Homes {
+    /// The own ones are `project`, and those that stand in a folder or an organisation above it.
+    pub fn new(project: &str, above: &[Level], all: &[Project]) -> Self {
+        let above: Vec<String> = above.iter().map(|l| format!("{}/{}", l.kind.path(), l.id)).collect();
+        let (own, open): (Vec<_>, Vec<_>) = all.iter().partition(|p| p.id == project || above.contains(&p.parent));
+        let names = |all: Vec<&Project>| {
+            let names = all.into_iter().flat_map(|p| [p.id.clone(), p.number.clone()]);
+            names.filter(|n| !n.is_empty()).collect::<Vec<_>>()
+        };
+        let mut own = names(own);
+        if !own.iter().any(|p| p == project) {
+            own.push(project.to_string());
+        }
+        Self { own, open: names(open) }
+    }
+
+    /// `None` when it can be opened, but nothing says whose it is.
+    fn own(&self, home: &str) -> Option<bool> {
+        let among = |all: &[String]| all.iter().any(|p| is_project(p, home));
+        match among(&self.own) {
+            true => Some(true),
+            false if among(&self.open) => None,
+            false => Some(false),
         }
     }
 }
@@ -210,6 +248,7 @@ fn googles(address: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iam::LevelKind;
 
     fn kind(raw: &str) -> Kind {
         Member::read(raw).kind
@@ -287,10 +326,59 @@ mod tests {
         }
     }
 
+    fn project(id: &str, number: &str, parent: &str) -> Project {
+        Project {
+            id: id.into(),
+            number: number.into(),
+            parent: parent.into(),
+            ..Project::default()
+        }
+    }
+
+    #[test]
+    fn a_project_that_can_be_opened_is_not_an_own_one_for_that() {
+        let level = |kind, id: &str| Level {
+            kind,
+            id: id.into(),
+            name: None,
+        };
+        let above = [level(LevelKind::Folder, "7"), level(LevelKind::Organization, "4")];
+        let all = [
+            project("shop", "1", "folders/7"),
+            project("beside", "2", "folders/7"),
+            project("higher", "3", "organizations/4"),
+            project("elsewhere", "5", "folders/9"),
+            project("alone", "6", ""),
+            // The number of a folder is not that of an organisation.
+            project("mixed", "8", "organizations/7"),
+        ];
+        let sa = |home: &str| Member::read(&format!("serviceAccount:x@{home}.iam.gserviceaccount.com"));
+        let told = |homes: &Homes| {
+            let names = ["shop", "beside", "higher", "elsewhere", "alone", "mixed", "strange"];
+            names.map(|p| sa(p).outside(None, Some(homes)))
+        };
+        let (own, open, strange) = (Some(false), None, Some(true));
+        assert_eq!(
+            told(&Homes::new("shop", &above, &all)),
+            [own, own, own, open, open, open, strange]
+        );
+        // Also by its number.
+        let build = Member::read("serviceAccount:6@cloudbuild.gserviceaccount.com");
+        assert_eq!(build.outside(None, Some(&Homes::new("shop", &above, &all))), open);
+        // While nothing is known of what is above, only the project itself is an own one.
+        assert_eq!(
+            told(&Homes::new("shop", &[], &all)),
+            [own, open, open, open, open, open, strange]
+        );
+        assert_eq!(told(&Homes::new("alone", &[], &all))[4], own);
+        // A project that is not in the list, such as one whose name was typed.
+        assert_eq!(told(&Homes::new("strange", &[], &all))[6], own);
+    }
+
     #[test]
     fn outside_is_told_by_domain_and_by_project() {
         let domains = ["example.com".to_string()];
-        let projects = ["p".to_string(), "17".to_string()];
+        let projects = Homes::new("p", &[], &[project("p", "17", "")]);
         let outside = |raw: &str| Member::read(raw).outside(Some(&domains), Some(&projects));
         assert_eq!(outside("user:a@Example.com"), Some(false));
         assert_eq!(outside("user:a@example.com.evil.example"), Some(true));
@@ -340,7 +428,7 @@ mod tests {
             );
         }
         // A company of its own can have a name in front of its projects.
-        let named = ["example.com:shop".to_string()];
+        let named = Homes::new("example.com:shop", &[], &[]);
         for raw in [
             "serviceAccount:x@shop.example.com.iam.gserviceaccount.com",
             "serviceAccount:example.com:shop.svc.id.goog[a/b]",

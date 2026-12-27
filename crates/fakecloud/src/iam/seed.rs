@@ -159,6 +159,8 @@ pub fn project_access(project: &str) -> Vec<Value> {
             give("roles/editor", &[person("jonas.petit"), account("ci-deployer", PROD)]),
             // A kind that Google may add one day.
             give("roles/viewer", &["futureKind:robots/7".into()]),
+            // From a project that can be opened, but that is not the company's.
+            give("roles/browser", &[account("importer", EMPTY)]),
         ],
         EMPTY => vec![give("roles/owner", &[person("mara.lindqvist")])],
         MANY => {

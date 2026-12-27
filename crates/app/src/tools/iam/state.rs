@@ -261,6 +261,9 @@ pub fn unsure(look: Look, grants: &[Grant], eye: Eye) -> Option<String> {
             _ if eye.known.projects.is_none() && g.member.home().is_some() => {
                 say("These accounts belong to projects, and the list of your projects could not be read.".into());
             }
+            _ if let Some(home) = g.member.home() => say(format!(
+                "You can open the project {home}, but it is not known to belong to your company. Anybody can give you a role in a project of theirs."
+            )),
             _ => say(format!("Whose {} is can't be told.", g.member.raw)),
         }
     }
@@ -380,6 +383,7 @@ pub fn total(grants: &[Grant], shown: usize, group: Group, narrowed: bool, whole
 mod tests {
     use super::*;
     use cloud_core::iam::Level;
+    use cloud_core::iam::member::Homes;
 
     fn grant(member: &str, role: &str) -> Grant {
         Grant {
@@ -401,7 +405,7 @@ mod tests {
     fn marks(grants: &[Grant], group: Group) -> Vec<Vec<usize>> {
         let known = Known::new(
             Some(vec!["example.com".into()]),
-            Some(vec!["shop".into()]),
+            Some(Homes::new("shop", &[], &[])),
             &Roles::new(),
         );
         let rows = rows(grants, group, Wanted::default(), eye(&known, &Roles::new()));

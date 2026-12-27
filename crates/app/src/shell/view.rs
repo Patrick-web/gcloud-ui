@@ -344,7 +344,12 @@ impl Shell {
             let result = call.await;
             this.update(cx, |this, cx| {
                 AppState::report(cx, &result);
-                this.state.finish_projects(ticket, result);
+                // Only what was read just now says which projects this account can open.
+                if this.state.finish_projects(ticket, result.clone())
+                    && let Ok(all) = &result
+                {
+                    AppState::set_projects(all, cx);
+                }
                 this.remember_names(cx);
                 cx.notify();
             })
@@ -357,7 +362,6 @@ impl Shell {
         let Some(all) = self.state.projects.value() else {
             return;
         };
-        AppState::set_projects(all, cx);
         if AppState::settings(cx).clone().remember_names(all) {
             AppState::edit_settings(cx, |s| {
                 s.remember_names(all);

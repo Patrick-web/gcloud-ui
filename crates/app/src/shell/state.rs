@@ -12,6 +12,8 @@ pub struct ShellState {
     pub project: Option<String>,
     pub tool: usize,
     pub signing_in: bool,
+    /// The address of the last one who was signed in. The list of projects is theirs.
+    whose: Option<String>,
     logins: Tickets,
     lists: Tickets,
 }
@@ -71,6 +73,13 @@ impl ShellState {
             if result.as_ref().is_err_and(CloudError::is_login) {
                 self.account = Remote::Idle;
             }
+            if let Ok(account) = &result
+                && self.whose.as_ref() != Some(&account.email)
+            {
+                self.whose = Some(account.email.clone());
+                self.projects = Remote::Idle;
+                self.lists.revoke();
+            }
             self.account.finish(result);
         }
         current
@@ -90,10 +99,12 @@ impl ShellState {
         self.lists.issue()
     }
 
-    pub fn finish_projects(&mut self, ticket: Ticket, result: Result<Vec<Project>, CloudError>) {
-        if self.lists.is_current(ticket) {
+    pub fn finish_projects(&mut self, ticket: Ticket, result: Result<Vec<Project>, CloudError>) -> bool {
+        let current = self.lists.is_current(ticket);
+        if current {
             self.projects.finish(result);
         }
+        current
     }
 
     pub fn project_name<'a>(&'a self, settings: &'a Settings) -> Option<&'a str> {
@@ -185,6 +196,39 @@ mod tests {
             !s.finish_login(t, Ok(account())),
             "the cancelled sign-in must not come back"
         );
+    }
+
+    #[test]
+    fn somebody_else_does_not_get_the_projects_of_the_one_before() {
+        let mut s = ShellState::default();
+        let login = |s: &mut ShellState, email: &str| {
+            let t = s.begin_login();
+            let account = Account { email: email.into() };
+            assert!(s.finish_login(t, Ok(account)));
+        };
+        let shop = || Project {
+            id: "shop".into(),
+            ..Project::default()
+        };
+        login(&mut s, "ada@example.com");
+        let t = s.begin_projects();
+        assert!(s.finish_projects(t, Ok(vec![shop()])));
+        // The login ran out, and the same one came back.
+        let expired = s.begin_login();
+        s.finish_login(expired, Err(CloudError::new(ErrorKind::SessionExpired, "")));
+        login(&mut s, "ada@example.com");
+        assert!(s.projects.value().is_some());
+        let late = s.begin_projects();
+        login(&mut s, "bo@example.com");
+        assert!(s.projects.value().is_none());
+        assert!(
+            !s.finish_projects(late, Ok(vec![shop()])),
+            "an answer for the one before"
+        );
+        // A list that can't be read brings nothing back.
+        let t = s.begin_projects();
+        s.finish_projects(t, Err(CloudError::new(ErrorKind::Offline, "")));
+        assert!(s.projects.value().is_none());
     }
 
     #[test]

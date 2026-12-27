@@ -82,7 +82,52 @@ pub struct Settings {
 }
 
 /// Anybody can have an address there, so it says nothing about who somebody works for.
-const OPEN_TO_ALL: [&str; 2] = ["gmail.com", "googlemail.com"];
+const OPEN_TO_ALL: [&str; 36] = [
+    "126.com",
+    "163.com",
+    "aol.com",
+    "bluewin.ch",
+    "fastmail.com",
+    "free.fr",
+    "gmail.com",
+    "googlemail.com",
+    "hey.com",
+    "icloud.com",
+    "laposte.net",
+    "libero.it",
+    "live.be",
+    "live.ca",
+    "live.co.uk",
+    "live.co.za",
+    "live.com",
+    "live.com.au",
+    "live.de",
+    "live.fr",
+    "live.it",
+    "live.nl",
+    "mac.com",
+    "mail.com",
+    "mail.ru",
+    "me.com",
+    "msn.com",
+    "orange.fr",
+    "pm.me",
+    "proton.me",
+    "protonmail.com",
+    "qq.com",
+    "t-online.de",
+    "web.de",
+    "yandex.ru",
+    "zoho.com",
+];
+
+/// The same, under the ending of every country.
+const OPEN_EVERYWHERE: [&str; 5] = ["gmx", "hotmail", "outlook", "yahoo", "yandex"];
+
+fn open_to_all(domain: &str) -> bool {
+    let first = domain.split('.').next().unwrap_or_default();
+    OPEN_TO_ALL.contains(&domain) || OPEN_EVERYWHERE.contains(&first)
+}
 
 /// A domain as somebody writes it, also with an "@" or a whole address before it. Otherwise what is
 /// wrong with it.
@@ -92,7 +137,7 @@ pub fn domain(text: &str) -> Result<String, String> {
     if !name.contains('.') || !name.split('.').all(part) {
         return Err("Write a domain such as example.com.".into());
     }
-    if OPEN_TO_ALL.contains(&name.as_str()) {
+    if open_to_all(&name) {
         return Err(format!(
             "Anybody can have an address at {name}, so it can't tell who is yours."
         ));
@@ -277,6 +322,7 @@ mod tests {
         assert_eq!(own(&s, Some("ada@Example.com")), Some(vec!["example.com".into()]));
         // Otherwise every stranger with such an address would be one of us.
         assert_eq!(own(&s, Some("ada@gmail.com")), Some(vec![]));
+        assert_eq!(own(&s, Some("ada@outlook.com")), Some(vec![]));
         s.domains = Some(vec!["northwind.example".into()]);
         assert_eq!(own(&s, Some("ada@example.com")), Some(vec!["northwind.example".into()]));
         assert_eq!(own(&s, None), Some(vec!["northwind.example".into()]));
@@ -300,7 +346,16 @@ mod tests {
         ] {
             assert!(domain(text).unwrap_err().starts_with("Write a domain"), "{text}");
         }
-        for text in ["gmail.com", "Googlemail.com", "ada@gmail.com"] {
+        for text in [
+            "gmail.com",
+            "Googlemail.com",
+            "ada@gmail.com",
+            "ada@outlook.com",
+            "hotmail.co.uk",
+            "yahoo.fr",
+            "icloud.com",
+            "proton.me",
+        ] {
             assert!(domain(text).unwrap_err().starts_with("Anybody can"), "{text}");
         }
     }

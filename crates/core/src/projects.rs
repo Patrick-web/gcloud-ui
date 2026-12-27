@@ -9,6 +9,9 @@ pub struct Project {
     pub name: String,
     /// Google names some service accounts after it. Empty when it is not known.
     pub number: String,
+    /// What it stands in: "folders/" or "organizations/" with a number. Empty when it stands alone, or
+    /// when that is not known.
+    pub parent: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

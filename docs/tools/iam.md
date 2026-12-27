@@ -97,7 +97,7 @@ Names go into a command quoted, so that no name can become a command of its own.
 
 ## Your own domains
 
-A setting. It starts with the domain of the signed-in account, so nothing has to be set up. Others can be added and removed. A service account counts as outside when its project is not one that you can open. The same holds for Google's service accounts that work for one project (such as the one for builds), for workload identities and for "Owners of the project". Google's service accounts that belong to no project are not "outside". What can't be judged, such as a kind of member that the app doesn't know, is counted with a "+" and never as harmless.
+A setting. It starts with the domain of the signed-in account, so nothing has to be set up. Others can be added and removed. A service account is one of yours when it belongs to the project you look at, or to a project in the same folder or company. It counts as outside when you can't even open its project. A project that you can open but that is not known to belong to your company is "not known", because anybody can give you a role in a project of theirs without asking. The same holds for Google's service accounts that work for one project (such as the one for builds), for workload identities and for "Owners of the project". Google's service accounts that belong to no project are not "outside". What can't be judged, such as a kind of member that the app doesn't know, is counted with a "+" and never as harmless.
 
 ## States
 

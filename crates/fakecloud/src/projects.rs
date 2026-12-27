@@ -61,7 +61,14 @@ fn all() -> Vec<Value> {
         .into_iter()
         .enumerate()
         .map(|(i, (id, name))| {
-            json!({"name": format!("projects/{}", 100000 + i), "projectId": id, "displayName": name, "state": "ACTIVE"})
+            let mut project = json!({"name": format!("projects/{}", 100000 + i), "projectId": id, "displayName": name, "state": "ACTIVE"});
+            // What is directly above it. A project that a person made for themselves has nothing there.
+            if let Some(above) = iam::seed::ancestry(&id).get(1) {
+                let (kind, id) = (&above["resourceId"]["type"], &above["resourceId"]["id"]);
+                let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+                project["parent"] = json!(format!("{}s/{}", text(kind), text(id)));
+            }
+            project
         })
         .collect();
     out.push(json!({"name": "projects/9", "projectId": "gone-project-1", "displayName": "Being deleted", "state": "DELETE_REQUESTED"}));

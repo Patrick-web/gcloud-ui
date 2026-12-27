@@ -92,8 +92,8 @@ tests = ["what_should_be_seen_first"]
 
 [[mutant]]
 file = "crates/core/src/iam/member.rs"
-find = '''                projects.map(|all| '''
-replace = '''                Some(projects.unwrap_or(&[])).map(|all| '''
+find = '''                projects?.own(home)'''
+replace = '''                projects.unwrap_or(&Homes::default()).own(home)'''
 tests = ["without_the_list_of_projects"]
 package = "gcloud-ui"
 
@@ -102,3 +102,16 @@ file = "crates/app/src/shell/settings_view.rs"
 find = '''            Err(why) => self.wrong = Some(why),'''
 replace = '''            Err(_) => {}'''
 tests = ["a_domain_that_everybody_can_use"]
+
+[[mutant]]
+file = "crates/core/src/iam/member.rs"
+find = '''            false if among(&self.open) => None,'''
+replace = '''            false if among(&self.open) => Some(true),'''
+tests = ["a_project_of_somebody_else"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/shell/state.rs"
+find = '''                self.projects = Remote::Idle;'''
+replace = ''''''
+tests = ["somebody_else_does_not_get"]

@@ -554,6 +554,33 @@ fn without_the_list_of_projects_their_accounts_are_not_called_own(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn a_project_of_somebody_else_is_not_an_own_one_because_it_can_be_opened(cx: &mut TestAppContext) {
+    let mut s = settings(STAGING, "all");
+    s.domains = Some(vec!["northwind.example".into()]);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    loaded(&mut ui);
+    let importer = format!("importer@{EMPTY}.iam.gserviceaccount.com");
+    find(&mut ui, "importer");
+    assert_eq!(rows(&mut ui), [importer]);
+    find(&mut ui, "");
+    // The account of the project beside it, in the same folder, is an own one.
+    assert_eq!(says(&mut ui, "look-outside"), "Outside your domains: at least 0");
+    look(&mut ui, "outside");
+    ui.until("the list of projects", |w, _| {
+        w.try_find("look-unsure")
+            .is_some_and(|e| !e.label().unwrap_or_default().contains("list of your projects"))
+    });
+    let unsure = says(&mut ui, "look-unsure");
+    assert!(unsure.contains("2 more roles could not be judged"), "{unsure}");
+    assert!(
+        unsure.contains(&format!(
+            "You can open the project {EMPTY}, but it is not known to belong to your company"
+        )),
+        "{unsure}"
+    );
+}
+
+#[gpui_kit::test]
 fn what_should_be_seen_first_stands_out_in_the_row(cx: &mut TestAppContext) {
     let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
     let cells = |ui: &mut Ui| ui.labels_of(Role::Cell);

@@ -1,5 +1,6 @@
 //! The list of who has access, made from what every level answered.
 
+use super::member::Homes;
 use super::{Condition, Kind, Level, LevelKind, Member, Policy, Role, Term};
 use crate::CloudError;
 use std::collections::{BTreeMap, HashMap};
@@ -100,15 +101,15 @@ impl Look {
 pub struct Known {
     /// The own domains. `None` while it is not known who is signed in.
     pub domains: Option<Vec<String>>,
-    /// Names and numbers of the projects that the user can open. `None` until they are read.
-    pub projects: Option<Vec<String>>,
+    /// The own projects. `None` until the list of projects is read.
+    pub projects: Option<Homes>,
     /// Whether a role lets somebody act as service accounts, for the roles that could be read.
     acting: BTreeMap<String, bool>,
 }
 
 impl Known {
     /// Looks through the permissions once for each role. There can be ten thousand in one.
-    pub fn new(domains: Option<Vec<String>>, projects: Option<Vec<String>>, roles: &Roles) -> Self {
+    pub fn new(domains: Option<Vec<String>>, projects: Option<Homes>, roles: &Roles) -> Self {
         let read = roles
             .iter()
             .filter_map(|(name, role)| Some((name, role.as_ref().ok()?)));
@@ -129,7 +130,7 @@ impl Known {
                 g.member.raw.starts_with("serviceAccount:")
                     && matches!(g.role.as_str(), "roles/owner" | "roles/editor"),
             ),
-            Look::Outside => g.member.outside(self.domains.as_deref(), self.projects.as_deref()),
+            Look::Outside => g.member.outside(self.domains.as_deref(), self.projects.as_ref()),
             Look::Acting => self.acting.get(&g.role).copied(),
             Look::Deleted => Some(g.member.kind == Kind::Deleted),
         }
@@ -225,7 +226,11 @@ mod tests {
             ),
             ("projects/p/roles/secret".into(), Err(denied)),
         ]);
-        Known::new(Some(vec!["example.com".into()]), Some(vec!["p".into()]), &roles)
+        Known::new(
+            Some(vec!["example.com".into()]),
+            Some(Homes::new("p", &[], &[])),
+            &roles,
+        )
     }
 
     fn sample() -> Vec<Grant> {

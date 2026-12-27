@@ -32,6 +32,8 @@ struct Raw {
     display_name: String,
     #[serde(default)]
     state: String,
+    #[serde(default)]
+    parent: String,
 }
 
 #[async_trait]
@@ -50,6 +52,7 @@ impl ProjectsApi for RestProjects {
                 },
                 id: p.project_id,
                 number: p.name.trim_start_matches("projects/").to_string(),
+                parent: p.parent,
             })
             .collect())
     }

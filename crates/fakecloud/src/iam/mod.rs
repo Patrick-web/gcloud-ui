@@ -1,6 +1,6 @@
 //! Who has access, service accounts with their keys, roles, last use, and the log of changes.
 
-mod seed;
+pub(crate) mod seed;
 
 use crate::http::{Call, decode, error, forbidden, not_found, ok, page};
 use axum::http::Method;

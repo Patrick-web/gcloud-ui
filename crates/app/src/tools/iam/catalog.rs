@@ -106,6 +106,12 @@ impl Catalog {
         own.into_iter().chain(above).collect()
     }
 
+    /// The folders and the organisation, also those whose roles could not be read.
+    pub fn levels_above(&self) -> Vec<Level> {
+        let above = self.above.get().into_iter().flatten();
+        above.map(|r| r.level.clone()).collect()
+    }
+
     pub fn grants(&self) -> Vec<Grant> {
         access::grants(&self.readings())
     }

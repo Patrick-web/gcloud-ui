@@ -11,6 +11,7 @@ use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::iam::access::{Count, Grant, Known, Look, Roles};
+use cloud_core::iam::member::Homes;
 use cloud_core::{Remote, console};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -89,7 +90,8 @@ impl Access {
     /// Works out what is worth a look. Says whether the own domains, the projects or the roles are
     /// others than before.
     fn judge(&mut self, cx: &App) -> bool {
-        let projects = AppState::projects(cx).map(<[String]>::to_vec);
+        let above = self.catalog.read(cx).levels_above();
+        let projects = AppState::projects(cx).map(|all| Homes::new(&self.project, &above, all));
         let known = Known::new(AppState::own_domains(cx), projects, self.roles(cx));
         self.found = counted(&self.grants, &known);
         let changed = self.known != known;
