@@ -112,11 +112,12 @@ fn moving(bytes: &[u8], format: ImageFormat, moves: Moves, most: u64) -> Option<
     }
 }
 
-/// The bytes decide what it is: a type can be wrong. What we don't know, macOS often does.
+/// The bytes decide what it is: a type can be wrong. macOS unpacks HEIC and AVIF.
 /// Of the kinds we know only TIFF goes there: it has many forms. The system shows a damaged file of the others in part.
 pub fn decode(bytes: Vec<u8>, svg: &SvgRenderer, moves: Moves) -> Result<Picture, Trouble> {
     match format(&bytes) {
-        None => by_the_system(&bytes),
+        None if bytes.get(4..8) == Some(b"ftyp") => by_the_system(&bytes),
+        None => Err(Trouble::Damaged),
         Some(format) => match unpack(&bytes, format, svg, moves) {
             Err(Trouble::Damaged) if format == ImageFormat::Tiff => by_the_system(&bytes),
             made => made,
@@ -189,6 +190,11 @@ fn by_the_system(bytes: &[u8]) -> Result<Picture, Trouble> {
     // SAFETY: the source is made, used and let go on this thread, and the keys are constants of the system.
     let image = unsafe {
         let source = CGImageSource::with_data(&data, None).ok_or(Trouble::Damaged)?;
+        // The system knows many more kinds, such as files of cameras. They are not meant to be read here.
+        let kind = source.r#type().ok_or(Trouble::Damaged)?.to_string();
+        if !["public.heic", "public.heif", "public.avif", "public.tiff"].contains(&kind.as_str()) {
+            return Err(Trouble::Damaged);
+        }
         let at = source.primary_image_index();
         let facts = source.properties_at_index(at, None).ok_or(Trouble::Damaged)?;
         let facts = facts.cast_unchecked::<CFString, CFType>();
@@ -473,6 +479,16 @@ mod tests {
             huge[at + 12..at + 16].copy_from_slice(&60_000u32.to_be_bytes());
         }
         assert_eq!(plain(&huge).err(), Some(Trouble::TooManyPixels));
+    }
+
+    #[test]
+    fn the_system_gets_only_the_kinds_that_are_meant_for_it() {
+        // A Photoshop file of 2 by 2 pixels. macOS can draw it.
+        let mut other = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x02\0\0\0\x02\0\x08\0\x03".to_vec();
+        other.extend([0; 12 + 2 + 12]);
+        assert!(by_the_system(&other).is_err());
+        assert_eq!(plain(&other).err(), Some(Trouble::Damaged));
+        assert!(by_the_system(HEIC).is_ok() && by_the_system(AVIF).is_ok());
     }
 
     #[test]

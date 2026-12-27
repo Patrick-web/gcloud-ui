@@ -624,3 +624,9 @@ file = "crates/app/src/tools/storage/preview/picture.rs"
 find = '''        if width.saturating_mul(height) > MOST_PIXELS {'''
 replace = '''        if width.saturating_mul(height) > u64::MAX - 1 {'''
 tests = ["a_photo_that_is_cut_off_or_too_large_is_refused"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/preview/picture.rs"
+find = '''        if !["public.heic", '''
+replace = '''        if false && !["public.heic", '''
+tests = ["the_system_gets_only_the_kinds_that_are_meant_for_it"]

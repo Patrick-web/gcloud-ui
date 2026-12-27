@@ -27,8 +27,8 @@
 8. Done: every question has the new look that the user chose on Bridge (27 December). It is in one commit of its own. The photos are made by `questions` and the older scripts; how a question is built stands in `docs/DESIGN.md`, "Questions". Its independent review belongs with the five of point 7: `ui/dialog.rs`, `ui/facts.rs`, `ui/files.rs` and `ui/prompt.rs` for foundation, and the questions of each tool for that tool. A reviewer should also look at the empty line that a form keeps below its explanation, so that the window does not jump when the text gets longer.
 9. More kinds of files in the preview, in the order that the user chose (27 December). Their independent review belongs with point 7, for storage.
    - Done: code files have colours. An 8 MB file never holds up the interface: colouring gets 16 ms, and the rest is finished in the background (measured: 0.5 to 1.3 seconds for the whole file, in a build for development).
-   - Done: HEIC and AVIF pictures, through ImageIO. Files of a camera (RAW) and PSD are not included.
-   - Next: the first page of Office files, only if a test shows that Quick Look is good enough and keeps no copies.
+   - Done: HEIC and AVIF pictures, through ImageIO. Files of a camera (RAW) and PSD are not included. macOS gets only HEIC, AVIF and TIFF, whatever a file says it is, because it would open many more kinds.
+   - Not built: the first page of Office files (27 December). A test with an invented Word, Excel and PowerPoint file showed that Quick Look draws them well, in 0.2 to 1.1 seconds, away from the interface thread. But it keeps the drawn page: two minutes after the file was removed from its folder, another program still got it from the store (0.01 seconds, against 0.2 for a new copy). The app promises that private files leave nothing behind, macOS offers no way to switch the store off, and the app may not look into it. One limit of the test: a second link kept the file itself on the disk, so it does not show what happens when the last copy is gone. These files keep "No preview" with "Open with another app".
 10. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
@@ -114,6 +114,7 @@
 71. A picture that moves plays only when all its frames together stay under 100 million pixels (400 MB). A longer one shows its first moment and stands still. Questions always show the first moment. A GIF with a frame far larger than the picture itself is refused as too large.
 72. Colours for 21 more languages make the app 24 MB larger: 97 MB instead of 73 MB. Taking a language out again is one line in `crates/app/Cargo.toml` and one in `language()`.
 73. A HEIC or AVIF that was not uploaded completely is refused. macOS calls such a photo complete and draws it with a part missing, so the app checks the lengths that stand in the file itself.
+74. Word, Excel and PowerPoint files have no preview, because macOS keeps a picture of their first page. See point 9 of what is next.
 
 ## Open problems
 
