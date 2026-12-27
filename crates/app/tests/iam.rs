@@ -2815,3 +2815,106 @@ fn a_late_answer_of_a_project_that_was_left_never_shows_in_the_next(cx: &mut Tes
         ui.fake.clear_faults();
     }
 }
+
+#[gpui_kit::test]
+fn five_thousand_roles_scroll_and_search_without_waiting(cx: &mut TestAppContext) {
+    support::alone();
+    let mut ui = access(fakecloud::iam::MANY, FakeCloud::start(), cx);
+    assert_eq!(count(&mut ui), "5,004 roles, 1,254 accounts");
+    // Each step draws the whole window, in a build without optimisation. The middle one counts, so
+    // that other work on this computer does not decide.
+    let middle = |ui: &mut Ui, keys: &mut dyn Iterator<Item = &str>, typed: bool| {
+        let mut steps: Vec<_> = keys
+            .map(|key| {
+                let started = std::time::Instant::now();
+                if typed {
+                    ui.input(key)
+                } else {
+                    ui.press(key)
+                }
+                started.elapsed()
+            })
+            .collect();
+        steps.sort();
+        steps[steps.len() / 2].as_millis()
+    };
+    ui.click_label("colleague.0000@northwind.example");
+    let first = rows(&mut ui);
+    let scroll = middle(&mut ui, &mut std::iter::repeat_n("pagedown", 31), false);
+    let now = rows(&mut ui);
+    assert!(
+        !now.iter().any(|r| first.contains(r)),
+        "the list did not scroll: {now:?}"
+    );
+    ui.click("search-access");
+    let typing = middle(&mut ui, &mut "colleague.0123".split("").filter(|c| !c.is_empty()), true);
+    assert_eq!(count(&mut ui), "4 of 5,004 roles");
+    eprintln!("a page took {scroll} ms, a letter {typing} ms");
+    assert!(
+        scroll < 100 && typing < 100,
+        "a page took {scroll} ms, a letter {typing} ms"
+    );
+}
+
+#[gpui_kit::test]
+fn the_web_console_opens_at_the_same_page(cx: &mut TestAppContext) {
+    fn leads(ui: &mut Ui) -> String {
+        ui.press("cmd-shift-o");
+        ui.cx.opened_url().unwrap()
+    }
+    let admin = |page: &str| format!("https://console.cloud.google.com/iam-admin/{page}?project={PROD}");
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    assert_eq!(leads(&mut ui), admin("iam"));
+    ui.click_role(Role::Tab, "Service accounts");
+    read(&mut ui);
+    assert_eq!(leads(&mut ui), admin("serviceaccounts"));
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    let url = leads(&mut ui);
+    assert!(
+        url.starts_with("https://console.cloud.google.com/logs/query;query="),
+        "{url}"
+    );
+    assert!(url.contains("SetIamPolicy") && url.ends_with(PROD), "{url}");
+    // The page of one account, and its parts.
+    ui.click_role(Role::Tab, "Access");
+    page_of(&mut ui, "ci-deployer");
+    assert_eq!(leads(&mut ui), admin("iam"));
+    part(&mut ui, "Keys");
+    ui.until_label("The keys of the account and who can act as it");
+    assert_eq!(leads(&mut ui), admin("serviceaccounts"));
+    part(&mut ui, "Changes");
+    searched(&mut ui);
+    assert!(leads(&mut ui).contains("ci-deployer"));
+}
+
+#[gpui_kit::test]
+fn the_tool_only_asks_and_never_changes_anything(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    opened(&mut ui, "quiet.fox");
+    ui.click_role(Role::Tab, "Service accounts");
+    read(&mut ui);
+    account(&mut ui, "ci-deployer");
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    ui.click_role(Role::Tab, "Access");
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    for name in ["Keys", "Changes"] {
+        part(&mut ui, name);
+        ui.settle();
+    }
+    searched(&mut ui);
+    ui.press("cmd-k");
+    ui.settle();
+    let asked = ui.fake.requests();
+    assert!(asked.len() > 50, "{}", asked.len());
+    // These are sent with a body, and only read.
+    let reads = [":getAncestry", ":getIamPolicy", "entries:list"];
+    for line in &asked {
+        let (method, rest) = line.split_once(' ').unwrap();
+        let path = rest.split([' ', '?', '\n']).next().unwrap();
+        let fine = method == "GET" || (method == "POST" && reads.iter().any(|r| path.ends_with(r)));
+        assert!(fine, "{line}");
+    }
+}

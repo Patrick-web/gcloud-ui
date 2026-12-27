@@ -28,13 +28,19 @@ fn stamp(t: OffsetDateTime) -> String {
     t.replace_nanosecond(0).unwrap().format(&Rfc3339).unwrap()
 }
 
+/// What happened keeps its time, however often it is asked for.
+fn started() -> OffsetDateTime {
+    static AT: std::sync::OnceLock<OffsetDateTime> = std::sync::OnceLock::new();
+    *AT.get_or_init(OffsetDateTime::now_utc)
+}
+
 pub fn ago(days: f64) -> String {
-    stamp(OffsetDateTime::now_utc() - Duration::seconds_f64(days * 86_400.))
+    stamp(started() - Duration::seconds_f64(days * 86_400.))
 }
 
 /// This time in the night, so many nights ago.
 fn night(nights: i64, hour: u8, minute: u8) -> String {
-    let day = OffsetDateTime::now_utc() - Duration::days(nights);
+    let day = started() - Duration::days(nights);
     stamp(day.replace_time(Time::from_hms(hour, minute, 0).unwrap()))
 }
 
@@ -848,7 +854,7 @@ pub fn log(place: &str) -> Vec<Value> {
             format!("{project}/roles/deployHelper"),
         )
         .entry(place, json!({})),
-        did(me("jonas.petit"), ago(30.), OFFICE, IAM, &new_key, of("ci-deployer")).entry(place, json!({})),
+        did(me("jonas.petit"), ago(29.9), OFFICE, IAM, &new_key, of("ci-deployer")).entry(place, json!({})),
         did(me("priya.nand"), ago(45.), OFFICE, IAM, &new_key, of("report-builder")).entry(place, json!({})),
     ];
     // Ordinary work, back to where the log ends. Written the way Google's own examples write it.

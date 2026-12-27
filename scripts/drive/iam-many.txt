@@ -1,0 +1,12 @@
+# A project where 5,000 roles are given.
+!project beacon-services-prod
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click label:"colleague.0000@northwind.example"
+key pagedown
+key pagedown
+key pagedown
+wait 300
+!photo iam/many

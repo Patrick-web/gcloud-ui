@@ -26,6 +26,20 @@ pub fn measure<'a>(family: &SharedString, size: f32, cx: &'a App) -> impl FnMut(
     }
 }
 
+/// The text with places to go on at the next line: after an "@" and after a dot inside a name, so
+/// that a long address or role is not cut in the middle of a word. Only for drawing.
+pub fn breaking(text: &SharedString) -> SharedString {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '@' || (c == '.' && chars.peek().is_some_and(|next| next.is_alphabetic())) {
+            out.push('\u{200b}');
+        }
+    }
+    out.into()
+}
+
 /// The text, or its start and its end around "…" when it is wider than there is room for.
 /// `width` gives the width of one letter.
 pub fn middle(text: &str, room: f32, width: impl FnMut(char) -> f32) -> String {
@@ -54,7 +68,7 @@ pub fn ends(text: &str, room: f32, share: f32, mut width: impl FnMut(char) -> f3
 
 #[cfg(test)]
 mod tests {
-    use super::{ends, middle};
+    use super::{breaking, ends, middle};
 
     #[test]
     fn a_long_way_keeps_its_end() {
@@ -71,5 +85,11 @@ mod tests {
         assert_eq!(middle("quarterly-report-2026.pdf", 11., one), "quart…6.pdf");
         assert_eq!(middle("überlängenträger", 5., one), "üb…er");
         assert_eq!(middle("name", 0., one), "…");
+    }
+
+    #[test]
+    fn an_address_may_go_on_after_its_at_sign_and_its_dots() {
+        assert_eq!(breaking(&"ada@example.com".into()), "ada@\u{200b}example.\u{200b}com");
+        assert_eq!(breaking(&"Read 1.5 GB. Not more.".into()), "Read 1.5 GB. Not more.");
     }
 }

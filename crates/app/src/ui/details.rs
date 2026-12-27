@@ -3,6 +3,7 @@
 use crate::ui::controls::{Tone, line_icon};
 use crate::ui::roles::roles;
 use crate::ui::row::{RowStates as _, SQUARE, fold_icon};
+use crate::ui::text::breaking;
 use crate::ui::tokens::{TextStyle as _, height, space};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ObservedElement;
@@ -135,7 +136,7 @@ impl Value {
                 Value::Text(_) => v,
                 Value::Code(_) => v.text_code(cx).line_height(height::LINE),
             })
-            .child(self.words())
+            .child(breaking(&self.words()))
     }
 }
 
@@ -300,7 +301,7 @@ impl Field {
                                     .role(Role::Label)
                                     .aria_label(self.name.clone())
                                     .w_full()
-                                    .child(self.name),
+                                    .child(breaking(&self.name)),
                             )
                             .children(
                                 self.kind

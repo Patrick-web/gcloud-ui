@@ -599,3 +599,48 @@ find = '''        self.tools.get(&self.current_key()?).map(Rc::as_ref)'''
 replace = '''        let (_, tool) = self.current_key()?;
         self.tools.iter().find(|((_, t), _)| *t == tool).map(|(_, t)| t.as_ref())'''
 tests = ["a_late_answer_of_a_project_that_was_left_never_shows_in_the_next"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/mod.rs"
+find = '''Place::Accounts => console::service_accounts(&self.project),'''
+replace = '''Place::Accounts => console::access(&self.project),'''
+tests = ["the_web_console_opens_at_the_same_page"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/one.rs"
+find = '''console::service_accounts(&keys.read(cx).home)'''
+replace = '''console::access(&keys.read(cx).home)'''
+tests = ["the_web_console_opens_at_the_same_page"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''let room = width - 1. -'''
+replace = '''let room = width + 100. -'''
+tests = ["a_cell_that_is_cut_says_all_of_its_text_when_pointed_at"]
+
+[[mutant]]
+file = "crates/app/src/ui/text.rs"
+find = '''if c == '@' ||'''
+replace = '''if c == '#' ||'''
+tests = ["an_address_may_go_on_after_its_at_sign_and_its_dots"]
+
+[[mutant]]
+file = "crates/app/src/shell/actions.rs"
+find = '''    s("Everywhere", "cmd-3", "IAM"),
+'''
+replace = ''''''
+tests = ["every_tool_of_the_rail_is_in_the_list_with_its_key"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''        let narrow = Narrow {'''
+replace = '''        std::thread::sleep(std::time::Duration::from_millis(120));
+        let narrow = Narrow {'''
+tests = ["five_thousand_roles_scroll_and_search_without_waiting"]
+
+[[mutant]]
+package = "gcloud-ui"
+file = "crates/gcp/src/iam.rs"
+find = '''"/v2/entries:list"'''
+replace = '''"/v2/entries:write"'''
+tests = ["the_tool_only_asks_and_never_changes_anything"]

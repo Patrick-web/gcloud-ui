@@ -13,8 +13,8 @@ use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, 
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, Role, SharedString,
-    Subscription, TestSupportExt as _, Window, canvas, div, px,
+    App, Bounds, Context, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, Role,
+    SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px,
 };
 use std::cell::Cell;
 use std::cmp::Ordering;
@@ -299,6 +299,30 @@ impl Things {
         self.shown = squeeze(&self.fitting, main, self.room);
     }
 
+    /// What a cell says when it is pointed at: what is exact, and its text when that is cut.
+    fn told(&self, row: usize, col: usize, cx: &App) -> Option<SharedString> {
+        let item = self.rows.get(row)?.items.get(col)?;
+        let width = self.chosen.get(&col).or(self.shown.get(col)).copied()?;
+        let theme = cx.theme();
+        let (family, size) = match item.code {
+            true => (&theme.mono_font_family, CODE),
+            false => (&theme.font_family, TEXT),
+        };
+        let mut wide = measure(family, size, cx);
+        let mut buffer = [0; 4];
+        let text: f32 = item.text.chars().map(|c| wide(c.encode_utf8(&mut buffer))).sum();
+        // The space on both sides, and the icon.
+        let room = width - 1. - if item.icon.is_some() { 1.25 } else { 0. };
+        match (&item.exact, text > room) {
+            (Some(exact), true) if !exact.contains(item.text.as_ref()) => {
+                Some(format!("{}, {exact}", item.text).into())
+            }
+            (Some(exact), _) => Some(exact.clone()),
+            (None, true) => Some(item.text.clone()),
+            (None, false) => None,
+        }
+    }
+
     fn line(&self, row: usize) -> String {
         let texts: Vec<&str> = self.rows[row].items.iter().map(|i| i.copied().as_ref()).collect();
         texts.join("\t")
@@ -380,7 +404,16 @@ impl TableDelegate for Things {
         let colour = i.tone.map_or(theme.foreground, |t| t.text(cx));
         h_flex()
             .id("cell")
-            .when_some(i.exact.clone(), |c, exact| c.tooltip(ui::tip(exact)))
+            .tooltip({
+                let table = cx.entity().downgrade();
+                move |window, cx| {
+                    let told = table.upgrade().and_then(|t| t.read(cx).delegate().told(row, col, cx));
+                    match told {
+                        Some(told) => ui::tip(told)(window, cx),
+                        None => cx.new(|_| Empty).into(),
+                    }
+                }
+            })
             .size_full()
             .min_w_0()
             .px(space::SM)
@@ -797,5 +830,40 @@ mod tests {
         assert_eq!(compare(&n(9.), &n(10.), true), Ordering::Greater);
         assert_eq!(compare(&Order::Nothing, &n(1.), false), Ordering::Greater);
         assert_eq!(compare(&Order::Nothing, &n(1.), true), Ordering::Greater);
+    }
+
+    #[gpui_kit::test]
+    fn a_cell_that_is_cut_says_all_of_its_text_when_pointed_at(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            let long = "service-100000@gcp-sa-spanner.iam.gserviceaccount.com";
+            let mut things = Things {
+                name: "list",
+                heads: heads(&["Account", "Used"]),
+                rows: vec![Row {
+                    id: "a".into(),
+                    items: vec![Item::text(long), Item::text("3 days ago").exact("25 Dec 2026")],
+                    acts: vec![],
+                }],
+                came: vec!["a".into()],
+                sort: None,
+                fitting: vec![],
+                shown: vec![],
+                room: 100.,
+                chosen: HashMap::new(),
+                rem: px(16.),
+                pointed: None,
+                out: Rc::new(|_, _| {}),
+            };
+            things.fit(cx);
+            assert_eq!(things.told(0, 0, cx), None, "it is in sight");
+            assert_eq!(things.told(0, 1, cx).unwrap(), "25 Dec 2026");
+            // By a narrow window, and by hand.
+            things.room = 20.;
+            things.share();
+            assert_eq!(things.told(0, 0, cx).unwrap(), long);
+            things.chosen.insert(1, 4.);
+            assert_eq!(things.told(0, 1, cx).unwrap(), "3 days ago, 25 Dec 2026");
+        });
     }
 }

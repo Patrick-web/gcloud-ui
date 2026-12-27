@@ -1,0 +1,41 @@
+# Long names: whole in the panel, cut in the list, and whole again under the pointer. And 5,000 roles.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click id:search-access
+type gcp-sa-spanner
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 600
+!photo iam/long-panel
+key cmd-f
+key cmd-a
+type etl-runner
+wait 300
+key down
+key enter
+wait 600
+!photo iam/long-elsewhere
+key cmd-f
+key cmd-a
+type mara
+wait 300
+key down
+key enter
+wait 600
+!photo iam/long-person
+key cmd-f
+key cmd-a
+type gcp-sa-spanner
+wait 300
+key down
+key enter
+wait 600
+move label:"service-100000@gcp-sa-spanner.iam.gserviceaccount.com" nth=2
+wait 900
+!snap iam/long-tip
