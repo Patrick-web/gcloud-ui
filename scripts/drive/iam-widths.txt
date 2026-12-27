@@ -1,0 +1,8 @@
+# Names are whole when there is room for them.
+!project beacon-services-prod
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+wait 800
+!photo iam/widths-access

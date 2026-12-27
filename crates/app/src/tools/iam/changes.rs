@@ -2,7 +2,9 @@
 
 use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
-use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
+use super::frame::{
+    Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally,
+};
 use super::one::Parts;
 use super::state::{Memory, Narrow};
 use super::timeline::Timeline;
@@ -37,8 +39,8 @@ pub struct Changes {
     /// On the page of one account.
     parts: Option<Parts>,
     desk: Desk,
-    /// The change that the panel shows, while it is open.
-    about: Option<String>,
+    /// The change that the panel shows, while it is open, and what was asked for when it was opened.
+    about: Option<(String, Ask)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -110,17 +112,22 @@ impl Changes {
             .flat_map(|c| entry::rows(c, &levels, &eye));
         let rows = rows.collect();
         self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        keep_to_list(self, cx);
         self.fill(cx);
         cx.notify();
     }
 
     /// Writes into the panel what is known now.
     fn fill(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = &self.about else { return };
+        let Some((id, _)) = &self.about else { return };
         let catalog = self.catalog.read(cx);
         let timeline = self.timeline.read(cx);
         let change = timeline.change(id);
         let told = change.map(|c| entry::tell(c, &self.project, &timeline.levels(), &catalog.eye()));
+        // It can still come with the next answer.
+        if told.is_none() && timeline.busy() {
+            return;
+        }
         self.desk.panel.update(cx, |p, cx| match told {
             Some(told) => p.show(told, cx),
             None => p.nothing(
@@ -289,11 +296,11 @@ impl Page for Changes {
     }
 
     fn open(&mut self, row: &str, cx: &mut Context<Self>) {
-        let id = Some(entry::id_of(row).to_string());
-        if self.about != id {
-            self.about = id;
+        let id = entry::id_of(row).to_string();
+        if self.about.as_ref().is_none_or(|(open, _)| *open != id) {
             self.desk.panel.update(cx, |p, cx| p.restart(cx));
         }
+        self.about = Some((id, self.timeline.read(cx).ask.clone()));
         self.fill(cx);
         cx.notify();
     }
@@ -304,6 +311,13 @@ impl Page for Changes {
 
     fn shut(&mut self) {
         self.about = None;
+    }
+
+    fn hides_open(&self, cx: &App) -> bool {
+        let Some((open, ask)) = &self.about else { return false };
+        let timeline = self.timeline.read(cx);
+        let mut shown = self.desk.listing.read(cx).ids(cx).map(entry::id_of);
+        !timeline.busy() && timeline.ask != *ask && !shown.any(|id| id == open)
     }
 
     fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {

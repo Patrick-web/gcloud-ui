@@ -58,13 +58,15 @@ impl Roster {
     }
 
     /// Every word of the search is in what is known about the account, also in the number of a key.
+    /// The number of the account finds it only as a whole: no list shows it, and all begin alike.
     fn matches(&self, a: &ServiceAccount, query: &str) -> bool {
-        let mut text = vec![a.email.as_str(), &a.display_name, &a.description, &a.unique_id];
+        let mut text = vec![a.email.as_str(), &a.display_name, &a.description];
         if let Held::Here(keys) = self.keys_of(&a.email) {
             text.extend(keys.iter().map(Key::id));
         }
         let text = text.join("\n").to_lowercase();
-        query.to_lowercase().split_whitespace().all(|word| text.contains(word))
+        let mut words = query.split_whitespace();
+        words.all(|word| word == a.unique_id || text.contains(&word.to_lowercase()))
     }
 
     fn found(&self, a: &ServiceAccount, look: KeyLook, clock: Clock) -> bool {

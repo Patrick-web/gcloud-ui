@@ -15,6 +15,7 @@ use crate::ui::toolbar::Toolbar;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -157,6 +158,8 @@ pub trait Page: Render + Focusable {
     fn is_open(&self) -> bool;
     /// Forgets what the panel shows.
     fn shut(&mut self);
+    /// The search or the filter leaves out what the panel shows. It is not gone, that is another thing.
+    fn hides_open(&self, cx: &App) -> bool;
 
     /// Does what was chosen from the menu of a row.
     fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>);
@@ -231,6 +234,25 @@ fn step<P: Page>(page: &mut P, by: isize, cx: &mut Context<P>) {
     page.desk().listing.update(cx, |l, cx| l.step(by, cx));
 }
 
+/// Closes the panel when the list was narrowed to something else. A command that is copied from it
+/// would else be about another account than the one that was searched for.
+pub fn keep_to_list<P: Page>(page: &mut P, cx: &mut Context<P>) {
+    if page.is_open() && page.hides_open(cx) {
+        page.shut();
+        page.desk().panel.update(cx, |p, cx| p.restart(cx));
+    }
+}
+
+/// The menu of the selected row, for a keyboard that is still in the search.
+fn menu<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
+    let list = page.desk().listing.focus_handle(cx);
+    if page.desk().selected(cx).is_none() || !page.focus_handle(cx).is_focused(window) {
+        return cx.propagate();
+    }
+    list.focus(window, cx);
+    window.defer(cx, move |window, cx| list.dispatch_action(&ShowContextMenu, window, cx));
+}
+
 fn close<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
     page.shut();
     page.desk().panel.update(cx, |p, cx| p.restart(cx));
@@ -257,6 +279,11 @@ fn stop<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
 
 fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> AnyElement {
     if !page.is_open() {
+        // It was closed by the list, with the keyboard still in it.
+        if page.desk().panel.focus_handle(cx).is_focused(window) {
+            let search = page.focus_handle(cx);
+            window.defer(cx, move |window, cx| search.focus(window, cx));
+        }
         return page.render_list(window, cx);
     }
     let panel = page.desk().panel.clone();
@@ -309,6 +336,7 @@ pub fn frame<P: Page>(
         .on_action(cx.listener(|page, _: &CopyAddress, _, cx| page.copy_selected(cx)))
         .on_action(cx.listener(|page, _: &OpenPage, window, cx| visit_selected(page, window, cx)))
         .on_action(cx.listener(|page, _: &Export, window, cx| page.export(window, cx)))
+        .on_action(cx.listener(|page, _: &ShowContextMenu, window, cx| menu(page, window, cx)))
         .on_action(cx.listener(|page, _: &Stop, window, cx| stop(page, window, cx)))
         .child(bar)
         .child(div().flex_1().min_h_0().child(list))

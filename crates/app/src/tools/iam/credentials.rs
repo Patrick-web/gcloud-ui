@@ -28,6 +28,8 @@ pub struct Credentials {
     catalog: Entity<Catalog>,
     parts: Parts,
     facts: Entity<FactList>,
+    /// Has the keyboard while there are no facts, so that the keys of the page work.
+    bare: FocusHandle,
     /// Shows a role, in place of the rest while that is open.
     panel: Entity<Panel>,
     role: bool,
@@ -81,6 +83,7 @@ impl Credentials {
             catalog,
             parts,
             facts,
+            bare: cx.focus_handle(),
             panel,
             role: false,
             known: false,
@@ -118,6 +121,19 @@ impl Credentials {
     pub fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         let own = self.roster.update(cx, |r, cx| r.cancel(cx));
         self.catalog.update(cx, |c, cx| c.cancel(cx)) || own
+    }
+
+    fn has_facts(&self, cx: &App) -> bool {
+        self.known && self.roster.read(cx).accounts.get().is_some()
+    }
+
+    /// Follows when the facts come or go: keys go nowhere from something that is not on screen.
+    fn keep_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = self.focus_handle(cx);
+        let had = [self.facts.focus_handle(cx), self.bare.clone()];
+        if had.iter().any(|h| *h != wanted && h.is_focused(window)) {
+            window.defer(cx, move |window, cx| wanted.focus(window, cx));
+        }
     }
 
     fn render_body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -166,13 +182,15 @@ impl Focusable for Credentials {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match self.role {
             true => self.panel.focus_handle(cx),
-            false => self.facts.focus_handle(cx),
+            false if self.has_facts(cx) => self.facts.focus_handle(cx),
+            false => self.bare.clone(),
         }
     }
 }
 
 impl Render for Credentials {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.keep_focus(window, cx);
         let body = match self.role {
             true => self.panel.clone().into_any_element(),
             false => self.render_body(window, cx),
@@ -182,6 +200,7 @@ impl Render for Credentials {
             .test_support()
             .role(Role::Region)
             .aria_label("Keys of the account")
+            .track_focus(&self.bare)
             .size_full()
             .on_action(cx.listener(|this, _: &Stop, window, cx| match this.role {
                 true => this.close(window, cx),

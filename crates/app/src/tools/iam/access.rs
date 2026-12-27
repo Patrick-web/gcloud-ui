@@ -3,9 +3,13 @@
 use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
-use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, strip, tally, visit};
+use super::frame::{
+    Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally, visit,
+};
 use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
 use crate::load::{self, Load};
+use crate::shell::actions::OpenSettings;
+use crate::state::AppState;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
 use crate::ui::listing::heads;
 use crate::ui::tokens::{space, width};
@@ -96,8 +100,16 @@ impl Access {
         grants.iter().find(|g| key(g, self.group) == row)
     }
 
-    /// Shows an account or a role beside the list, also when the list does not have it on screen.
-    pub fn show(&mut self, about: About, cx: &mut Context<Self>) {
+    /// Shows an account or a role beside the list. A search that leaves it out is ended.
+    pub fn show(&mut self, about: About, window: &mut Window, cx: &mut Context<Self>) {
+        self.tell(about, cx);
+        if self.hides_open(cx) {
+            self.look = None;
+            search(self, "", window, cx);
+        }
+    }
+
+    fn tell(&mut self, about: About, cx: &mut Context<Self>) {
         self.about = Some(about);
         self.fill(cx);
         cx.notify();
@@ -237,6 +249,16 @@ impl Access {
         });
         let unsure = self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye()));
         let open = unsure.clone().map(|text| strip("look-unsure", Tone::Warning, text));
+        let own = self.look.filter(|look| *look == Look::Outside);
+        let own = own.and_then(|_| assumed_domains(cx)).map(|text| {
+            let set = Button::new("set-domains")
+                .small()
+                .outline()
+                .label("Open Settings")
+                .tooltip_with_action("Open Settings", &OpenSettings, None)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
+            strip("own-domains", Tone::Quiet, text).button(set)
+        });
         let typed = self.typed(cx).map(|raw| {
             let text =
                 "No role here names this account itself. Its page has its roles in every project that you can open.";
@@ -278,6 +300,7 @@ impl Access {
             .children(reading)
             .child(self.render_looks(cx))
             .children(open)
+            .children(own)
             .children(typed)
             .child(div().flex_1().min_h_0().child(body))
             .child(left_out("left-out", LEFT_OUT, cx))
@@ -336,6 +359,16 @@ impl Access {
     }
 }
 
+/// Whose domain counts as the own one while nobody set any. Colleagues can have others.
+fn assumed_domains(cx: &App) -> Option<String> {
+    let own = AppState::own_domains(cx).filter(|_| AppState::settings(cx).domains.is_none())?;
+    let from = match own.is_empty() {
+        true => "Everybody counts as outside, because anybody can have an address like yours.".to_string(),
+        false => format!("Only {} counts as yours, the domain of your login.", own.join(", ")),
+    };
+    Some(format!("{from} Add the other domains of your company in Settings."))
+}
+
 impl Page for Access {
     fn desk(&self) -> &Desk {
         &self.desk
@@ -385,6 +418,7 @@ impl Page for Access {
             l.set_rows(rows, cx);
         });
         Memory::edit(&self.project, cx, |m| m.access = narrow);
+        keep_to_list(self, cx);
         self.fill(cx);
         cx.notify();
     }
@@ -399,7 +433,7 @@ impl Page for Access {
             _ => About::Account(g.member.raw.clone()),
         });
         if let Some(about) = about {
-            self.show(about, cx);
+            self.tell(about, cx);
         }
     }
 
@@ -409,6 +443,17 @@ impl Page for Access {
 
     fn shut(&mut self) {
         self.about = None;
+    }
+
+    fn hides_open(&self, cx: &App) -> bool {
+        let is = |g: &Grant| match &self.about {
+            Some(About::Account(raw)) => g.member.raw == *raw,
+            Some(About::Role(name)) => g.role == *name,
+            None => false,
+        };
+        let grants = &self.catalog.read(cx).grants;
+        let shown = behind(grants, self.group, self.desk.listing.read(cx).ids(cx));
+        grants.iter().any(is) && !shown.into_iter().any(is)
     }
 
     fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {

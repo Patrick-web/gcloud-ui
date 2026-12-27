@@ -14,8 +14,8 @@ tests = ["not_knowing_what_is_above_is_said"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/catalog.rs"
-find = '''(!said.is_empty()).then(|| said.join(" "))'''
-replace = '''None'''
+find = '''let said = [self.older_gap(), gap];'''
+replace = '''let said = [self.older_gap(), gap.and(None)];'''
 tests = ["a_level_that_can_not_be_read_is_named_with_what_is_missing"]
 
 [[mutant]]
@@ -26,9 +26,8 @@ tests = ["accounts_and_roles_can_be_gathered"]
 
 [[mutant]]
 file = "crates/app/src/ui/listing.rs"
-find = '''d.room = room;
-            d.shown = squeeze(&d.fitting, room);'''
-replace = '''d.room = room;'''
+find = '''self.shown = squeeze(&self.fitting, main, self.room);'''
+replace = '''self.shown = main.map_or(self.fitting.clone(), |_| self.fitting.clone());'''
 tests = ["every_column_is_in_sight"]
 
 [[mutant]]
@@ -360,7 +359,7 @@ tests = ["an_expired_login_stops_the_reading_of_the_projects"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/survey.rs"
-find = '''p.part.due |= refused(&p.part.load).is_some();'''
+find = '''p.part.due |= refused(&p.part.load).is_some() || from_before(&p.part.load).is_some();'''
 replace = '''p.part.due = true;'''
 tests = ["projects_that_could_not_be_read_are_named_and_only_those_are_asked_again"]
 
@@ -378,7 +377,7 @@ tests = ["a_level_above_counts_for_each_project_below_it"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/found.rs"
-find = '''let least = if survey.whole() { "" } else { "At least " };'''
+find = '''let least = if survey.known() { "" } else { "At least " };'''
 replace = '''let least = "";'''
 tests = ["projects_that_could_not_be_read_are_named_and_only_those_are_asked_again"]
 
@@ -419,9 +418,9 @@ replace = '''if false {'''
 tests = ["an_account_that_is_not_in_its_project_is_said_to_be_gone"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/timeline.rs"
-find = '''ask: Ask { of, ..Ask::default() },'''
-replace = '''ask: { let _ = of; Ask::default() },'''
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''of: Some(who.address().to_string()),'''
+replace = '''of: Some(who.address().to_string()).filter(|_| false),'''
 tests = ["the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_it"]
 
 [[mutant]]
@@ -523,14 +522,14 @@ tests = ["many_tables_do_not_hide_the_rest_of_the_palette"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/catalog.rs"
-find = '''            old("The roles from above this project", &self.above),'''
-replace = '''            None,'''
+find = '''let mut all: Vec<_> = own.into_iter().chain(above).collect();'''
+replace = '''let mut all: Vec<_> = own.into_iter().chain(above.filter(|_| false)).collect();'''
 tests = ["after_a_failed_refresh_nobody_is_said_to_have_nothing"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/catalog.rs"
-find = '''            old("The roles of this project", &self.own),'''
-replace = '''            None,'''
+find = '''let mut all: Vec<_> = own.into_iter().chain(above).collect();'''
+replace = '''let mut all: Vec<_> = own.filter(|_| false).into_iter().chain(above).collect();'''
 tests = ["after_a_failed_refresh_nobody_is_said_to_have_nothing"]
 
 [[mutant]]
@@ -665,9 +664,8 @@ tests = ["the_page_of_an_account_keeps_its_roles_when_a_refresh_fails"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/catalog.rs"
-find = '''            self.older_gap(),
-'''
-replace = ''''''
+find = '''let said = [self.older_gap(), gap];'''
+replace = '''let said = [None, gap];'''
 tests = ["a_level_that_can_not_be_read_again_keeps_its_roles"]
 
 [[mutant]]
@@ -684,7 +682,7 @@ tests = ["an_account_of_which_nothing_could_be_read_is_not_known"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/keys.rs"
-find = '''Some(older) => state.also(older.say("The keys")),'''
+find = '''Some(older) => state.also(older::say(&[("the keys".into(), older)]).unwrap_or_default()),'''
 replace = '''Some(_) => state,'''
 tests = ["an_exposed_key_is_not_forgotten_when_a_refresh_fails"]
 
@@ -693,3 +691,57 @@ file = "crates/app/src/tools/iam/frame.rs"
 find = "const BOTH: f32 = 72.;"
 replace = "const BOTH: f32 = 56.;"
 tests = ["a_small_window_shows_the_panel_alone_and_a_refresh_keeps_it"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''cells().take(200).chain(long.take(100))'''
+replace = '''cells().take(200).chain(long.take(0))'''
+tests = ["a_column_fits_a_long_name_that_is_far_down"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''word == a.unique_id ||'''
+replace = '''a.unique_id.contains(word) ||'''
+tests = ["a_part_of_the_unique_number_finds_no_account_but_the_whole_number_does"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''    window.defer(cx, move |window, cx| list.dispatch_action(&ShowContextMenu, window, cx));'''
+replace = ''''''
+tests = ["the_menu_of_the_row_opens_while_the_keyboard_is_in_the_search"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/credentials.rs"
+find = '''false => self.bare.clone(),'''
+replace = '''false => self.facts.focus_handle(cx),'''
+tests = ["back_works_by_keyboard_when_the_keys_of_an_account_can_not_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''grants.iter().any(is) && !shown.into_iter().any(is)'''
+replace = '''false && !shown.into_iter().any(is)'''
+tests = ["the_panel_never_shows_another_account_than_the_search_finds", "what_the_palette_opens_stands_in_the_list_too"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/accounts.rs"
+find = '''known && !self.desk.listing'''
+replace = '''!known && !self.desk.listing'''
+tests = ["the_panel_never_shows_another_account_than_the_search_finds"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''timeline.ask != *ask && !shown'''
+replace = '''timeline.ask == *ask && !shown'''
+tests = ["the_panel_of_a_change_and_of_a_role_goes_when_the_search_leaves_it_out"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/reach.rs"
+find = '''self.at(row).is_some() && !self.desk'''
+replace = '''self.at(row).is_none() && !self.desk'''
+tests = ["the_panel_of_a_change_and_of_a_role_goes_when_the_search_leaves_it_out"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''.filter(|_| AppState::settings(cx).domains.is_none())'''
+replace = ''''''
+tests = ["the_filter_for_strangers_says_whose_domain_counts_as_the_own_one"]

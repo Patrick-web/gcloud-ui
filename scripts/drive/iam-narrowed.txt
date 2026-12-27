@@ -1,0 +1,31 @@
+# The hint at the filter for strangers, a search that closes the panel, and a menu from the search.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+click id:look-outside
+!until 10 id:own-domains
+wait 300
+!photo iam/own-domains
+click id:look-outside
+click id:search-access
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+key cmd-a
+type nobody@nowhere.example
+!gone 10 id:iam-panel
+wait 300
+!photo iam/search-closes-panel
+key cmd-a
+type mara
+wait 500
+key down
+key shift-f10
+wait 500
+!photo iam/menu-from-search

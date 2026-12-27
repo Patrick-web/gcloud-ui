@@ -149,7 +149,7 @@ fn checks(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Vec<FactLine> {
                 Look::Outside => {
                     let address = first.member.address();
                     let home = address.rsplit_once('@').map_or(address.as_ref(), |(_, home)| home);
-                    (home.to_string(), None)
+                    (home.to_string(), Some("The domains of your company are set in Settings.".into()))
                 }
                 Look::Acting => (
                     format!("Through {}", roles.join(", ")),

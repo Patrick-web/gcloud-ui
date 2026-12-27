@@ -2,7 +2,9 @@
 
 use super::catalog::Catalog;
 use super::dossier::dossier;
-use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
+use super::frame::{
+    Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally,
+};
 use super::roster::Roster;
 use super::state::{Clock, Memory, Narrow};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
@@ -285,6 +287,7 @@ impl Page for Accounts {
             look: self.look,
         };
         Memory::edit(&self.project, cx, |m| m.accounts = narrow);
+        keep_to_list(self, cx);
         self.fill(cx);
         cx.notify();
     }
@@ -306,6 +309,12 @@ impl Page for Accounts {
 
     fn shut(&mut self) {
         self.about = None;
+    }
+
+    fn hides_open(&self, cx: &App) -> bool {
+        let Some(email) = &self.about else { return false };
+        let known = self.roster.read(cx).find(email).is_some();
+        known && !self.desk.listing.read(cx).ids(cx).any(|id| id == email)
     }
 
     fn act(&mut self, row: &str, _: &str, _: &mut Window, cx: &mut Context<Self>) {

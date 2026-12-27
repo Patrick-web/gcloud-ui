@@ -291,8 +291,7 @@ impl Things {
                 let name = plain(self.heads[c].name) + 2.75;
                 // Never narrower than before: a search would else move the columns while one types.
                 let least = name.max(self.fitting.get(c).copied().unwrap_or_default());
-                let widest = self.rows.iter().take(200).map(|r| {
-                    let i = &r.items[c];
+                let widest = self.telling(c).map(|i| {
                     let text = if i.code { code(&i.text) } else { plain(&i.text) };
                     text + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
                 });
@@ -301,6 +300,15 @@ impl Things {
             })
             .collect();
         self.share();
+    }
+
+    /// The cells that say how wide a column has to be: the first ones, and wherever they are, those
+    /// with about the most letters. Measuring all of a long list would take too long.
+    fn telling(&self, col: usize) -> impl Iterator<Item = &Item> {
+        let cells = || self.rows.iter().map(move |r| &r.items[col]);
+        let most = cells().map(|i| i.text.len()).max().unwrap_or_default();
+        let long = cells().skip(200).filter(move |i| i.text.len() * 5 >= most * 4);
+        cells().take(200).chain(long.take(100))
     }
 
     fn share(&mut self) {
@@ -841,29 +849,51 @@ mod tests {
         assert_eq!(compare(&Order::Nothing, &n(1.), true), Ordering::Greater);
     }
 
+    fn things(rows: Vec<Row>) -> Things {
+        Things {
+            name: "list",
+            heads: heads(&["Account", "Used"]),
+            came: rows.iter().map(|r| r.id.clone()).collect(),
+            rows,
+            sort: None,
+            fitting: vec![],
+            shown: vec![],
+            room: 100.,
+            chosen: HashMap::new(),
+            rem: px(16.),
+            pointed: None,
+            out: Rc::new(|_, _| {}),
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_column_fits_a_long_name_that_is_far_down(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            let row = |i: usize| Row {
+                id: format!("{i}"),
+                items: vec![
+                    Item::text("ada"),
+                    Item::text(if i == 900 { "Service Usage Consumer" } else { "Viewer" }),
+                ],
+                acts: vec![],
+            };
+            let mut things = things((0..1000).map(row).collect());
+            things.fit(cx);
+            assert_eq!(things.told(900, 1, cx), None, "there is room for it");
+        });
+    }
+
     #[gpui_kit::test]
     fn a_cell_that_is_cut_says_all_of_its_text_when_pointed_at(cx: &mut gpui_kit::TestAppContext) {
         cx.update(|cx| {
             gpui_kit::component::init(cx);
             let long = "service-100000@gcp-sa-spanner.iam.gserviceaccount.com";
-            let mut things = Things {
-                name: "list",
-                heads: heads(&["Account", "Used"]),
-                rows: vec![Row {
-                    id: "a".into(),
-                    items: vec![Item::text(long), Item::text("3 days ago").exact("25 Dec 2026")],
-                    acts: vec![],
-                }],
-                came: vec!["a".into()],
-                sort: None,
-                fitting: vec![],
-                shown: vec![],
-                room: 100.,
-                chosen: HashMap::new(),
-                rem: px(16.),
-                pointed: None,
-                out: Rc::new(|_, _| {}),
-            };
+            let mut things = things(vec![Row {
+                id: "a".into(),
+                items: vec![Item::text(long), Item::text("3 days ago").exact("25 Dec 2026")],
+                acts: vec![],
+            }]);
             things.fit(cx);
             assert_eq!(things.told(0, 0, cx), None, "it is in sight");
             assert_eq!(things.told(0, 1, cx).unwrap(), "25 Dec 2026");

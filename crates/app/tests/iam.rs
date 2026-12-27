@@ -3050,3 +3050,128 @@ fn an_exposed_key_is_not_forgotten_when_a_refresh_fails(cx: &mut TestAppContext)
     ui.click("keys-again");
     ui.until("the new answer", |w, _| w.try_find("keys-older").is_none());
 }
+
+#[gpui_kit::test]
+fn a_part_of_the_unique_number_finds_no_account_but_the_whole_number_does(cx: &mut TestAppContext) {
+    let mut ui = accounts(PROD, FakeCloud::start(), cx);
+    read(&mut ui);
+    let lines = account(&mut ui, "backup-sync");
+    let number = line(&lines, "Unique number")
+        .split_whitespace()
+        .last()
+        .unwrap()
+        .to_string();
+    ui.press("escape");
+    search(&mut ui, &number[..number.len() - 1]);
+    ui.until_text("No service account matches");
+    search(&mut ui, &number);
+    ui.until("the account", |w, _| support::shows(w, &email("backup-sync")));
+}
+
+#[gpui_kit::test]
+fn the_menu_of_the_row_opens_while_the_keyboard_is_in_the_search(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-f");
+    // Nothing is selected, so there is no menu.
+    ui.press("shift-f10");
+    ui.press("down");
+    ui.press("down");
+    ui.press("shift-f10");
+    ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.press("escape");
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+}
+
+#[gpui_kit::test]
+fn back_works_by_keyboard_when_the_keys_of_an_account_can_not_be_read(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("serviceAccounts", FaultKind::Forbidden));
+    let mut ui = access(PROD, fake, cx);
+    page_of(&mut ui, "ci-deployer");
+    part(&mut ui, "Keys");
+    ui.until("the reason", |w, _| w.try_find("credentials-error").is_some());
+    ui.press("cmd-[");
+    loaded(&mut ui);
+}
+
+/// Writes this in the search and waits until the panel is gone.
+fn the_panel_goes(ui: &mut Ui, text: &str) {
+    ui.press("cmd-f");
+    ui.press("cmd-a");
+    ui.input(text);
+    ui.until("no panel", |w, _| w.try_find("iam-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn the_panel_never_shows_another_account_than_the_search_finds(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    opened(&mut ui, "ci-deployer");
+    // Still in the list, so it stays.
+    ui.press("cmd-f");
+    ui.press("cmd-a");
+    ui.input("ci-dep");
+    ui.settle();
+    assert!(ui.shows("ci-deployer") && ui.find("iam-panel").is_some());
+    the_panel_goes(&mut ui, "nobody@nowhere.example");
+    // A filter leaves things out as well.
+    ui.press("cmd-a");
+    ui.press("backspace");
+    opened(&mut ui, "jonas.petit");
+    ui.press("cmd-f");
+    ui.press("cmd-a");
+    ui.press("backspace");
+    assert!(ui.find("iam-panel").is_some());
+    ui.click("look-public");
+    ui.until("no panel", |w, _| w.try_find("iam-panel").is_none());
+
+    ui.click_role(Role::Tab, "Service accounts");
+    read(&mut ui);
+    account(&mut ui, "backup-sync");
+    the_panel_goes(&mut ui, "ci-deployer");
+}
+
+#[gpui_kit::test]
+fn the_panel_of_a_change_and_of_a_role_goes_when_the_search_leaves_it_out(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    the_panel_goes(&mut ui, "nobody@nowhere.example");
+
+    ui.click_role(Role::Tab, "Access");
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    the_panel_goes(&mut ui, "no such project");
+}
+
+#[gpui_kit::test]
+fn what_the_palette_opens_stands_in_the_list_too(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "ci-deployer");
+    offered(&mut ui, "roles/browser");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    assert!(count(&mut ui).starts_with("26 roles"), "the search is empty again");
+}
+
+#[gpui_kit::test]
+fn the_filter_for_strangers_says_whose_domain_counts_as_the_own_one(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    assert!(ui.find("own-domains").is_none());
+    ui.click("look-outside");
+    let said = says(&mut ui, "own-domains");
+    assert!(said.contains("example.com") && said.contains("Settings"), "{said}");
+    ui.click("set-domains");
+    ui.click("new-domain");
+    ui.input("northwind.example");
+    ui.press("enter");
+    ui.press("escape");
+    // They are set by hand now, so there is nothing to explain.
+    ui.until("the hint is gone", |w, _| w.try_find("own-domains").is_none());
+    assert_eq!(says(&mut ui, "look-outside"), "Outside your domains: 3");
+}

@@ -157,7 +157,7 @@ impl Pages {
     /// Shows this beside the list of who has access.
     fn show(&mut self, about: About, window: &mut Window, cx: &mut Context<Self>) {
         self.go(Place::Access, None, window, cx);
-        self.access.update(cx, |a, cx| a.show(about, cx));
+        self.access.update(cx, |a, cx| a.show(about, window, cx));
     }
 
     /// The whole address of an account, also of one that has no role here.

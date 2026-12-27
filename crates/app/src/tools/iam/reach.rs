@@ -2,7 +2,7 @@
 
 use super::catalog::Catalog;
 use super::found::{self, HEADS, Spot};
-use super::frame::{Desk, Go, Page, frame, left_out, missing_from, no_match, strip, tally};
+use super::frame::{Desk, Go, Page, frame, keep_to_list, left_out, missing_from, no_match, strip, tally};
 use super::one::Parts;
 use super::survey::Survey;
 use crate::state::AppState;
@@ -222,6 +222,7 @@ impl Page for Reach {
             }
             l.set_rows(rows, cx);
         });
+        keep_to_list(self, cx);
         self.fill(cx);
         cx.notify();
     }
@@ -254,6 +255,11 @@ impl Page for Reach {
 
     fn shut(&mut self) {
         self.about = None;
+    }
+
+    fn hides_open(&self, cx: &App) -> bool {
+        let Some(row) = &self.about else { return false };
+        self.at(row).is_some() && !self.desk.listing.read(cx).ids(cx).any(|id| id == row)
     }
 
     fn role_of(&self, row: &str, _: &App) -> Option<String> {
