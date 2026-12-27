@@ -2,7 +2,7 @@
 
 use gpui_kit::{Image, ImageFormat, RenderImage, SvgRenderer};
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
-use image::{AnimationDecoder, Frame, ImageResult, Rgba};
+use image::{AnimationDecoder, Frame, ImageDecoder, ImageError, ImageResult, Limits, Rgba};
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -61,8 +61,12 @@ fn frames(all: impl Iterator<Item = ImageResult<Frame>>, moves: Moves, most: u64
     let mut kept = Vec::new();
     let mut held = 0;
     for frame in all {
-        // What came before a damaged frame can be shown.
-        let Ok(mut frame) = frame else { break };
+        let mut frame = match frame {
+            Ok(frame) => frame,
+            Err(ImageError::Limits(_)) if kept.is_empty() => return Err(Trouble::TooManyPixels),
+            // What came before a damaged frame can be shown.
+            Err(_) => break,
+        };
         let (w, h) = frame.buffer().dimensions();
         held += u64::from(w) * u64::from(h);
         if held > most && !kept.is_empty() {
@@ -88,10 +92,17 @@ fn frames(all: impl Iterator<Item = ImageResult<Frame>>, moves: Moves, most: u64
 fn moving(bytes: &[u8], format: ImageFormat, moves: Moves, most: u64) -> Option<Result<Vec<Frame>, Trouble>> {
     let bytes = Cursor::new(bytes);
     match format {
-        ImageFormat::Gif => Some(match GifDecoder::new(bytes) {
-            Ok(gif) => frames(gif.into_frames(), moves, most),
-            Err(_) => Err(Trouble::Damaged),
-        }),
+        ImageFormat::Gif => {
+            // A frame has a size of its own, which can be far larger than the picture says it is.
+            // Room for the picture and one frame, with 4 bytes for each pixel.
+            let mut limits = Limits::no_limits();
+            limits.max_alloc = Some(most * 4 * 2);
+            let gif = GifDecoder::new(bytes).and_then(|mut gif| gif.set_limits(limits).map(|()| gif));
+            Some(match gif {
+                Ok(gif) => frames(gif.into_frames(), moves, most),
+                Err(_) => Err(Trouble::Damaged),
+            })
+        }
         ImageFormat::Webp => {
             let mut webp = WebPDecoder::new(bytes).ok().filter(WebPDecoder::has_animation)?;
             let _ = webp.set_background_color(Rgba([0; 4]));
@@ -237,6 +248,20 @@ mod tests {
         let first = &moving(&gif, ImageFormat::Gif, Moves::Still, 500).unwrap().unwrap()[0];
         assert_eq!(first.buffer().as_raw()[..4], [0, 0, 255, 255], "blue comes first");
         assert!(moving(b"GIF89a", ImageFormat::Gif, Moves::All, 500).unwrap().is_err());
+    }
+
+    #[test]
+    fn a_frame_larger_than_its_picture_is_refused_before_it_is_unpacked() {
+        let mut gif = Vec::new();
+        image::codecs::gif::GifEncoder::new(&mut gif)
+            .encode_frame(Frame::new(image::RgbaImage::new(100, 100)))
+            .unwrap();
+        // The picture says 1 by 1, the frame in it stays 100 by 100.
+        gif[6..10].copy_from_slice(&[1, 0, 1, 0]);
+        assert_eq!(pixels(&gif), Some(1));
+        let result = |most| moving(&gif, ImageFormat::Gif, Moves::Still, most).unwrap();
+        assert_eq!(result(500).err(), Some(Trouble::TooManyPixels));
+        assert!(result(10_000).is_ok());
     }
 
     #[test]

@@ -24,3 +24,9 @@ file = "crates/app/src/tools/storage/preview/picture.rs"
 find = '''if held > most && !kept.is_empty() {'''
 replace = '''if held > most * 100 && !kept.is_empty() {'''
 tests = ["a_picture_that_moves_is_unpacked_only_as_far_as_the_memory_allows"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/preview/picture.rs"
+find = '''limits.max_alloc = Some(most * 4 * 2);'''
+replace = '''limits.max_alloc = None;'''
+tests = ["a_frame_larger_than_its_picture_is_refused_before_it_is_unpacked"]

@@ -107,7 +107,7 @@
 68. Every question has the new look that you chose on Bridge: a title over a line, facts beside their names, large pictures, and buttons over the whole width. Copy, move and rename show no picture, as agreed. Replacing shows none either, because the file that is there now is mostly not loaded.
 69. A question about deleting a cloud file shows its picture only when the preview has loaded it already. It never loads one only for the question.
 70. The side room of a question is the same above and below its lines, and the title has the size of the toolkit's titles. Both differ a little from the prototype.
-71. A picture that moves plays only when all its frames together stay under 100 million pixels (400 MB). A longer one shows its first moment and stands still. Questions always show the first moment.
+71. A picture that moves plays only when all its frames together stay under 100 million pixels (400 MB). A longer one shows its first moment and stands still. Questions always show the first moment. A GIF with a frame far larger than the picture itself is refused as too large.
 
 ## Open problems
 
