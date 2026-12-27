@@ -2,16 +2,19 @@
 
 use crate::state::AppState;
 use crate::theme::{ACCENTS, accent_colour, follow_settings};
-use crate::ui::controls::{Way, segments};
+use crate::ui::controls::{Tone, Way, icon_button, segments};
 use crate::ui::page::{Page, Section, Setting};
-use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::{self, dialog};
 use cloud_core::format::plural;
-use cloud_core::settings::{Accent, Appearance, DEFAULT_FONT_SIZE};
+use cloud_core::settings::{Accent, Appearance, DEFAULT_FONT_SIZE, domain};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, ClickEvent, Context, FocusHandle, Focusable, SharedString, Subscription, Window, div};
+use gpui_kit::{App, ClickEvent, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div};
 
 pub fn set_appearance(appearance: Appearance, cx: &mut App) {
     AppState::edit_settings(cx, |s| s.appearance = appearance);
@@ -34,15 +37,95 @@ fn set_size(steps: Option<i32>, cx: &mut App) {
 
 pub struct Settings {
     focus: FocusHandle,
-    _subscription: Subscription,
+    new_domain: Entity<InputState>,
+    /// What is wrong with the domain that was written.
+    wrong: Option<String>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl Settings {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let new_domain = cx.new(|cx| InputState::new(window, cx).placeholder("example.com"));
         Self {
             focus: cx.focus_handle(),
-            _subscription: cx.observe_global::<AppState>(|_, cx| cx.notify()),
+            wrong: None,
+            _subscriptions: vec![
+                cx.observe_global::<AppState>(|_, cx| cx.notify()),
+                cx.subscribe_in(&new_domain, window, |this, _, event, window, cx| match event {
+                    InputEvent::PressEnter { .. } => this.add_domain(window, cx),
+                    InputEvent::Change => {
+                        this.wrong = None;
+                        cx.notify();
+                    }
+                    _ => {}
+                }),
+            ],
+            new_domain,
         }
+    }
+
+    fn add_domain(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match domain(&self.new_domain.read(cx).value()) {
+            Ok(name) => {
+                let mut all = AppState::own_domains(cx).unwrap_or_default();
+                if !all.contains(&name) {
+                    all.push(name);
+                    AppState::edit_settings(cx, |s| s.domains = Some(all));
+                }
+                self.new_domain.update(cx, |i, cx| i.set_value("", window, cx));
+                self.wrong = None;
+            }
+            Err(why) => self.wrong = Some(why),
+        }
+        cx.notify();
+    }
+
+    fn access(&self, cx: &Context<Self>) -> Section {
+        let all = AppState::own_domains(cx).unwrap_or_default();
+        let lines = all.iter().map(|name| {
+            let rest: Vec<String> = all.iter().filter(|d| *d != name).cloned().collect();
+            let remove = icon_button(
+                ui::id(format!("remove-domain-{name}")),
+                IconName::X,
+                format!("Remove {name}"),
+            )
+            .on_click(move |_, _, cx| {
+                let rest = rest.clone();
+                AppState::edit_settings(cx, |s| s.domains = Some(rest));
+            });
+            h_flex()
+                .justify_between()
+                .gap(space::SM)
+                .child(div().min_w_0().truncate().child(name.clone()))
+                .child(remove)
+        });
+        let none = all.is_empty().then(|| {
+            let text = "None, so everybody counts as outside.";
+            div().text_color(cx.theme().muted_foreground).child(text)
+        });
+        let add = Button::new("add-domain")
+            .small()
+            .outline()
+            .label("Add")
+            .on_click(cx.listener(|this, _, window, cx| this.add_domain(window, cx)));
+        let field = Input::new(&self.new_domain)
+            .id("new-domain")
+            .small()
+            .aria_label("A domain of yours");
+        let wrong = self.wrong.clone();
+        let control = v_flex()
+            .w(width::PANEL)
+            .gap(space::SM)
+            .text_body()
+            .children(lines)
+            .children(none)
+            .child(h_flex().gap(space::SM).child(field).child(add))
+            .children(wrong.map(|why| dialog::says("domain-wrong", Tone::Danger, why, cx)));
+        Section::new("Access").child(Setting::new(
+            "Your domains",
+            "IAM marks people, groups and domains that are not from here as outside. It starts with the domain of your login.",
+            control,
+        ))
     }
 
     fn look(&self, cx: &App) -> Section {
@@ -123,6 +206,7 @@ impl Render for Settings {
                 .closes(&self.focus)
                 .child(self.look(cx))
                 .child(self.queries(cx))
+                .child(self.access(cx))
                 .child(
                     div()
                         .text_body()

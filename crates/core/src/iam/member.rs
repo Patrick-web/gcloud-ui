@@ -96,11 +96,11 @@ impl Member {
 
     /// Not of these domains, and for what belongs to a project not of these (names or numbers).
     /// `None` when that can't be told. Public access is not meant here: it has a filter of its own.
-    pub fn outside(&self, domains: &[String], projects: Option<&[String]>) -> Option<bool> {
-        let own = |domain: &str| domains.iter().any(|d| d.eq_ignore_ascii_case(domain));
+    pub fn outside(&self, domains: Option<&[String]>, projects: Option<&[String]>) -> Option<bool> {
+        let strange = |domain: &str| domains.map(|all| !all.iter().any(|d| d.eq_ignore_ascii_case(domain)));
         match self.kind {
-            Kind::Person | Kind::Group => self.name.rsplit_once('@').map(|(_, domain)| !own(domain)),
-            Kind::Domain => Some(!own(&self.name)),
+            Kind::Person | Kind::Group => strange(self.name.rsplit_once('@')?.1),
+            Kind::Domain => strange(&self.name),
             Kind::Deleted => {
                 let gone = self.raw.strip_prefix("deleted:")?;
                 let before = gone.split_once("?uid=").map_or(gone, |(before, _)| before);
@@ -291,7 +291,7 @@ mod tests {
     fn outside_is_told_by_domain_and_by_project() {
         let domains = ["example.com".to_string()];
         let projects = ["p".to_string(), "17".to_string()];
-        let outside = |raw: &str| Member::read(raw).outside(&domains, Some(&projects));
+        let outside = |raw: &str| Member::read(raw).outside(Some(&domains), Some(&projects));
         assert_eq!(outside("user:a@Example.com"), Some(false));
         assert_eq!(outside("user:a@example.com.evil.example"), Some(true));
         assert_eq!(outside("group:g@sub.example.com"), Some(true));
@@ -333,7 +333,11 @@ mod tests {
         ] {
             assert_eq!((outside(own), outside(strange)), (Some(false), Some(true)), "{own}");
             let by_project = !own.starts_with("deleted:");
-            assert_eq!(Member::read(own).outside(&domains, None).is_none(), by_project, "{own}");
+            assert_eq!(
+                Member::read(own).outside(Some(&domains), None).is_none(),
+                by_project,
+                "{own}"
+            );
         }
         // A company of its own can have a name in front of its projects.
         let named = ["example.com:shop".to_string()];
@@ -341,7 +345,11 @@ mod tests {
             "serviceAccount:x@shop.example.com.iam.gserviceaccount.com",
             "serviceAccount:example.com:shop.svc.id.goog[a/b]",
         ] {
-            assert_eq!(Member::read(raw).outside(&domains, Some(&named)), Some(false), "{raw}");
+            assert_eq!(
+                Member::read(raw).outside(Some(&domains), Some(&named)),
+                Some(false),
+                "{raw}"
+            );
         }
         // Google's own, with no project behind them.
         assert_eq!(
@@ -358,7 +366,10 @@ mod tests {
         }
         // Without the list of projects nobody can say.
         let sa = Member::read("serviceAccount:x@q.iam.gserviceaccount.com");
-        assert_eq!(sa.outside(&domains, None), None);
+        assert_eq!(sa.outside(Some(&domains), None), None);
+        let nobody_signed_in = |raw: &str| Member::read(raw).outside(None, Some(&projects));
+        assert_eq!(nobody_signed_in("user:a@example.com"), None);
+        assert_eq!(nobody_signed_in("domain:example.com"), None);
         assert_eq!(outside("serviceAccount:x@strange.example"), None);
     }
 }

@@ -1,11 +1,12 @@
 //! What was read about access: the roles given on the project, those given above it, and what each
 //! role is.
 
+use super::state::need;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use cloud_core::Remote;
 use cloud_core::iam::access::{self, Grant, Reading, Roles};
 use cloud_core::iam::{Level, Policy};
-use cloud_core::{CloudError, ErrorKind, Remote};
 use gpui_kit::Context;
 use std::collections::BTreeSet;
 
@@ -138,15 +139,5 @@ impl Catalog {
                 (!said.is_empty()).then(|| said.join(" "))
             }
         }
-    }
-}
-
-/// Why, in one short sentence.
-fn need(e: &CloudError) -> String {
-    match &e.kind {
-        ErrorKind::PermissionDenied {
-            permission: Some(p), ..
-        } => format!("You need {p}."),
-        _ => format!("{}.", e.title()),
     }
 }

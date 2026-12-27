@@ -5,7 +5,7 @@
 **IAM, part by part:**
 
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
-2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel (15 behaviours proven). **Next action:** the filters "Worth a look" with their counts and the own domains in Settings (I012, I018 to I026), then the panel (I014, I032 to I034), then copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
+2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel, the filters "Worth a look" with their counts, and the own domains in Settings (25 behaviours proven). **Next action:** the panel (I014, I032 to I034), then copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
 
 **Just finished:** the last small review of the new look (`docs/reviews/foundation-5.md`, `spanner-6.md`, `storage-5.md`), and the fixes for all but one part of what it found. Cloud Storage passed, with 4 everywhere. Foundation and Spanner had Clarity 3 and 4 or more for the rest. Both causes are fixed: the name of the open database that disappeared, and the path that named another database than the rows on screen. No reviewer has seen these fixes. Every fix has a test, and most have a break in `scripts/mutants/` that the test catches.
 
@@ -125,6 +125,10 @@
 76. `CLOUDSDK_CONFIG` was not set in the session that built IAM, so no gcloud command was run in it. The tests and the photos use the stand-in for gcloud in `scripts/fake-gcloud`.
 77. In IAM, Google's service accounts that work for one project (builds, for example), workload identities and "Owners of the project" count as outside when their project is not one that you can open. A member that the app doesn't know is counted as "can't be judged". Google's service accounts with Owner or Editor are in that filter too, so many projects show at least one.
 78. In every table that uses the shared list (`ui/listing.rs`), the widest columns now give room so that all columns are in sight. Below 10 rem each the table scrolls sideways, and a width chosen by hand stays.
+79. A login at gmail.com gives no own domain, so everybody counts as outside until you write your domains in Settings. Otherwise every stranger with a Gmail address would look like one of yours, and gmail.com can't be added either.
+80. A filter in IAM is not remembered when the app closes, because a list that opens narrowed down would hide the rest. Search, then filter, then loading: that is the order in which Esc gives them back.
+81. The filters count roles, also when the table shows accounts. A "+" means that something could not be read or judged, and the reason stands above the table.
+82. Only public access and Owner for somebody outside your domains are red in IAM. An ended role is not.
 
 ## Open problems
 

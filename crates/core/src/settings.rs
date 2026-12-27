@@ -77,6 +77,27 @@ pub struct Settings {
     pub history: BTreeMap<String, Vec<HistoryEntry>>,
     pub saved_queries: BTreeMap<String, Vec<SavedQuery>>,
     pub download_folder: Option<String>,
+    /// The domains of the own people. `None` is the one of whoever is signed in.
+    pub domains: Option<Vec<String>>,
+}
+
+/// Anybody can have an address there, so it says nothing about who somebody works for.
+const OPEN_TO_ALL: [&str; 2] = ["gmail.com", "googlemail.com"];
+
+/// A domain as somebody writes it, also with an "@" or a whole address before it. Otherwise what is
+/// wrong with it.
+pub fn domain(text: &str) -> Result<String, String> {
+    let name = text.trim().rsplit('@').next().unwrap_or_default().to_lowercase();
+    let part = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '-');
+    if !name.contains('.') || !name.split('.').all(part) {
+        return Err("Write a domain such as example.com.".into());
+    }
+    if OPEN_TO_ALL.contains(&name.as_str()) {
+        return Err(format!(
+            "Anybody can have an address at {name}, so it can't tell who is yours."
+        ));
+    }
+    Ok(name)
 }
 
 pub const DEFAULT_FONT_SIZE: f32 = 16.0;
@@ -97,11 +118,20 @@ impl Default for Settings {
             history: BTreeMap::new(),
             saved_queries: BTreeMap::new(),
             download_folder: None,
+            domains: None,
         }
     }
 }
 
 impl Settings {
+    /// The domains that count as the own ones. `None` while nobody is known to be signed in.
+    pub fn own_domains(&self, account: Option<&str>) -> Option<Vec<String>> {
+        match &self.domains {
+            Some(all) => Some(all.clone()),
+            None => Some(domain(account?).ok().into_iter().collect()),
+        }
+    }
+
     pub fn visit(&mut self, project: &str) {
         self.recents.retain(|p| p != project);
         self.recents.insert(0, project.to_string());
@@ -237,6 +267,42 @@ mod tests {
         assert!(!s.is_production("other"));
         assert!(Settings::parse(r#"{"favourites":["x"],"from_the_future":1}"#).is_some());
         assert!(Settings::parse("{half a fi").is_none());
+    }
+
+    #[test]
+    fn the_own_domain_is_the_one_of_the_login_until_others_are_set() {
+        let mut s = Settings::default();
+        let own = |s: &Settings, account| s.own_domains(account);
+        assert_eq!(own(&s, None), None);
+        assert_eq!(own(&s, Some("ada@Example.com")), Some(vec!["example.com".into()]));
+        // Otherwise every stranger with such an address would be one of us.
+        assert_eq!(own(&s, Some("ada@gmail.com")), Some(vec![]));
+        s.domains = Some(vec!["northwind.example".into()]);
+        assert_eq!(own(&s, Some("ada@example.com")), Some(vec!["northwind.example".into()]));
+        assert_eq!(own(&s, None), Some(vec!["northwind.example".into()]));
+        s.domains = Some(vec![]);
+        assert_eq!(own(&s, Some("ada@example.com")), Some(vec![]));
+    }
+
+    #[test]
+    fn a_domain_is_read_as_somebody_writes_it() {
+        for text in ["example.com", " Example.COM ", "@example.com", "ada@example.com"] {
+            assert_eq!(domain(text), Ok("example.com".into()), "{text}");
+        }
+        for text in [
+            "",
+            "example",
+            "example.",
+            ".com",
+            "exa mple.com",
+            "https://example.com",
+            "ada@",
+        ] {
+            assert!(domain(text).unwrap_err().starts_with("Write a domain"), "{text}");
+        }
+        for text in ["gmail.com", "Googlemail.com", "ada@gmail.com"] {
+            assert!(domain(text).unwrap_err().starts_with("Anybody can"), "{text}");
+        }
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! What the whole app shares: the cloud, the settings, who may edit, and the health of the login.
 
 use crate::store;
+use cloud_core::projects::Project;
 use cloud_core::settings::Settings;
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::Cloud;
@@ -36,6 +37,10 @@ pub struct AppState {
     damaged_settings: Option<PathBuf>,
     saving: Option<Task<()>>,
     layer: Option<DialogId>,
+    /// The address of whoever is signed in.
+    account: Option<String>,
+    /// Names and numbers of the projects that this account can open.
+    projects: Option<Vec<String>>,
 }
 
 impl Global for AppState {}
@@ -55,6 +60,8 @@ impl AppState {
             damaged_settings,
             saving: None,
             layer: None,
+            account: None,
+            projects: None,
         });
         // Changes are saved a moment later; quitting must not lose the last one.
         cx.on_app_quit(|cx| {
@@ -70,6 +77,37 @@ impl AppState {
 
     pub fn settings(cx: &App) -> &Settings {
         &cx.global::<Self>().settings
+    }
+
+    pub fn account(cx: &App) -> Option<&str> {
+        cx.global::<Self>().account.as_deref()
+    }
+
+    /// The projects of somebody else say nothing about this account.
+    pub fn set_account(account: Option<String>, cx: &mut App) {
+        if cx.global::<Self>().account != account {
+            cx.update_global::<Self, _>(|s, _| {
+                s.account = account;
+                s.projects = None;
+            });
+        }
+    }
+
+    /// `None` until the list was read.
+    pub fn projects(cx: &App) -> Option<&[String]> {
+        cx.global::<Self>().projects.as_deref()
+    }
+
+    pub fn set_projects(all: &[Project], cx: &mut App) {
+        let names = all.iter().flat_map(|p| [p.id.clone(), p.number.clone()]);
+        let names = Some(names.filter(|n| !n.is_empty()).collect());
+        if cx.global::<Self>().projects != names {
+            cx.update_global::<Self, _>(|s, _| s.projects = names);
+        }
+    }
+
+    pub fn own_domains(cx: &App) -> Option<Vec<String>> {
+        Self::settings(cx).own_domains(Self::account(cx))
     }
 
     pub fn data_dir(cx: &App) -> &Path {

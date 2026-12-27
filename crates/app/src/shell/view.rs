@@ -310,6 +310,8 @@ impl Shell {
                     return;
                 }
                 AppState::report(cx, &result);
+                let account = this.state.account.value().map(|a| a.email.clone());
+                AppState::set_account(account, cx);
                 if result.is_ok() {
                     this.load_projects(cx);
                     // Whatever failed while the login was gone gets another chance.
@@ -352,9 +354,11 @@ impl Shell {
     }
 
     fn remember_names(&self, cx: &mut App) {
-        if let Some(all) = self.state.projects.value()
-            && AppState::settings(cx).clone().remember_names(all)
-        {
+        let Some(all) = self.state.projects.value() else {
+            return;
+        };
+        AppState::set_projects(all, cx);
+        if AppState::settings(cx).clone().remember_names(all) {
             AppState::edit_settings(cx, |s| {
                 s.remember_names(all);
             });
@@ -428,7 +432,7 @@ impl Shell {
     }
 
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = cx.new(Settings::new);
+        let page = cx.new(|cx| Settings::new(window, cx));
         self.show_page("settings", page, window, cx);
     }
 

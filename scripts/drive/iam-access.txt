@@ -15,6 +15,31 @@ wait 400
 !photo iam/access-by-role
 click label:"All"
 wait 400
+key cmd-,
+!until 5 id:new-domain
+!photo iam/domains-of-the-login
+click id:new-domain
+type gmail.com
+key enter
+!until 5 id:domain-wrong
+!photo iam/domains-wrong
+key cmd-a
+type northwind.example
+key enter
+wait 300
+click id:remove-domain-example.com
+wait 300
+!photo iam/domains
+key escape
+wait 400
+click id:look-outside
+wait 400
+!photo iam/access-outside
+click id:look-public
+wait 400
+!photo iam/access-public
+click id:look-public
+wait 400
 click id:search-access
 type lena
 wait 400
@@ -35,4 +60,12 @@ key cmd-r
 key cmd-r
 !until 20 id:access-stale
 !photo iam/access-stale
+!faults clear
+!fault roles/deployHelper forbidden
+!fault projects/northwind-prod-4481/roles forbidden
+key cmd-r
+!gone 20 id:refreshing
+click id:look-acting
+wait 400
+!photo iam/access-unsure
 !faults clear

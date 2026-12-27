@@ -104,6 +104,11 @@ impl Item {
         self.exact.as_ref().unwrap_or(&self.text)
     }
 
+    #[cfg(test)]
+    pub fn stands_out(&self) -> bool {
+        self.tone == Some(Tone::Danger)
+    }
+
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = Some(tone);
         self

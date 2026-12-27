@@ -20,8 +20,8 @@ tests = ["a_level_that_can_not_be_read_is_named_with_what_is_missing"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/state.rs"
-find = '''some.map(|gs| row(&gs, roles, clock)).collect()'''
-replace = '''some.map(|gs| row(&gs[..1], roles, clock)).collect()'''
+find = '''some.map(|gs| row(&gs, &eye)).collect()'''
+replace = '''some.map(|gs| row(&gs[..1], &eye)).collect()'''
 tests = ["accounts_and_roles_can_be_gathered"]
 
 [[mutant]]
@@ -43,3 +43,62 @@ file = "crates/app/src/tools/iam/access.rs"
 find = '''if titled {'''
 replace = '''if titled && false {'''
 tests = ["other_columns_do_not_leave_their_widths_behind"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''least: part || count.unsure > 0'''
+replace = '''least: count.unsure > 0'''
+tests = ["a_filter_never_counts_what_was_not_read_as_nothing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''least: part || count.unsure > 0'''
+replace = '''least: part'''
+tests = ["a_custom_role_that_can_not_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''                } else if this.look.is_some() {
+                    this.look_at(None, cx);'''
+replace = ''''''
+tests = ["a_filter_and_a_search_narrow_down_together"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''            .children(open)
+'''
+replace = ''''''
+tests = ["a_custom_role_that_can_not_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''                    if this.judge(cx) {
+                        this.arrange(cx);
+                    }'''
+replace = ''''''
+tests = ["the_own_domain_is_the_one_of_the_login"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/state.rs"
+find = '''        look && matches('''
+replace = '''        look || matches('''
+tests = ["a_filter_and_a_search_narrow_down_together"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/state.rs"
+find = '''=> format!("{word}, outside your domains")'''
+replace = '''=> word.to_string()'''
+tests = ["what_should_be_seen_first"]
+
+[[mutant]]
+file = "crates/core/src/iam/member.rs"
+find = '''                projects.map(|all| '''
+replace = '''                Some(projects.unwrap_or(&[])).map(|all| '''
+tests = ["without_the_list_of_projects"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/shell/settings_view.rs"
+find = '''            Err(why) => self.wrong = Some(why),'''
+replace = '''            Err(_) => {}'''
+tests = ["a_domain_that_everybody_can_use"]

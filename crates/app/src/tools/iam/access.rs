@@ -2,14 +2,15 @@
 
 use super::actions::*;
 use super::catalog::Catalog;
-use super::state::{COPY, Clock, Group, Memory, rows, total};
-use crate::ui::controls::{Tone, search_field, segments};
+use super::state::{COPY, Clock, Eye, Group, Memory, Wanted, counted, rows, total, unsure};
+use crate::state::AppState;
+use crate::ui::controls::{Filter, Tone, filters, search_field, segments};
 use crate::ui::listing::{Listing, ListingEvent, heads};
 use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
-use cloud_core::iam::access::Grant;
+use cloud_core::iam::access::{Count, Grant, Known, Look, Roles};
 use cloud_core::{Remote, console};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -31,6 +32,11 @@ pub struct Access {
     search: Entity<InputState>,
     listing: Entity<Listing>,
     group: Group,
+    /// Never remembered: a list that opens narrowed down would hide the rest.
+    look: Option<Look>,
+    known: Known,
+    /// What each filter finds, in everything that was read.
+    found: Vec<(Look, Count)>,
     /// Every role that was given, whether it is shown or not.
     grants: Vec<Grant>,
     /// How many roles have shown their title so far.
@@ -48,7 +54,13 @@ impl Access {
             _subscriptions: vec![
                 cx.observe(&catalog, |this, catalog, cx| {
                     this.grants = catalog.read(cx).grants();
+                    this.judge(cx);
                     this.arrange(cx);
+                }),
+                cx.observe_global::<AppState>(|this, cx| {
+                    if this.judge(cx) {
+                        this.arrange(cx);
+                    }
                 }),
                 cx.subscribe(&listing, Self::on_listing),
                 cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
@@ -62,6 +74,9 @@ impl Access {
             search,
             listing,
             group,
+            look: None,
+            known: Known::default(),
+            found: vec![],
             grants: vec![],
             titled: 0,
         }
@@ -71,16 +86,49 @@ impl Access {
         self.search.read(cx).value().trim().to_string()
     }
 
+    /// Works out what is worth a look. Says whether the own domains, the projects or the roles are
+    /// others than before.
+    fn judge(&mut self, cx: &App) -> bool {
+        let projects = AppState::projects(cx).map(<[String]>::to_vec);
+        let known = Known::new(AppState::own_domains(cx), projects, self.roles(cx));
+        self.found = counted(&self.grants, &known);
+        let changed = self.known != known;
+        self.known = known;
+        changed
+    }
+
+    fn roles<'a>(&self, cx: &'a App) -> &'a Roles {
+        static NONE: Roles = Roles::new();
+        self.catalog.read(cx).roles.get().unwrap_or(&NONE)
+    }
+
+    fn eye<'a>(&'a self, cx: &'a App) -> Eye<'a> {
+        let now = OffsetDateTime::now_utc();
+        let zone = ui::local_offset();
+        Eye {
+            roles: self.roles(cx),
+            known: &self.known,
+            clock: Clock { now, zone },
+        }
+    }
+
+    fn narrowed(&self, cx: &App) -> bool {
+        self.look.is_some() || !self.query(cx).is_empty()
+    }
+
+    fn look_at(&mut self, look: Option<Look>, cx: &mut Context<Self>) {
+        self.look = look;
+        self.arrange(cx);
+    }
+
     fn arrange(&mut self, cx: &mut Context<Self>) {
-        let query = self.query(cx);
-        let clock = Clock {
-            now: OffsetDateTime::now_utc(),
-            zone: ui::local_offset(),
+        let wanted = Wanted {
+            query: &self.query(cx),
+            look: self.look,
         };
-        let none = Default::default();
-        let roles = self.catalog.read(cx).roles.get().unwrap_or(&none);
-        let rows = rows(&self.grants, roles, self.group, &query, clock);
-        let titled = std::mem::replace(&mut self.titled, roles.len()) != roles.len();
+        let rows = rows(&self.grants, self.group, wanted, self.eye(cx));
+        let roles = self.roles(cx).len();
+        let titled = std::mem::replace(&mut self.titled, roles) != roles;
         self.listing.update(cx, |l, cx| {
             if titled {
                 l.reworded(cx);
@@ -171,17 +219,26 @@ impl Access {
             Note::new("above-reading", Tone::Busy, text).role(Role::Status).strip()
         });
         let still = reading.is_some();
+        let unsure = self.look.and_then(|look| unsure(look, &self.grants, self.eye(cx)));
+        let open = unsure
+            .clone()
+            .map(|text| Note::new("look-unsure", Tone::Warning, text).role(Role::Status).strip());
         let body = match self.listing.read(cx).len(cx) {
             0 => {
-                let (title, hint) = match self.query(cx).is_empty() {
-                    true => ("No roles are given here", "Nobody has a role on what was read."),
-                    false => ("No role matches", "Any part of an account, a role or a level finds it."),
+                let (title, hint) = match (self.query(cx).is_empty(), self.look) {
+                    (true, None) => ("No roles are given here", "Nobody has a role on what was read."),
+                    (true, Some(_)) => ("No role matches", "Press the filter again to see every role."),
+                    (false, None) => ("No role matches", "Any part of an account, a role or a level finds it."),
+                    (false, Some(_)) => ("No role matches", "Only what the filter finds was searched."),
                 };
                 let gap = match still {
                     true => Some("The folders and the organisation above are still being read.".to_string()),
                     false => gap,
                 };
-                let text = [Some(hint.to_string()), gap].into_iter().flatten().collect::<Vec<_>>();
+                let text = [Some(hint.to_string()), gap, unsure]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>();
                 states::empty(title, &text.join(" "), cx).into_any_element()
             }
             _ => self.listing.clone().into_any_element(),
@@ -192,9 +249,28 @@ impl Access {
             .children(above_stale)
             .children(missing)
             .children(reading)
+            .child(self.render_looks(cx))
+            .children(open)
             .child(div().flex_1().min_h_0().child(body))
             .child(self.render_left_out(cx))
             .into_any_element()
+    }
+
+    fn render_looks(&self, cx: &Context<Self>) -> AnyElement {
+        // What is still missing can hold more of each.
+        let part = !self.catalog.read(cx).whole();
+        let all = self.found.iter().map(|(look, count)| Filter {
+            value: *look,
+            id: look.id(),
+            name: look.label(),
+            found: count.found,
+            least: part || count.unsure > 0,
+        });
+        let this = cx.weak_entity();
+        let choose = move |look, _: &mut Window, cx: &mut App| {
+            this.update(cx, |this, cx| this.look_at(look, cx)).ok();
+        };
+        filters("looks", "Worth a look", all, self.look, choose, cx)
     }
 
     fn render_left_out(&self, cx: &App) -> impl IntoElement + use<> {
@@ -217,13 +293,7 @@ impl Access {
         let catalog = self.catalog.read(cx);
         catalog.own.get()?;
         let shown = self.listing.read(cx).len(cx);
-        let words = total(
-            &self.grants,
-            shown,
-            self.group,
-            !self.query(cx).is_empty(),
-            catalog.whole(),
-        );
+        let words = total(&self.grants, shown, self.group, self.narrowed(cx), catalog.whole());
         Some(
             div()
                 .id("access-count")
@@ -267,11 +337,13 @@ impl Render for Access {
                 }
             }))
             .on_action(cx.listener(|this, _: &Stop, window, cx| {
-                // First the search, then what is running.
+                // First the search, then the filter, then what is running.
                 if !this.query(cx).is_empty() {
                     this.search.update(cx, |s, cx| s.set_value("", window, cx));
                     this.arrange(cx);
                     this.focus_handle(cx).focus(window, cx);
+                } else if this.look.is_some() {
+                    this.look_at(None, cx);
                 } else if !this.catalog.update(cx, |c, cx| c.cancel(cx)) {
                     cx.propagate();
                 }

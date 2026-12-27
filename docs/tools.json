@@ -3405,8 +3405,12 @@
     {
      "id": "I012",
      "text": "Public access and Owner for somebody outside the own domains can be seen without reading, by icon, word and colour",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:what_should_be_seen_first_stands_out_in_the_row",
+      "test:public_access_and_strange_owners_stand_out_in_every_view",
+      "screen:docs/screens/iam/access-outside-light-1440.png"
+     ]
     },
     {
      "id": "I013",
@@ -3451,56 +3455,85 @@
     {
      "id": "I018",
      "text": "A search or a filter without a match says so, and says it when a part of the access was not read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_that_finds_nothing_stays_with_a_zero",
+      "test:a_filter_never_counts_what_was_not_read_as_nothing",
+      "screen:docs/screens/iam/access-no-match-light-1440.png"
+     ]
     },
     {
      "id": "I019",
      "text": "The filter Public finds access for everybody on the internet and for every Google account",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_shows_what_it_counted_and_gives_everything_back",
+      "screen:docs/screens/iam/access-public-light-1440.png"
+     ]
     },
     {
      "id": "I020",
      "text": "The filter for service accounts finds those with Owner or Editor",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_shows_what_it_counted_and_gives_everything_back",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I021",
      "text": "The filter Outside your domains finds people, groups and domains that are not in the own domains",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_shows_what_it_counted_and_gives_everything_back",
+      "screen:docs/screens/iam/access-outside-light-1440.png"
+     ]
     },
     {
      "id": "I022",
      "text": "The filter for acting as service accounts finds those roles, also when a custom role allows it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_shows_what_it_counted_and_gives_everything_back",
+      "screen:docs/screens/iam/access-unsure-light-1440.png"
+     ]
     },
     {
      "id": "I023",
      "text": "A custom role that can't be read is named, and never counted as harmless",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_custom_role_that_can_not_be_read_is_named_and_never_harmless",
+      "screen:docs/screens/iam/access-unsure-dark-1000.png"
+     ]
     },
     {
      "id": "I024",
      "text": "The filter Deleted accounts finds access that names an account that is gone",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_shows_what_it_counted_and_gives_everything_back",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I025",
      "text": "Every filter shows its count, also 0, and a \"+\" when something could not be read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_never_counts_what_was_not_read_as_nothing",
+      "test:a_filter_never_shows_an_uncertain_number_as_a_certain_one",
+      "screen:docs/screens/iam/access-unsure-light-1440.png"
+     ]
     },
     {
      "id": "I026",
      "text": "The own domains start with the domain of the signed-in account, and can be added and removed in Settings",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_own_domain_is_the_one_of_the_login_until_it_is_set",
+      "screen:docs/screens/iam/domains-light-1440.png"
+     ]
     },
     {
      "id": "I027",

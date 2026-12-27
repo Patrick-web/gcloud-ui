@@ -185,6 +185,28 @@ fn segments_give_the_value_that_was_chosen(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_filter_is_pressed_until_it_is_pressed_again(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let pressed = |ui: &mut Ui| {
+        ["public", "outside", "deleted"].map(|id| ui.find(&format!("filter-{id}")).unwrap().checked() == Some(true))
+    };
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(pressed(&mut ui), [false; 3]);
+    assert_eq!(label(&mut ui, "filter-public"), "Public: 1");
+    assert_eq!(label(&mut ui, "filter-outside"), "Outside your domains: at least 1,204");
+    assert_eq!(label(&mut ui, "filter-deleted"), "Deleted accounts: 0");
+    ui.click("filter-outside");
+    assert_eq!(said(&mut ui), "Filter Some(1)");
+    assert_eq!(pressed(&mut ui), [false, true, false]);
+    // Only one at a time.
+    ui.click("filter-deleted");
+    assert_eq!(pressed(&mut ui), [false, false, true]);
+    ui.click("filter-deleted");
+    assert_eq!(said(&mut ui), "Filter None");
+    assert_eq!(pressed(&mut ui), [false; 3]);
+}
+
+#[gpui_kit::test]
 fn views_show_the_part_that_was_chosen(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     let shown = |ui: &mut Ui| {

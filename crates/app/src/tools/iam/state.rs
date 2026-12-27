@@ -4,8 +4,9 @@ use crate::state::AppState;
 use crate::ui::controls::Tone;
 use crate::ui::listing::{Act, Item, Row};
 use cloud_core::format::{count, day, plural};
-use cloud_core::iam::access::{Grant, Roles, gather, title};
+use cloud_core::iam::access::{Count, Grant, Known, Look, Roles, alarming, gather, title};
 use cloud_core::iam::{Condition, Kind, Member, Term};
+use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::App;
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,8 @@ pub const COPY: &str = "copy-address";
 pub const COPY_ROLE: &str = "copy-role";
 /// More names than this in one cell are counted, not written.
 const NAMES: usize = 20;
+/// More reasons than this are counted.
+const REASONS: usize = 3;
 
 /// One line for each role, or gathered by who has it or by what it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -63,6 +66,28 @@ impl Memory {
     }
 }
 
+/// Which of the roles are wanted.
+#[derive(Clone, Copy, Default)]
+pub struct Wanted<'a> {
+    pub query: &'a str,
+    pub look: Option<Look>,
+}
+
+impl Wanted<'_> {
+    fn has(&self, g: &Grant, eye: &Eye) -> bool {
+        let look = self.look.is_none_or(|look| eye.known.finds(look, g) == Some(true));
+        look && matches(g, eye.roles, self.query)
+    }
+}
+
+/// What has to be known to say what a row says.
+#[derive(Clone, Copy)]
+pub struct Eye<'a> {
+    pub roles: &'a Roles,
+    pub known: &'a Known,
+    pub clock: Clock,
+}
+
 /// When and where the list is looked at.
 #[derive(Clone, Copy)]
 pub struct Clock {
@@ -105,18 +130,14 @@ pub fn matches(g: &Grant, roles: &Roles, query: &str) -> bool {
 
 /// The rows for these grants. A gathered row shows everything that belongs to it, also when only one
 /// of its roles was searched for.
-pub fn rows(grants: &[Grant], roles: &Roles, group: Group, query: &str, clock: Clock) -> Vec<Row> {
-    let found = |g: &Grant| matches(g, roles, query);
-    let gathered = |all: Vec<Vec<&Grant>>, row: fn(&[&Grant], &Roles, Clock) -> Row| {
+pub fn rows(grants: &[Grant], group: Group, wanted: Wanted, eye: Eye) -> Vec<Row> {
+    let found = |g: &Grant| wanted.has(g, &eye);
+    let gathered = |all: Vec<Vec<&Grant>>, row: fn(&[&Grant], &Eye) -> Row| {
         let some = all.into_iter().filter(|gs| gs.iter().any(|g| found(g)));
-        some.map(|gs| row(&gs, roles, clock)).collect()
+        some.map(|gs| row(&gs, &eye)).collect()
     };
     match group {
-        Group::All => grants
-            .iter()
-            .filter(|g| found(g))
-            .map(|g| one(g, roles, clock))
-            .collect(),
+        Group::All => grants.iter().filter(|g| found(g)).map(|g| one(g, &eye)).collect(),
         Group::Account => gathered(gather(grants, |g| g.member.raw.clone()), account),
         Group::Role => gathered(gather(grants, |g| g.role.clone()), role),
     }
@@ -130,31 +151,36 @@ pub fn row_id(g: &Grant) -> String {
     format!("{} {} {level} {condition}", g.member.raw, g.role)
 }
 
-fn one(g: &Grant, roles: &Roles, clock: Clock) -> Row {
+fn one(g: &Grant, eye: &Eye) -> Row {
     let condition = g.condition.as_ref();
+    let alarm = eye.alarm(&[g]);
     Row {
         id: row_id(g),
         items: vec![
-            who(&g.member),
-            Item::text(g.member.word()),
-            Item::text(title(&g.role, roles)).exact(g.role.clone()),
+            who(&g.member, alarm),
+            eye.kind(g),
+            marked(Item::text(title(&g.role, eye.roles)).exact(g.role.clone()), alarm),
             Item::text(g.level.label()),
-            condition.map_or_else(|| Item::text(""), |c| when(c, clock)),
+            condition.map_or_else(|| Item::text(""), |c| when(c, eye.clock)),
         ],
         acts: vec![copy_address(), copy_role()],
     }
 }
 
-fn account(gs: &[&Grant], roles: &Roles, clock: Clock) -> Row {
+fn account(gs: &[&Grant], eye: &Eye) -> Row {
     let member = &gs[0].member;
+    let alarm = eye.alarm(gs);
     Row {
         id: member.raw.clone(),
         items: vec![
-            who(member),
-            Item::text(member.word()),
-            list(
-                gs.iter()
-                    .map(|g| (with_end(title(&g.role, roles), g, clock), g.role.clone())),
+            who(member, alarm),
+            eye.kind(gs[0]),
+            marked(
+                list(
+                    gs.iter()
+                        .map(|g| (with_end(title(&g.role, eye.roles), g, eye.clock), g.role.clone())),
+                ),
+                alarm,
             ),
             places(gs),
         ],
@@ -162,15 +188,19 @@ fn account(gs: &[&Grant], roles: &Roles, clock: Clock) -> Row {
     }
 }
 
-fn role(gs: &[&Grant], roles: &Roles, clock: Clock) -> Row {
+fn role(gs: &[&Grant], eye: &Eye) -> Row {
     let name = &gs[0].role;
+    let alarm = eye.alarm(gs);
     Row {
         id: name.clone(),
         items: vec![
-            Item::text(title(name, roles)).exact(name.clone()),
-            list(
-                gs.iter()
-                    .map(|g| (with_end(g.member.name.clone(), g, clock), g.member.raw.clone())),
+            Item::text(title(name, eye.roles)).exact(name.clone()),
+            marked(
+                list(
+                    gs.iter()
+                        .map(|g| (with_end(g.member.name.clone(), g, eye.clock), g.member.raw.clone())),
+                ),
+                alarm,
             ),
             places(gs),
         ],
@@ -178,10 +208,83 @@ fn role(gs: &[&Grant], roles: &Roles, clock: Clock) -> Row {
     }
 }
 
-fn who(member: &Member) -> Item {
-    Item::text(member.name.clone())
+impl Eye<'_> {
+    fn alarm(&self, gs: &[&Grant]) -> bool {
+        gs.iter().any(|g| alarming(g, self.known, self.clock.now))
+    }
+
+    fn kind(&self, g: &Grant) -> Item {
+        let word = g.member.word();
+        Item::text(match self.known.finds(Look::Outside, g) {
+            Some(true) => format!("{word}, outside your domains"),
+            _ => word.to_string(),
+        })
+    }
+}
+
+fn who(member: &Member, alarm: bool) -> Item {
+    let item = Item::text(member.name.clone())
         .icon(icon(member.kind))
-        .exact(member.raw.clone())
+        .exact(member.raw.clone());
+    if alarm { item.tone(Tone::Danger) } else { item }
+}
+
+/// To be seen without reading: public access, and Owner for somebody outside.
+fn marked(item: Item, alarm: bool) -> Item {
+    match alarm {
+        true => item.icon(IconName::TriangleAlert).tone(Tone::Danger),
+        false => item,
+    }
+}
+
+/// Why a filter can't tell for some of the roles. They are not harmless, they are not known.
+pub fn unsure(look: Look, grants: &[Grant], eye: Eye) -> Option<String> {
+    let open: Vec<&Grant> = grants.iter().filter(|g| eye.known.finds(look, g).is_none()).collect();
+    if open.is_empty() {
+        return None;
+    }
+    let mut why: Vec<String> = vec![];
+    let mut say = |text: String| {
+        if !why.contains(&text) {
+            why.push(text);
+        }
+    };
+    for g in &open {
+        match look {
+            Look::Acting => say(match eye.roles.get(&g.role) {
+                Some(Err(e)) => format!("What {} allows could not be read. {}", g.role, need(e)),
+                _ => format!("What {} allows is not known yet.", g.role),
+            }),
+            _ if matches!(g.member.kind, Kind::Person | Kind::Group | Kind::Domain) => {
+                say("Your own domains are not known, set them in Settings.".into());
+            }
+            _ if eye.known.projects.is_none() && g.member.home().is_some() => {
+                say("These accounts belong to projects, and the list of your projects could not be read.".into());
+            }
+            _ => say(format!("Whose {} is can't be told.", g.member.raw)),
+        }
+    }
+    let more = plural(open.len() as i128, "more role", "more roles");
+    let cut = why.len().saturating_sub(REASONS);
+    let rest = (cut > 0).then(|| format!("And {} other reasons.", count(cut as i128)));
+    why.truncate(REASONS);
+    why.extend(rest);
+    Some(format!("{more} could not be judged. {}", why.join(" ")))
+}
+
+/// Why, in one short sentence.
+pub fn need(e: &CloudError) -> String {
+    match &e.kind {
+        ErrorKind::PermissionDenied {
+            permission: Some(p), ..
+        } => format!("You need {p}."),
+        _ => format!("{}.", e.title()),
+    }
+}
+
+/// The filters with what they find in everything that was read.
+pub fn counted(grants: &[Grant], known: &Known) -> Vec<(Look, Count)> {
+    Look::ALL.map(|look| (look, known.count(look, grants))).to_vec()
 }
 
 fn places(gs: &[&Grant]) -> Item {
@@ -253,11 +356,11 @@ fn copy_role() -> Act {
 }
 
 /// How much the list has. A list that is not whole never gives a number as if it were.
-pub fn total(grants: &[Grant], shown: usize, group: Group, searching: bool, whole: bool) -> String {
+pub fn total(grants: &[Grant], shown: usize, group: Group, narrowed: bool, whole: bool) -> String {
     let accounts = gather(grants, |g| g.member.raw.clone()).len();
     let given = plural(grants.len() as i128, "role", "roles");
     let accounts = plural(accounts as i128, "account", "accounts");
-    if !searching {
+    if !narrowed {
         let least = if whole { "" } else { "At least " };
         return format!("{least}{given}, {accounts}");
     }
@@ -271,4 +374,85 @@ pub fn total(grants: &[Grant], shown: usize, group: Group, searching: bool, whol
     };
     let least = if whole { "" } else { "at least " };
     format!("{} of {least}{all}", count(shown as i128))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cloud_core::iam::Level;
+
+    fn grant(member: &str, role: &str) -> Grant {
+        Grant {
+            member: Member::read(member),
+            role: role.into(),
+            level: Level::project("shop"),
+            condition: None,
+        }
+    }
+
+    fn eye<'a>(known: &'a Known, roles: &'a Roles) -> Eye<'a> {
+        let clock = Clock {
+            now: time::OffsetDateTime::UNIX_EPOCH,
+            zone: time::UtcOffset::UTC,
+        };
+        Eye { roles, known, clock }
+    }
+
+    fn marks(grants: &[Grant], group: Group) -> Vec<Vec<usize>> {
+        let known = Known::new(
+            Some(vec!["example.com".into()]),
+            Some(vec!["shop".into()]),
+            &Roles::new(),
+        );
+        let rows = rows(grants, group, Wanted::default(), eye(&known, &Roles::new()));
+        let marks = |r: &Row| (0..r.items.len()).filter(|i| r.items[*i].stands_out()).collect();
+        rows.iter().map(marks).collect()
+    }
+
+    #[test]
+    fn public_access_and_strange_owners_stand_out_in_every_view() {
+        let grants = [
+            grant("allUsers", "roles/viewer"),
+            grant("user:eve@elsewhere.example", "roles/owner"),
+            grant("user:eve@elsewhere.example", "roles/browser"),
+            grant("user:ada@example.com", "roles/owner"),
+        ];
+        let no: Vec<usize> = vec![];
+        assert_eq!(
+            marks(&grants, Group::All),
+            [vec![0, 2], vec![0, 2], no.clone(), no.clone()]
+        );
+        assert_eq!(marks(&grants, Group::Account), [vec![0, 2], vec![0, 2], no.clone()]);
+        assert_eq!(marks(&grants, Group::Role), [vec![1], vec![1], no]);
+    }
+
+    #[test]
+    fn what_can_not_be_judged_is_said_with_its_reason() {
+        let roles = Roles::new();
+        let known = Known::new(None, None, &roles);
+        let grants = [
+            grant("user:ada@example.com", "roles/owner"),
+            grant("serviceAccount:ci@other.iam.gserviceaccount.com", "roles/viewer"),
+            grant("future:robots/7", "roles/viewer"),
+        ];
+        let text = unsure(Look::Outside, &grants, eye(&known, &roles)).unwrap();
+        for part in [
+            "3 more roles could not be judged.",
+            "Your own domains are not known",
+            "the list of your projects",
+            "future:robots/7",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert_eq!(unsure(Look::Public, &grants, eye(&known, &roles)), None);
+        // Not every one of hundreds.
+        let many: Vec<Grant> = (0..9)
+            .map(|i| grant("user:ada@example.com", &format!("roles/r{i}")))
+            .collect();
+        let text = unsure(Look::Acting, &many, eye(&known, &roles)).unwrap();
+        assert!(
+            text.ends_with("What roles/r2 allows is not known yet. And 6 other reasons."),
+            "{text}"
+        );
+    }
 }

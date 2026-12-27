@@ -179,7 +179,7 @@ fn a_project_that_can_not_be_read_is_an_error_and_not_an_empty_table(cx: &mut Te
 
 #[gpui_kit::test]
 fn every_kind_of_account_has_its_word(cx: &mut TestAppContext) {
-    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
     for (who, word) in [
         ("jonas.petit", "Person"),
         ("product-engineers", "Group"),
@@ -386,4 +386,230 @@ fn other_columns_do_not_leave_their_widths_behind(cx: &mut TestAppContext) {
     assert_ne!(widths(&mut ui), before);
     ui.click_label("All");
     assert_eq!(widths(&mut ui), before);
+}
+
+// What is worth a look
+
+/// The company, its own domain set. The login of the tests has another one.
+fn company(own: &[&str]) -> Settings {
+    let mut s = settings(PROD, "all");
+    s.domains = Some(own.iter().map(|d| d.to_string()).collect());
+    s
+}
+
+fn looking<'a>(own: &[&str], fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = Ui::start(company(own), None, fake, cx);
+    loaded(&mut ui);
+    ui.until("the projects", |w, _| {
+        w.try_find("look-outside")
+            .is_some_and(|e| !e.label().unwrap_or_default().contains("at least"))
+    });
+    ui
+}
+
+/// Only what this filter finds, or everything again.
+fn look(ui: &mut Ui, id: &str) -> Vec<String> {
+    ui.click(&format!("look-{id}"));
+    rows(ui)
+}
+
+fn looks(ui: &mut Ui) -> Vec<String> {
+    ["public", "basic", "outside", "acting", "deleted"]
+        .map(|id| says(ui, &format!("look-{id}")))
+        .to_vec()
+}
+
+#[gpui_kit::test]
+fn every_filter_says_how_much_it_finds(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    assert_eq!(
+        looks(&mut ui),
+        [
+            "Public: 1",
+            "Service accounts with Owner or Editor: 2",
+            "Outside your domains: 3",
+            "Can act as service accounts: 9",
+            "Deleted accounts: 1",
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn a_filter_shows_what_it_counted_and_gives_everything_back(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    assert_eq!(look(&mut ui, "public"), ["Everybody on the internet"]);
+    assert_eq!(count(&mut ui), "1 of 26 roles");
+    // One at a time.
+    let basic = look(&mut ui, "basic");
+    assert_eq!(basic.len(), 2, "{basic:?}");
+    assert!(basic.iter().any(|r| r.starts_with("ci-deployer@")), "{basic:?}");
+    let outside = look(&mut ui, "outside");
+    assert_eq!(
+        outside,
+        [
+            INTRUDER,
+            "dev@harbour-partners.example",
+            "contractors@harbour-partners.example"
+        ]
+    );
+    let acting = look(&mut ui, "acting");
+    assert_eq!(acting.len(), 9, "{acting:?}");
+    // Through a role that the company made itself.
+    assert!(
+        acting.iter().any(|r| r == "contractors@harbour-partners.example"),
+        "{acting:?}"
+    );
+    assert_eq!(look(&mut ui, "deleted"), ["oskar.brandt@northwind.example"]);
+    look(&mut ui, "deleted");
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+}
+
+#[gpui_kit::test]
+fn a_filter_and_a_search_narrow_down_together(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    look(&mut ui, "outside");
+    find(&mut ui, "owner");
+    assert_eq!(rows(&mut ui), [INTRUDER]);
+    // First the search, then the filter.
+    ui.press("escape");
+    assert_eq!(count(&mut ui), "3 of 26 roles");
+    ui.press("escape");
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+    look(&mut ui, "deleted");
+    ui.click_role(Role::Tab, "By account");
+    assert_eq!(rows(&mut ui), ["oskar.brandt@northwind.example"]);
+    assert_eq!(count(&mut ui), "1 of 24 accounts");
+}
+
+#[gpui_kit::test]
+fn a_filter_that_finds_nothing_stays_with_a_zero(cx: &mut TestAppContext) {
+    let mut s = settings(EMPTY, "all");
+    s.domains = Some(vec!["northwind.example".into()]);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    loaded(&mut ui);
+    ui.until("the roles", |w, _| {
+        w.try_find("look-acting")
+            .is_some_and(|e| e.label() == Some("Can act as service accounts: 1"))
+    });
+    assert_eq!(says(&mut ui, "look-public"), "Public: 0");
+    assert!(look(&mut ui, "public").is_empty());
+    assert!(ui.shows("No role matches"));
+    let text = says(&mut ui, "explanation");
+    assert!(!text.contains("could not"), "everything was read: {text}");
+}
+
+#[gpui_kit::test]
+fn a_filter_never_counts_what_was_not_read_as_nothing(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    let mut ui = Ui::start(company(&["northwind.example"]), None, fake, cx);
+    loaded(&mut ui);
+    ui.until("the count", |w, _| {
+        w.try_find("look-public")
+            .is_some_and(|e| e.label() == Some("Public: at least 1"))
+    });
+    assert_eq!(says(&mut ui, "look-deleted"), "Deleted accounts: at least 1");
+    look(&mut ui, "public");
+    find(&mut ui, "nobody-here");
+    let text = says(&mut ui, "explanation");
+    assert!(
+        text.contains("the organisation northwind.example could not be read"),
+        "{text}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_custom_role_that_can_not_be_read_is_named_and_never_harmless(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("roles/deployHelper", FaultKind::Forbidden));
+    fake.fault(Fault::new(&format!("v1/projects/{PROD}/roles"), FaultKind::Forbidden));
+    let mut ui = Ui::start(company(&["northwind.example"]), None, fake, cx);
+    loaded(&mut ui);
+    assert_eq!(says(&mut ui, "look-acting"), "Can act as service accounts: at least 8");
+    look(&mut ui, "acting");
+    let unsure = says(&mut ui, "look-unsure");
+    assert!(unsure.contains("1 more role could not be judged"), "{unsure}");
+    assert!(
+        unsure.contains(&format!("projects/{PROD}/roles/deployHelper")),
+        "{unsure}"
+    );
+    // Only where it matters.
+    look(&mut ui, "public");
+    assert!(ui.find("look-unsure").is_none());
+}
+
+#[gpui_kit::test]
+fn without_the_list_of_projects_their_accounts_are_not_called_own(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(
+        "GET cloudresourcemanager.googleapis.com/v3/projects:search",
+        FaultKind::Unavailable,
+    ));
+    let mut ui = Ui::start(company(&["northwind.example"]), None, fake, cx);
+    loaded(&mut ui);
+    assert_eq!(says(&mut ui, "look-outside"), "Outside your domains: at least 3");
+    look(&mut ui, "outside");
+    let unsure = says(&mut ui, "look-unsure");
+    assert!(unsure.contains("the list of your projects"), "{unsure}");
+}
+
+#[gpui_kit::test]
+fn what_should_be_seen_first_stands_out_in_the_row(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    let cells = |ui: &mut Ui| ui.labels_of(Role::Cell);
+    look(&mut ui, "public");
+    let public = cells(&mut ui);
+    assert!(public.iter().any(|c| c == "Public"), "{public:?}");
+    look(&mut ui, "public");
+    find(&mut ui, INTRUDER);
+    let strange = cells(&mut ui);
+    assert!(
+        strange.iter().any(|c| c == "Person, outside your domains"),
+        "{strange:?}"
+    );
+    find(&mut ui, "mara");
+    let own = cells(&mut ui);
+    assert!(own.iter().any(|c| c == "Person"), "{own:?}");
+    assert!(!own.iter().any(|c| c.contains("outside")), "{own:?}");
+}
+
+#[gpui_kit::test]
+fn the_own_domain_is_the_one_of_the_login_until_it_is_set(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let outside = |ui: &mut Ui| {
+        ui.until("the projects", |w, _| {
+            w.try_find("look-outside")
+                .is_some_and(|e| !e.label().unwrap_or_default().contains("at least"))
+        });
+        says(ui, "look-outside")
+    };
+    // Signed in as ada@example.com, so all 16 people, groups and domains are strangers.
+    assert_eq!(outside(&mut ui), "Outside your domains: 16");
+    ui.press("cmd-,");
+    assert!(ui.shows("example.com"));
+    ui.click("new-domain");
+    ui.input("@Northwind.example");
+    ui.press("enter");
+    ui.click("remove-domain-example.com");
+    assert_eq!(ui.settings().domains, Some(vec!["northwind.example".to_string()]));
+    ui.press("escape");
+    assert_eq!(outside(&mut ui), "Outside your domains: 3");
+}
+
+#[gpui_kit::test]
+fn a_domain_that_everybody_can_use_is_not_taken_as_the_own_one(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-,");
+    for (text, why) in [
+        ("gmail.com", "Anybody can have an address at gmail.com"),
+        ("northwind", "Write a domain such as example.com"),
+    ] {
+        ui.click("new-domain");
+        ui.press("cmd-a");
+        ui.input(text);
+        ui.click("add-domain");
+        let wrong = says(&mut ui, "domain-wrong");
+        assert!(wrong.contains(why), "{wrong}");
+    }
+    assert_eq!(ui.settings().domains, None, "nothing was changed");
 }

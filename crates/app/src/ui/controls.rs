@@ -1,18 +1,19 @@
 //! Small controls that look the same everywhere. Each gives back the toolkit's own element, so a
 //! caller goes on with it as usual: `icon_button(…).tooltip(…).on_click(…)`.
 
-use crate::ui::Handler;
 use crate::ui::roles::roles;
-use crate::ui::tokens::{height, space};
+use crate::ui::tokens::{TextStyle as _, height, space};
+use crate::ui::{Handler, tabular};
+use cloud_core::format::count;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, Entity, Hsla, Rems, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{AnyElement, App, Div, Entity, Hsla, Rems, Role, SharedString, TestSupportExt as _, Window, div};
 use std::rc::Rc;
 
 /// How serious something is. It never stands alone: a word or an icon always says the same.
@@ -105,6 +106,69 @@ pub fn line_icon(icon: impl Into<Icon>) -> Div {
 pub fn search_field(state: &Entity<InputState>, name: impl Into<SharedString>, cx: &App) -> Input {
     let icon = Icon::new(IconName::Search).small().text_color(roles(cx).quiet);
     Input::new(state).small().cleanable(true).aria_label(name).prefix(icon)
+}
+
+/// One of several `filters`, with how much it finds.
+pub struct Filter<T> {
+    pub value: T,
+    pub id: &'static str,
+    pub name: &'static str,
+    pub found: usize,
+    /// There can be more, because something is not known.
+    pub least: bool,
+}
+
+impl<T> Filter<T> {
+    fn shown(&self) -> String {
+        format!("{}{}", count(self.found as i128), if self.least { "+" } else { "" })
+    }
+
+    fn said(&self) -> String {
+        let least = if self.least { "at least " } else { "" };
+        format!("{}: {least}{}", self.name, count(self.found as i128))
+    }
+}
+
+/// Each narrows down what is below, one at a time. Pressing the chosen one gives everything back,
+/// which is `None`. One that finds nothing stays, so that you see it was looked at.
+pub fn filters<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    name: &'static str,
+    all: impl IntoIterator<Item = Filter<T>>,
+    chosen: Option<T>,
+    choose: impl Fn(Option<T>, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let choose = Rc::new(choose);
+    let quiet = roles(cx).quiet;
+    let buttons = all.into_iter().map(move |f| {
+        let choose = choose.clone();
+        Toggle::new(f.id)
+            .small()
+            .outline()
+            .px(space::SM)
+            .gap(space::XS)
+            .tooltip(f.said())
+            .checked(chosen == Some(f.value))
+            .child(f.name)
+            .child(div().text_color(quiet).font_features(tabular()).child(f.shown()))
+            .on_click(move |on, window, cx| choose(on.then_some(f.value), window, cx))
+    });
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Group)
+        .aria_label(name)
+        .flex_wrap()
+        .gap(space::SM)
+        .px(space::MD)
+        .py(space::SM)
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .text_body()
+        .child(div().text_color(quiet).child(name))
+        .children(buttons)
+        .into_any_element()
 }
 
 /// What a choice shows, and what a screen reader says when that is more.
@@ -282,5 +346,29 @@ impl RenderOnce for Tick {
                             }),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filter_never_shows_an_uncertain_number_as_a_certain_one() {
+        let filter = |found, least| Filter {
+            value: (),
+            id: "f",
+            name: "Public",
+            found,
+            least,
+        };
+        for (found, least, shown, said) in [
+            (0, false, "0", "Public: 0"),
+            (0, true, "0+", "Public: at least 0"),
+            (1204, true, "1,204+", "Public: at least 1,204"),
+        ] {
+            assert_eq!(filter(found, least).shown(), shown);
+            assert_eq!(filter(found, least).said(), said);
+        }
     }
 }

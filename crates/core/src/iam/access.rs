@@ -76,11 +76,11 @@ impl Look {
 
     pub fn id(self) -> &'static str {
         match self {
-            Look::Public => "public",
-            Look::Basic => "basic",
-            Look::Outside => "outside",
-            Look::Acting => "acting",
-            Look::Deleted => "deleted",
+            Look::Public => "look-public",
+            Look::Basic => "look-basic",
+            Look::Outside => "look-outside",
+            Look::Acting => "look-acting",
+            Look::Deleted => "look-deleted",
         }
     }
 
@@ -96,15 +96,30 @@ impl Look {
 }
 
 /// What is needed to say whether something is worth a look.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known {
-    pub domains: Vec<String>,
+    /// The own domains. `None` while it is not known who is signed in.
+    pub domains: Option<Vec<String>>,
     /// Names and numbers of the projects that the user can open. `None` until they are read.
     pub projects: Option<Vec<String>>,
-    pub roles: Roles,
+    /// Whether a role lets somebody act as service accounts, for the roles that could be read.
+    acting: BTreeMap<String, bool>,
 }
 
 impl Known {
+    /// Looks through the permissions once for each role. There can be ten thousand in one.
+    pub fn new(domains: Option<Vec<String>>, projects: Option<Vec<String>>, roles: &Roles) -> Self {
+        let read = roles
+            .iter()
+            .filter_map(|(name, role)| Some((name, role.as_ref().ok()?)));
+        let acting = read.map(|(name, role)| (name.clone(), role.acts())).collect();
+        Self {
+            domains,
+            projects,
+            acting,
+        }
+    }
+
     /// `None` when something is missing to say it.
     pub fn finds(&self, look: Look, g: &Grant) -> Option<bool> {
         match look {
@@ -114,11 +129,8 @@ impl Known {
                 g.member.raw.starts_with("serviceAccount:")
                     && matches!(g.role.as_str(), "roles/owner" | "roles/editor"),
             ),
-            Look::Outside => g.member.outside(&self.domains, self.projects.as_deref()),
-            Look::Acting => match self.roles.get(&g.role) {
-                Some(Ok(role)) => Some(role.acts()),
-                _ => None,
-            },
+            Look::Outside => g.member.outside(self.domains.as_deref(), self.projects.as_deref()),
+            Look::Acting => self.acting.get(&g.role).copied(),
             Look::Deleted => Some(g.member.kind == Kind::Deleted),
         }
     }
@@ -204,19 +216,16 @@ mod tests {
             })
         };
         let denied = CloudError::new(ErrorKind::NotFound, "");
-        Known {
-            domains: vec!["example.com".into()],
-            projects: Some(vec!["p".into()]),
-            roles: Roles::from([
-                ("roles/owner".into(), role(&["iam.serviceAccounts.actAs"])),
-                ("roles/viewer".into(), role(&["storage.buckets.list"])),
-                (
-                    "projects/p/roles/helper".into(),
-                    role(&["iam.serviceAccountKeys.create"]),
-                ),
-                ("projects/p/roles/secret".into(), Err(denied)),
-            ]),
-        }
+        let roles = Roles::from([
+            ("roles/owner".into(), role(&["iam.serviceAccounts.actAs"])),
+            ("roles/viewer".into(), role(&["storage.buckets.list"])),
+            (
+                "projects/p/roles/helper".into(),
+                role(&["iam.serviceAccountKeys.create"]),
+            ),
+            ("projects/p/roles/secret".into(), Err(denied)),
+        ]);
+        Known::new(Some(vec!["example.com".into()]), Some(vec!["p".into()]), &roles)
     }
 
     fn sample() -> Vec<Grant> {

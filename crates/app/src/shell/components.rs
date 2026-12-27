@@ -4,7 +4,7 @@
 //! that test fails when a public piece of `ui/` is missing here.
 
 use crate::ui::controls::{
-    Tick, Tone, badge, icon_button, line_icon, production, search_field, segments, tight_views, views,
+    Filter, Tick, Tone, badge, filters, icon_button, line_icon, production, search_field, segments, tight_views, views,
 };
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog;
@@ -77,6 +77,7 @@ pub struct Components {
     search: Entity<InputState>,
     field: Entity<InputState>,
     way: usize,
+    filter: Option<usize>,
     part: usize,
     row: usize,
     ticked: [bool; 3],
@@ -111,6 +112,7 @@ impl Components {
             stills: cx.new(|cx| Stills::new(looks(cx), cx)),
             later: cx.new(|_| "about 1,204 rows".into()),
             way: 0,
+            filter: None,
             part: 0,
             row: 1,
             ticked: [false; 3],
@@ -205,6 +207,7 @@ impl Components {
 
     fn controls(&self, cx: &mut Context<Self>) -> Section {
         let view = cx.weak_entity();
+        let narrow = view.clone();
         let main = self.saying(Button::new("main").small().primary().label("Upload"), "Upload", cx);
         let plain = self.saying(Button::new("plain").small().outline().label("Download"), "Download", cx);
         let delete = self.saying(
@@ -262,6 +265,37 @@ impl Components {
                     .ok();
                 },
             )))
+            .child(
+                specimen("filters", cx).child(filters(
+                    "filters",
+                    "Worth a look",
+                    [
+                        ("Public", 1, false),
+                        ("Outside your domains", 1204, true),
+                        ("Deleted accounts", 0, false),
+                    ]
+                    .into_iter()
+                    .zip(["filter-public", "filter-outside", "filter-deleted"])
+                    .enumerate()
+                    .map(|(value, ((name, found, least), id))| Filter {
+                        value,
+                        id,
+                        name,
+                        found,
+                        least,
+                    }),
+                    self.filter,
+                    move |filter, _, cx| {
+                        narrow
+                            .update(cx, |this, cx| {
+                                this.filter = filter;
+                                this.say(format!("Filter {filter:?}"), cx);
+                            })
+                            .ok();
+                    },
+                    cx,
+                )),
+            )
             .child(
                 specimen("search_field", cx).child(div().max_w(width::TEXT).child(search_field(
                     &self.search,

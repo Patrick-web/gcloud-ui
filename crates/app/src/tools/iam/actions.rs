@@ -17,7 +17,7 @@ const fn s(keys: &'static str, what: &'static str) -> Shortcut {
 pub const SHORTCUTS: &[Shortcut] = &[
     s("cmd-f", "Find an account, a role or a level"),
     s("cmd-shift-c", "Copy the address of the account"),
-    s("escape", "Clear the search, or stop loading"),
+    s("escape", "Clear the search, then the filter, or stop loading"),
 ];
 
 pub fn bind_keys(cx: &mut App) {
