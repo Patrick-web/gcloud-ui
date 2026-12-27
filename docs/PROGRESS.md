@@ -7,13 +7,14 @@
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
 2. Done: the Access page, with filters, panel, copying and CSV (I001 to I036).
 3. Done: the page Service accounts (`accounts.rs`, `keys.rs`, `roster.rs`, `dossier.rs`), with keys, last use, who can act as an account, and commands to copy (I037 to I053). What every page shares moved to `frame.rs`.
-4. In progress: Changes. The pure part is `crates/core/src/iam/log.rs`: the question to Google, how the time is searched, and what an entry says. Still to do: the client, the stand-in, the page. Then 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
+4. Done: the page Changes (I054 to I067). `timeline.rs` searches the log of the project, its folders and the organisation, each on its own, and only shows what is certain; `entry.rs` puts a change in words; `changes.rs` is the page. The stand-in reads the filter of a log request for real (`fakecloud/src/iam/filter.rs`).
+5. Next: one account across all projects (I068 to I075). Then 6 (roles, palette, shortcuts, I076 to I086) and 7 (review by a fresh agent).
 
 **IAM, where it goes on (27 December):**
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Next: part 4,** the page Changes (I054 to I067), see point 4 above. Each log (project, folders, organisation) is asked on its own, so that one that is refused doesn't hide the others.
+- **Next: part 5,** one account across all projects, see above.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -52,7 +53,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | parts 1 to 3 of 7 done; Changes, one account across projects, and roles are open |
+| iam | parts 1 to 4 of 7 done; one account across projects, and roles are open |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -154,6 +155,10 @@
 93. A key that is on but missing from Google's answer about last use is "Not known", never "No recorded use": Google does not promise an entry for each key. A key that is off says "Not told".
 94. An account whose keys can't be read has the state "On, keys not known", with a warning, because an exposed key would show in that place. An empty list says "No match in what was read" as long as something is missing or still loading.
 95. Last use comes from Google's Policy Analyzer, whose part for this is a preview and can change. When it is switched off, the page says so and links to the place that switches it on.
+96. Changes searches again at Google when you type, after a pause of about half a second, because the list holds only a part of the log. The way of looking (time and kind) is not remembered when the app closes.
+97. Changes shows only what is certain: when one log was read further back than another, the older lines wait until the other has caught up. The bar above says how far the search has come.
+98. A change to access by several lines is one line for each role that somebody got or lost, but the number above the list counts changes, not lines.
+99. The way from a change to its key is only offered when the account belongs to the project on screen.
 
 ## Open problems
 
@@ -165,3 +170,4 @@ None of them loses data:
 4. For a quarter of a second after a dialog closes, the toolkit still catches clicks in the whole window. This was so before the new messages, too.
 5. Two breaks in `scripts/mutants/spanner.toml` are no longer noticed by their tests, so the tests need another look: `None => this.focus_tool(window, cx)` in `shell/view.rs` (probably because a second way brings the shortcuts back now), and the smaller heights of a low window in `query_doc.rs`. A third one, `to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();` (there and in `frame.toml`), names a line that is no longer in the code and has to be pointed at the new one. The drop, cancel, close and quit questions have tests but no photos yet.
 6. On a very busy Mac (load above 20, seen on 27 December) `a_change_does_not_run_by_itself_after_signing_in` can fail, because the stand-in for gcloud needs more than 10 seconds to start, and so can the two tests with a hundred thousand rows. Alone they passed every time (6 of 6 and 3 of 3). The last full run of all tests had only the two speed tests failing. No limit was raised.
+7. `the_palette_offers_sign_in_when_the_session_expired` failed once in a full run (27 December) and then passed. The databases still stood first, where signing in should come first. In the report, lines of the old order and of the new one have the same height. The cause is not found: it can be a frame that the test tool still remembered, or a palette that keeps its old order. Look at `ui/search_list.rs` first if it comes back.

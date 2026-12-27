@@ -261,3 +261,93 @@ file = "crates/app/src/tools/iam/keys.rs"
 find = '''Item::text(format!("{word}, keys not known"))'''
 replace = '''Item::text(word)'''
 tests = ["keys_that_can_not_be_read_are_not_known_and_their_accounts_are_named"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''all.sort_by_key(|c| (c.at.is_some(), Reverse(c.at)));'''
+replace = ''''''
+tests = ["changes_are_listed_the_newest_first_with_who_what_on_what_and_from_where"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''(Some(at), Some(far)) => at >= far,'''
+replace = '''(Some(_), Some(_)) => true,'''
+tests = ["what_others_could_still_come_before_waits"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''self.gap(cx).is_none() && self.unread(cx).is_empty() && self.searched_all()'''
+replace = '''self.searched_all()'''
+tests = ["when_what_is_above_is_not_known_its_logs_are_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''(self.search, self.stale, self.stopped) = (self.old.take().unwrap(), Some(e), true);'''
+replace = '''(self.stale, self.old) = (Some(e), None);'''
+tests = ["a_refresh_that_fails_keeps_the_changes_and_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''(None, None) if !log.load.value.is_busy() => said.push(format!("The log of {of} was not read.")),'''
+replace = ''''''
+tests = ["a_search_that_is_stopped_says_what_was_not_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''chain(levels)'''
+replace = '''chain(levels.into_iter().take(0))'''
+tests = ["the_logs_above_are_included_and_one_that_can_not_be_read_is_named"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/entry.rs"
+find = '''(None, []) if change.silent() => vec!['''
+replace = '''(None, []) if change.silent() && false => vec!['''
+tests = ["a_change_that_google_does_not_describe_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/entry.rs"
+find = '''format!("Failed: {}. {why}", change.deed())'''
+replace = '''format!("{}. {why}", change.deed())'''
+tests = ["an_attempt_that_failed_is_marked_with_its_reason"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/entry.rs"
+find = '''Some(false) => format!("Took {role} from {who}"),'''
+replace = '''Some(false) => format!("Gave {role} to {who}"),'''
+tests = ["a_change_to_access_says_who_got_and_who_lost_what_line_by_line"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/entry.rs"
+find = '''This is what the program said of itself. '''
+replace = ''''''
+tests = ["a_change_opens_with_the_whole_entry"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/entry.rs"
+find = '''way: here.then(|| ("Show this key", key.to_string())),'''
+replace = '''way: None,'''
+tests = ["the_key_that_was_used_leads_to_that_key"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/entry.rs"
+find = '''.exact(exact_time(t, eye.clock.zone))'''
+replace = ''''''
+tests = ["a_change_has_its_local_time_with_the_exact_one_on_pointing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''.filter(|_| empty)'''
+replace = '''.filter(|_| false)'''
+tests = ["a_log_that_can_not_be_read_is_an_error_and_never_empty"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''if end && timeline.can_go_on()'''
+replace = '''if false && end && timeline.can_go_on()'''
+tests = ["older_changes_load_while_one_scrolls"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''ADDRESS => search(self, &change.address, window, cx),'''
+replace = '''ADDRESS => search(self, &change.who, window, cx),'''
+tests = ["the_menu_of_a_change_narrows_down_to_its_account_or_address"]

@@ -84,6 +84,11 @@ pub fn service_accounts(project: &str) -> String {
     format!("{BASE}/iam-admin/serviceaccounts?project={}", encode(project))
 }
 
+/// The log, searched with this filter.
+pub fn log(project: &str, filter: &str) -> String {
+    format!("{BASE}/logs/query;query={}?project={}", encode(filter), encode(project))
+}
+
 pub fn storage_buckets(project: &str) -> String {
     format!("{BASE}/storage/browser?project={}", encode(project))
 }
@@ -109,6 +114,10 @@ mod tests {
         assert_eq!(
             access("p 1"),
             "https://console.cloud.google.com/iam-admin/iam?project=p%201"
+        );
+        assert_eq!(
+            log("p", "a=\"b\""),
+            "https://console.cloud.google.com/logs/query;query=a%3D%22b%22?project=p"
         );
         assert_eq!(
             storage_object("p", "b", "año/a?b#c.txt"),

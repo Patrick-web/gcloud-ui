@@ -305,7 +305,7 @@ impl Access {
                     .icon(IconName::Download)
                     .label("Export")
                     .disabled(!self.can_export(cx))
-                    .tooltip_with_action("Export the list to a CSV file", &Export, Some("Iam"))
+                    .tooltip_with_action("Export the access list to a CSV file", &Export, Some("Iam"))
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             )
     }
@@ -372,7 +372,7 @@ impl Page for Access {
         self.about = None;
     }
 
-    fn act(&mut self, row: &str, act: &str, cx: &mut Context<Self>) {
+    fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {
         self.copy(row, act == COPY, cx);
     }
 

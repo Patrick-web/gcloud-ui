@@ -72,14 +72,8 @@ async fn handle(state: Arc<State>, request: Request) -> Response {
     if head.uri.path() == "/__faults" {
         return control(&state, &head.method, &body);
     }
-    // Whether conditions were asked for can't be seen in an answer without any.
-    let version = match line.ends_with(":getIamPolicy") {
-        true => serde_json::from_slice::<Value>(&body).ok(),
-        false => None,
-    };
-    let version = version.and_then(|b| b["options"]["requestedPolicyVersion"].as_u64());
-    let version = version.map_or(String::new(), |v| format!(" in version {v}"));
-    state.log.lock().unwrap().push(format!("{line}{version}"));
+    let asked = format!("{line}{}", inside(&line, &body));
+    state.log.lock().unwrap().push(asked.clone());
     let mut left = Abandoned {
         state: state.clone(),
         line: Some(line.clone()),
@@ -95,9 +89,28 @@ async fn handle(state: Arc<State>, request: Request) -> Response {
         body,
         faults: vec![],
     };
-    let response = respond(&state, &mut call, &line).await;
+    let response = respond(&state, &mut call, &asked).await;
     left.line = None;
     response
+}
+
+/// What can't be seen in the address, nor in an answer: whether conditions were asked for, and which
+/// log is read, from which page on.
+fn inside(line: &str, body: &[u8]) -> String {
+    let body = || serde_json::from_slice::<Value>(body).unwrap_or_default();
+    if line.ends_with(":getIamPolicy") {
+        let version = body()["options"]["requestedPolicyVersion"].as_u64();
+        return version.map_or(String::new(), |v| format!(" in version {v}"));
+    }
+    if line.ends_with("entries:list") {
+        let body = body();
+        let log = body["resourceNames"][0].as_str().unwrap_or_default();
+        let page = body["pageToken"]
+            .as_str()
+            .map_or(String::new(), |t| format!(" page {t}"));
+        return format!(" of {log}{page}");
+    }
+    String::new()
 }
 
 async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {

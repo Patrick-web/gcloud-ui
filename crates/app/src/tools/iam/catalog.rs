@@ -102,8 +102,13 @@ impl Catalog {
 
     /// Reads the roles named here that are not known yet.
     pub fn want(&mut self, readings: &[Reading], cx: &mut Context<Self>) {
+        self.want_roles(access::named(readings), cx);
+    }
+
+    /// The same, by their names.
+    pub fn want_roles(&mut self, names: Vec<String>, cx: &mut Context<Self>) {
         let known = |name: &String| self.roles.get().is_some_and(|r| matches!(r.get(name), Some(Ok(_))));
-        let new: Vec<String> = access::named(readings).into_iter().filter(|n| !known(n)).collect();
+        let new: Vec<String> = names.into_iter().filter(|n| !known(n)).collect();
         self.wanted.extend(new);
         if self.wanted.is_empty() {
             return;

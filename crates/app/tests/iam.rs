@@ -1442,3 +1442,370 @@ fn the_access_panel_has_the_command_that_takes_a_role_away(cx: &mut TestAppConte
     let wanted = format!("--member='user:{INTRUDER}' --role='roles/owner' --condition=None");
     assert!(command.contains(&wanted), "{command}");
 }
+
+const LOG: &str = "entries:list";
+const PROJECT_LOG: &str = "entries:list of projects/";
+const COMPANY_LOG: &str = "entries:list of organizations/";
+const LEAKED: &str = "203.0.113.77";
+
+/// The page with the changes, without waiting for them.
+fn timeline<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = access(project, fake, cx);
+    ui.click_role(Role::Tab, "Changes");
+    ui
+}
+
+fn searched(ui: &mut Ui) {
+    ui.until("the changes", |w, _| {
+        w.try_find("changes-count").is_some()
+            && w.try_find("changes-searching").is_none()
+            && w.try_find("refreshing").is_none()
+    });
+}
+
+fn changes<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = timeline(project, fake, cx);
+    searched(&mut ui);
+    ui
+}
+
+fn look_for(ui: &mut Ui, text: &str) {
+    ui.click("search-changes");
+    ui.press("cmd-a");
+    match text {
+        "" => ui.press("backspace"),
+        _ => ui.input(text),
+    }
+    searched(ui);
+}
+
+/// Scrolls the panel down until this button is on screen, and presses it.
+#[track_caller]
+fn click_in_panel(ui: &mut Ui, label: &str) {
+    let step = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-60.)));
+    for _ in 0..60 {
+        let panel = ui.find("facts").expect("the panel").bounds();
+        let there = |w: &mut gpui_kit::Window| {
+            let all = w.find_all_by_label(label);
+            all.iter().any(|e| e.visible() && panel.contains(&e.bounds().center()))
+        };
+        if ui.with(|w, _| there(w)) {
+            return ui.click_label(label);
+        }
+        ui.with(|w, cx| w.scroll("facts", step, cx));
+        ui.settle();
+    }
+    panic!("no {label} in the panel");
+}
+
+/// The lines on screen, each with all of its cells.
+fn lines_of(ui: &mut Ui) -> Vec<String> {
+    let cells = ui.labels_of(Role::Cell);
+    cells.chunks(5).map(|c| c.join(" | ")).collect()
+}
+
+/// The first line on screen that has all of these.
+#[track_caller]
+fn change(ui: &mut Ui, parts: &[&str]) -> String {
+    let rows = lines_of(ui);
+    let found = rows.iter().find(|r| parts.iter().all(|p| r.contains(p)));
+    found
+        .cloned()
+        .unwrap_or_else(|| panic!("no line with {parts:?} in {rows:#?}"))
+}
+
+fn open_change(ui: &mut Ui, parts: &[&str]) -> Vec<String> {
+    let row = change(ui, parts);
+    ui.click_role(Role::Cell, row.split(" | ").nth(2).unwrap());
+    ui.press("space");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    panel(ui)
+}
+
+#[gpui_kit::test]
+fn changes_are_listed_the_newest_first_with_who_what_on_what_and_from_where(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let all = lines_of(&mut ui);
+    assert!(all[0].contains("Switched off a key"), "{all:#?}");
+    assert!(all[0].contains("mara.lindqvist@") && all[0].contains("198.51.100.24"));
+    assert!(all[0].contains(&email("link-signer")));
+    let at = |part: &str| all.iter().position(|r| r.contains(part)).expect(part);
+    assert!(at("Made a key") < at("Made a service account"));
+    // One of the organisation stands between those of the project.
+    assert!(at("Made a service account") < at("Failed: ") && at("Failed: ") < at("Gave Owner to"));
+    change(&mut ui, &["Made a key", INTRUDER, &email("backup-sync"), LEAKED]);
+    change(&mut ui, &["Gave Owner to", "This project"]);
+}
+
+#[gpui_kit::test]
+fn a_change_to_access_says_who_got_and_who_lost_what_line_by_line(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    change(&mut ui, &[&format!("Gave Owner to {INTRUDER}"), &email("ci-deployer")]);
+    ui.click_role(Role::Tab, "30 days");
+    ui.until_text("dev@harbour-partners.example");
+    searched(&mut ui);
+    change(&mut ui, &["Gave ", " to dev@harbour-partners.example"]);
+    change(&mut ui, &["Took Viewer from oskar.brandt@"]);
+}
+
+#[gpui_kit::test]
+fn a_change_that_google_does_not_describe_says_so(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    change(
+        &mut ui,
+        &["jonas.petit@", "Changed access. The entry does not say what changed"],
+    );
+    let lines = open_change(&mut ui, &["The entry does not say what changed"]);
+    line(&lines, "What changed: The entry does not say");
+}
+
+#[gpui_kit::test]
+fn an_attempt_that_failed_is_marked_with_its_reason(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let parts = ["Failed: Tried to change access", "The caller does not have permission"];
+    change(&mut ui, &parts);
+    let lines = open_change(&mut ui, &parts);
+    line(&lines, "Result: Failed");
+}
+
+#[gpui_kit::test]
+fn the_time_to_look_back_is_chosen(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+    ui.click_role(Role::Tab, "24 hours");
+    ui.until_label("No changes in the last 24 hours");
+    ui.click_role(Role::Tab, "30 days");
+    ui.until_label("13 changes in the last 30 days");
+    ui.click_role(Role::Tab, "400 days");
+    ui.until_text("searched back to");
+    searched(&mut ui);
+    assert!(says(&mut ui, "changes-count").starts_with("At least "));
+}
+
+#[gpui_kit::test]
+fn an_answer_without_entries_is_read_on(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "30 days");
+    ui.until_label("13 changes in the last 30 days");
+    let asked = ui.fake.requests();
+    assert!(
+        asked
+            .iter()
+            .any(|r| r.contains(PROJECT_LOG) && r.ends_with(" page entry-0"))
+    );
+    // Not one line, and Google still says to go on: it is still searching, not empty.
+    ui.fake.fault(Fault::new(" page entry-0", FaultKind::Slow(60_000)));
+    look_for_without_waiting(&mut ui, "priya.nand");
+    ui.click_role(Role::Tab, "400 days");
+    ui.until_text("Nothing yet, searched back to");
+    assert!(!ui.shows("No change matches"));
+    assert!(ui.find("changes-searching").is_some());
+}
+
+fn look_for_without_waiting(ui: &mut Ui, text: &str) {
+    ui.click("search-changes");
+    ui.press("cmd-a");
+    ui.input(text);
+}
+
+#[gpui_kit::test]
+fn older_changes_load_at_the_end_and_a_page_that_fails_keeps_the_lines(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "400 days");
+    ui.until_text("At least ");
+    searched(&mut ui);
+    let before = says(&mut ui, "changes-count");
+    ui.fake.fault(Fault::new(PROJECT_LOG, FaultKind::Unavailable));
+    ui.click("load-more-changes");
+    ui.until_text("could not be read further back than");
+    assert_eq!(says(&mut ui, "changes-count"), before);
+    change(&mut ui, &["Gave Owner to"]);
+    ui.fake.clear_faults();
+    ui.click("changes-again");
+    ui.until_gone("could not be read further back than");
+    for _ in 0..8 {
+        searched(&mut ui);
+        if ui.find("load-more-changes").is_none() {
+            break;
+        }
+        ui.click("load-more-changes");
+    }
+    ui.until_label("54 changes in the last 400 days");
+}
+
+#[gpui_kit::test]
+fn older_changes_load_while_one_scrolls(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "400 days");
+    ui.until_text("At least 44 changes");
+    searched(&mut ui);
+    ui.click_role(Role::Cell, "Switched off a key");
+    ui.press("end");
+    ui.until_label("54 changes in the last 400 days");
+}
+
+#[gpui_kit::test]
+fn no_changes_says_what_was_searched_and_offers_a_longer_time(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    look_for(&mut ui, "priya.nand");
+    assert!(ui.shows("No change matches in the last 7 days"));
+    let text = says(&mut ui, "explanation");
+    for part in ["this project", "the folder Products", "the organisation "] {
+        assert!(text.contains(part), "{text}");
+    }
+    ui.click("look-longer");
+    ui.until_label("No change matches in the last 30 days");
+    ui.click("look-longer");
+    ui.until_text("Made a key");
+    ui.until_label("1 change in the last 400 days");
+}
+
+#[gpui_kit::test]
+fn a_log_that_can_not_be_read_is_an_error_and_never_empty(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(LOG, FaultKind::Forbidden));
+    let mut ui = timeline(PROD, fake, cx);
+    ui.until("the error", |w, _| w.try_find("changes-error").is_some());
+    assert!(ui.shows("logging.logEntries.list"));
+    assert!(!ui.shows("No changes"));
+    ui.fake.clear_faults();
+    ui.click_label("Try again");
+    ui.until_label("9 changes in the last 7 days");
+}
+
+#[gpui_kit::test]
+fn the_logs_above_are_included_and_one_that_can_not_be_read_is_named(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(COMPANY_LOG, FaultKind::Forbidden));
+    let mut ui = changes(PROD, fake, cx);
+    let missing = says(&mut ui, "logs-missing");
+    assert!(missing.contains("the organisation northwind.example"), "{missing}");
+    assert!(missing.contains("logging.logEntries.list"), "{missing}");
+    assert_eq!(says(&mut ui, "changes-count"), "At least 8 changes in the last 7 days");
+    look_for(&mut ui, "nobody-at-all");
+    assert!(ui.shows("No match in what was read"));
+    look_for(&mut ui, "");
+    ui.fake.clear_faults();
+    ui.click("changes-again");
+    ui.until_label("9 changes in the last 7 days");
+    ui.click_role(Role::Tab, "30 days");
+    ui.until_label("13 changes in the last 30 days");
+    change(&mut ui, &["Gave ", " to tomas.okafor@", "Products"]);
+}
+
+#[gpui_kit::test]
+fn when_what_is_above_is_not_known_its_logs_are_missing(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ABOVE, FaultKind::Forbidden));
+    let mut ui = changes(PROD, fake, cx);
+    assert!(says(&mut ui, "logs-missing").contains("What is above this project could not be found out"));
+    assert_eq!(says(&mut ui, "changes-count"), "At least 8 changes in the last 7 days");
+    ui.fake.clear_faults();
+    ui.click("changes-again");
+    ui.until_label("9 changes in the last 7 days");
+}
+
+#[gpui_kit::test]
+fn changes_are_narrowed_down_by_account_address_and_kind(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    look_for(&mut ui, LEAKED);
+    assert_eq!(says(&mut ui, "changes-count"), "7 changes in the last 7 days");
+    assert!(lines_of(&mut ui).iter().all(|r| r.contains(LEAKED)));
+    ui.click_role(Role::Tab, "Keys");
+    ui.until_label("1 change in the last 7 days");
+    look_for(&mut ui, "mara.lindqvist");
+    assert!(
+        lines_of(&mut ui)
+            .iter()
+            .all(|r| r.contains("mara.lindqvist") && r.contains(" a key"))
+    );
+    // The first Escape gives the search back, the next one the kind.
+    ui.press("escape");
+    ui.until_label("2 changes in the last 7 days");
+    ui.press("escape");
+    ui.until_label("9 changes in the last 7 days");
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_change_narrows_down_to_its_account_or_address(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    from_menu(&mut ui, "Switched off a key", "Only this account");
+    ui.until_label("1 change in the last 7 days");
+    ui.press("escape");
+    ui.until_label("9 changes in the last 7 days");
+    from_menu(&mut ui, "Made a key", "Only from this address");
+    ui.until_label("7 changes in the last 7 days");
+}
+
+#[gpui_kit::test]
+fn a_change_opens_with_the_whole_entry(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let lines = open_change(&mut ui, &["Made a key", INTRUDER]);
+    line(&lines, &format!("Who: {INTRUDER}"));
+    line(&lines, &format!("From address: {LEAKED}"));
+    let program = line(&lines, "Program: ");
+    assert!(program.contains("what the program said of itself"), "{program}");
+    click_in_panel(&mut ui, "Copy: The whole entry");
+    let copied = ui
+        .with(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()))
+        .unwrap();
+    let copied: serde_json::Value = serde_json::from_str(&copied).unwrap();
+    assert_eq!(copied["protoPayload"]["requestMetadata"]["callerIp"], LEAKED);
+    // The panel follows the lines.
+    ui.press("escape");
+    let lines = open_change(&mut ui, &["Switched off a key"]);
+    assert!(lines.iter().any(|l| l.contains("mara.lindqvist@")));
+}
+
+#[gpui_kit::test]
+fn the_key_that_was_used_leads_to_that_key(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let lines = open_change(&mut ui, &["Made a key", INTRUDER]);
+    assert!(!lines.iter().any(|l| l.starts_with("Key that was used")));
+    ui.press("escape");
+    let lines = open_change(&mut ui, &["Gave Owner to"]);
+    line(&lines, &format!("Key that was used: {}", fakecloud::iam::LEAKED_KEY));
+    click_in_panel(&mut ui, "Show this key");
+    read(&mut ui);
+    let rows = rows(&mut ui);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains(&email("ci-deployer")));
+}
+
+#[gpui_kit::test]
+fn a_change_has_its_local_time_with_the_exact_one_on_pointing(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let cells = ui.labels_of(Role::Cell);
+    // "24 Dec 2026, 02:14", and then the same with the seconds and the zone.
+    let (day, _) = cells[0].split_once(',').unwrap();
+    let (short, exact) = cells[0].split_at(cells[0].rfind(day).unwrap());
+    let short = short.trim_end_matches(", ");
+    assert!(exact.starts_with(short) && exact.contains(" UTC"), "{short} {exact}");
+    assert_eq!(exact.split(' ').nth(3).unwrap().split(':').count(), 3, "{exact}");
+}
+
+#[gpui_kit::test]
+fn a_refresh_that_fails_keeps_the_changes_and_says_so(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(LOG, FaultKind::Unavailable));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| w.try_find("changes-stale").is_some());
+    change(&mut ui, &["Gave Owner to"]);
+    ui.fake.clear_faults();
+    ui.press("cmd-r");
+    ui.until("the bar to go", |w, _| w.try_find("changes-stale").is_none());
+    searched(&mut ui);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+}
+
+#[gpui_kit::test]
+fn a_search_that_is_stopped_says_what_was_not_read(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(COMPANY_LOG, FaultKind::Slow(60_000)));
+    let mut ui = timeline(PROD, fake, cx);
+    ui.until_text("Gave Owner to");
+    assert!(ui.shows("Still being read: the log of the organisation northwind.example"));
+    ui.press("escape");
+    ui.until_text("The log of the organisation northwind.example was not read");
+    assert!(says(&mut ui, "changes-count").starts_with("At least 8 changes"));
+}

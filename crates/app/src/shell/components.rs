@@ -8,7 +8,7 @@ use crate::ui::controls::{
 };
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog;
-use crate::ui::fact_list::{FactLine, FactList};
+use crate::ui::fact_list::{FactLine, FactList, Followed};
 use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
@@ -117,6 +117,7 @@ fn some_facts(cx: &mut Context<FactList>) -> FactList {
         },
         FactLine {
             tone: Some(Tone::Danger),
+            way: Some(("Show this role", "roles/owner".into())),
             ..line("Role", "Owner")
         },
         FactLine {
@@ -143,6 +144,11 @@ impl Components {
             _ => {}
         })
         .detach();
+        let known = cx.new(some_facts);
+        cx.subscribe(&known, |this, _, Followed(target), cx| {
+            this.say(format!("Followed {target}"), cx)
+        })
+        .detach();
         Self {
             focus: cx.focus_handle(),
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
@@ -157,7 +163,7 @@ impl Components {
             selected: false,
             on: true,
             split: Split::right("piece-split", cx),
-            known: cx.new(some_facts),
+            known,
             listing,
             said: "Nothing was clicked yet".into(),
         }
@@ -852,8 +858,9 @@ impl Components {
 }
 
 fn backup_heads() -> Vec<listing::Head> {
-    let head = |name, number| listing::Head { name, number };
-    vec![head("Backup", false), head("Size", true), head("State", false)]
+    let mut heads = listing::heads(&["Backup", "Size", "State"]);
+    (heads[0].main, heads[1].number) = (true, true);
+    heads
 }
 
 fn backups() -> Vec<listing::Row> {

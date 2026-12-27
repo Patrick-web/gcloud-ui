@@ -2,11 +2,11 @@
 
 use super::catalog::Catalog;
 use super::dossier::dossier;
-use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, strip, tally};
+use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
 use super::roster::Roster;
 use super::state::Clock;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
-use crate::ui::listing::{Head, heads};
+use crate::ui::listing::heads;
 use crate::ui::tokens::width;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -41,10 +41,7 @@ pub struct Accounts {
 impl Accounts {
     pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut columns = heads(&["Account", "State", "Keys", "Oldest key", "Last used"]);
-        columns[2] = Head {
-            number: true,
-            ..columns[2]
-        };
+        columns[2].number = true;
         let (desk, mut subscriptions) = Desk::new(&project, FIND, "Service accounts", columns, window, cx);
         let roster = cx.new(|cx| Roster::new(project.clone(), cx));
         subscriptions.push(cx.observe(&roster, |this: &mut Self, roster, cx| {
@@ -76,6 +73,12 @@ impl Accounts {
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.roster.update(cx, |r, cx| r.load(cx));
+    }
+
+    /// Shows what this text finds, without the filter.
+    pub fn find(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.look = None;
+        search(self, text, window, cx);
     }
 
     fn look_at(&mut self, look: Option<KeyLook>, cx: &mut Context<Self>) {
@@ -283,7 +286,7 @@ impl Page for Accounts {
         self.about = None;
     }
 
-    fn act(&mut self, row: &str, _: &str, cx: &mut Context<Self>) {
+    fn act(&mut self, row: &str, _: &str, _: &mut Window, cx: &mut Context<Self>) {
         ui::copy(row, cx);
     }
 

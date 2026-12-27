@@ -1,0 +1,25 @@
+# Changes when Google does not tell everything.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!fault organizations/ forbidden
+click label:"Changes"
+!until 20 id:changes-count
+!gone 20 id:changes-searching
+!photo iam/changes-part
+!fault entries:list slow=4000
+key cmd-r
+wait 700
+!snap iam/changes-refreshing
+!gone 30 id:changes-searching
+!faults clear
+!fault entries:list forbidden
+key cmd-r
+!until 20 id:changes-stale
+!photo iam/changes-stale
+click label:"30 days"
+!until 20 id:changes-error
+!photo iam/changes-refused

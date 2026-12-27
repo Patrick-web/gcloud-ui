@@ -3806,86 +3806,132 @@
     {
      "id": "I054",
      "text": "Changes to access, service accounts, keys and roles are listed, the newest first, with who, what, on what and from which address",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:changes_are_listed_the_newest_first_with_who_what_on_what_and_from_where",
+      "test:what_others_could_still_come_before_waits",
+      "screen:docs/screens/iam/changes-light-1440.png"
+     ]
     },
     {
      "id": "I055",
      "text": "A change to access says which role was given to whom or taken from whom, one line for each",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_to_access_says_who_got_and_who_lost_what_line_by_line",
+      "screen:docs/screens/iam/change-panel-light-1440.png"
+     ]
     },
     {
      "id": "I056",
      "text": "A change that Google does not describe says so, and never shows as nothing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_that_google_does_not_describe_says_so",
+      "screen:docs/screens/iam/changes-400-days-light-1440.png"
+     ]
     },
     {
      "id": "I057",
      "text": "Attempts that failed are shown and marked as failed, with the reason",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_attempt_that_failed_is_marked_with_its_reason",
+      "screen:docs/screens/iam/changes-light-1440.png"
+     ]
     },
     {
      "id": "I058",
      "text": "The last 7 days show first, and 24 hours, 30 days and 400 days can be chosen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_time_to_look_back_is_chosen",
+      "screen:docs/screens/iam/changes-24-hours-light-1440.png"
+     ]
     },
     {
      "id": "I059",
      "text": "An answer without entries but with a next page is read on, and the screen says how far back it has searched",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_answer_without_entries_is_read_on",
+      "screen:docs/screens/iam/changes-400-days-light-1440.png"
+     ]
     },
     {
      "id": "I060",
      "text": "More changes load at the end of the list, and a page that fails keeps the rows and offers Try again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:older_changes_load_at_the_end_and_a_page_that_fails_keeps_the_lines",
+      "test:older_changes_load_while_one_scrolls",
+      "screen:docs/screens/iam/changes-400-days-dark-1000.png"
+     ]
     },
     {
      "id": "I061",
      "text": "No changes in the chosen time says which time was searched, and offers a longer one",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:no_changes_says_what_was_searched_and_offers_a_longer_time",
+      "screen:docs/screens/iam/changes-24-hours-dark-1000.png"
+     ]
     },
     {
      "id": "I062",
      "text": "When the log can't be read the error with the permission shows, never an empty timeline",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_log_that_can_not_be_read_is_an_error_and_never_empty",
+      "screen:docs/screens/iam/changes-refused-light-1440.png"
+     ]
     },
     {
      "id": "I063",
      "text": "Changes on the folder and the organisation above are included, and a log that can't be read is named",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_above_are_included_and_one_that_can_not_be_read_is_named",
+      "test:when_what_is_above_is_not_known_its_logs_are_missing",
+      "screen:docs/screens/iam/changes-part-light-1440.png"
+     ]
     },
     {
      "id": "I064",
      "text": "Changes can be narrowed down to one account, one address or one kind of change",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:changes_are_narrowed_down_by_account_address_and_kind",
+      "test:the_menu_of_a_change_narrows_down_to_its_account_or_address",
+      "screen:docs/screens/iam/changes-of-one-account-light-1440.png"
+     ]
     },
     {
      "id": "I065",
      "text": "A change opens in a panel with the whole entry, which can be copied, and what the program said of itself is marked as such",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_opens_with_the_whole_entry",
+      "screen:docs/screens/iam/change-panel-dark-1000.png"
+     ]
     },
     {
      "id": "I066",
      "text": "The key that was used for a change is shown when Google tells it, and leads to that key",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_key_that_was_used_leads_to_that_key",
+      "screen:docs/screens/iam/change-panel-dark-1440.png"
+     ]
     },
     {
      "id": "I067",
      "text": "Times are in local time, with the exact time on pointing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_has_its_local_time_with_the_exact_one_on_pointing",
+      "screen:docs/screens/iam/changes-light-1000.png"
+     ]
     },
     {
      "id": "I068",

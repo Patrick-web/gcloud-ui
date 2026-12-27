@@ -57,6 +57,15 @@ pub fn at_time(t: OffsetDateTime, offset: UtcOffset) -> String {
     format!("{day}, {:02}:{:02}", t.hour(), t.minute())
 }
 
+/// `24 Dec 2026, 08:03:12 UTC+01:00`.
+pub fn exact_time(t: OffsetDateTime, offset: UtcOffset) -> String {
+    let (h, m, _) = offset.as_hms();
+    let sign = if offset.is_negative() { '-' } else { '+' };
+    let zone = format!("UTC{sign}{:02}:{:02}", h.abs(), m.abs());
+    let second = t.to_offset(offset).second();
+    format!("{}:{second:02} {zone}", at_time(t, offset))
+}
+
 /// `24 Dec 2026`.
 pub fn day(t: OffsetDateTime, offset: UtcOffset) -> String {
     let t = t.to_offset(offset);
@@ -185,5 +194,18 @@ mod tests {
         assert_eq!(shorten_middle("harbour-booking-widget-eu-w1", 15), "harbour…t-eu-w1");
         assert_eq!(shorten_middle("short", 15), "short");
         assert_eq!(shorten_middle("ééééééé", 5), "éé…éé");
+    }
+
+    #[test]
+    fn an_exact_time_has_its_seconds_and_its_zone() {
+        let t = datetime!(2026-12-24 02:14:07 UTC);
+        assert_eq!(
+            exact_time(t, UtcOffset::from_hms(5, 30, 0).unwrap()),
+            "24 Dec 2026, 07:44:07 UTC+05:30"
+        );
+        assert_eq!(
+            exact_time(t, UtcOffset::from_hms(-3, 0, 0).unwrap()),
+            "23 Dec 2026, 23:14:07 UTC-03:00"
+        );
     }
 }

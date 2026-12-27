@@ -1,0 +1,326 @@
+//! The page with the changes to access, service accounts, keys and roles.
+
+use super::catalog::Catalog;
+use super::entry::{self, ACCOUNT, ADDRESS, COPY};
+use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
+use super::timeline::Timeline;
+use crate::ui::controls::{Tone, icon_button, search_field, segments};
+use crate::ui::listing::heads;
+use crate::ui::tokens::{space, width};
+use crate::ui::toolbar::Toolbar;
+use crate::ui::{self, states};
+use cloud_core::format::at_time;
+use cloud_core::iam::log::{About, Back};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
+
+const FIND: &str = "Find an account, an address or a role";
+
+/// Said below the list, always.
+const LEFT_OUT: &str =
+    "Not in this list: who only read something, and who joined or left a group. Google keeps this log for 400 days.";
+
+pub struct Changes {
+    project: String,
+    catalog: Entity<Catalog>,
+    pub timeline: Entity<Timeline>,
+    go: Go,
+    desk: Desk,
+    /// The change that the panel shows, while it is open.
+    about: Option<String>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Changes {
+    pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut columns = heads(&["When", "Who", "What", "On what", "From"]);
+        columns[2].main = true;
+        let (desk, mut subscriptions) = Desk::new(&project, FIND, "Changes", columns, window, cx);
+        let timeline = cx.new(|cx| Timeline::new(project.clone(), catalog.clone(), cx));
+        // It hears of the catalog itself, and tells of it.
+        subscriptions.push(cx.observe(&timeline, |this: &mut Self, _, cx| this.list(cx)));
+        Self {
+            project,
+            catalog,
+            timeline,
+            go,
+            desk,
+            about: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.timeline.update(cx, |t, cx| t.refresh(cx));
+    }
+
+    fn list(&mut self, cx: &mut Context<Self>) {
+        let eye = self.catalog.read(cx).eye();
+        let timeline = self.timeline.read(cx);
+        let levels = timeline.levels();
+        let rows = timeline
+            .changes()
+            .into_iter()
+            .flat_map(|c| entry::rows(c, &levels, &eye));
+        let rows = rows.collect();
+        self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        self.fill(cx);
+        cx.notify();
+    }
+
+    /// Writes into the panel what is known now.
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = &self.about else { return };
+        let catalog = self.catalog.read(cx);
+        let timeline = self.timeline.read(cx);
+        let change = timeline.change(id);
+        let told = change.map(|c| entry::tell(c, &self.project, &timeline.levels(), &catalog.eye()));
+        self.desk.panel.update(cx, |p, cx| match told {
+            Some(told) => p.show(told, cx),
+            None => p.nothing(
+                "Not in the list any more",
+                "The change was not in what was read last.".into(),
+                cx,
+            ),
+        });
+    }
+
+    fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
+        let timeline = self.timeline.read(cx);
+        let ask = &timeline.ask;
+        let whole = timeline.whole(cx);
+        let title = match ask.narrow() {
+            true => no_match("No change matches", !whole).to_string(),
+            false if whole => "No changes".to_string(),
+            false => "No changes in what was read".to_string(),
+        };
+        let title = match whole {
+            true => format!("{title} in the last {}", ask.back.label()),
+            false => title,
+        };
+        let text = match timeline.gap(cx) {
+            Some(gap) => gap,
+            None if whole => format!("Searched: the logs of {}.", timeline.searched()),
+            None => "The search was stopped before the end.".into(),
+        };
+        let longer = ask.back.longer().map(|back| {
+            Button::new("look-longer")
+                .outline()
+                .label(format!("Look back {}", back.label()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.timeline.update(cx, |t, cx| t.look_back(back, cx));
+                }))
+        });
+        states::empty(&title, &text, cx).children(longer).into_any_element()
+    }
+
+    fn render_body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let again = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.timeline.update(cx, |t, cx| t.again(cx));
+        });
+        let timeline = self.timeline.read(cx);
+        let empty = self.desk.listing.read(cx).len(cx) == 0;
+        if let Some(e) = timeline.error().filter(|_| empty) {
+            return states::error("changes-error", e, again, cx).into_any_element();
+        }
+        let stale = timeline.stale();
+        let stale = stale.and_then(|(e, at)| states::stale_bar("changes-stale", e, at, again.clone()));
+        let gap = timeline.gap(cx).map(|text| match stale {
+            // One button to try again is enough.
+            Some(_) => strip("logs-missing", Tone::Warning, text),
+            None => missing("logs-missing", text, ("changes-again", &again), None),
+        });
+        let unread = timeline.unread(cx);
+        let busy = timeline.busy() || !unread.is_empty();
+        let reading = busy.then(|| {
+            let text = match unread.is_empty() {
+                true => "Searching the log.".to_string(),
+                false => format!("Still being read: {}.", unread.join(", ")),
+            };
+            strip("changes-searching", Tone::Busy, text)
+        });
+        let reached = timeline.reached().filter(|_| timeline.can_go_on() && !empty);
+        let more = reached.map(|t| {
+            let text = format!("Searched back to {}.", at_time(t, ui::local_offset()));
+            strip("searched-back", Tone::Quiet, text).button(self.render_more(cx))
+        });
+        let body = match (empty, busy) {
+            (false, _) => self.desk.listing.clone().into_any_element(),
+            (true, true) => {
+                let stop = ui::handler(cx, |this: &mut Self, _, cx| {
+                    this.cancel(cx);
+                });
+                states::loading("Searching the log of changes", 12, stop, window, cx).into_any_element()
+            }
+            (true, false) => self.render_empty(cx),
+        };
+        v_flex()
+            .size_full()
+            .children(stale)
+            .children(gap)
+            .children(reading)
+            .child(div().flex_1().min_h_0().child(body))
+            .children(more)
+            .child(left_out("changes-left-out", LEFT_OUT, cx))
+            .into_any_element()
+    }
+
+    fn render_more(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("load-more-changes")
+            .small()
+            .outline()
+            .label("Load more")
+            .on_click(cx.listener(|this, _, _, cx| this.timeline.update(cx, |t, cx| t.more(cx))))
+    }
+
+    fn render_count(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let timeline = self.timeline.read(cx);
+        let words = timeline.begun().then(|| timeline.total(ui::local_offset(), cx))?;
+        Some(tally("changes-count", words, cx))
+    }
+
+    fn render_ask(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ask = &self.timeline.read(cx).ask;
+        let timeline = self.timeline.downgrade();
+        let look_at = move |about: &Option<About>, _: &mut Window, cx: &mut App| {
+            timeline.update(cx, |t, cx| t.look_at(*about, cx)).ok();
+        };
+        let kinds = About::ALL.map(|a| (Some(a), a.label()));
+        let kinds = std::iter::once((None, "Everything")).chain(kinds);
+        let timeline = self.timeline.downgrade();
+        let look_back = move |back: &Back, _: &mut Window, cx: &mut App| {
+            timeline.update(cx, |t, cx| t.look_back(*back, cx)).ok();
+        };
+        let times = Back::ALL.map(|b| (b, b.label()));
+        h_flex()
+            .flex_none()
+            .flex_wrap()
+            .gap(space::MD)
+            .px(space::MD)
+            .py(space::SM)
+            .child(segments("changes-time", times, ask.back, look_back))
+            .child(segments("changes-about", kinds, ask.about, look_at))
+    }
+
+    fn change_of(&self, row: &str, cx: &App) -> Option<cloud_core::iam::log::Change> {
+        self.timeline.read(cx).change(entry::id_of(row)).cloned()
+    }
+}
+
+impl Page for Changes {
+    fn desk(&self) -> &Desk {
+        &self.desk
+    }
+
+    fn desk_mut(&mut self) -> &mut Desk {
+        &mut self.desk
+    }
+
+    fn arrange(&mut self, cx: &mut Context<Self>) {
+        let text = self.desk.query(cx);
+        self.timeline.update(cx, |t, cx| t.write(text, cx));
+    }
+
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let ask = self.render_ask(cx);
+        let body = self.render_body(window, cx);
+        v_flex()
+            .size_full()
+            .child(ask)
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element()
+    }
+
+    fn open(&mut self, row: &str, cx: &mut Context<Self>) {
+        let id = Some(entry::id_of(row).to_string());
+        if self.about != id {
+            self.about = id;
+            self.desk.panel.update(cx, |p, cx| p.restart(cx));
+        }
+        self.fill(cx);
+        cx.notify();
+    }
+
+    fn is_open(&self) -> bool {
+        self.about.is_some()
+    }
+
+    fn shut(&mut self) {
+        self.about = None;
+    }
+
+    fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(change) = self.change_of(row, cx) else { return };
+        match act {
+            COPY => ui::copy(change.who, cx),
+            ACCOUNT => search(self, &change.who, window, cx),
+            ADDRESS => search(self, &change.address, window, cx),
+            _ => {}
+        }
+    }
+
+    /// The panel leads to a key, by its number.
+    fn follow(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (go, key) = (self.go.clone(), key.to_string());
+        window.defer(cx, move |window, cx| go(Place::Accounts, Some(key), window, cx));
+    }
+
+    fn seen(&mut self, rows: &[String], cx: &mut Context<Self>) {
+        let all: Vec<&str> = self.desk.listing.read(cx).ids(cx).collect();
+        // Sorting looks at every line, and that is no wish for more.
+        let end = rows.len() < all.len() && rows.last().is_some_and(|r| all.last() == Some(&r.as_str()));
+        let timeline = self.timeline.read(cx);
+        if end && timeline.can_go_on() && !timeline.halted() {
+            self.timeline.update(cx, |t, cx| t.more(cx));
+        }
+    }
+
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        let row = self.desk.selected(cx);
+        if let Some(change) = row.and_then(|row| self.change_of(&row, cx)) {
+            ui::copy(change.who, cx);
+        }
+    }
+
+    fn widen(&mut self, cx: &mut Context<Self>) -> bool {
+        let narrowed = self.timeline.read(cx).ask.about.is_some();
+        if narrowed {
+            self.timeline.update(cx, |t, cx| t.look_at(None, cx));
+        }
+        narrowed
+    }
+
+    fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
+        let own = self.timeline.update(cx, |t, cx| t.cancel(cx));
+        self.catalog.update(cx, |c, cx| c.cancel(cx)) || own
+    }
+}
+
+impl Focusable for Changes {
+    /// One types an account or an address first.
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.desk.search.focus_handle(cx)
+    }
+}
+
+impl Render for Changes {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let copy = "Copy the address of the account";
+        let selected = self.desk.selected(cx).is_some();
+        let find = search_field(&self.desk.search, FIND, cx).id("search-changes");
+        let bar = Toolbar::new("changes-bar")
+            .left(places(Place::Changes, &self.go))
+            .left(div().w(width::TEXT).max_w_full().child(find))
+            .right(h_flex().children(self.render_count(cx)))
+            .right(
+                icon_button("copy", IconName::Copy, copy)
+                    .disabled(!selected)
+                    .tooltip_with_action(copy, &super::actions::CopyAddress, Some("Iam"))
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_selected(cx))),
+            );
+        frame(self, "changes", "Changes", bar, window, cx)
+    }
+}

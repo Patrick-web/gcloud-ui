@@ -1,17 +1,21 @@
-//! The panel beside the list, about one account or one role.
+//! The panel beside the list, about one account, one role or one change.
 
 use super::about::Told;
 use crate::ui::controls::icon_button;
 use crate::ui::details::Head;
-use crate::ui::fact_list::FactList;
+use crate::ui::fact_list::{FactList, Followed};
 use crate::ui::states;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _, Window, div,
+};
 
 pub enum PanelEvent {
     Step(isize),
+    /// What a line leads to.
+    Follow(String),
     Close,
 }
 
@@ -21,16 +25,22 @@ pub struct Panel {
     facts: Entity<FactList>,
     /// Said in place of the facts, when nothing was found.
     nothing: Option<(&'static str, String)>,
+    _follow: Subscription,
 }
 
 impl EventEmitter<PanelEvent> for Panel {}
 
 impl Panel {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let facts = cx.new(FactList::new);
+        let follow = cx.subscribe(&facts, |_, _, Followed(target), cx| {
+            cx.emit(PanelEvent::Follow(target.clone()))
+        });
         Self {
             title: String::new(),
             icon: IconName::User,
-            facts: cx.new(FactList::new),
+            facts,
+            _follow: follow,
             nothing: None,
         }
     }
@@ -42,9 +52,14 @@ impl Panel {
             if other {
                 f.restart();
             }
-            f.show(told.groups, "Everything about this account or role", cx)
+            f.show(told.groups, "Everything about this line", cx)
         });
         cx.notify();
+    }
+
+    /// For another thing that can have the same title.
+    pub fn restart(&self, cx: &mut Context<Self>) {
+        self.facts.update(cx, |f, _| f.restart());
     }
 
     /// What was shown is not there any more in what was read.

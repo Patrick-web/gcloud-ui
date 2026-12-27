@@ -1,10 +1,12 @@
 //! Who has access, service accounts with their keys, roles, last use, and the log of changes.
 
+mod filter;
 pub(crate) mod seed;
 
 use crate::http::{Call, decode, error, forbidden, not_found, ok, page};
 use axum::http::Method;
 use axum::response::Response;
+use filter::Filter;
 use serde_json::{Value, json};
 
 pub use seed::{COMPANY, FOLDER, INTRUDER, LEAKED_KEY, MANY, ORGANIZATION, UNREADABLE_FOLDER};
@@ -170,39 +172,18 @@ pub(crate) fn log(call: &Call) -> Response {
     if names.is_empty() {
         return error(400, "INVALID_ARGUMENT", "resource_names must not be empty");
     }
-    let mut entries: Vec<Value> = vec![];
-    for name in names.iter().filter_map(|n| n.as_str()) {
-        entries.extend(seed::log(name));
-    }
-    let filter = body["filter"].as_str().unwrap_or_default();
-    let mut from = String::new();
-    for part in filter.split(['\n', '(', ')']).flat_map(|line| line.split(" AND ")) {
-        let part = part.trim();
-        let value = part.split('"').nth(1).unwrap_or_default().to_string();
-        if part.starts_with("timestamp>=") {
-            entries.retain(|e| e["timestamp"].as_str() >= Some(value.as_str()));
-            from = value;
-        } else if part.starts_with("timestamp<") {
-            entries.retain(|e| e["timestamp"].as_str() < Some(value.as_str()));
-        } else if part.starts_with("protoPayload.authenticationInfo.principalEmail=") {
-            entries.retain(|e| e["protoPayload"]["authenticationInfo"]["principalEmail"] == value.as_str());
-        } else if part.starts_with("protoPayload.requestMetadata.callerIp=") {
-            entries.retain(|e| e["protoPayload"]["requestMetadata"]["callerIp"] == value.as_str());
-        } else if part.starts_with('"') {
-            entries.retain(|e| e.to_string().contains(&value));
-        } else if !["", "AND", "OR"].contains(&part)
-            && !["logName", "protoPayload.methodName", "protoPayload.serviceName"]
-                .iter()
-                .any(|known| part.contains(known))
-        {
-            return error(400, "INVALID_ARGUMENT", &format!("Unparseable filter: {part}"));
-        }
-    }
+    let filter = match Filter::read(body["filter"].as_str().unwrap_or_default()) {
+        Ok(filter) => filter,
+        Err(e) => return error(400, "INVALID_ARGUMENT", &format!("Unparseable filter: {e}")),
+    };
+    let from = filter.from().unwrap_or_default();
+    let mut entries: Vec<Value> = names.iter().filter_map(|n| n.as_str()).flat_map(seed::log).collect();
+    entries.retain(|e| filter.wants(e));
     entries.sort_by(|a, b| b["timestamp"].as_str().cmp(&a["timestamp"].as_str()));
     let size = body["pageSize"].as_u64().unwrap_or(50).clamp(1, 1000) as usize;
     let token = body["pageToken"].as_str().unwrap_or_default();
     // A long search first answers with nothing and "go on", as Google does.
-    if token.is_empty() && !from.is_empty() && from < seed::ago(20.) {
+    if token.is_empty() && !from.is_empty() && from < seed::ago(20.).as_str() {
         return ok(json!({"nextPageToken": "entry-0"}));
     }
     let start: usize = token.trim_start_matches("entry-").parse().unwrap_or(0);

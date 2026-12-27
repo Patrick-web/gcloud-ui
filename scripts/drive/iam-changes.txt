@@ -1,0 +1,32 @@
+# Changes: the list, a change in the panel, the way to its key, and another time.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click label:"Changes"
+!until 20 id:changes-count
+!gone 20 id:changes-searching
+!photo iam/changes
+click id:search-changes
+type quiet.fox
+wait 900
+!gone 20 id:changes-searching
+!photo iam/changes-of-one-account
+key down
+key enter
+!until 10 id:iam-panel
+wait 800
+!photo iam/change-panel
+key escape
+key escape
+!gone 20 id:changes-searching
+click label:"400 days"
+wait 300
+!gone 20 id:changes-searching
+!photo iam/changes-400-days
+click label:"24 hours"
+wait 300
+!gone 20 id:changes-searching
+!photo iam/changes-24-hours

@@ -149,10 +149,17 @@ impl Row {
 pub struct Head {
     pub name: &'static str,
     pub number: bool,
+    /// What the list is about: it gives less room to the others than they give.
+    pub main: bool,
 }
 
 pub fn heads(names: &[&'static str]) -> Vec<Head> {
-    names.iter().map(|name| Head { name, number: false }).collect()
+    let head = |name: &&'static str| Head {
+        name,
+        number: false,
+        main: false,
+    };
+    names.iter().map(head).collect()
 }
 
 pub enum ListingEvent {
@@ -212,10 +219,17 @@ fn compare(a: &Order, b: &Order, descending: bool) -> Ordering {
 /// A column that gives room to the others keeps at least this much.
 const LEAST: f32 = 10.;
 
+/// The main column keeps so much more than the others.
+const MAIN: f32 = 1.6;
+
+/// The widest that a column gets by itself.
+const MOST: f32 = 30.;
+
 /// Takes room from the widest columns until all of them are in sight. Below their least width the
 /// table scrolls sideways instead.
-fn squeeze(widths: &[f32], room: f32) -> Vec<f32> {
-    let narrower = |most: f32| widths.iter().map(move |w| w.min(most));
+fn squeeze(widths: &[f32], main: Option<usize>, room: f32) -> Vec<f32> {
+    let share = move |i: usize| if main == Some(i) { MAIN } else { 1. };
+    let narrower = |most: f32| widths.iter().enumerate().map(move |(i, w)| w.min(most * share(i)));
     let (mut low, mut high) = (LEAST, widths.iter().copied().fold(LEAST, f32::max));
     if widths.iter().sum::<f32>() <= room {
         return widths.to_vec();
@@ -269,10 +283,16 @@ impl Things {
                     let text = if i.code { code(&i.text) } else { plain(&i.text) };
                     text + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
                 });
-                widest.fold(least, f32::max).clamp(4., 30.)
+                let most = if self.heads[c].main { MOST * MAIN } else { MOST };
+                widest.fold(least, f32::max).clamp(4., most)
             })
             .collect();
-        self.shown = squeeze(&self.fitting, self.room);
+        self.share();
+    }
+
+    fn share(&mut self) {
+        let main = self.heads.iter().position(|h| h.main);
+        self.shown = squeeze(&self.fitting, main, self.room);
     }
 
     fn line(&self, row: usize) -> String {
@@ -547,7 +567,7 @@ impl Listing {
         self.table.update(cx, |t, cx| {
             let d = t.delegate_mut();
             d.room = room;
-            d.shown = squeeze(&d.fitting, room);
+            d.share();
             t.refresh(cx);
         });
         cx.notify();
@@ -748,15 +768,21 @@ mod tests {
 
     #[test]
     fn the_widest_columns_give_room_to_the_others() {
-        assert_eq!(squeeze(&[30., 14., 26.], 80.), [30., 14., 26.]);
-        let tight = squeeze(&[30., 14., 26.], 60.);
+        assert_eq!(squeeze(&[30., 14., 26.], None, 80.), [30., 14., 26.]);
+        let tight = squeeze(&[30., 14., 26.], None, 60.);
         assert_eq!(tight[1], 14.);
         assert!(
             tight.iter().sum::<f32>() <= 60. && (tight[0] - 23.).abs() < 0.1,
             "{tight:?}"
         );
         // Not so narrow that nothing can be read.
-        assert_eq!(squeeze(&[30., 6., 26.], 12.), [10., 6., 10.]);
+        assert_eq!(squeeze(&[30., 6., 26.], None, 12.), [10., 6., 10.]);
+        // The main one keeps more.
+        let tight = squeeze(&[30., 30., 30.], Some(1), 54.);
+        assert!(
+            (tight[0] - 15.).abs() < 0.1 && (tight[1] - 24.).abs() < 0.1,
+            "{tight:?}"
+        );
     }
 
     #[test]

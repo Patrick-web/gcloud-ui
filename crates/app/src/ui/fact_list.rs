@@ -9,7 +9,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, FocusHandle, Focusable, Point, Role, ScrollHandle, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    App, Context, EventEmitter, FocusHandle, Focusable, Point, Role, ScrollHandle, TestSupportExt as _, Window, div,
+};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FactLine {
@@ -25,7 +27,12 @@ pub struct FactLine {
     pub tone: Option<Tone>,
     /// Written for a machine: a condition or an address.
     pub code: bool,
+    /// Where it leads: what the button says, and what is handed on when it is pressed.
+    pub way: Option<(&'static str, String)>,
 }
+
+/// The way of a line was followed.
+pub struct Followed(pub String);
 
 /// A title and what stands below it.
 pub type FactGroup = (String, Vec<FactLine>);
@@ -37,6 +44,8 @@ pub struct FactList {
     scroll: ScrollHandle,
     focus: FocusHandle,
 }
+
+impl EventEmitter<Followed> for FactList {}
 
 impl FactList {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -113,6 +122,14 @@ impl FactList {
                     .tab_stop(false)
                     .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx))),
             );
+        if let Some((label, target)) = &f.way {
+            let target = target.clone();
+            field = field.end(
+                icon_button(ui::id(format!("follow-fact-{index}")), IconName::ArrowRight, *label)
+                    .xsmall()
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(Followed(target.clone())))),
+            );
+        }
         if let Some(tone) = f.tone {
             field = field.tone(tone);
         }

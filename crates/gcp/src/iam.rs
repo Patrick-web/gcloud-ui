@@ -2,19 +2,24 @@
 
 use crate::transport::{Request, Transport};
 use async_trait::async_trait;
-use cloud_core::CloudError;
 use cloud_core::console::{encode, encode_keeping};
 use cloud_core::iam::access::{Reading, Roles};
+use cloud_core::iam::log::{Change, Page, Step};
 use cloud_core::iam::service::{Activity, Key, Keys, ServiceAccount, Uses};
 use cloud_core::iam::{Level, LevelKind, Policy, Role};
+use cloud_core::{CloudError, ErrorKind};
 use futures::StreamExt;
 use futures::future::join_all;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const RESOURCES: &str = "cloudresourcemanager.googleapis.com";
 const HOST: &str = "iam.googleapis.com";
+const LOG: &str = "logging.googleapis.com";
+/// Entries of the log in one answer.
+const ENTRIES: u32 = 100;
+const READ_LOG: &str = "logging.logEntries.list";
 const LAST_USE: &str = "policyanalyzer.googleapis.com";
 /// Roles, or accounts, that are read at the same time. More would use up the quota of everybody.
 const AT_ONCE: usize = 8;
@@ -46,6 +51,9 @@ pub trait IamApi: Send + Sync {
 
     /// The roles given on a service account itself, such as who can act as it.
     async fn account_policy(&self, project: &str, email: &str) -> Result<Policy, CloudError>;
+
+    /// One answer from the log of this level. It can be empty and still have a next page.
+    async fn changes(&self, project: &str, level: &Level, step: Step) -> Result<Page, CloudError>;
 }
 
 pub struct RestIam(Arc<Transport>);
@@ -54,6 +62,13 @@ pub struct RestIam(Arc<Transport>);
 #[serde(default)]
 struct Ancestry {
     ancestor: Vec<Ancestor>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Entries {
+    entries: Vec<Value>,
+    next_page_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -188,6 +203,34 @@ impl IamApi for RestIam {
             .project(project)
             .repeatable();
         self.0.json(&request).await
+    }
+
+    async fn changes(&self, project: &str, level: &Level, step: Step) -> Result<Page, CloudError> {
+        let mut body = json!({
+            // Each log on its own, so that one that is refused does not take the others with it.
+            "resourceNames": [format!("{}/{}", level.kind.path(), level.id)],
+            "filter": step.filter,
+            "orderBy": "timestamp desc",
+            "pageSize": ENTRIES,
+        });
+        if let Some(token) = step.token {
+            body["pageToken"] = json!(token);
+        }
+        let request = Request::post(LOG, "/v2/entries:list", body)
+            .project(project)
+            .repeatable();
+        let found: Result<Entries, _> = self.0.json(&request).await;
+        let found = found.map_err(|mut e| {
+            // Google often refuses this without a word on what is missing.
+            if let ErrorKind::PermissionDenied { permission, .. } = &mut e.kind {
+                permission.get_or_insert_with(|| READ_LOG.into());
+            }
+            e
+        })?;
+        Ok(Page {
+            changes: found.entries.into_iter().map(Change::read).collect(),
+            next: found.next_page_token,
+        })
     }
 }
 

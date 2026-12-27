@@ -1,9 +1,11 @@
 //! The IAM client against the stand-in.
 
 use cloud_core::ErrorKind;
+use cloud_core::iam::log::{Ask, Back, Track};
 use cloud_core::iam::service::LastUse;
 use cloud_core::iam::{Level, LevelKind};
 use cloud_gcp::*;
+use fakecloud::iam::{INTRUDER, ORGANIZATION};
 use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD};
 use std::sync::Arc;
 
@@ -206,4 +208,58 @@ fn who_can_act_as_an_account_is_asked_in_version_three() {
             .any(|r| r.contains(":getIamPolicy?options.requestedPolicyVersion=3")),
         "{asked:?}"
     );
+}
+
+/// Every entry of one log, read to the end.
+fn searched(s: &Setup, level: Level, ask: &Ask) -> Track {
+    let mut track = Track::new(level, time::OffsetDateTime::now_utc());
+    while let Some(step) = track.step(ask) {
+        let page = s.cloud.iam.changes(PROD, &track.level, step);
+        let page = s.cloud.runtime.block_on(page).unwrap();
+        track.take(ask, page);
+    }
+    track
+}
+
+#[test]
+fn the_log_is_read_to_the_end_also_over_answers_without_entries() {
+    let s = setup();
+    let ask = |back, text: &str| Ask {
+        back,
+        about: None,
+        text: text.into(),
+    };
+    let week = searched(&s, Level::project(PROD), &ask(Back::Week, ""));
+    assert_eq!(week.changes.len(), 8);
+    assert!(week.changes.is_sorted_by_key(|c| std::cmp::Reverse(c.at)));
+    let all = searched(&s, Level::project(PROD), &ask(Back::All, ""));
+    assert_eq!(all.changes.len(), 52);
+    let empty = |r: &String| r.contains("entries:list") && r.ends_with(" page entry-0");
+    assert!(s.fake.requests().iter().any(empty), "an answer that only says to go on");
+    let fox = searched(&s, Level::project(PROD), &ask(Back::Week, INTRUDER));
+    assert_eq!(fox.changes.len(), 6, "what was done by this account, and to it");
+}
+
+#[test]
+fn a_log_that_is_refused_names_the_permission_and_only_itself() {
+    let s = setup();
+    let organisation = Level {
+        kind: LevelKind::Organization,
+        id: ORGANIZATION.to_string(),
+        name: None,
+    };
+    s.fake.fault(Fault::new("of organizations/", FaultKind::Forbidden));
+    let ask = Ask::default();
+    let step = || {
+        Track::new(organisation.clone(), time::OffsetDateTime::now_utc())
+            .step(&ask)
+            .unwrap()
+    };
+    let refused = s.cloud.iam.changes(PROD, &organisation, step());
+    let refused = s.cloud.runtime.block_on(refused).unwrap_err();
+    assert!(matches!(
+        refused.kind,
+        ErrorKind::PermissionDenied { permission: Some(p), .. } if p == "logging.logEntries.list"
+    ));
+    assert_eq!(searched(&s, Level::project(PROD), &ask).changes.len(), 8);
 }

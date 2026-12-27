@@ -32,19 +32,24 @@ pub enum Place {
     #[default]
     Access,
     Accounts,
+    Changes,
 }
 
 impl Place {
-    const ALL: [(Self, &'static str); 2] = [(Self::Access, "Access"), (Self::Accounts, "Service accounts")];
+    const ALL: [(Self, &'static str); 3] = [
+        (Self::Access, "Access"),
+        (Self::Accounts, "Service accounts"),
+        (Self::Changes, "Changes"),
+    ];
 }
 
-/// Shows another page.
-pub type Go = Rc<dyn Fn(Place, &mut Window, &mut App)>;
+/// Shows another page, and searches it for this text when there is one.
+pub type Go = Rc<dyn Fn(Place, Option<String>, &mut Window, &mut App)>;
 
 pub fn places(shown: Place, go: &Go) -> impl IntoElement + use<> {
     let go = go.clone();
     views("iam-pages", Place::ALL, shown, move |place, window, cx| {
-        go(*place, window, cx)
+        go(*place, None, window, cx)
     })
 }
 
@@ -72,12 +77,13 @@ impl Desk {
         let split =
             Split::right("iam-panes", cx).keep(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size)));
         let subscriptions = vec![
-            cx.subscribe(&listing, on_listing::<P>),
+            cx.subscribe_in(&listing, window, on_listing::<P>),
             cx.subscribe_in(
                 &panel,
                 window,
                 |page: &mut P, _, event: &PanelEvent, window, cx| match event {
                     PanelEvent::Step(by) => step(page, *by, cx),
+                    PanelEvent::Follow(target) => page.follow(target, window, cx),
                     PanelEvent::Close => close(page, window, cx),
                 },
             ),
@@ -122,7 +128,11 @@ pub trait Page: Render + Focusable {
     fn shut(&mut self);
 
     /// Does what was chosen from the menu of a row.
-    fn act(&mut self, row: &str, act: &str, cx: &mut Context<Self>);
+    fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>);
+    /// Goes where a line of the panel leads.
+    fn follow(&mut self, _: &str, _: &mut Window, _: &mut Context<Self>) {}
+    /// These lines are on screen.
+    fn seen(&mut self, _: &[String], _: &mut Context<Self>) {}
     fn copy_selected(&self, cx: &mut Context<Self>);
     fn export(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 
@@ -132,14 +142,27 @@ pub trait Page: Render + Focusable {
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool;
 }
 
-fn on_listing<P: Page>(page: &mut P, _: Entity<Listing>, event: &ListingEvent, cx: &mut Context<P>) {
+fn on_listing<P: Page>(
+    page: &mut P,
+    _: &Entity<Listing>,
+    event: &ListingEvent,
+    window: &mut Window,
+    cx: &mut Context<P>,
+) {
     match event {
-        ListingEvent::Act { row, act } => page.act(row, act, cx),
+        ListingEvent::Act { row, act } => page.act(row, act, window, cx),
         ListingEvent::Open { row } => page.open(row, cx),
         // The panel follows the keyboard and the pointer.
         ListingEvent::Moved { .. } if page.is_open() => open_selected(page, cx),
+        ListingEvent::Seen { rows } => page.seen(rows, cx),
         _ => {}
     }
+}
+
+/// Searches the page for this text.
+pub fn search<P: Page>(page: &mut P, text: &str, window: &mut Window, cx: &mut Context<P>) {
+    page.desk().search.update(cx, |s, cx| s.set_value(text, window, cx));
+    page.arrange(cx);
 }
 
 fn open_selected<P: Page>(page: &mut P, cx: &mut Context<P>) {
@@ -166,8 +189,7 @@ fn stop<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
     if page.is_open() {
         close(page, window, cx);
     } else if !page.desk().query(cx).is_empty() {
-        page.desk().search.update(cx, |s, cx| s.set_value("", window, cx));
-        page.arrange(cx);
+        search(page, "", window, cx);
         page.focus_handle(cx).focus(window, cx);
     } else if !page.widen(cx) && !page.cancel(cx) {
         cx.propagate();

@@ -611,6 +611,9 @@ fn the_keyboard_goes_through_the_facts_and_copies_them(cx: &mut TestAppContext) 
     ui.press("up");
     ui.press("cmd-c");
     assert_eq!(copied(&mut ui).as_deref(), Some("Owner"));
+    // A line can lead somewhere.
+    ui.click_label("Show this role");
+    assert_eq!(said(&mut ui), "Followed roles/owner");
     let said = ui.find("fact-2").unwrap().label().unwrap().to_string();
     assert_eq!(said, "Public: Everybody on the internet. Also without signing in.");
 }
