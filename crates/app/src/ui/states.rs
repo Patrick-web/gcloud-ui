@@ -205,6 +205,10 @@ pub fn error_with(
         .child(div().text_heading().child(error.title()))
         .child(
             div()
+                .id("explanation")
+                .test_support()
+                .role(Role::Label)
+                .aria_label(error.explanation())
                 .max_w_96()
                 .text_body()
                 .text_color(cx.theme().muted_foreground)

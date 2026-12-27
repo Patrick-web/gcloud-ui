@@ -1,0 +1,38 @@
+# Who has access: the whole list, gathered, searched, and what could not be read.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+!photo iam/access
+click label:"By account"
+wait 400
+!photo iam/access-by-account
+click label:"By role"
+wait 400
+!photo iam/access-by-role
+click label:"All"
+wait 400
+click id:search-access
+type lena
+wait 400
+!photo iam/access-ended
+key escape
+wait 400
+type nobody-here
+wait 400
+!photo iam/access-no-match
+key escape
+wait 400
+!fault 480011223344:getIamPolicy forbidden
+key cmd-r
+!until 20 id:above-missing
+!photo iam/access-missing
+!faults clear
+!fault v3/projects/ unavailable
+key cmd-r
+!until 20 id:access-stale
+!photo iam/access-stale
+!faults clear

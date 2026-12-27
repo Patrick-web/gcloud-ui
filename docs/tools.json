@@ -3315,14 +3315,20 @@
     {
      "id": "I001",
      "text": "Everybody with access to the project is listed, one row for each role, with kind, role, where it was given and condition",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:everybody_with_access_is_listed_with_where_it_was_given",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I002",
      "text": "Roles given on a folder or the organisation above are listed too, with the name of that level",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:everybody_with_access_is_listed_with_where_it_was_given",
+      "screen:docs/screens/iam/access-dark-1440.png"
+     ]
     },
     {
      "id": "I003",
@@ -3333,44 +3339,62 @@
     {
      "id": "I004",
      "text": "When a level above can't be read, a bar names the level and the missing permission, and the count says \"at least\"",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_level_that_can_not_be_read_is_named_with_what_is_missing",
+      "screen:docs/screens/iam/access-missing-dark-1000.png"
+     ]
     },
     {
      "id": "I005",
      "text": "When the levels above can't be found out at all, the screen says so and never shows the project's roles as everything",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:not_knowing_what_is_above_is_said",
+      "test:stopping_only_the_levels_above_is_not_taken_for_everything"
+     ]
     },
     {
      "id": "I006",
      "text": "A level whose name can't be read is shown with its number",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_level_without_a_readable_name_shows_its_number",
+      "test:a_role_on_a_level_without_a_name_is_given_on_its_number"
+     ]
     },
     {
      "id": "I007",
      "text": "While the levels above are still loading, the project's own roles show and a line says that more is coming",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_roles_of_the_project_show_while_the_rest_is_loading"
+     ]
     },
     {
      "id": "I008",
      "text": "When the project itself can't be read, the error with the permission stands in the place of the table, never an empty table",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_project_that_can_not_be_read_is_an_error_and_not_an_empty_table"
+     ]
     },
     {
      "id": "I009",
      "text": "People, groups, service accounts, Google's own service accounts, domains, workload identities, public access and deleted accounts each have their own word and icon",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_kind_of_account_has_its_word",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I010",
      "text": "A kind of member that is not known is shown as Google writes it and never dropped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_unknown_kind_of_account_is_shown_as_it_is_written"
+     ]
     },
     {
      "id": "I011",
@@ -3399,20 +3423,30 @@
     {
      "id": "I015",
      "text": "Access that has ended by its condition stays in the list and is marked as ended",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:conditions_are_said_and_access_that_ended_stays",
+      "screen:docs/screens/iam/access-ended-light-1000.png"
+     ]
     },
     {
      "id": "I016",
      "text": "\"By account\" shows one row for each account with its roles, and \"By role\" one row for each role with its accounts",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:accounts_and_roles_can_be_gathered",
+      "screen:docs/screens/iam/access-by-account-dark-1000.png",
+      "screen:docs/screens/iam/access-by-role-light-1000.png"
+     ]
     },
     {
      "id": "I017",
      "text": "Searching finds accounts, roles and levels by any part of their name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_level_finds_the_roles_given_on_it",
+      "test:accounts_and_roles_can_be_gathered"
+     ]
     },
     {
      "id": "I018",
@@ -3495,8 +3529,11 @@
     {
      "id": "I031",
      "text": "The line below the table says what is not in it: members of groups, deny rules and access to single things",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:what_is_left_out_stands_below_the_table",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I032",
@@ -3519,14 +3556,21 @@
     {
      "id": "I035",
      "text": "Refresh keeps the rows, the search and the selection, and a refresh that failed keeps them and says how old they are",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refresh_brings_new_rows_and_keeps_the_search_and_the_selection",
+      "test:a_refresh_keeps_what_is_on_screen_also_when_it_fails",
+      "screen:docs/screens/iam/access-stale-light-1440.png"
+     ]
     },
     {
      "id": "I036",
      "text": "Loading can be cancelled, and says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:loading_can_be_stopped_and_says_so",
+      "test:stopping_only_the_levels_above_is_not_taken_for_everything"
+     ]
     },
     {
      "id": "I037",

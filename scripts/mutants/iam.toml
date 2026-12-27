@@ -1,0 +1,45 @@
+# Breaks for IAM. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/app/src/tools/iam/catalog.rs"
+find = '''.is_some_and(|readings| access::missing(readings).is_empty())'''
+replace = '''.is_some()'''
+tests = ["a_level_that_can_not_be_read_is_named_with_what_is_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/catalog.rs"
+find = '''            Remote::Failed(e, None) => Some(format!('''
+replace = '''            Remote::Failed(e, None) if false => Some(format!('''
+tests = ["not_knowing_what_is_above_is_said"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''                    false => gap,'''
+replace = '''                    false => None,'''
+tests = ["a_level_that_can_not_be_read_is_named_with_what_is_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/state.rs"
+find = '''some.map(|gs| row(&gs, roles, clock)).collect()'''
+replace = '''some.map(|gs| row(&gs[..1], roles, clock)).collect()'''
+tests = ["accounts_and_roles_can_be_gathered"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''d.room = room;
+            d.shown = squeeze(&d.fitting, room);'''
+replace = '''d.room = room;'''
+tests = ["every_column_is_in_sight"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''// Nor do the widths.
+                d.fitting.clear();'''
+replace = ''''''
+tests = ["other_columns_do_not_leave_their_widths_behind"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''if titled {'''
+replace = '''if titled && false {'''
+tests = ["other_columns_do_not_leave_their_widths_behind"]

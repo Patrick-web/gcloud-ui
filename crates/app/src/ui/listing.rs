@@ -83,6 +83,12 @@ impl Item {
         }
     }
 
+    /// Sorted by this number, such as the time that the words tell.
+    pub fn ordered(mut self, by: f64) -> Self {
+        self.order = Order::Number(by);
+        self
+    }
+
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
@@ -173,7 +179,11 @@ struct Things {
     /// The order they came in, to go back to.
     came: Vec<String>,
     sort: Option<(usize, bool)>,
+    /// As wide as their text needs.
     fitting: Vec<f32>,
+    /// The same, made to fit in the room there is.
+    shown: Vec<f32>,
+    room: f32,
     chosen: HashMap<usize, f32>,
     rem: Pixels,
     /// The column under the last right click.
@@ -192,6 +202,27 @@ fn compare(a: &Order, b: &Order, descending: bool) -> Ordering {
         (Order::Text(_), Order::Number(_)) => Ordering::Greater,
     };
     if descending { order.reverse() } else { order }
+}
+
+/// A column that gives room to the others keeps at least this much.
+const LEAST: f32 = 10.;
+
+/// Takes room from the widest columns until all of them are in sight. Below their least width the
+/// table scrolls sideways instead.
+fn squeeze(widths: &[f32], room: f32) -> Vec<f32> {
+    let narrower = |most: f32| widths.iter().map(move |w| w.min(most));
+    let (mut low, mut high) = (LEAST, widths.iter().copied().fold(LEAST, f32::max));
+    if widths.iter().sum::<f32>() <= room {
+        return widths.to_vec();
+    }
+    for _ in 0..16 {
+        let middle = (low + high) / 2.;
+        match narrower(middle).sum::<f32>() > room {
+            true => high = middle,
+            false => low = middle,
+        }
+    }
+    narrower(low).collect()
 }
 
 impl Things {
@@ -236,6 +267,7 @@ impl Things {
                 widest.fold(least, f32::max).clamp(4., 30.)
             })
             .collect();
+        self.shown = squeeze(&self.fitting, self.room);
     }
 
     fn line(&self, row: usize) -> String {
@@ -255,7 +287,7 @@ impl TableDelegate for Things {
 
     fn column(&self, col: usize, _: &App) -> Column {
         let head = &self.heads[col];
-        let width = self.chosen.get(&col).or(self.fitting.get(col)).copied().unwrap_or(8.);
+        let width = self.chosen.get(&col).or(self.shown.get(col)).copied().unwrap_or(8.);
         Column::new(head.name, head.name)
             .width(self.rem * width)
             .min_width(self.rem * 4.)
@@ -473,6 +505,8 @@ impl Listing {
             came: vec![],
             sort: None,
             fitting: vec![],
+            shown: vec![],
+            room: f32::MAX,
             chosen: HashMap::new(),
             rem: window.rem_size(),
             pointed: None,
@@ -502,6 +536,18 @@ impl Listing {
         self
     }
 
+    fn make_room(&mut self, width: Pixels, cx: &mut Context<Self>) {
+        // Without the lines at its sides.
+        let room = (width - px(2.)) / self.rem;
+        self.table.update(cx, |t, cx| {
+            let d = t.delegate_mut();
+            d.room = room;
+            d.shown = squeeze(&d.fitting, room);
+            t.refresh(cx);
+        });
+        cx.notify();
+    }
+
     pub fn len(&self, cx: &App) -> usize {
         self.table.read(cx).delegate().rows.len()
     }
@@ -514,9 +560,17 @@ impl Listing {
                 (d.sort, d.chosen) = (None, HashMap::new());
                 // Rows of the old columns do not fit the new ones.
                 d.rows.clear();
+                // Nor do the widths.
+                d.fitting.clear();
                 d.heads = heads;
             }
         });
+    }
+
+    /// The next rows say the same in other words, such as a title in the place of a long name, so
+    /// the columns are measured anew.
+    pub fn reworded(&mut self, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, _| t.delegate_mut().fitting.clear());
     }
 
     /// Shows these rows, with the same one selected.
@@ -628,7 +682,10 @@ impl Render for Listing {
                 t.delegate_mut().rem = rem;
                 t.refresh(cx);
             });
+            let width = self.bounds.get().size.width;
+            self.make_room(width, cx);
         }
+        let view = cx.weak_entity();
         let (bounds, name) = (self.bounds.clone(), self.table.read(cx).delegate().name);
         let height = self.line() * (self.len(cx) as f32 + 1.) + px(2.);
         div()
@@ -657,9 +714,19 @@ impl Render for Listing {
                 }
             }))
             .child(
-                canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
-                    .absolute()
-                    .size_full(),
+                canvas(
+                    move |b, _, cx| {
+                        let old = bounds.replace(b);
+                        if old.size.width != b.size.width {
+                            cx.defer(move |cx| {
+                                view.update(cx, |this, cx| this.make_room(b.size.width, cx)).ok();
+                            });
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
             )
             .child(table(&self.table, name, window, cx))
     }
@@ -668,6 +735,19 @@ impl Render for Listing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_widest_columns_give_room_to_the_others() {
+        assert_eq!(squeeze(&[30., 14., 26.], 80.), [30., 14., 26.]);
+        let tight = squeeze(&[30., 14., 26.], 60.);
+        assert_eq!(tight[1], 14.);
+        assert!(
+            tight.iter().sum::<f32>() <= 60. && (tight[0] - 23.).abs() < 0.1,
+            "{tight:?}"
+        );
+        // Not so narrow that nothing can be read.
+        assert_eq!(squeeze(&[30., 6., 26.], 12.), [10., 6., 10.]);
+    }
 
     #[test]
     fn nothing_is_last_in_both_directions() {

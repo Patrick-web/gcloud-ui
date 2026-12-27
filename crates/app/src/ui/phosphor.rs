@@ -19,7 +19,9 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("blocks", include_bytes!("../../assets/phosphor/blocks.svg")),
     ("book-open", include_bytes!("../../assets/phosphor/book-open.svg")),
     ("bookmark", include_bytes!("../../assets/phosphor/bookmark.svg")),
+    ("bot", include_bytes!("../../assets/phosphor/bot.svg")),
     ("braces", include_bytes!("../../assets/phosphor/braces.svg")),
+    ("building-2", include_bytes!("../../assets/phosphor/building-2.svg")),
     ("calendar", include_bytes!("../../assets/phosphor/calendar.svg")),
     (
         "case-sensitive",
@@ -39,6 +41,10 @@ pub const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/phosphor/chevrons-up-down.svg"),
     ),
     ("circle-check", include_bytes!("../../assets/phosphor/circle-check.svg")),
+    (
+        "circle-question-mark",
+        include_bytes!("../../assets/phosphor/circle-question-mark.svg"),
+    ),
     ("circle-slash", include_bytes!("../../assets/phosphor/circle-slash.svg")),
     ("circle-user", include_bytes!("../../assets/phosphor/circle-user.svg")),
     ("circle-x", include_bytes!("../../assets/phosphor/circle-x.svg")),
@@ -108,6 +114,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("minus", include_bytes!("../../assets/phosphor/minus.svg")),
     ("monitor", include_bytes!("../../assets/phosphor/monitor.svg")),
     ("moon", include_bytes!("../../assets/phosphor/moon.svg")),
+    ("network", include_bytes!("../../assets/phosphor/network.svg")),
     ("panel-left", include_bytes!("../../assets/phosphor/panel-left.svg")),
     ("panel-right", include_bytes!("../../assets/phosphor/panel-right.svg")),
     ("pause", include_bytes!("../../assets/phosphor/pause.svg")),
@@ -126,6 +133,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("settings", include_bytes!("../../assets/phosphor/settings.svg")),
     ("settings-2", include_bytes!("../../assets/phosphor/settings-2.svg")),
     ("shield-alert", include_bytes!("../../assets/phosphor/shield-alert.svg")),
+    ("shield-check", include_bytes!("../../assets/phosphor/shield-check.svg")),
     ("sigma", include_bytes!("../../assets/phosphor/sigma.svg")),
     ("square", include_bytes!("../../assets/phosphor/square.svg")),
     (
@@ -144,6 +152,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("undo-2", include_bytes!("../../assets/phosphor/undo-2.svg")),
     ("upload", include_bytes!("../../assets/phosphor/upload.svg")),
     ("user", include_bytes!("../../assets/phosphor/user.svg")),
+    ("user-x", include_bytes!("../../assets/phosphor/user-x.svg")),
     ("users", include_bytes!("../../assets/phosphor/users.svg")),
     (
         "wand-sparkles",

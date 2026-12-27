@@ -75,6 +75,11 @@ pub fn storage_object(project: &str, bucket: &str, object: &str) -> String {
     )
 }
 
+/// Who has access to the project.
+pub fn access(project: &str) -> String {
+    format!("{BASE}/iam-admin/iam?project={}", encode(project))
+}
+
 pub fn storage_buckets(project: &str) -> String {
     format!("{BASE}/storage/browser?project={}", encode(project))
 }
@@ -96,6 +101,10 @@ mod tests {
         assert_eq!(
             spanner("p-1", Some("main"), None, None),
             "https://console.cloud.google.com/spanner/instances/main/details/databases?project=p-1"
+        );
+        assert_eq!(
+            access("p 1"),
+            "https://console.cloud.google.com/iam-admin/iam?project=p%201"
         );
         assert_eq!(
             storage_object("p", "b", "año/a?b#c.txt"),

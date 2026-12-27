@@ -14,7 +14,7 @@ ICONS = """
 archive archive | archive-restore box-arrow-up | arrow-down arrow-down:regular | arrow-left arrow-left:regular
 arrow-right arrow-right:regular | arrow-up arrow-up:regular | arrow-up-down arrows-down-up:regular
 asterisk asterisk:regular | ban prohibit | blocks squares-four | book-open book-open | bookmark bookmark-simple
-braces brackets-curly:regular | calendar calendar-blank | case-sensitive text-aa:regular | chart-column chart-bar
+bot robot | braces brackets-curly:regular | building-2 buildings | calendar calendar-blank | case-sensitive text-aa:regular | chart-column chart-bar
 check check:bold | chevron-down caret-down:bold | chevron-left caret-left:bold | chevron-right caret-right:bold
 chevron-up caret-up:bold | chevrons-up-down caret-up-down:bold | circle-check check-circle | circle-slash prohibit-inset
 circle-user user-circle | circle-x x-circle | clock clock | cog gear-six | columns-3 columns | copy copy | copy-plus copy-simple
@@ -27,13 +27,13 @@ inbox tray | info info | key-round key | keyboard keyboard | link link-simple:re
 list-clock clock-counter-clockwise | list-filter funnel-simple:regular | list-video queue | list-x funnel-simple-x:regular
 loader spinner:regular | loader-circle circle-notch:regular | lock lock-simple | lock-open lock-simple-open
 maximize-2 arrows-out-simple:regular | maximize arrows-out:regular | minimize-2 arrows-in-simple:regular | minimize arrows-in:regular
-minus minus:regular | monitor monitor | moon moon | panel-left sidebar-simple | panel-right square-split-horizontal
+minus minus:regular | monitor monitor | moon moon | network tree-structure | panel-left sidebar-simple | panel-right square-split-horizontal
 pause pause | pencil pencil-simple | pencil-line pencil-simple-line | play play | plus plus:regular | power-off power:regular
 refresh-cw arrows-clockwise:regular | replace swap | rotate-cw arrow-clockwise:regular | save floppy-disk
 search magnifying-glass | search-x file-magnifying-glass | server hard-drives | settings gear | settings-2 sliders-horizontal
-shield-alert shield-warning | sigma sigma:regular | square square | square-terminal terminal-window | star star
+shield-alert shield-warning | shield-check shield-check | sigma sigma:regular | circle-question-mark question | square square | square-terminal terminal-window | star star
 sun sun | table-2 table | terminal terminal:regular | trash trash | triangle-alert warning | undo-2 arrow-u-up-left:regular
-upload upload-simple:regular | user user | users users | wand-sparkles magic-wand | whole-word text-t:regular | wifi-off wifi-slash
+upload upload-simple:regular | user user | user-x user-minus | users users | wand-sparkles magic-wand | whole-word text-t:regular | wifi-off wifi-slash
 workflow flow-arrow | x x:bold | zoom-in magnifying-glass-plus | zoom-out magnifying-glass-minus
 """
 

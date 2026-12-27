@@ -37,6 +37,17 @@ impl Member {
         }
     }
 
+    /// What one pastes elsewhere: the address alone, or as Google writes it when there is none.
+    pub fn address(&self) -> &str {
+        match self.kind {
+            Kind::Person | Kind::Group | Kind::ServiceAccount | Kind::Google | Kind::Domain => self
+                .raw
+                .split_once(':')
+                .map_or(self.raw.as_str(), |(_, address)| address),
+            _ => &self.raw,
+        }
+    }
+
     /// The kind in words.
     pub fn word(&self) -> &'static str {
         match self.kind {
@@ -202,6 +213,19 @@ mod tests {
 
     fn kind(raw: &str) -> Kind {
         Member::read(raw).kind
+    }
+
+    #[test]
+    fn the_address_of_an_account_is_ready_to_paste() {
+        for (raw, address) in [
+            ("user:mara@northwind.example", "mara@northwind.example"),
+            ("domain:northwind.example", "northwind.example"),
+            ("allUsers", "allUsers"),
+            ("deleted:user:a@b.example?uid=1", "deleted:user:a@b.example?uid=1"),
+            ("futureKind:robots/7", "futureKind:robots/7"),
+        ] {
+            assert_eq!(Member::read(raw).address(), address);
+        }
     }
 
     #[test]

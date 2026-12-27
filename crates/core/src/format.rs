@@ -52,15 +52,15 @@ pub fn date_time(rfc3339: &str, offset: UtcOffset) -> String {
 
 /// The same, of a time that was calculated.
 pub fn at_time(t: OffsetDateTime, offset: UtcOffset) -> String {
+    let day = day(t, offset);
     let t = t.to_offset(offset);
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        t.day(),
-        &t.month().to_string()[..3],
-        t.year(),
-        t.hour(),
-        t.minute()
-    )
+    format!("{day}, {:02}:{:02}", t.hour(), t.minute())
+}
+
+/// `24 Dec 2026`.
+pub fn day(t: OffsetDateTime, offset: UtcOffset) -> String {
+    let t = t.to_offset(offset);
+    format!("{} {} {}", t.day(), &t.month().to_string()[..3], t.year())
 }
 
 /// `3 minutes ago`, `in 2 days`.
@@ -132,6 +132,13 @@ pub fn sentence(text: &str) -> String {
 mod tests {
     use super::*;
     use time::macros::datetime;
+
+    #[test]
+    fn a_day_is_the_day_where_the_reader_is() {
+        let t = datetime!(2026-12-24 23:30 UTC);
+        assert_eq!(day(t, time::UtcOffset::UTC), "24 Dec 2026");
+        assert_eq!(day(t, time::macros::offset!(+2)), "25 Dec 2026");
+    }
 
     #[test]
     fn counts_are_grouped() {

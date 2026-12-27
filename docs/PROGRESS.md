@@ -5,7 +5,7 @@
 **IAM, part by part:**
 
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
-2. **Next action:** the Access page. Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
+2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel (15 behaviours proven). **Next action:** the filters "Worth a look" with their counts and the own domains in Settings (I012, I018 to I026), then the panel (I014, I032 to I034), then copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
 
 **Just finished:** the last small review of the new look (`docs/reviews/foundation-5.md`, `spanner-6.md`, `storage-5.md`), and the fixes for all but one part of what it found. Cloud Storage passed, with 4 everywhere. Foundation and Spanner had Clarity 3 and 4 or more for the rest. Both causes are fixed: the name of the open database that disappeared, and the path that named another database than the rows on screen. No reviewer has seen these fixes. Every fix has a test, and most have a break in `scripts/mutants/` that the test catches.
 
@@ -40,7 +40,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | design and stand-in finished, nothing of the app built |
+| iam | part 2 of 7: the list of access works, filters, panel and CSV are open |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -124,6 +124,7 @@
 75. IAM opens on the full list with the findings as filters above it, not on a page of findings. Both can be tried in the prototype on Bridge.
 76. `CLOUDSDK_CONFIG` was not set in the session that built IAM, so no gcloud command was run in it. The tests and the photos use the stand-in for gcloud in `scripts/fake-gcloud`.
 77. In IAM, Google's service accounts that work for one project (builds, for example), workload identities and "Owners of the project" count as outside when their project is not one that you can open. A member that the app doesn't know is counted as "can't be judged". Google's service accounts with Owner or Editor are in that filter too, so many projects show at least one.
+78. In every table that uses the shared list (`ui/listing.rs`), the widest columns now give room so that all columns are in sight. Below 10 rem each the table scrolls sideways, and a width chosen by hand stays.
 
 ## Open problems
 
@@ -134,3 +135,4 @@ None of them loses data:
 3. While a preview covers the list, Tab doesn't start inside it but at the tools on the left, and nothing shows that the preview has the keyboard (part of finding 1 of `storage-5.md`).
 4. For a quarter of a second after a dialog closes, the toolkit still catches clicks in the whole window. This was so before the new messages, too.
 5. Two breaks in `scripts/mutants/spanner.toml` are no longer noticed by their tests, so the tests need another look: `None => this.focus_tool(window, cx)` in `shell/view.rs` (probably because a second way brings the shortcuts back now), and the smaller heights of a low window in `query_doc.rs`. A third one, `to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();` (there and in `frame.toml`), names a line that is no longer in the code and has to be pointed at the new one. The drop, cancel, close and quit questions have tests but no photos yet.
+6. On a very busy Mac (load above 20, seen on 27 December) `a_change_does_not_run_by_itself_after_signing_in` can fail, because the stand-in for gcloud needs more than 10 seconds to start, and so can the two tests with a hundred thousand rows. Alone they passed every time (6 of 6 and 3 of 3). The last full run of all tests had only the two speed tests failing. No limit was raised.
