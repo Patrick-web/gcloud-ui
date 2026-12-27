@@ -1,8 +1,11 @@
 //! Who has access: roles, the members that have them, and the levels where they were given.
 
 pub mod access;
+pub mod command;
 pub mod file;
+pub mod log;
 pub mod member;
+pub mod service;
 
 use crate::format::parse_time;
 use serde::Deserialize;

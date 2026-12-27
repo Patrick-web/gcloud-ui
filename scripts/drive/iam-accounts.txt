@@ -1,0 +1,105 @@
+# Service accounts and their keys: the list, the filters, the panel, and what is not known.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click label:"Service accounts"
+!until 20 id:accounts-count
+!gone 20 id:accounts-reading
+!gone 20 id:refreshing
+!photo iam/accounts
+click id:look-exposed
+wait 400
+!photo iam/accounts-exposed
+click id:look-exposed
+click id:look-old
+wait 400
+!photo iam/accounts-old
+click id:look-old
+click id:search-accounts
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 800
+!photo iam/account-panel
+click id:fact-0
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+!photo iam/account-panel-key
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+!photo iam/account-panel-end

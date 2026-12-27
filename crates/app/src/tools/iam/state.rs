@@ -98,6 +98,15 @@ pub struct Clock {
     pub zone: UtcOffset,
 }
 
+impl Clock {
+    pub fn here() -> Self {
+        Self {
+            now: OffsetDateTime::now_utc(),
+            zone: crate::ui::local_offset(),
+        }
+    }
+}
+
 pub fn icon(kind: Kind) -> IconName {
     match kind {
         Kind::Public => IconName::Globe,
@@ -307,6 +316,9 @@ pub fn need(e: &CloudError) -> String {
         ErrorKind::PermissionDenied {
             permission: Some(p), ..
         } => format!("You need {p}."),
+        ErrorKind::ApiDisabled { service, .. } => {
+            format!("{}. {service} has to be enabled for the project.", e.title())
+        }
         _ => format!("{}.", e.title()),
     }
 }
@@ -368,7 +380,7 @@ fn when(c: &Condition, clock: Clock) -> Item {
     item.exact(exact)
 }
 
-fn copy_address() -> Act {
+pub fn copy_address() -> Act {
     Act {
         id: COPY,
         label: "Copy the address of the account",

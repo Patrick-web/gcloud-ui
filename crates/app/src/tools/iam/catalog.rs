@@ -1,14 +1,17 @@
 //! What was read about access: the roles given on the project, those given above it, and what each
 //! role is.
 
-use super::state::need;
+use super::state::{Clock, Eye, need};
 use crate::load::{self, Load};
 use crate::state::AppState;
 use cloud_core::Remote;
-use cloud_core::iam::access::{self, Grant, Reading, Roles};
+use cloud_core::iam::access::{self, Grant, Known, Reading, Roles};
+use cloud_core::iam::member::Homes;
 use cloud_core::iam::{Level, Policy};
-use gpui_kit::Context;
+use gpui_kit::{App, Context, Subscription};
 use std::collections::BTreeSet;
+
+const STILL: &str = "The folders and the organisation above are still being read.";
 
 pub struct Catalog {
     project: String,
@@ -17,6 +20,10 @@ pub struct Catalog {
     pub roles: Load<Roles>,
     /// Names of roles that still have to be read.
     wanted: BTreeSet<String>,
+    /// Every role that was given, as far as it was read.
+    pub grants: Vec<Grant>,
+    pub known: Known,
+    _subscriptions: [Subscription; 2],
 }
 
 impl Catalog {
@@ -27,9 +34,47 @@ impl Catalog {
             above: Load::default(),
             roles: Load::default(),
             wanted: BTreeSet::new(),
+            grants: vec![],
+            known: Known::default(),
+            _subscriptions: [
+                // Before anybody else hears of the change.
+                cx.observe_self(|this, cx| {
+                    this.grants = access::grants(&this.readings());
+                    this.judge(cx);
+                }),
+                cx.observe_global::<AppState>(|this, cx| {
+                    if this.judge(cx) {
+                        cx.notify();
+                    }
+                }),
+            ],
         };
         this.load(cx);
         this
+    }
+
+    /// Works out who is outside and what lets somebody act as an account. Says whether the own
+    /// domains, the projects or the roles are others than before.
+    fn judge(&mut self, cx: &App) -> bool {
+        let above = self.levels_above();
+        let projects = AppState::projects(cx).map(|all| Homes::new(&self.project, &above, all));
+        let known = Known::new(AppState::own_domains(cx), projects, self.roles());
+        let changed = self.known != known;
+        self.known = known;
+        changed
+    }
+
+    fn roles(&self) -> &Roles {
+        static NONE: Roles = Roles::new();
+        self.roles.get().unwrap_or(&NONE)
+    }
+
+    pub fn eye(&self) -> Eye<'_> {
+        Eye {
+            roles: self.roles(),
+            known: &self.known,
+            clock: Clock::here(),
+        }
     }
 
     pub fn load(&mut self, cx: &mut Context<Self>) {
@@ -56,7 +101,7 @@ impl Catalog {
     }
 
     /// Reads the roles named here that are not known yet.
-    fn want(&mut self, readings: &[Reading], cx: &mut Context<Self>) {
+    pub fn want(&mut self, readings: &[Reading], cx: &mut Context<Self>) {
         let known = |name: &String| self.roles.get().is_some_and(|r| matches!(r.get(name), Some(Ok(_))));
         let new: Vec<String> = access::named(readings).into_iter().filter(|n| !known(n)).collect();
         self.wanted.extend(new);
@@ -112,15 +157,19 @@ impl Catalog {
         above.map(|r| r.level.clone()).collect()
     }
 
-    pub fn grants(&self) -> Vec<Grant> {
-        access::grants(&self.readings())
-    }
-
     /// Every level was read, so nothing is missing from the list.
     pub fn whole(&self) -> bool {
         self.above
             .get()
             .is_some_and(|readings| access::missing(readings).is_empty())
+    }
+
+    /// Why roles can be missing, also while they are still being read.
+    pub fn open(&self) -> Option<String> {
+        match self.above.value {
+            Remote::Loading => Some(STILL.into()),
+            _ => self.gap(),
+        }
     }
 
     /// What the list does not have, in words. `None` when it is whole, or still being read.

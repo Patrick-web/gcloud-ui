@@ -5,14 +5,16 @@
 **IAM, part by part:**
 
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
-2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel, the filters "Worth a look" with their counts, the own domains in Settings, and the panel beside the list (29 behaviours proven). **Next action:** copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
+2. Done: the Access page, with filters, panel, copying and CSV (I001 to I036).
+3. Done: the page Service accounts (`accounts.rs`, `keys.rs`, `roster.rs`, `dossier.rs`), with keys, last use, who can act as an account, and commands to copy (I037 to I053). What every page shares moved to `frame.rs`.
+4. In progress: Changes. The pure part is `crates/core/src/iam/log.rs`: the question to Google, how the time is searched, and what an entry says. Still to do: the client, the stand-in, the page. Then 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
 
 **IAM, where it goes on (27 December):**
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Next: part 3,** service accounts and their keys (I037 to I053). The bar with Access, Service accounts and Changes comes with it. `fakecloud` already answers for service accounts, keys, last use and the log; the client (`crates/gcp/src/iam.rs`) does not ask yet.
-- To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` changes the source, so nothing else may build, and nothing may be committed, while it runs. A photo script can't switch the project halfway: use a second script.
+- **Next: part 4,** the page Changes (I054 to I067), see point 4 above. Each log (project, folders, organisation) is asked on its own, so that one that is refused doesn't hide the others.
+- To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
 - The prototype is on Bridge, item `iam-tool-of-gcloud-ui` (`bridge resume iam-tool-of-gcloud-ui`).
@@ -50,7 +52,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | part 2 of 7: the list of access works, filters, panel and CSV are open |
+| iam | parts 1 to 3 of 7 done; Changes, one account across projects, and roles are open |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -148,6 +150,10 @@
 89. Export in IAM is Cmd+Shift+S. Cmd+Shift+E, from the design, already switches editing on everywhere.
 90. Export in IAM saves straight to the download folder without asking for a place, and never writes over a file. An empty list can't be exported.
 91. A file that misses something has "not complete" in its name, the reason in its last line, and a warning on screen. That also holds while the levels above are still loading. The note about groups and deny rules stands only on screen, not in the file.
+92. The page Service accounts has no export to CSV. Cmd+Shift+C copies the address of the selected account.
+93. A key that is on but missing from Google's answer about last use is "Not known", never "No recorded use": Google does not promise an entry for each key. A key that is off says "Not told".
+94. An account whose keys can't be read has the state "On, keys not known", with a warning, because an exposed key would show in that place. An empty list says "No match in what was read" as long as something is missing or still loading.
+95. Last use comes from Google's Policy Analyzer, whose part for this is a preview and can change. When it is switched off, the page says so and links to the place that switches it on.
 
 ## Open problems
 

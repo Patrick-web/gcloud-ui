@@ -13,9 +13,9 @@ replace = '''            Remote::Failed(e, None) if false => Some(format!('''
 tests = ["not_knowing_what_is_above_is_said"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/access.rs"
-find = '''                    false => gap,'''
-replace = '''                    false => None,'''
+file = "crates/app/src/tools/iam/catalog.rs"
+find = '''(!said.is_empty()).then(|| said.join(" "))'''
+replace = '''None'''
 tests = ["a_level_that_can_not_be_read_is_named_with_what_is_missing"]
 
 [[mutant]]
@@ -57,10 +57,9 @@ replace = '''least: part'''
 tests = ["a_custom_role_that_can_not_be_read"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/access.rs"
-find = '''                } else if this.look.is_some() {
-                    this.look_at(None, cx);'''
-replace = ''''''
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''} else if !page.widen(cx) && !page.cancel(cx) {'''
+replace = '''} else if !page.cancel(cx) {'''
 tests = ["a_filter_and_a_search_narrow_down_together"]
 
 [[mutant]]
@@ -71,9 +70,9 @@ replace = ''''''
 tests = ["a_custom_role_that_can_not_be_read"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/access.rs"
+file = "crates/app/src/tools/iam/catalog.rs"
 find = '''                    if this.judge(cx) {
-                        this.arrange(cx);
+                        cx.notify();
                     }'''
 replace = ''''''
 tests = ["the_own_domain_is_the_one_of_the_login"]
@@ -141,8 +140,8 @@ replace = '''c.title.clone())'''
 tests = ["a_condition_is_in_full"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/access.rs"
-find = '''ListingEvent::Moved { .. } if self.about.is_some()'''
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''ListingEvent::Moved { .. } if page.is_open()'''
 replace = '''ListingEvent::Moved { .. } if false'''
 tests = ["the_panel_follows_the_rows"]
 
@@ -159,14 +158,14 @@ replace = '''let whole = true;'''
 tests = ["a_file_that_misses_a_level_says_so_in_its_name_and_its_last_line"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/access.rs"
-find = '''matches!(above.value, Remote::Loading).then(|| STILL.to_string()),'''
-replace = '''None,'''
+file = "crates/app/src/tools/iam/catalog.rs"
+find = '''Remote::Loading => Some(STILL.into()),'''
+replace = '''Remote::Loading => None,'''
 tests = ["a_file_made_while_the_rest_is_still_loading_is_not_complete"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''self.look.and_then(|look| unsure(look, &self.grants, self.eye(cx))),
+find = '''self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye())),
         ];'''
 replace = '''None,
         ];'''
@@ -189,3 +188,76 @@ file = "crates/app/src/tools/iam/access.rs"
 find = '''            self.copy(&row, self.group != Group::Role, cx);'''
 replace = '''            self.copy(&row, true, cx);'''
 tests = ["the_bar_copies_what_the_selected_row_is_about"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/roster.rs"
+find = '''Some(Err(e)) => Held::Gone(need(e)),'''
+replace = '''Some(Err(_)) => Held::Here(&[]),'''
+tests = ["keys_that_can_not_be_read_are_not_known_and_their_accounts_are_named"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''count.unsure > 0 || !self.all_keys_known()'''
+replace = '''count.unsure > 0'''
+tests = ["keys_that_can_not_be_read_are_not_known_and_their_accounts_are_named"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''LastUse::NotTold | LastUse::Missing => not_known("Google's answer does not name it."),'''
+replace = '''LastUse::NotTold | LastUse::Missing => Item::text(NO_RECORD),'''
+tests = ["every_service_account_is_listed_with_its_keys_and_last_use"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''(Some(k), Some(a)) if k == a =>'''
+replace = '''(Some(k), Some(_)) =>'''
+tests = ["last_use_that_is_refused_names_each_permission"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''_ if open == 0 => return None,'''
+replace = '''_ if open < 100 => return None,'''
+tests = ["keys_whose_use_is_not_known_are_not_called_unused"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/dossier.rs"
+find = '''Held::Gone(why) => all.push(unknown(HERE, why)),'''
+replace = '''Held::Gone(_) => {}'''
+tests = ["who_can_act_as_an_account_that_can_not_be_read_is_said"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/dossier.rs"
+find = '''all.extend(gap.map(|why| unknown("From above", why)));'''
+replace = ''''''
+tests = ["who_can_act_as_an_account_that_can_not_be_read_is_said"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/dossier.rs"
+find = '''acting_away(project, email, g),'''
+replace = '''cloud_core::iam::command::role_away(g),'''
+tests = ["commands_are_copied_and_never_run"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/dossier.rs"
+find = '''Google does not tell the last use of a key that is switched off.'''
+replace = '''Google's answer does not name it.'''
+tests = ["a_key_that_is_off_is_not_told"]
+
+[[mutant]]
+file = "crates/core/src/iam/service.rs"
+find = '''_ => "an exposed key",'''
+replace = '''_ => "a key",'''
+package = "gcloud-ui"
+tests = ["a_key_that_got_out_is_marked_with_googles_reason"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''true => "No match in what was read",'''
+replace = '''true => title,'''
+tests = ["keys_whose_use_is_not_known_are_not_called_unused", "a_filter_never_counts_what_was_not_read_as_nothing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''Item::text(format!("{word}, keys not known"))'''
+replace = '''Item::text(word)'''
+tests = ["keys_that_can_not_be_read_are_not_known_and_their_accounts_are_named"]

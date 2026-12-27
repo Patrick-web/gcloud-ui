@@ -80,6 +80,10 @@ pub fn access(project: &str) -> String {
     format!("{BASE}/iam-admin/iam?project={}", encode(project))
 }
 
+pub fn service_accounts(project: &str) -> String {
+    format!("{BASE}/iam-admin/serviceaccounts?project={}", encode(project))
+}
+
 pub fn storage_buckets(project: &str) -> String {
     format!("{BASE}/storage/browser?project={}", encode(project))
 }

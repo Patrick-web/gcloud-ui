@@ -21,7 +21,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("alt-down", "The row below, also from the panel"),
     s("alt-up", "The row above, also from the panel"),
     s("cmd-shift-c", "Copy the address of the account"),
-    s("cmd-shift-s", "Export the list to a CSV file"),
+    s("cmd-shift-s", "Export the access list to a CSV file"),
     s(
         "escape",
         "Close the panel, clear the search, then the filter, or stop loading",

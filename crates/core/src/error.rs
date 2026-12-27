@@ -282,6 +282,8 @@ fn api_name(service: &str) -> String {
             "The Cloud Storage API".into()
         }
         "cloudresourcemanager.googleapis.com" => "The Resource Manager API".into(),
+        "iam.googleapis.com" => "The IAM API".into(),
+        "policyanalyzer.googleapis.com" => "The Policy Analyzer API".into(),
         other => other.to_string(),
     }
 }

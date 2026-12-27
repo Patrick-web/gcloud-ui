@@ -65,32 +65,8 @@ Nothing open.
 
 Nothing open.
 
-### IAM: 29 of 86 recorded as passing
+### IAM: 53 of 86 recorded as passing
 
-- I003 Access is always asked for in version 3, so that conditions are never lost
-- I011 Cloud Storage and IAM use the same words for the same kinds of members, from one shared place
-- I013 Roles are shown by their title, and the exact name can be seen and copied
-- I027 The table sorts by every column, and columns can be resized
-- I028 Rows can be copied as text, and the address of an account by itself
-- I029 The table can be exported to CSV with what is on screen, and the file says when a part could not be read
-- I030 A cell of the CSV that a spreadsheet would run as a formula is written as text
-- I037 Service accounts are listed, every page of them, with on or off, number of keys, oldest key and last use
-- I038 Only keys that people made are counted, and the panel says that Google's own keys are not shown
-- I039 When the keys of some accounts can't be read, those rows say "Not known" and a bar names the accounts
-- I040 A project without service accounts says so, and one that can't be read shows the error
-- I041 Each key shows its number, how old it is, when it ends, whether it is on, and when it was last used
-- I042 A key that Google marked as exposed or misused is marked in the list and in the panel, with Google's reason
-- I043 "No recorded use" stands with its limits beside it, and is never called "never used"
-- I044 A key that is switched off says that Google does not tell its last use, not "No recorded use"
-- I045 When last use can't be read, it says "Not known" with the reason and how to switch it on, and the keys still show
-- I046 The filter for old keys finds keys that are on and older than 90 days
-- I047 The filter for keys without recorded use leaves out keys whose use is not known, and says how many those are
-- I048 The filter Exposed keys finds the keys that Google marked
-- I049 The panel of a service account shows its roles and who can act as it, from the account itself and from the levels above
-- I050 When who can act as an account can't be read, the panel says so
-- I051 The command that switches a key off can be copied, says what stops working, and is never run
-- I052 The command that switches a service account off, and the one that takes a role away, can be copied and are never run
-- I053 A name with special characters can't change what a copied command does
 - I054 Changes to access, service accounts, keys and roles are listed, the newest first, with who, what, on what and from which address
 - I055 A change to access says which role was given to whom or taken from whom, one line for each
 - I056 A change that Google does not describe says so, and never shows as nothing

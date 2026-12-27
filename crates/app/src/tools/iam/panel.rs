@@ -20,7 +20,7 @@ pub struct Panel {
     icon: IconName,
     facts: Entity<FactList>,
     /// Said in place of the facts, when nothing was found.
-    nothing: Option<String>,
+    nothing: Option<(&'static str, String)>,
 }
 
 impl EventEmitter<PanelEvent> for Panel {}
@@ -47,9 +47,9 @@ impl Panel {
         cx.notify();
     }
 
-    /// What was shown has no role any more in what was read. `gap` says what was not read.
-    pub fn nothing(&mut self, gap: Option<&str>, cx: &mut Context<Self>) {
-        self.nothing = Some(["No role was found in what was read.", gap.unwrap_or_default()].join(" "));
+    /// What was shown is not there any more in what was read.
+    pub fn nothing(&mut self, title: &'static str, text: String, cx: &mut Context<Self>) {
+        self.nothing = Some((title, text));
         cx.notify();
     }
 }
@@ -80,7 +80,7 @@ impl Render for Panel {
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Close))),
             );
         let body = match &self.nothing {
-            Some(text) => states::empty("No role here any more", text, cx).into_any_element(),
+            Some((title, text)) => states::empty(title, text, cx).into_any_element(),
             None => self.facts.clone().into_any_element(),
         };
         v_flex()

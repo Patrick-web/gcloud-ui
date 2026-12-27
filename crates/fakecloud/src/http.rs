@@ -117,6 +117,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                 };
                 return forbidden(call, permission);
             }
+            FaultKind::SwitchedOff => return api_disabled(call),
             FaultKind::Quota => {
                 let mut r = error(429, "RESOURCE_EXHAUSTED", "Quota exceeded for quota metric 'Requests'.");
                 r.headers_mut().insert("retry-after", "0".parse().unwrap());

@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Another folder keeps a review undisturbed while the app is built again.
 BUILT = ROOT / os.environ.get("DRIVE_BUILD", "target/drive")
 SIZES = [(1440, 900), (1000, 700)]
-KINDS = {"slow", "forbidden", "quota", "expired", "unavailable", "bad_gateway", "drop_after", "empty"}
+KINDS = {"slow", "forbidden", "switched_off", "quota", "expired", "unavailable", "bad_gateway", "drop_after", "empty"}
 
 
 class Failed(Exception):

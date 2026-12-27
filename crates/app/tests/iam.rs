@@ -105,7 +105,7 @@ fn a_level_that_can_not_be_read_is_named_with_what_is_missing(cx: &mut TestAppCo
     assert_eq!(count(&mut ui), "At least 22 roles, 21 accounts");
     // Nothing found is not the same as nothing there.
     find(&mut ui, "platform-admins");
-    assert!(ui.shows("No role matches"));
+    assert!(ui.shows("No match in what was read"));
     assert!(says(&mut ui, "explanation").contains("the organisation northwind.example could not be read"));
     ui.fake.clear_faults();
     ui.click_label("Try again");
@@ -529,6 +529,7 @@ fn a_filter_never_counts_what_was_not_read_as_nothing(cx: &mut TestAppContext) {
     assert_eq!(says(&mut ui, "look-deleted"), "Deleted accounts: at least 1");
     look(&mut ui, "public");
     find(&mut ui, "nobody-here");
+    assert!(ui.shows("No match in what was read"));
     let text = says(&mut ui, "explanation");
     assert!(
         text.contains("the organisation northwind.example could not be read"),
@@ -1008,4 +1009,436 @@ fn a_file_that_can_not_be_written_is_said(cx: &mut TestAppContext) {
     ui.click("export");
     ui.until_text("Nothing was written");
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+// Service accounts and their keys.
+
+const KEYS_OF: &str = "/keys?keyTypes";
+const KEY_USE: &str = "serviceAccountKeyLastAuthentication";
+const ACCOUNT_USE: &str = "/serviceAccountLastAuthentication";
+
+fn email(name: &str) -> String {
+    format!("{name}@{PROD}.iam.gserviceaccount.com")
+}
+
+fn read(ui: &mut Ui) {
+    ui.until("the service accounts", |w, _| {
+        w.try_find("accounts-count").is_some()
+            && w.try_find("refreshing").is_none()
+            && w.try_find("accounts-reading").is_none()
+    });
+}
+
+fn accounts<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = access(project, fake, cx);
+    ui.click_role(Role::Tab, "Service accounts");
+    ui
+}
+
+fn service<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = accounts(project, fake, cx);
+    read(&mut ui);
+    ui
+}
+
+/// The cells of the one account that is searched for.
+fn cells(ui: &mut Ui, name: &str) -> Vec<String> {
+    search(ui, name);
+    let rows = rows(ui);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    ui.labels_of(Role::Cell)
+}
+
+/// The words of a cell, and the start of what a tooltip adds to them.
+#[track_caller]
+fn cell(cell: &str, words: &str, more: &str) {
+    let rest = cell.strip_prefix(words).and_then(|r| r.strip_prefix(", "));
+    assert!(
+        rest.is_some_and(|r| r.contains(more)),
+        "{cell:?} is not {words:?} with {more:?}"
+    );
+}
+
+fn search(ui: &mut Ui, text: &str) {
+    ui.click("search-accounts");
+    ui.press("cmd-a");
+    ui.input(text);
+}
+
+/// Opens the account and waits until it is known who can act as it.
+fn account(ui: &mut Ui, name: &str) -> Vec<String> {
+    search(ui, name);
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| {
+        w.try_find("iam-panel").is_some() && !support::shows(w, "Still being read")
+    });
+    panel(ui)
+}
+
+fn line<'a>(lines: &'a [String], start: &str) -> &'a str {
+    let found = lines.iter().find(|l| l.starts_with(start));
+    found.unwrap_or_else(|| panic!("no line {start:?} in {lines:#?}"))
+}
+
+#[gpui_kit::test]
+fn every_service_account_is_listed_with_its_keys_and_last_use(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    assert_eq!(says(&mut ui, "accounts-count"), "8 service accounts, 7 keys");
+    assert_eq!(rows(&mut ui).len(), 8);
+    for head in ["Account", "State", "Keys", "Oldest key", "Last used"] {
+        assert!(ui.shows(head), "{head}");
+    }
+    let first = cells(&mut ui, "report-builder");
+    assert_eq!(first[..3], [&email("report-builder"), "On", "1"]);
+    cell(&first[3], "45 days", "Made ");
+    cell(&first[4], "3 days ago", ":");
+    assert_eq!(cells(&mut ui, "web-frontend")[2..4], ["0", "No keys"]);
+    let old = cells(&mut ui, "old-importer");
+    assert_eq!(old[1..3], ["Off", "1"]);
+    cell(&old[3], "611 days, off", "Made ");
+    // Google does not name this one at all.
+    let unnamed = cells(&mut ui, "100000-compute");
+    cell(&unnamed[4], "Not known", "does not name it");
+}
+
+#[gpui_kit::test]
+fn many_service_accounts_are_all_read(cx: &mut TestAppContext) {
+    let mut ui = service(fakecloud::iam::MANY, FakeCloud::start(), cx);
+    assert_eq!(says(&mut ui, "accounts-count"), "120 service accounts, no keys");
+}
+
+#[gpui_kit::test]
+fn only_keys_that_people_made_count_and_the_panel_says_so(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    assert_eq!(cells(&mut ui, "ci-deployer")[2], "2");
+    let lines = account(&mut ui, "ci-deployer");
+    assert!(!lines.iter().any(|l| l.contains("0d3a7755e1")), "{lines:#?}");
+    assert!(line(&lines, "Google's own keys").contains("Not shown"));
+    let lines = account(&mut ui, "web-frontend");
+    assert!(line(&lines, "Keys that people made").contains("None"));
+    assert!(has(&lines, "Google's own keys: Not shown"));
+}
+
+#[gpui_kit::test]
+fn keys_that_can_not_be_read_are_not_known_and_their_accounts_are_named(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    for name in ["ci-deployer", "backup-sync"] {
+        fake.fault(Fault::new(
+            &format!("{name}%40{PROD}.iam.gserviceaccount.com{KEYS_OF}"),
+            FaultKind::Forbidden,
+        ));
+        fake.fault(Fault::new(
+            &format!("{name}@{PROD}.iam.gserviceaccount.com{KEYS_OF}"),
+            FaultKind::Forbidden,
+        ));
+    }
+    let mut ui = service(PROD, fake, cx);
+    let bar = says(&mut ui, "keys-missing");
+    assert!(
+        bar.contains("The keys of 2 service accounts could not be read"),
+        "{bar}"
+    );
+    assert!(
+        bar.contains(&email("ci-deployer")) && bar.contains(&email("backup-sync")),
+        "{bar}"
+    );
+    assert!(bar.contains("iam.serviceAccountKeys.list"), "{bar}");
+    assert_eq!(says(&mut ui, "accounts-count"), "8 service accounts, at least 4 keys");
+    assert!(says(&mut ui, "look-exposed").contains("at least 0"));
+    // An exposed key would show here.
+    let state = cells(&mut ui, "ci-deployer").swap_remove(1);
+    cell(&state, "On, keys not known", "iam.serviceAccountKeys.list");
+    for unread in &cells(&mut ui, "ci-deployer")[2..4] {
+        cell(unread, "Not known", "iam.serviceAccountKeys.list");
+    }
+    let lines = account(&mut ui, "ci-deployer");
+    let keys = line(&lines, "Keys that people made");
+    assert!(
+        keys.contains("Not known") && keys.contains("iam.serviceAccountKeys.list"),
+        "{keys}"
+    );
+    // A filter that finds nothing does not say that there is nothing.
+    ui.press("escape");
+    search(&mut ui, "");
+    ui.click("look-exposed");
+    assert!(says(&mut ui, "explanation").contains("could not be read"));
+    ui.fake.clear_faults();
+    ui.click("keys-again");
+    ui.until("the keys", |w, _| w.try_find("keys-missing").is_none());
+    read(&mut ui);
+    assert_eq!(says(&mut ui, "accounts-count"), "1 of 8 service accounts");
+}
+
+#[gpui_kit::test]
+fn a_project_without_service_accounts_says_so(cx: &mut TestAppContext) {
+    let mut ui = service(EMPTY, FakeCloud::start(), cx);
+    assert!(ui.shows("This project has no service accounts"));
+}
+
+#[gpui_kit::test]
+fn service_accounts_that_can_not_be_read_show_the_error(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/serviceAccounts?", FaultKind::Forbidden));
+    let mut ui = accounts(EMPTY, fake, cx);
+    ui.until("the error", |w, _| w.try_find("accounts-error").is_some());
+    assert!(ui.shows("iam.serviceAccounts.list"));
+    assert!(!ui.shows("no service accounts"));
+    ui.fake.clear_faults();
+    ui.click_label("Try again");
+    ui.until_text("This project has no service accounts");
+}
+
+#[gpui_kit::test]
+fn each_key_says_its_age_its_end_its_state_and_its_last_use(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let lines = account(&mut ui, "report-builder");
+    assert!(
+        has(&lines, "Number: 4f6d21c8a90e4b37951c3eaf07d8b264c5190ad2"),
+        "{lines:#?}"
+    );
+    assert!(line(&lines, "Made").contains("45 days ago"), "{lines:#?}");
+    let end = line(&lines, "Ends");
+    assert!(end.contains("In 4") && end.contains("days"), "{end}");
+    let states: Vec<_> = lines.iter().filter(|l| l.starts_with("State")).collect();
+    assert_eq!(states, ["State: On"; 2], "the account and its key");
+    let used = lines.iter().filter(|l| l.starts_with("Last used: 3 days ago"));
+    assert_eq!(used.count(), 2);
+    let lines = account(&mut ui, "legacy-export");
+    assert_eq!(line(&lines, "Ends"), "Ends: Never");
+}
+
+#[gpui_kit::test]
+fn a_key_that_got_out_is_marked_with_googles_reason(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let state = cells(&mut ui, "ci-deployer").swap_remove(1);
+    cell(&state, "On, with an exposed key", "Found in public. ");
+    let lines = account(&mut ui, "ci-deployer");
+    let found = line(&lines, "Google's warning");
+    assert!(found.contains("Found in public"), "{found}");
+    assert!(
+        found.contains("The key was found in a public code repository"),
+        "{found}"
+    );
+}
+
+#[gpui_kit::test]
+fn no_recorded_use_stands_with_its_limits(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    assert_eq!(cells(&mut ui, "legacy-export")[4], "No recorded use");
+    let below = says(&mut ui, "accounts-left-out");
+    assert!(below.contains("“No recorded use”"), "{below}");
+    let lines = account(&mut ui, "legacy-export");
+    for used in lines.iter().filter(|l| l.starts_with("Last used")) {
+        assert!(used.contains("No recorded use"), "{used}");
+        // From when to when Google looked, and what it does not see.
+        assert!(used.contains("between ") && used.contains("Cloud Storage"), "{used}");
+    }
+    assert!(!ui.shows("ever used"));
+}
+
+#[gpui_kit::test]
+fn a_key_that_is_off_is_not_told(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let lines = account(&mut ui, "link-signer");
+    let used: Vec<_> = lines.iter().filter(|l| l.starts_with("Last used")).collect();
+    assert!(
+        used[1].contains("Not told") && used[1].contains("switched off"),
+        "{used:?}"
+    );
+    let states: Vec<_> = lines.iter().filter(|l| l.starts_with("State")).collect();
+    assert!(
+        states[1].contains("Off") && states[1].contains("Somebody switched it off"),
+        "{states:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn last_use_that_is_switched_off_is_not_known_and_says_how_to_switch_it_on(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("policyanalyzer.googleapis.com", FaultKind::SwitchedOff));
+    let mut ui = service(PROD, fake, cx);
+    let bar = says(&mut ui, "use-missing");
+    assert!(bar.contains("The Policy Analyzer API is switched off"), "{bar}");
+    assert!(bar.contains("policyanalyzer.googleapis.com has to be enabled"), "{bar}");
+    assert!(ui.shows("Enable in the console"));
+    // Once for both.
+    assert!(ui.find("account-use-missing").is_none());
+    let row = cells(&mut ui, "ci-deployer");
+    assert_eq!(row[2], "2");
+    cell(&row[3], "412 days", "Made ");
+    cell(&row[4], "Not known", "policyanalyzer.googleapis.com");
+    let lines = account(&mut ui, "ci-deployer");
+    for used in lines.iter().filter(|l| l.starts_with("Last used")) {
+        assert!(used.contains("Not known") && used.contains("switched off"), "{used}");
+    }
+}
+
+#[gpui_kit::test]
+fn last_use_that_is_refused_names_each_permission(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(KEY_USE, FaultKind::Forbidden));
+    fake.fault(Fault::new(ACCOUNT_USE, FaultKind::Forbidden));
+    let mut ui = service(PROD, fake, cx);
+    let keys = says(&mut ui, "use-missing");
+    let own = says(&mut ui, "account-use-missing");
+    assert!(
+        keys.contains("policyanalyzer.serviceAccountKeyLastAuthenticationActivities.query"),
+        "{keys}"
+    );
+    assert!(
+        own.contains("policyanalyzer.serviceAccountLastAuthenticationActivities.query"),
+        "{own}"
+    );
+    ui.fake.clear_faults();
+    ui.click("use-again");
+    ui.until("the use", |w, _| w.try_find("use-missing").is_none());
+    read(&mut ui);
+    let known = cells(&mut ui, "report-builder").swap_remove(4);
+    cell(&known, "3 days ago", ":");
+}
+
+#[gpui_kit::test]
+fn the_filters_find_keys_that_are_worth_a_look(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let found = |ui: &mut Ui, id: &str| {
+        ui.click(id);
+        rows(ui)
+    };
+    assert_eq!(says(&mut ui, "look-exposed"), "Exposed keys: 1");
+    assert_eq!(found(&mut ui, "look-exposed"), [email("ci-deployer")]);
+    // The two that are older but off are left out.
+    assert_eq!(says(&mut ui, "look-old"), "Keys older than 90 days: 2");
+    let mut old = found(&mut ui, "look-old");
+    old.sort();
+    assert_eq!(old, [email("ci-deployer"), email("legacy-export")]);
+    assert_eq!(says(&mut ui, "look-unused"), "Keys without recorded use: 1");
+    assert_eq!(found(&mut ui, "look-unused"), [email("legacy-export")]);
+    assert_eq!(says(&mut ui, "accounts-count"), "1 of 8 service accounts");
+    // Escape gives everything back.
+    ui.press("escape");
+    assert_eq!(rows(&mut ui).len(), 8);
+}
+
+#[gpui_kit::test]
+fn keys_whose_use_is_not_known_are_not_called_unused(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(KEY_USE, FaultKind::Empty));
+    let mut ui = service(PROD, fake, cx);
+    assert!(says(&mut ui, "look-unused").contains("at least 0"));
+    ui.click("look-unused");
+    assert!(rows(&mut ui).is_empty());
+    let why = says(&mut ui, "explanation");
+    assert!(ui.shows("No match in what was read"));
+    assert!(why.contains("The use of 5 keys is not known"), "{why}");
+    let bar = says(&mut ui, "look-unsure");
+    assert!(bar.contains("The use of 5 keys is not known"), "{bar}");
+}
+
+#[gpui_kit::test]
+fn the_panel_has_the_roles_of_the_account_and_who_can_act_as_it(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let lines = account(&mut ui, "ci-deployer");
+    assert!(has(&lines, "Role: roles/editor"), "{lines:#?}");
+    // From the account itself.
+    let team = line(&lines, "Group: release-team@northwind.example");
+    assert!(
+        team.contains("Service Account User") && team.contains("On this account"),
+        "{team}"
+    );
+    assert!(lines.iter().any(|l| l.contains("build-pool")), "{lines:#?}");
+    // From the project and from above it.
+    let jonas = line(&lines, "Person: jonas.petit@northwind.example");
+    assert!(
+        jonas.contains("Service Account User") && jonas.contains("This project"),
+        "{jonas}"
+    );
+    let lines = account(&mut ui, "backup-sync");
+    assert!(line(&lines, &format!("Person: {INTRUDER}")).contains("Service Account Token Creator"));
+}
+
+#[gpui_kit::test]
+fn who_can_act_as_an_account_that_can_not_be_read_is_said(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(
+        "iam.googleapis.com/v1/projects/northwind-prod-4481/serviceAccounts/backup-sync",
+        FaultKind::Forbidden,
+    ));
+    fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    let mut ui = service(PROD, fake, cx);
+    let lines = account(&mut ui, "backup-sync");
+    let own = line(&lines, "On this account");
+    assert!(
+        own.contains("Not known") && own.contains("iam.serviceAccounts.getIamPolicy"),
+        "{own}"
+    );
+    let above = line(&lines, "From above");
+    assert!(
+        above.contains("Not known") && above.contains("resourcemanager.organizations.getIamPolicy"),
+        "{above}"
+    );
+}
+
+/// Copies a line of the panel by keyboard, which also brings it into view.
+fn copied(ui: &mut Ui, lines: &[String], start: &str) -> String {
+    let at = lines.iter().position(|l| l.starts_with(start));
+    let at = at.unwrap_or_else(|| panic!("no line {start:?} in {lines:#?}"));
+    ui.press("tab");
+    while !ui.has_keyboard("facts") {
+        ui.press("tab");
+    }
+    for _ in lines {
+        ui.press("up");
+    }
+    for _ in 0..at {
+        ui.press("down");
+    }
+    ui.press("cmd-c");
+    clipboard(ui)
+}
+
+#[gpui_kit::test]
+fn commands_are_copied_and_never_run(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let lines = account(&mut ui, "legacy-export");
+    let key = line(&lines, "Number: ").trim_start_matches("Number: ");
+    let of = email("legacy-export");
+    assert_eq!(
+        copied(&mut ui, &lines, "Command to switch the key off"),
+        format!("gcloud iam service-accounts keys disable '{key}' --iam-account='{of}' --project='{PROD}'")
+    );
+    assert!(line(&lines, "Command to switch the key off").contains("stops working"));
+    assert_eq!(
+        copied(&mut ui, &lines, "Command to switch the account off"),
+        format!("gcloud iam service-accounts disable '{of}' --project='{PROD}'")
+    );
+    assert!(line(&lines, "Command to switch the account off").contains("stops working"));
+    let lines = account(&mut ui, "ci-deployer");
+    let away = copied(&mut ui, &lines, "Command to take the role away");
+    assert!(away.starts_with("gcloud projects remove-iam-policy-binding"), "{away}");
+    // Who was let in on the account itself is taken away there, not on the project.
+    let end = line(&lines, "Command to end this");
+    let on = format!(
+        "gcloud iam service-accounts remove-iam-policy-binding '{}' --project='{PROD}' --member='",
+        email("ci-deployer")
+    );
+    assert!(end.starts_with(&format!("Command to end this: {on}")), "{end}");
+    // What is off already has no such command.
+    let lines = account(&mut ui, "old-importer");
+    assert!(!lines.iter().any(|l| l.starts_with("Command to switch")), "{lines:#?}");
+    let asked = ui.fake.requests();
+    assert!(
+        !asked
+            .iter()
+            .any(|r| r.contains(":disable") || r.contains("setIamPolicy"))
+    );
+}
+
+#[gpui_kit::test]
+fn the_access_panel_has_the_command_that_takes_a_role_away(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let lines = opened(&mut ui, INTRUDER);
+    let command = line(&lines, "Command to take the role away");
+    let wanted = format!("--member='user:{INTRUDER}' --role='roles/owner' --condition=None");
+    assert!(command.contains(&wanted), "{command}");
 }

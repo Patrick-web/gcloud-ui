@@ -20,6 +20,8 @@ pub enum FaultKind {
     /// Wait this many milliseconds, then answer normally.
     Slow(u64),
     Forbidden,
+    /// The service was never enabled for the project.
+    SwitchedOff,
     Quota,
     Expired,
     Unavailable,

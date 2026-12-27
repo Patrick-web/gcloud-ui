@@ -1,0 +1,31 @@
+# Service accounts when Google does not tell everything.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!fault policyanalyzer switched_off
+!fault serviceAccounts/ci-deployer forbidden
+click label:"Service accounts"
+!until 20 id:accounts-count
+!gone 20 id:accounts-reading
+!gone 20 id:refreshing
+!photo iam/accounts-not-known
+click id:look-unused
+wait 400
+!photo iam/accounts-unused-not-known
+click id:look-unused
+click id:search-accounts
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 800
+!photo iam/account-panel-not-known
+!faults clear
+!fault serviceAccounts forbidden
+key escape
+key escape
+!photo iam/accounts-again

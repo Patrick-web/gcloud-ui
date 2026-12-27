@@ -1,0 +1,294 @@
+//! What every page of this tool has around its own list: the search, the list with a panel beside
+//! it, the keys that work on them, and the words below.
+
+use super::actions::*;
+use super::panel::{Panel, PanelEvent};
+use super::state::Memory;
+use crate::ui;
+use crate::ui::controls::{Tone, views};
+use crate::ui::listing::{Head, Listing, ListingEvent};
+use crate::ui::note::Note;
+use crate::ui::split::{Span, Split};
+use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::toolbar::Toolbar;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Context, Entity, Focusable, Role, SharedString, Subscription, TestSupportExt as _, Window, div,
+};
+use std::rc::Rc;
+
+/// The panel when it was never dragged, and the window that has room for it and the list. In the size
+/// of the text.
+const PANEL: f32 = 28.;
+const BOTH: f32 = 56.;
+
+/// The pages of the tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Place {
+    #[default]
+    Access,
+    Accounts,
+}
+
+impl Place {
+    const ALL: [(Self, &'static str); 2] = [(Self::Access, "Access"), (Self::Accounts, "Service accounts")];
+}
+
+/// Shows another page.
+pub type Go = Rc<dyn Fn(Place, &mut Window, &mut App)>;
+
+pub fn places(shown: Place, go: &Go) -> impl IntoElement + use<> {
+    let go = go.clone();
+    views("iam-pages", Place::ALL, shown, move |place, window, cx| {
+        go(*place, window, cx)
+    })
+}
+
+pub struct Desk {
+    project: String,
+    pub search: Entity<InputState>,
+    pub listing: Entity<Listing>,
+    pub panel: Entity<Panel>,
+    split: Split,
+}
+
+impl Desk {
+    pub fn new<P: Page>(
+        project: &str,
+        find: &'static str,
+        name: &'static str,
+        heads: Vec<Head>,
+        window: &mut Window,
+        cx: &mut Context<P>,
+    ) -> (Self, Vec<Subscription>) {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(find));
+        let listing = cx.new(|cx| Listing::new(name, heads, window, cx));
+        let panel = cx.new(Panel::new);
+        let kept = project.to_string();
+        let split =
+            Split::right("iam-panes", cx).keep(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size)));
+        let subscriptions = vec![
+            cx.subscribe(&listing, on_listing::<P>),
+            cx.subscribe_in(
+                &panel,
+                window,
+                |page: &mut P, _, event: &PanelEvent, window, cx| match event {
+                    PanelEvent::Step(by) => step(page, *by, cx),
+                    PanelEvent::Close => close(page, window, cx),
+                },
+            ),
+            cx.subscribe(&search, |page: &mut P, _, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    page.arrange(cx);
+                }
+            }),
+        ];
+        let desk = Self {
+            project: project.into(),
+            search,
+            listing,
+            panel,
+            split,
+        };
+        (desk, subscriptions)
+    }
+
+    pub fn query(&self, cx: &App) -> String {
+        self.search.read(cx).value().trim().to_string()
+    }
+
+    pub fn selected(&self, cx: &App) -> Option<String> {
+        self.listing.read(cx).selected(cx)
+    }
+}
+
+/// One page: a list with a panel beside it. The keyboard starts in its search.
+pub trait Page: Render + Focusable {
+    fn desk(&self) -> &Desk;
+    fn desk_mut(&mut self) -> &mut Desk;
+
+    /// Lists again what the search and the filter ask for.
+    fn arrange(&mut self, cx: &mut Context<Self>);
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement;
+
+    /// Shows this row in the panel.
+    fn open(&mut self, row: &str, cx: &mut Context<Self>);
+    fn is_open(&self) -> bool;
+    /// Forgets what the panel shows.
+    fn shut(&mut self);
+
+    /// Does what was chosen from the menu of a row.
+    fn act(&mut self, row: &str, act: &str, cx: &mut Context<Self>);
+    fn copy_selected(&self, cx: &mut Context<Self>);
+    fn export(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+
+    /// Lets go of the filter. False when there was none.
+    fn widen(&mut self, cx: &mut Context<Self>) -> bool;
+    /// Stops what is still loading. False when nothing was.
+    fn cancel(&mut self, cx: &mut Context<Self>) -> bool;
+}
+
+fn on_listing<P: Page>(page: &mut P, _: Entity<Listing>, event: &ListingEvent, cx: &mut Context<P>) {
+    match event {
+        ListingEvent::Act { row, act } => page.act(row, act, cx),
+        ListingEvent::Open { row } => page.open(row, cx),
+        // The panel follows the keyboard and the pointer.
+        ListingEvent::Moved { .. } if page.is_open() => open_selected(page, cx),
+        _ => {}
+    }
+}
+
+fn open_selected<P: Page>(page: &mut P, cx: &mut Context<P>) {
+    if let Some(row) = page.desk().selected(cx) {
+        page.open(&row, cx);
+    }
+}
+
+fn step<P: Page>(page: &mut P, by: isize, cx: &mut Context<P>) {
+    page.desk().listing.update(cx, |l, cx| l.step(by, cx));
+}
+
+fn close<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
+    page.shut();
+    // Who is writing a search goes on with it.
+    if !page.focus_handle(cx).is_focused(window) {
+        page.desk().listing.focus_handle(cx).focus(window, cx);
+    }
+    cx.notify();
+}
+
+/// First the panel, then the search, then the filter, then what is running.
+fn stop<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
+    if page.is_open() {
+        close(page, window, cx);
+    } else if !page.desk().query(cx).is_empty() {
+        page.desk().search.update(cx, |s, cx| s.set_value("", window, cx));
+        page.arrange(cx);
+        page.focus_handle(cx).focus(window, cx);
+    } else if !page.widen(cx) && !page.cancel(cx) {
+        cx.propagate();
+    }
+}
+
+fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> AnyElement {
+    if !page.is_open() {
+        return page.render_list(window, cx);
+    }
+    let panel = page.desk().panel.clone();
+    // Without room for both the panel covers the list.
+    if window.viewport_size().width / window.rem_size() < BOTH {
+        // Keys go nowhere from something that is not on screen.
+        if page.desk().listing.focus_handle(cx).is_focused(window) {
+            let panel = panel.clone();
+            window.defer(cx, move |window, cx| panel.focus_handle(cx).focus(window, cx));
+        }
+        return panel.into_any_element();
+    }
+    let list = page.render_list(window, cx);
+    let span = Span {
+        first: Memory::read(&page.desk().project, cx).panel.unwrap_or(PANEL),
+        range: 20.0..80.,
+        share: 0.5,
+        rest: 7.,
+    };
+    page.desk_mut().split.show(span, panel, list, window, cx)
+}
+
+/// The whole page, with the keys that work in it.
+pub fn frame<P: Page>(
+    page: &mut P,
+    id: &'static str,
+    name: &'static str,
+    bar: Toolbar,
+    window: &mut Window,
+    cx: &mut Context<P>,
+) -> impl IntoElement + use<P> {
+    let list = panes(page, window, cx);
+    v_flex()
+        .id(id)
+        .key_context("Iam")
+        .test_support()
+        .role(Role::Region)
+        .aria_label(name)
+        .size_full()
+        .on_action(cx.listener(|page, _: &CursorUp, _, cx| step(page, -1, cx)))
+        .on_action(cx.listener(|page, _: &CursorDown, _, cx| step(page, 1, cx)))
+        .on_action(cx.listener(|page, _: &RowAbove, _, cx| step(page, -1, cx)))
+        .on_action(cx.listener(|page, _: &RowBelow, _, cx| step(page, 1, cx)))
+        .on_action(cx.listener(|page, _: &OpenCursor, _, cx| open_selected(page, cx)))
+        .on_action(cx.listener(|page, _: &ShowPanel, window, cx| match page.is_open() {
+            true => close(page, window, cx),
+            false => open_selected(page, cx),
+        }))
+        .on_action(cx.listener(|page, _: &Find, window, cx| page.focus_handle(cx).focus(window, cx)))
+        .on_action(cx.listener(|page, _: &CopyAddress, _, cx| page.copy_selected(cx)))
+        .on_action(cx.listener(|page, _: &Export, window, cx| page.export(window, cx)))
+        .on_action(cx.listener(|page, _: &Stop, window, cx| stop(page, window, cx)))
+        .child(bar)
+        .child(div().flex_1().min_h_0().child(list))
+}
+
+/// Said below a list, always: one that looks whole but is not would mislead.
+pub fn left_out(id: &'static str, text: &'static str, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id(id)
+        .test_support()
+        .role(Role::Note)
+        .aria_label(text)
+        .flex_none()
+        .px(space::MD)
+        .py(space::SM)
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .text_body()
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+/// The title of a list with nothing in it. What was not read could match, or be all there is.
+pub fn no_match(title: &'static str, open: bool) -> &'static str {
+    match open {
+        true => "No match in what was read",
+        false => title,
+    }
+}
+
+/// How much the list has.
+pub fn tally(id: &'static str, words: String, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id(id)
+        .test_support()
+        .role(Role::Status)
+        .aria_label(words.clone())
+        .text_body()
+        .text_color(cx.theme().muted_foreground)
+        .child(words)
+}
+
+/// A bar for something that could not be read, with a button that asks again. `more` helps as well.
+pub fn missing(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    (button, again): (&'static str, &ui::Handler),
+    more: Option<Button>,
+) -> Note {
+    let again = Button::new(button)
+        .small()
+        .outline()
+        .icon(IconName::RotateCw)
+        .label("Try again")
+        .on_click(ui::on_click(again));
+    Note::new(id, Tone::Warning, text)
+        .role(Role::Status)
+        .strip()
+        .button(h_flex().gap(space::SM).children(more).child(again))
+}
+
+/// Something to know about the list that is no problem of its own.
+pub fn strip(id: &'static str, tone: Tone, text: impl Into<SharedString>) -> Note {
+    Note::new(id, tone, text).role(Role::Status).strip()
+}

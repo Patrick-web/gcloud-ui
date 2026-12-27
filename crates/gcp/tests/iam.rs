@@ -1,6 +1,7 @@
 //! The IAM client against the stand-in.
 
 use cloud_core::ErrorKind;
+use cloud_core::iam::service::LastUse;
 use cloud_core::iam::{Level, LevelKind};
 use cloud_gcp::*;
 use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD};
@@ -131,4 +132,78 @@ fn projects_come_with_their_number() {
     let s = setup();
     let all = s.cloud.runtime.block_on(s.cloud.projects.list()).unwrap();
     assert_eq!(all.iter().find(|p| p.id == PROD).unwrap().number, "100000");
+}
+
+#[test]
+fn every_page_of_the_service_accounts_is_read() {
+    let s = setup();
+    let all = s.cloud.runtime.block_on(s.cloud.iam.accounts(PROD)).unwrap();
+    assert_eq!(all.len(), 8, "the stand-in gives 5 at a time");
+    let off: Vec<_> = all.iter().filter(|a| a.disabled).map(|a| a.email.as_str()).collect();
+    assert_eq!(off, ["old-importer@northwind-prod-4481.iam.gserviceaccount.com"]);
+    assert!(
+        s.cloud
+            .runtime
+            .block_on(s.cloud.iam.accounts(EMPTY))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn keys_come_without_googles_own_and_a_refusal_stays_with_its_account() {
+    let s = setup();
+    let of = |name: &str| format!("{name}@{PROD}.iam.gserviceaccount.com");
+    let emails = ["ci-deployer", "web-frontend", "backup-sync"].map(of);
+    s.fake.fault(Fault::new("backup-sync", FaultKind::Forbidden));
+    let keys = s.cloud.runtime.block_on(s.cloud.iam.keys(PROD, &emails)).unwrap();
+    assert_eq!(keys.len(), 3);
+    let deployer = keys[&emails[0]].as_ref().unwrap();
+    assert_eq!(deployer.len(), 2);
+    assert!(deployer.iter().all(|k| k.key_type == "USER_MANAGED"));
+    assert!(deployer.iter().any(|k| k.alarm().is_some()));
+    assert_eq!(keys[&emails[1]].as_ref().unwrap().len(), 0);
+    assert_eq!(
+        keys[&emails[2]].as_ref().unwrap_err().kind,
+        ErrorKind::PermissionDenied {
+            permission: Some("iam.serviceAccountKeys.list".into()),
+            resource: Some(format!("projects/{PROD}")),
+        }
+    );
+}
+
+#[test]
+fn last_use_is_found_by_key_and_by_account() {
+    let s = setup();
+    let (cloud, block) = (&s.cloud.iam, |e: &str| format!("{e}@{PROD}.iam.gserviceaccount.com"));
+    let emails = ["ci-deployer", "legacy-export", "old-importer"].map(block);
+    let keys = s.cloud.runtime.block_on(cloud.keys(PROD, &emails)).unwrap();
+    let uses = s.cloud.runtime.block_on(cloud.key_uses(PROD)).unwrap();
+    let of = |i: usize| uses.key(&keys[&emails[i]].as_ref().unwrap()[0]);
+    assert!(matches!(of(0), LastUse::At(_)));
+    assert!(matches!(of(1), LastUse::NoRecord(p) if !p.start_time.is_empty()));
+    assert_eq!(of(2), LastUse::NotTold);
+    let accounts = s.cloud.runtime.block_on(cloud.accounts(PROD)).unwrap();
+    let uses = s.cloud.runtime.block_on(cloud.account_uses(PROD)).unwrap();
+    let missing = accounts.iter().filter(|a| uses.account(a) == LastUse::Missing);
+    assert_eq!(missing.count(), 1, "the one that Google does not name");
+}
+
+#[test]
+fn who_can_act_as_an_account_is_asked_in_version_three() {
+    let s = setup();
+    let email = format!("backup-sync@{PROD}.iam.gserviceaccount.com");
+    let policy = s
+        .cloud
+        .runtime
+        .block_on(s.cloud.iam.account_policy(PROD, &email))
+        .unwrap();
+    assert_eq!(policy.bindings[0].role, "roles/iam.serviceAccountTokenCreator");
+    let asked = s.fake.requests();
+    assert!(
+        asked
+            .iter()
+            .any(|r| r.contains(":getIamPolicy?options.requestedPolicyVersion=3")),
+        "{asked:?}"
+    );
 }

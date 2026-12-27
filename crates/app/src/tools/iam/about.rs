@@ -6,7 +6,7 @@ use crate::ui::controls::Tone;
 use crate::ui::fact_list::{FactGroup, FactLine};
 use cloud_core::format::{date_time, day};
 use cloud_core::iam::access::{Grant, Look, alarming, title};
-use cloud_core::iam::{Condition, Kind, Term};
+use cloud_core::iam::{Condition, Kind, Term, command};
 use gpui_kit::assets::IconName;
 
 /// What the panel is about.
@@ -37,7 +37,7 @@ pub fn tell(about: &About, grants: &[Grant], gap: Option<&str>, eye: Eye) -> Opt
     }
 }
 
-fn line(name: &str, value: impl Into<String>) -> FactLine {
+pub fn line(name: &str, value: impl Into<String>) -> FactLine {
     FactLine {
         name: name.into(),
         value: value.into(),
@@ -63,17 +63,40 @@ fn account(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
         groups.push(("To check".into(), checks));
     }
     for g in gs {
-        let mut lines = vec![line("Role", g.role.clone())];
-        lines.extend(purpose(&g.role, &eye));
-        lines.push(line("Given on", g.level.label()));
-        lines.extend(g.condition.iter().flat_map(|c| condition(c, &eye)));
-        groups.push((title(&g.role, eye.roles), lines));
+        groups.push(given(g, &eye));
     }
     Some(Told {
         title: member.name.clone(),
         icon: icon(member.kind),
         groups,
     })
+}
+
+/// One role of an account: what it is for, where it was given, and how to take it away.
+pub fn given(g: &Grant, eye: &Eye) -> FactGroup {
+    let mut lines = vec![line("Role", g.role.clone())];
+    lines.extend(purpose(&g.role, eye));
+    lines.push(line("Given on", g.level.label()));
+    lines.extend(g.condition.iter().flat_map(|c| condition(c, eye)));
+    let stops = "Whoever has the role only from here loses what it allows.";
+    lines.push(command("Command to take the role away", command::role_away(g), stops));
+    (title(&g.role, eye.roles), lines)
+}
+
+/// A command to copy. This app never runs one.
+pub fn command(name: &str, text: Option<String>, stops: &str) -> FactLine {
+    match text {
+        Some(text) => FactLine {
+            note: Some(format!("{stops} This app does not run it.")),
+            code: true,
+            ..line(name, text)
+        },
+        None => FactLine {
+            note: Some("One of the names has characters that can't go safely into a command.".into()),
+            tone: Some(Tone::Warning),
+            ..line(name, "Not offered")
+        },
+    }
 }
 
 /// Who is behind an account that stands for many.
