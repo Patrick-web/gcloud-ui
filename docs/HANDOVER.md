@@ -30,9 +30,9 @@ The fixes were made after those reviews. Tests and breaks cover them, and all ne
 
 ## What to build next
 
-First the independent reviews of the five new parts, by a fresh agent that did not build them. `docs/PROGRESS.md` says which part belongs to which tool.
+IAM, by the approved plan in `docs/tools/iam-plan.md`. After IAM: the independent reviews of the newest parts, by a fresh agent that did not build them; the user postponed them. `docs/PROGRESS.md` says which part belongs to which tool.
 
-Stages 0 and 1 of the brief are done. After the reviews, the next tool is the first one of stage 2 in `docs/BRIEF.md`, with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
+Stages 0 and 1 of the brief are done. The next tool is IAM, then Logging (the user's decision; stage 2 in `docs/BRIEF.md`), with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
 
 ## Known small problems
 

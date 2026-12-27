@@ -120,16 +120,16 @@ What usually marks an app as half done, and is not acceptable here: a button tha
 2. **Cloud Storage:** browse, search by prefix, preview, upload and download with progress, copy, move, delete, metadata editing, signed links, versions, bucket settings.
 
 **Stage 2: match the earlier app, then pass it.**
-3. **Logging:** query builder and raw query kept in step, a volume histogram, live tail, structured entry detail, filter from any field, jump to a trace, saved queries.
-4. **Cloud Run:** services and jobs, revisions and traffic split, configuration compared between revisions, health, straight into that service's logs.
-5. **Secret Manager:** secrets, versions, reveal, add, disable, destroy, who can access.
-6. **Artifact Registry:** repositories, packages, versions, tags, size, copy the pull command.
+3. **IAM:** who has what and why, service accounts, keys by age. Read-only. First, by the user's decision of 27 December 2026.
+4. **Logging:** query builder and raw query kept in step, a volume histogram, live tail, structured entry detail, filter from any field, jump to a trace, saved queries.
+5. **Cloud Run:** services and jobs, revisions and traffic split, configuration compared between revisions, health, straight into that service's logs.
+6. **Secret Manager:** secrets, versions, reveal, add, disable, destroy, who can access.
+7. **Artifact Registry:** repositories, packages, versions, tags, size, copy the pull command.
 
 **Stage 3: the rest of the daily set.**
-7. **Pub/Sub:** topics, subscriptions, backlog, peek at messages without acknowledging, publish, replay dead letters.
-8. **Cloud Scheduler and Cloud Tasks:** next and last runs with outcome, schedule in plain words, run now, pause, queue contents.
-9. **BigQuery:** datasets, tables, editor with cost estimate before running, results, job history. Reuse the Spanner grid and editor.
-10. **IAM:** who has what and why, service accounts, keys by age. Read-only.
+8. **Pub/Sub:** topics, subscriptions, backlog, peek at messages without acknowledging, publish, replay dead letters.
+9. **Cloud Scheduler and Cloud Tasks:** next and last runs with outcome, schedule in plain words, run now, pause, queue contents.
+10. **BigQuery:** datasets, tables, editor with cost estimate before running, results, job history. Reuse the Spanner grid and editor.
 
 These lists are a starting point for step 1, not the answer to it. Add what the jobs need, and drop what they don't with a written reason.
 
