@@ -228,6 +228,7 @@ fn the_log_is_read_to_the_end_also_over_answers_without_entries() {
         back,
         about: None,
         text: text.into(),
+        of: None,
     };
     let week = searched(&s, Level::project(PROD), &ask(Back::Week, ""));
     assert_eq!(week.changes.len(), 8);
@@ -238,6 +239,14 @@ fn the_log_is_read_to_the_end_also_over_answers_without_entries() {
     assert!(s.fake.requests().iter().any(empty), "an answer that only says to go on");
     let fox = searched(&s, Level::project(PROD), &ask(Back::Week, INTRUDER));
     assert_eq!(fox.changes.len(), 6, "what was done by this account, and to it");
+    // The page of one account asks for that account, and can search in what it finds.
+    let of = |text: &str| Ask {
+        of: Some(INTRUDER.into()),
+        ..ask(Back::Week, text)
+    };
+    assert_eq!(searched(&s, Level::project(PROD), &of("")).changes, fox.changes);
+    let some = searched(&s, Level::project(PROD), &of("backup-sync")).changes.len();
+    assert!(some > 0 && some < 6, "{some}");
 }
 
 #[test]

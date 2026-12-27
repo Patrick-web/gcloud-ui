@@ -3,7 +3,7 @@
 use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
-use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, strip, tally};
+use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, strip, tally, visit};
 use super::state::{COPY, Group, Memory, Wanted, behind, counted, key, need, rows, total, unsure};
 use crate::load::{self, Load};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
@@ -15,6 +15,7 @@ use cloud_core::Remote;
 use cloud_core::format::{at_time, plural};
 use cloud_core::iam::access::{Count, Grant, Look};
 use cloud_core::iam::file;
+use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
@@ -233,6 +234,17 @@ impl Access {
         });
         let unsure = self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye()));
         let open = unsure.clone().map(|text| strip("look-unsure", Tone::Warning, text));
+        let typed = self.typed(cx).map(|raw| {
+            let text =
+                "No role here names this account itself. Its page has its roles in every project that you can open.";
+            let open = Button::new("open-typed")
+                .small()
+                .outline()
+                .label("Open its page")
+                .tooltip_with_action("Open its page", &OpenPage, Some("Iam"))
+                .on_click(cx.listener(move |this, _, window, cx| visit(this, raw.clone(), window, cx)));
+            strip("typed-account", Tone::Quiet, text).button(open)
+        });
         let body = match self.desk.listing.read(cx).len(cx) {
             0 => {
                 let (title, hint) = match (self.desk.query(cx).is_empty(), self.look) {
@@ -262,6 +274,7 @@ impl Access {
             .children(reading)
             .child(self.render_looks(cx))
             .children(open)
+            .children(typed)
             .child(div().flex_1().min_h_0().child(body))
             .child(left_out("left-out", LEFT_OUT, cx))
             .into_any_element()
@@ -328,6 +341,21 @@ impl Page for Access {
         &mut self.desk
     }
 
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn whose(&self, row: &str, cx: &App) -> Option<String> {
+        let g = self.at(row, cx).filter(|_| self.group != Group::Role)?;
+        Who::new(&g.member).map(|w| w.member.raw)
+    }
+
+    fn typed(&self, cx: &App) -> Option<String> {
+        let who = Who::typed(&self.desk.query(cx))?;
+        let grants = &self.catalog.read(cx).grants;
+        (!grants.iter().any(|g| who.is(&g.member.raw))).then_some(who.member.raw)
+    }
+
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let wanted = Wanted {
             query: &self.desk.query(cx),
@@ -370,6 +398,11 @@ impl Page for Access {
 
     fn shut(&mut self) {
         self.about = None;
+    }
+
+    /// A role leads to the accounts that have it.
+    fn follow(&mut self, raw: &str, window: &mut Window, cx: &mut Context<Self>) {
+        visit(self, raw.to_string(), window, cx);
     }
 
     fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {

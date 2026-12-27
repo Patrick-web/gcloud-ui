@@ -8,13 +8,14 @@
 2. Done: the Access page, with filters, panel, copying and CSV (I001 to I036).
 3. Done: the page Service accounts (`accounts.rs`, `keys.rs`, `roster.rs`, `dossier.rs`), with keys, last use, who can act as an account, and commands to copy (I037 to I053). What every page shares moved to `frame.rs`.
 4. Done: the page Changes (I054 to I067). `timeline.rs` searches the log of the project, its folders and the organisation, each on its own, and only shows what is certain; `entry.rs` puts a change in words; `changes.rs` is the page. The stand-in reads the filter of a log request for real (`fakecloud/src/iam/filter.rs`).
-5. Next: one account across all projects (I068 to I075). Then 6 (roles, palette, shortcuts, I076 to I086) and 7 (review by a fresh agent).
+5. Done: the page of one account (I068 to I075). `survey.rs` reads the roles of every project, six at a time, and each folder and organisation once; `found.rs` finds the account in them; `reach.rs`, `credentials.rs` and `changes.rs` are the parts Roles, Keys and Changes; `one.rs` holds them together.
+6. Next: roles explained, palette, shortcuts and finish (I076 to I086). Then 7 (review by a fresh agent).
 
 **IAM, where it goes on (27 December):**
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Next: part 5,** one account across all projects, see above.
+- **Next: part 6,** roles, palette, shortcuts and finish, see above.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -53,7 +54,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | parts 1 to 4 of 7 done; one account across projects, and roles are open |
+| iam | parts 1 to 5 of 7 done; roles, palette and shortcuts are open |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -159,6 +160,11 @@
 97. Changes shows only what is certain: when one log was read further back than another, the older lines wait until the other has caught up. The bar above says how far the search has come.
 98. A change to access by several lines is one line for each role that somebody got or lost, but the number above the list counts changes, not lines.
 99. The way from a change to its key is only offered when the account belongs to the project on screen.
+100. The page of an account searches changes only in the log of the open project and of what is above it, not in the logs of all other projects: Google allows few log requests a minute. The page says so.
+101. What was read in all projects serves the page of every account until you refresh. After a refresh on another page it is read anew.
+102. An address that was typed is called "Person or group" as long as no role names it: nothing in an address tells which of the two it is.
+103. An expired login stops the reading of all projects, instead of asking each of them in vain.
+104. Projects that could not be read stand in the list as lines with "Not known", after the roles of the account itself and before access that it has through everybody or its domain.
 
 ## Open problems
 

@@ -3,6 +3,7 @@
 use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
 use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
+use super::one::Parts;
 use super::timeline::Timeline;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
 use crate::ui::listing::heads;
@@ -11,6 +12,7 @@ use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::format::at_time;
 use cloud_core::iam::log::{About, Back};
+use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
@@ -23,11 +25,16 @@ const FIND: &str = "Find an account, an address or a role";
 const LEFT_OUT: &str =
     "Not in this list: who only read something, and who joined or left a group. Google keeps this log for 400 days.";
 
+/// The same on the page of one account.
+const LEFT_OUT_ONE: &str = "Only the logs of the open project and of what is above it are searched, not those of other projects. Not in this list: who only read something, and who joined or left a group.";
+
 pub struct Changes {
     project: String,
     catalog: Entity<Catalog>,
     pub timeline: Entity<Timeline>,
     go: Go,
+    /// On the page of one account.
+    parts: Option<Parts>,
     desk: Desk,
     /// The change that the panel shows, while it is open.
     about: Option<String>,
@@ -35,11 +42,19 @@ pub struct Changes {
 }
 
 impl Changes {
-    pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// `of` is for the page of one account: only what names it, with the other parts of that page.
+    pub fn new(
+        project: String,
+        catalog: Entity<Catalog>,
+        (go, of): (Go, Option<(Who, Parts)>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut columns = heads(&["When", "Who", "What", "On what", "From"]);
         columns[2].main = true;
         let (desk, mut subscriptions) = Desk::new(&project, FIND, "Changes", columns, window, cx);
-        let timeline = cx.new(|cx| Timeline::new(project.clone(), catalog.clone(), cx));
+        let account = of.as_ref().map(|(who, _)| who.address().to_string());
+        let timeline = cx.new(|cx| Timeline::new(project.clone(), account, catalog.clone(), cx));
         // It hears of the catalog itself, and tells of it.
         subscriptions.push(cx.observe(&timeline, |this: &mut Self, _, cx| this.list(cx)));
         Self {
@@ -47,6 +62,7 @@ impl Changes {
             catalog,
             timeline,
             go,
+            parts: of.map(|(_, parts)| parts),
             desk,
             about: None,
             _subscriptions: subscriptions,
@@ -164,7 +180,10 @@ impl Changes {
             .children(reading)
             .child(div().flex_1().min_h_0().child(body))
             .children(more)
-            .child(left_out("changes-left-out", LEFT_OUT, cx))
+            .child(match self.parts {
+                Some(_) => left_out("changes-left-out", LEFT_OUT_ONE, cx),
+                None => left_out("changes-left-out", LEFT_OUT, cx),
+            })
             .into_any_element()
     }
 
@@ -217,6 +236,14 @@ impl Page for Changes {
 
     fn desk_mut(&mut self) -> &mut Desk {
         &mut self.desk
+    }
+
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn whose(&self, row: &str, cx: &App) -> Option<String> {
+        Some(Who::typed(&self.change_of(row, cx)?.who)?.member.raw)
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -312,7 +339,10 @@ impl Render for Changes {
         let selected = self.desk.selected(cx).is_some();
         let find = search_field(&self.desk.search, FIND, cx).id("search-changes");
         let bar = Toolbar::new("changes-bar")
-            .left(places(Place::Changes, &self.go))
+            .left(match &self.parts {
+                Some(parts) => parts.draw().into_any_element(),
+                None => places(Place::Changes, &self.go).into_any_element(),
+            })
             .left(div().w(width::TEXT).max_w_full().child(find))
             .right(h_flex().children(self.render_count(cx)))
             .right(

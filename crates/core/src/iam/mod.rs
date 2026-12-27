@@ -5,6 +5,7 @@ pub mod command;
 pub mod file;
 pub mod log;
 pub mod member;
+pub mod reach;
 pub mod service;
 
 use crate::format::parse_time;

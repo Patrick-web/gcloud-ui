@@ -37,12 +37,26 @@ pub struct Roster {
     /// Who was given a role on the account that is open.
     pub policy: Load<Policy>,
     about: Option<String>,
+    /// Only the keys of the account that is open are read.
+    only: bool,
 }
 
 impl Roster {
     pub fn new(project: String, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             project,
+            ..Self::default()
+        };
+        this.load(cx);
+        this
+    }
+
+    /// About one account, without the keys of the others.
+    pub fn only(project: String, email: String, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            project,
+            about: Some(email),
+            only: true,
             ..Self::default()
         };
         this.load(cx);
@@ -63,7 +77,9 @@ impl Roster {
 
     fn load_keys(&mut self, accounts: &[ServiceAccount], cx: &mut Context<Self>) {
         let (api, project) = (AppState::cloud(cx).iam.clone(), self.project.clone());
-        let emails: Vec<String> = accounts.iter().map(|a| a.email.clone()).collect();
+        let about = self.about.as_ref().filter(|_| self.only);
+        let emails = accounts.iter().map(|a| &a.email);
+        let emails: Vec<String> = emails.filter(|e| about.is_none_or(|a| a == *e)).cloned().collect();
         let work = async move { api.keys(&project, &emails).await };
         load::start(self, cx, load::place(|r: &mut Self| &mut r.keys), work);
     }
@@ -111,6 +127,18 @@ impl Roster {
             Held::Reading => Held::Reading,
             Held::Gone(why) => Held::Gone(why),
         }
+    }
+
+    /// Something about this account could not be read, or not again.
+    pub fn lacks(&self, email: &str) -> bool {
+        matches!(self.keys_of(email), Held::Gone(_))
+            || self.keys.value.error().is_some()
+            || matches!(held(&self.key_uses), Held::Gone(_))
+            || self.key_uses.value.error().is_some()
+            || matches!(held(&self.account_uses), Held::Gone(_))
+            || self.account_uses.value.error().is_some()
+            || matches!(held(&self.policy), Held::Gone(_))
+            || self.policy.value.error().is_some()
     }
 
     pub fn busy(&self) -> bool {

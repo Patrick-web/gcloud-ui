@@ -351,3 +351,87 @@ file = "crates/app/src/tools/iam/changes.rs"
 find = '''ADDRESS => search(self, &change.address, window, cx),'''
 replace = '''ADDRESS => search(self, &change.who, window, cx),'''
 tests = ["the_menu_of_a_change_narrows_down_to_its_account_or_address"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''self.stopped |= self.expired();'''
+replace = ''''''
+tests = ["an_expired_login_stops_the_reading_of_the_projects"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''p.part.due |= refused(&p.part.load).is_some();'''
+replace = '''p.part.due = true;'''
+tests = ["projects_that_could_not_be_read_are_named_and_only_those_are_asked_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''Own { policy: Err(e), .. } => Some(need(e)),'''
+replace = '''Own { policy: Err(_), .. } => None,'''
+tests = ["projects_that_could_not_be_read_are_named_and_only_those_are_asked_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''std::iter::once(itself).chain(above.cloned()).collect()'''
+replace = '''{ let _ = above; vec![itself] }'''
+tests = ["a_level_above_counts_for_each_project_below_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/found.rs"
+find = '''let least = if survey.whole() { "" } else { "At least " };'''
+replace = '''let least = "";'''
+tests = ["projects_that_could_not_be_read_are_named_and_only_those_are_asked_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/reach.rs"
+find = '''if survey.halted() {'''
+replace = '''if false {'''
+tests = ["reading_the_projects_says_how_far_it_is_and_can_be_stopped"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/mod.rs"
+find = '''None => self.survey = None,'''
+replace = '''None => {}'''
+tests = ["a_refresh_elsewhere_makes_the_next_page_of_an_account_read_anew"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/mod.rs"
+find = '''self.one.as_ref().map_or(self.shown, |(_, from)| *from)'''
+replace = '''Place::Access'''
+tests = ["the_page_of_an_account_opens_from_every_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/roster.rs"
+find = '''emails.filter(|e| about.is_none_or(|a| a == *e))'''
+replace = '''emails.filter(|_| about.is_none_or(|_| true))'''
+tests = ["the_page_of_a_service_account_has_its_keys_and_who_can_act_as_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/credentials.rs"
+find = '''roster.lacks(&self.email).then('''
+replace = '''false.then('''
+tests = ["keys_on_the_page_of_an_account_that_can_not_be_read_are_said"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/credentials.rs"
+find = '''if !self.known {'''
+replace = '''if false {'''
+tests = ["an_account_that_is_not_in_its_project_is_said_to_be_gone"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''ask: Ask { of, ..Ask::default() },'''
+replace = '''ask: { let _ = of; Ask::default() },'''
+tests = ["the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''left_out("changes-left-out", LEFT_OUT_ONE, cx)'''
+replace = '''left_out("changes-left-out", LEFT_OUT, cx)'''
+tests = ["the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''(!grants.iter().any(|g| who.is(&g.member.raw))).then_some(who.member.raw)'''
+replace = '''{ let _ = grants; None }'''
+tests = ["an_address_without_access_here_opens_its_page_too"]

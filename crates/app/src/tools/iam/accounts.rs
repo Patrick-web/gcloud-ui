@@ -259,6 +259,14 @@ impl Page for Accounts {
         &mut self.desk
     }
 
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn whose(&self, row: &str, _: &App) -> Option<String> {
+        Some(format!("serviceAccount:{row}"))
+    }
+
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let query = self.desk.query(cx);
         let rows = self.roster.read(cx).rows(&query, self.look, Clock::here());

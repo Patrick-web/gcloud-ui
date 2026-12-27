@@ -1,0 +1,50 @@
+# One account across every project: its roles, one of them in the panel, its keys and its changes.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click id:search-access
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:open-account
+wait 600
+!photo iam/panel-open-account
+click id:open-account
+!until 10 id:reach-reading
+wait 500
+!photo iam/one-reading
+!gone 30 id:reach-reading
+wait 300
+!photo iam/one-roles
+key down
+key enter
+!until 10 id:iam-panel
+wait 600
+!photo iam/one-role-panel
+key escape
+click label:"Keys"
+!until 10 id:fact-0
+!gone 20 id:credentials-reading
+wait 300
+!photo iam/one-keys
+click label:"Changes"
+!until 20 id:changes-count
+!gone 20 id:changes-searching
+wait 300
+!photo iam/one-changes
+key cmd-[
+!until 10 id:access-count
+click id:search-access
+key cmd-a
+type new.person@partner.example
+wait 500
+!photo iam/one-typed
+key cmd-enter
+!until 10 id:reach-count
+!gone 30 id:reach-reading
+wait 300
+!photo iam/one-no-own-role

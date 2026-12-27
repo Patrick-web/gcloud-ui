@@ -6,13 +6,18 @@ mod accounts;
 mod actions;
 mod catalog;
 mod changes;
+mod credentials;
 mod dossier;
 mod entry;
+mod found;
 mod frame;
 mod keys;
+mod one;
 mod panel;
+mod reach;
 mod roster;
 mod state;
+mod survey;
 mod timeline;
 
 use super::{PathPart, Tool, ToolInfo};
@@ -22,12 +27,16 @@ use accounts::Accounts;
 use catalog::Catalog;
 use changes::Changes;
 use cloud_core::console;
+use cloud_core::iam::Member;
+use cloud_core::iam::reach::Who;
 use frame::{Go, Place};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window};
+use one::One;
 use std::rc::Rc;
 use std::time::Duration;
+use survey::Survey;
 
 const ID: &str = "iam";
 
@@ -55,6 +64,10 @@ struct Pages {
     /// Made, and read, when it is first opened.
     accounts: Option<Entity<Accounts>>,
     changes: Option<Entity<Changes>>,
+    /// The account whose page is open, and the page that it was opened from.
+    one: Option<(Entity<One>, Place)>,
+    /// What was read in the other projects serves the page of every account.
+    survey: Option<Entity<Survey>>,
 }
 
 impl Pages {
@@ -73,14 +86,24 @@ impl Pages {
             access,
             accounts: None,
             changes: None,
+            one: None,
+            survey: None,
         }
     }
 
     fn go(&mut self, place: Place, find: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if place == Place::One {
+            let raw = find.unwrap_or_default();
+            if let Some(who) = Who::new(&Member::read(&raw)) {
+                self.open_one(who, window, cx);
+            }
+            return;
+        }
         self.shown = place;
+        self.one = None;
         let (project, catalog, go) = (self.project.clone(), self.catalog.clone(), self.go.clone());
         match place {
-            Place::Access => {}
+            Place::Access | Place::One => {}
             Place::Accounts => {
                 let accounts = self
                     .accounts
@@ -92,14 +115,39 @@ impl Pages {
             }
             Place::Changes => {
                 self.changes
-                    .get_or_insert_with(|| cx.new(|cx| Changes::new(project, catalog, go, window, cx)));
+                    .get_or_insert_with(|| cx.new(|cx| Changes::new(project, catalog, (go, None), window, cx)));
             }
         }
         self.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
+    fn open_one(&mut self, who: Who, window: &mut Window, cx: &mut Context<Self>) {
+        let from = self.one.as_ref().map_or(self.shown, |(_, from)| *from);
+        let project = self.project.clone();
+        let survey = self
+            .survey
+            .get_or_insert_with(|| cx.new(|cx| Survey::new(project.clone(), cx)))
+            .clone();
+        // Stopped for an account that was left, not for this one.
+        if survey.read(cx).halted() {
+            survey.update(cx, |s, cx| s.go_on(cx));
+        }
+        let go = self.go.clone();
+        let back = Rc::new(move |window: &mut Window, cx: &mut App| go(from, None, window, cx));
+        let ways: (Go, crate::ui::Handler) = (self.go.clone(), back);
+        let read = (self.catalog.clone(), survey);
+        let one = cx.new(|cx| One::new((project, who), read, ways, window, cx));
+        self.one = Some((one, from));
+        self.shown = Place::One;
+        self.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
     fn page(&self) -> AnyView {
+        if let Some((one, _)) = &self.one {
+            return one.clone().into();
+        }
         match (self.shown, &self.accounts, &self.changes) {
             (Place::Accounts, Some(accounts), _) => accounts.clone().into(),
             (Place::Changes, _, Some(changes)) => changes.clone().into(),
@@ -107,7 +155,7 @@ impl Pages {
         }
     }
 
-    fn refresh(&self, cx: &mut Context<Self>) {
+    fn refresh(&mut self, cx: &mut Context<Self>) {
         self.catalog.update(cx, |c, cx| c.load(cx));
         if let Some(accounts) = &self.accounts {
             accounts.update(cx, |a, cx| a.refresh(cx));
@@ -115,11 +163,17 @@ impl Pages {
         if let Some(changes) = &self.changes {
             changes.update(cx, |c, cx| c.refresh(cx));
         }
+        match &self.one {
+            Some((one, _)) => one.update(cx, |o, cx| o.refresh(cx)),
+            // The next page of an account reads anew.
+            None => self.survey = None,
+        }
     }
 
     fn busy(&self, cx: &App) -> bool {
         let accounts = self.accounts.as_ref();
         self.catalog.read(cx).busy()
+            || self.one.as_ref().is_some_and(|(o, _)| o.read(cx).busy(cx))
             || accounts.is_some_and(|a| a.read(cx).roster.read(cx).busy())
             || self
                 .changes
@@ -137,9 +191,15 @@ impl Pages {
             let timeline = changes.read(cx).timeline.clone();
             timeline.update(cx, |t, cx| t.cancel(cx));
         }
+        if let Some((one, _)) = &self.one {
+            one.update(cx, |o, cx| o.cancel(cx));
+        }
     }
 
     fn has_data(&self, cx: &App) -> bool {
+        if let Some((one, _)) = &self.one {
+            return one.read(cx).has_data(cx);
+        }
         match (self.shown, &self.accounts, &self.changes) {
             (Place::Accounts, Some(a), _) => a.read(cx).roster.read(cx).accounts.get().is_some(),
             (Place::Changes, _, Some(c)) => c.read(cx).timeline.read(cx).begun(),
@@ -148,8 +208,11 @@ impl Pages {
     }
 
     fn console_url(&self, cx: &App) -> String {
+        if let Some((one, _)) = &self.one {
+            return one.read(cx).console_url(cx);
+        }
         match self.shown {
-            Place::Access => console::access(&self.project),
+            Place::Access | Place::One => console::access(&self.project),
             Place::Accounts => console::service_accounts(&self.project),
             Place::Changes => {
                 let filter = self.changes.as_ref().map(|c| c.read(cx).timeline.read(cx).filter());
@@ -161,6 +224,9 @@ impl Pages {
 
 impl Focusable for Pages {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if let Some((one, _)) = &self.one {
+            return one.focus_handle(cx);
+        }
         match (self.shown, &self.accounts, &self.changes) {
             (Place::Accounts, Some(accounts), _) => accounts.focus_handle(cx),
             (Place::Changes, _, Some(changes)) => changes.focus_handle(cx),
@@ -180,11 +246,46 @@ impl Tool for Iam {
         self.0.clone().into()
     }
 
-    fn path(&self, _: &App) -> Vec<PathPart> {
-        vec![]
+    /// The page that the account was opened from, then the account.
+    fn path(&self, cx: &App) -> Vec<PathPart> {
+        let pages = self.0.read(cx);
+        let Some((one, from)) = &pages.one else { return vec![] };
+        let (go, from) = (pages.go.clone(), *from);
+        let who = &one.read(cx).who;
+        let (address, sign) = (who.address().to_string(), state::icon(who.member.kind));
+        // The whole address stands in the head, right below.
+        let short = address.split_once('@').map_or(address.as_str(), |(name, _)| name);
+        let back = PathPart {
+            id: "path-iam-pages",
+            name: from.name().into(),
+            spoken: from.name().into(),
+            icon: IconName::List,
+            mark: None,
+            open: Rc::new(move |window, cx| go(from, None, window, cx)),
+            switch: None,
+        };
+        let one = one.downgrade();
+        let account = PathPart {
+            id: "path-account",
+            spoken: format!("Account {address}").into(),
+            name: short.to_string().into(),
+            icon: sign,
+            mark: None,
+            open: Rc::new(move |window, cx| {
+                one.read_with(cx, |o, cx| o.focus_handle(cx))
+                    .map(|focus| focus.focus(window, cx))
+                    .ok();
+            }),
+            switch: None,
+        };
+        vec![back, account]
     }
 
     fn home(&self, window: &mut Window, cx: &mut App) {
+        let from = self.0.read(cx).one.as_ref().map(|(_, from)| *from);
+        if let Some(from) = from {
+            self.0.update(cx, |v, cx| v.go(from, None, window, cx));
+        }
         self.focus(window, cx);
     }
 

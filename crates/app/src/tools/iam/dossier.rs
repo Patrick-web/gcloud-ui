@@ -18,8 +18,15 @@ const READING: &str = "Still being read";
 /// What Google does not see when it says that a key has no recorded use.
 const UNSEEN: &str = "That is no proof that nobody used it: HMAC keys of Cloud Storage and access to Workspace data are not recorded, and the newest use can be missing.";
 
-/// `None` when the account is not in the list any more.
+/// Everything about it. `None` when the account is not in the list any more.
 pub fn dossier(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -> Option<Told> {
+    let mut told = credentials(project, email, roster, catalog)?;
+    told.groups.extend(roles(email, catalog));
+    Some(told)
+}
+
+/// Without its roles in the project.
+pub fn credentials(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -> Option<Told> {
     let a = roster.find(email)?;
     let eye = catalog.eye();
     let mut groups = vec![
@@ -30,10 +37,10 @@ pub fn dossier(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -
         groups.extend(keys.iter().map(|k| one(project, email, k, roster, eye.clock)));
     }
     groups.push(("Who can act as it".into(), acting(project, email, roster, catalog)));
-    groups.extend(roles(email, catalog));
     Some(Told {
         title: email.into(),
         icon: IconName::Bot,
+        page: Some(format!("serviceAccount:{email}")),
         groups,
     })
 }

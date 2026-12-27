@@ -5,6 +5,7 @@ use crate::ui::controls::Tone;
 use crate::ui::listing::{Act, Item, Row};
 use cloud_core::format::{count, day, plural};
 use cloud_core::iam::access::{Count, Grant, Known, Look, Roles, alarming, gather, title};
+use cloud_core::iam::reach::Who;
 use cloud_core::iam::{Condition, Kind, Member, Term};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::App;
@@ -14,6 +15,8 @@ use std::collections::HashMap;
 use time::{OffsetDateTime, UtcOffset};
 
 pub const COPY: &str = "copy-address";
+/// The command that leads to the page of an account.
+pub const OPEN: &str = "open-page";
 pub const COPY_ROLE: &str = "copy-role";
 /// More names than this in one cell are counted, not written.
 const NAMES: usize = 20;
@@ -194,7 +197,7 @@ fn one(g: &Grant, eye: &Eye) -> Row {
             Item::text(g.level.label()),
             condition.map_or_else(|| Item::text(""), |c| when(c, eye.clock)),
         ],
-        acts: vec![copy_address(), copy_role()],
+        acts: visits(&g.member).chain([copy_address(), copy_role()]).collect(),
     }
 }
 
@@ -215,7 +218,7 @@ fn account(gs: &[&Grant], eye: &Eye) -> Row {
             ),
             places(gs),
         ],
-        acts: vec![copy_address()],
+        acts: visits(member).chain([copy_address()]).collect(),
     }
 }
 
@@ -362,7 +365,7 @@ fn with_end(name: String, g: &Grant, clock: Clock) -> String {
 }
 
 /// A condition in words. The whole of it is behind them.
-fn when(c: &Condition, clock: Clock) -> Item {
+pub fn when(c: &Condition, clock: Clock) -> Item {
     let exact = match c.title.is_empty() {
         true => c.expression.clone(),
         false => format!("{}: {}", c.title, c.expression),
@@ -388,7 +391,20 @@ pub fn copy_address() -> Act {
     }
 }
 
-fn copy_role() -> Act {
+/// For an account that has a page of its own.
+fn visits(member: &Member) -> impl Iterator<Item = Act> + use<> {
+    Who::new(member).map(|_| open_account()).into_iter()
+}
+
+pub fn open_account() -> Act {
+    Act {
+        id: OPEN,
+        label: "Open the account",
+        icon: IconName::ArrowRight,
+    }
+}
+
+pub fn copy_role() -> Act {
     Act {
         id: COPY_ROLE,
         label: "Copy the name of the role",

@@ -4,7 +4,10 @@ use crate::shell::actions::Shortcut;
 pub use crate::ui::actions::{CursorDown, CursorUp, Find, OpenCursor, Stop};
 use gpui_kit::{App, KeyBinding, actions};
 
-actions!(iam, [CopyAddress, Export, ShowPanel, RowAbove, RowBelow]);
+actions!(
+    iam,
+    [Back, CopyAddress, Export, OpenPage, ShowPanel, RowAbove, RowBelow]
+);
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {
@@ -17,6 +20,8 @@ const fn s(keys: &'static str, what: &'static str) -> Shortcut {
 pub const SHORTCUTS: &[Shortcut] = &[
     s("cmd-f", "Find an account, a role or a level"),
     s("enter", "Show everything about the account or role"),
+    s("cmd-enter", "Open the account as a page"),
+    s("cmd-[", "Back from the page of an account"),
     s("space", "Show or hide the panel"),
     s("alt-down", "The row below, also from the panel"),
     s("alt-up", "The row above, also from the panel"),
@@ -34,6 +39,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-f", Find, tool),
         KeyBinding::new("cmd-shift-c", CopyAddress, tool),
         KeyBinding::new("cmd-shift-s", Export, tool),
+        KeyBinding::new("cmd-[", Back, tool),
+        KeyBinding::new("cmd-enter", OpenPage, tool),
+        // Before the field, which takes it for a new line.
+        KeyBinding::new("cmd-enter", OpenPage, Some("Iam > Input")),
         KeyBinding::new("escape", Stop, tool),
         KeyBinding::new("space", ShowPanel, Some("Iam > Listing")),
         KeyBinding::new("alt-down", RowBelow, tool),

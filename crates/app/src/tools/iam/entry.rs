@@ -1,13 +1,14 @@
 //! What one change says: in the list, and in the panel beside it. Nothing here draws.
 
 use super::about::{Told, line};
-use super::state::Eye;
+use super::state::{Eye, open_account};
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::FactLine;
 use crate::ui::listing::{Act, Item, Row};
 use cloud_core::format::{ago, at_time, exact_time, plural};
 use cloud_core::iam::access::title;
 use cloud_core::iam::log::{Change, Delta};
+use cloud_core::iam::reach::Who;
 use cloud_core::iam::{Kind, Level, Member};
 use gpui_kit::assets::IconName;
 
@@ -75,9 +76,14 @@ fn acts(change: &Change) -> Vec<Act> {
         act(COPY, "Copy the address of the account", IconName::Copy),
         act(ACCOUNT, "Only this account", IconName::User),
     ];
+    let visit = Who::typed(&change.who).map(|_| open_account());
     let from = act(ADDRESS, "Only from this address", IconName::Globe);
     let who = who.into_iter().filter(|_| !change.who.is_empty());
-    who.chain((!change.address.is_empty()).then_some(from)).collect()
+    visit
+        .into_iter()
+        .chain(who)
+        .chain((!change.address.is_empty()).then_some(from))
+        .collect()
 }
 
 fn deed(change: &Change) -> String {
@@ -193,6 +199,7 @@ pub fn tell(change: &Change, project: &str, levels: &[Level], eye: &Eye) -> Told
         },
     ];
     Told {
+        page: Who::typed(&change.who).map(|w| w.member.raw),
         title: change.deed(),
         icon: if change.failed.is_some() {
             IconName::CircleX

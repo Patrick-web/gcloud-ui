@@ -3,7 +3,7 @@
 
 use super::actions::*;
 use super::panel::{Panel, PanelEvent};
-use super::state::Memory;
+use super::state::{Memory, OPEN};
 use crate::ui;
 use crate::ui::controls::{Tone, views};
 use crate::ui::listing::{Head, Listing, ListingEvent};
@@ -33,6 +33,8 @@ pub enum Place {
     Access,
     Accounts,
     Changes,
+    /// One account, opened from another page.
+    One,
 }
 
 impl Place {
@@ -41,6 +43,13 @@ impl Place {
         (Self::Accounts, "Service accounts"),
         (Self::Changes, "Changes"),
     ];
+
+    pub fn name(self) -> &'static str {
+        Self::ALL
+            .iter()
+            .find(|(p, _)| *p == self)
+            .map_or("Account", |(_, name)| name)
+    }
 }
 
 /// Shows another page, and searches it for this text when there is one.
@@ -84,6 +93,7 @@ impl Desk {
                 |page: &mut P, _, event: &PanelEvent, window, cx| match event {
                     PanelEvent::Step(by) => step(page, *by, cx),
                     PanelEvent::Follow(target) => page.follow(target, window, cx),
+                    PanelEvent::Visit(raw) => visit(page, raw.clone(), window, cx),
                     PanelEvent::Close => close(page, window, cx),
                 },
             ),
@@ -116,6 +126,16 @@ impl Desk {
 pub trait Page: Render + Focusable {
     fn desk(&self) -> &Desk;
     fn desk_mut(&mut self) -> &mut Desk;
+
+    fn go(&self) -> &Go;
+    /// The account of this row, as Google writes it, when that has a page of its own.
+    fn whose(&self, _: &str, _: &App) -> Option<String> {
+        None
+    }
+    /// The account whose address stands in the search and that is in no row.
+    fn typed(&self, _: &App) -> Option<String> {
+        None
+    }
 
     /// Lists again what the search and the filter ask for.
     fn arrange(&mut self, cx: &mut Context<Self>);
@@ -150,6 +170,11 @@ fn on_listing<P: Page>(
     cx: &mut Context<P>,
 ) {
     match event {
+        ListingEvent::Act { row, act } if *act == OPEN => {
+            if let Some(raw) = page.whose(row, cx) {
+                visit(page, raw, window, cx);
+            }
+        }
         ListingEvent::Act { row, act } => page.act(row, act, window, cx),
         ListingEvent::Open { row } => page.open(row, cx),
         // The panel follows the keyboard and the pointer.
@@ -168,6 +193,20 @@ pub fn search<P: Page>(page: &mut P, text: &str, window: &mut Window, cx: &mut C
 fn open_selected<P: Page>(page: &mut P, cx: &mut Context<P>) {
     if let Some(row) = page.desk().selected(cx) {
         page.open(&row, cx);
+    }
+}
+
+/// Opens the page of this account.
+pub fn visit<P: Page>(page: &mut P, raw: String, window: &mut Window, cx: &mut Context<P>) {
+    let go = page.go().clone();
+    window.defer(cx, move |window, cx| go(Place::One, Some(raw), window, cx));
+}
+
+fn visit_selected<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
+    let selected = || page.whose(&page.desk().selected(cx)?, cx);
+    match page.typed(cx).or_else(selected) {
+        Some(raw) => visit(page, raw, window, cx),
+        None => cx.propagate(),
     }
 }
 
@@ -248,6 +287,7 @@ pub fn frame<P: Page>(
         }))
         .on_action(cx.listener(|page, _: &Find, window, cx| page.focus_handle(cx).focus(window, cx)))
         .on_action(cx.listener(|page, _: &CopyAddress, _, cx| page.copy_selected(cx)))
+        .on_action(cx.listener(|page, _: &OpenPage, window, cx| visit_selected(page, window, cx)))
         .on_action(cx.listener(|page, _: &Export, window, cx| page.export(window, cx)))
         .on_action(cx.listener(|page, _: &Stop, window, cx| stop(page, window, cx)))
         .child(bar)
@@ -298,11 +338,21 @@ pub fn missing(
     (button, again): (&'static str, &ui::Handler),
     more: Option<Button>,
 ) -> Note {
+    missing_from(id, text, (button, "Try again", again), more)
+}
+
+/// The same, for a button that says what it tries again.
+pub fn missing_from(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    (button, label, again): (&'static str, &'static str, &ui::Handler),
+    more: Option<Button>,
+) -> Note {
     let again = Button::new(button)
         .small()
         .outline()
         .icon(IconName::RotateCw)
-        .label("Try again")
+        .label(label)
         .on_click(ui::on_click(again));
     Note::new(id, Tone::Warning, text)
         .role(Role::Status)

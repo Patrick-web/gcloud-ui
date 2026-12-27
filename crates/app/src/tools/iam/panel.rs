@@ -1,12 +1,15 @@
 //! The panel beside the list, about one account, one role or one change.
 
-use super::about::Told;
+use super::about::{OPEN_ACCOUNT, Told};
+use super::actions::OpenPage;
 use crate::ui::controls::icon_button;
 use crate::ui::details::Head;
 use crate::ui::fact_list::{FactList, Followed};
 use crate::ui::states;
+use crate::ui::tokens::space;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _, Window, div,
@@ -16,12 +19,15 @@ pub enum PanelEvent {
     Step(isize),
     /// What a line leads to.
     Follow(String),
+    /// To the page of this account, as Google writes it.
+    Visit(String),
     Close,
 }
 
 pub struct Panel {
     title: String,
     icon: IconName,
+    page: Option<String>,
     facts: Entity<FactList>,
     /// Said in place of the facts, when nothing was found.
     nothing: Option<(&'static str, String)>,
@@ -39,6 +45,7 @@ impl Panel {
         Self {
             title: String::new(),
             icon: IconName::User,
+            page: None,
             facts,
             _follow: follow,
             nothing: None,
@@ -48,6 +55,7 @@ impl Panel {
     pub fn show(&mut self, told: Told, cx: &mut Context<Self>) {
         let other = self.title != told.title;
         (self.title, self.icon, self.nothing) = (told.title, told.icon, None);
+        self.page = told.page;
         self.facts.update(cx, |f, cx| {
             if other {
                 f.restart();
@@ -94,6 +102,21 @@ impl Render for Panel {
                 button("close-panel", IconName::X, "Close the panel", "Esc")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Close))),
             );
+        // What is not in the list any more still has a page.
+        let visit = self.page.clone().map(|raw| {
+            let open = Button::new("open-account")
+                .small()
+                .outline()
+                .icon(IconName::ArrowRight)
+                .label(OPEN_ACCOUNT)
+                .tooltip_with_action(
+                    "Its roles in every project, its keys and its changes",
+                    &OpenPage,
+                    Some("Iam"),
+                )
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PanelEvent::Visit(raw.clone()))));
+            h_flex().flex_none().px(space::MD).py(space::SM).child(open)
+        });
         let body = match &self.nothing {
             Some((title, text)) => states::empty(title, text, cx).into_any_element(),
             None => self.facts.clone().into_any_element(),
@@ -105,6 +128,7 @@ impl Render for Panel {
             .aria_label(self.title.clone())
             .size_full()
             .child(head)
+            .children(visit)
             .child(div().flex_1().min_h_0().child(body))
     }
 }

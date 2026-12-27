@@ -156,6 +156,17 @@ impl Homes {
     }
 }
 
+/// The id of the project with this name in an address, or with this number. What is not among these is
+/// given back as Google itself would find it.
+pub fn project_of(home: &str, all: &[Project]) -> String {
+    let found = all.iter().find(|p| is_project(&p.id, home) || p.number == home);
+    match (found, home.split_once('.')) {
+        (Some(p), _) => p.id.clone(),
+        (None, Some((name, domain))) => format!("{domain}:{name}"),
+        (None, None) => home.to_string(),
+    }
+}
+
 fn is_number(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }

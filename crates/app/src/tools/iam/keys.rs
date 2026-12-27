@@ -1,7 +1,7 @@
 //! What the rows of the service accounts say, and what is missing to say more. Nothing here draws.
 
 use super::roster::{Held, Roster, held};
-use super::state::{Clock, copy_address};
+use super::state::{Clock, copy_address, open_account};
 use crate::ui::controls::Tone;
 use crate::ui::listing::{Item, Row};
 use cloud_core::format::{ago, at_time, count, plural};
@@ -127,7 +127,7 @@ impl Roster {
                 age,
                 used,
             ],
-            acts: vec![copy_address()],
+            acts: vec![open_account(), copy_address()],
         }
     }
 

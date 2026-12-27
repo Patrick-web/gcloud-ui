@@ -1809,3 +1809,312 @@ fn a_search_that_is_stopped_says_what_was_not_read(cx: &mut TestAppContext) {
     ui.until_text("The log of the organisation northwind.example was not read");
     assert!(says(&mut ui, "changes-count").starts_with("At least 8 changes"));
 }
+
+/// Opens the page of the first account that this search finds.
+fn page_of(ui: &mut Ui, text: &str) {
+    opened(ui, text);
+    ui.click("open-account");
+    ui.until("the page of the account", |w, _| w.try_find("reach-count").is_some());
+}
+
+/// Waits until every project was asked.
+fn all_read(ui: &mut Ui) {
+    ui.until("every project", |w, _| {
+        w.try_find("reach-count").is_some()
+            && w.try_find("reach-reading").is_none()
+            && w.try_find("refreshing").is_none()
+    });
+}
+
+fn find_role(ui: &mut Ui, text: &str) {
+    ui.click("search-reach");
+    ui.press("cmd-a");
+    ui.input(text);
+}
+
+const DEPLOYER: &str = "ci-deployer@northwind-prod-4481.iam.gserviceaccount.com";
+
+#[gpui_kit::test]
+fn an_account_opens_with_its_roles_in_every_project(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    assert_eq!(says(&mut ui, "account-title"), DEPLOYER);
+    for head in ["Project", "Role", "Given on", "Through", "Note"] {
+        assert!(ui.shows(head), "{head}");
+    }
+    find_role(&mut ui, "editor");
+    assert_eq!(rows(&mut ui), [PROD, STAGING]);
+    assert!(ui.shows("Editor") && ui.shows("The project itself"));
+    // The path leads to the page, and the tool in it leads back.
+    assert_eq!(says(&mut ui, "path-account"), format!("Account {DEPLOYER}"));
+    ui.click("path-iam-pages");
+    assert!(ui.find("access-count").is_some());
+}
+
+#[gpui_kit::test]
+fn a_level_above_counts_for_each_project_below_it(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ines.varga");
+    all_read(&mut ui);
+    find_role(&mut ui, "Products");
+    let mut found = rows(&mut ui);
+    found.sort();
+    assert_eq!(found, ["northwind-dev-9913", PROD, STAGING]);
+    assert!(ui.shows("Release manager"));
+    // Everything in the panel about one of them.
+    ui.click_label(STAGING);
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    let lines = panel(&mut ui);
+    assert!(has(&lines, "Given on: the folder Products"), "{lines:#?}");
+}
+
+#[gpui_kit::test]
+fn access_for_the_domain_and_for_everybody_is_on_the_page_as_well(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ines.varga");
+    all_read(&mut ui);
+    find_role(&mut ui, "browser northwind-prod");
+    assert_eq!(rows(&mut ui), [PROD]);
+    assert!(ui.shows("Everybody in northwind.example"));
+    find_role(&mut ui, "internet");
+    assert_eq!(rows(&mut ui), [PROD]);
+    assert!(ui.shows("Storage Object Viewer") && ui.shows("Everybody on the internet"));
+    // A service account is not one of the people of a domain.
+    ui.click("path-iam-pages");
+    page_of(&mut ui, "ci-deployer");
+    find_role(&mut ui, "browser");
+    assert!(ui.shows("No match in what was read"));
+}
+
+#[gpui_kit::test]
+fn projects_that_could_not_be_read_are_named_and_only_those_are_asked_again(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(
+        "v3/projects/atlas-services-prod:getIamPolicy",
+        FaultKind::Forbidden,
+    ));
+    let mut ui = access(PROD, fake, cx);
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    let bar = says(&mut ui, "reach-missing");
+    assert!(bar.starts_with("3 of 48 projects could not be read"), "{bar}");
+    for name in ["atlas-services-prod", "locked-analytics", "fresh-start-731"] {
+        assert!(bar.contains(name), "{name} in {bar}");
+    }
+    assert_eq!(says(&mut ui, "reach-count"), "At least 3 roles in 2 of 48 projects");
+    find_role(&mut ui, "atlas-services-prod");
+    assert!(ui.shows("Not known"));
+    find_role(&mut ui, "");
+    ui.fake.clear_faults();
+    let before = ui.fake.requests().len();
+    ui.click("reach-again");
+    ui.until("the answer", |w, _| {
+        w.try_find("reach-missing")
+            .and_then(|e| e.label().map(|l| l.starts_with("2 of 48")))
+            .unwrap_or_default()
+    });
+    all_read(&mut ui);
+    let asked = ui.fake.requests()[before..].join("\n");
+    assert!(
+        asked.contains("atlas-services-prod") && !asked.contains(STAGING),
+        "{asked}"
+    );
+}
+
+#[gpui_kit::test]
+fn reading_the_projects_says_how_far_it_is_and_can_be_stopped(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    let mut ui = access(PROD, fake, cx);
+    // Only the projects after the first few are slow.
+    ui.fake.fault(Fault::new("v3/projects/", FaultKind::Slow(400)));
+    page_of(&mut ui, "ci-deployer");
+    ui.until("some of the projects", |w, _| {
+        let said = w.try_find("reach-reading").and_then(|e| e.label().map(str::to_string));
+        said.is_some_and(|s| s.starts_with("Read ") && !s.starts_with("Read 0 ") && s.contains(" of 48 projects"))
+    });
+    assert!(says(&mut ui, "reach-count").starts_with("At least"));
+    ui.click("reach-stop");
+    ui.until("the end", |w, _| w.try_find("reach-stopped").is_some());
+    let bar = says(&mut ui, "reach-stopped");
+    assert!(bar.contains("Stopped") && bar.contains("of 48 projects"), "{bar}");
+    ui.fake.clear_faults();
+    ui.click("reach-go-on");
+    all_read(&mut ui);
+    assert!(ui.find("reach-stopped").is_none());
+    assert_eq!(says(&mut ui, "reach-count"), "At least 3 roles in 2 of 48 projects");
+}
+
+#[gpui_kit::test]
+fn an_address_without_access_here_opens_its_page_too(cx: &mut TestAppContext) {
+    let mut ui = access(STAGING, FakeCloud::start(), cx);
+    find(&mut ui, "tomas");
+    assert!(ui.find("open-typed").is_none());
+    find(&mut ui, "priya.nand@northwind.example");
+    ui.until("the offer", |w, _| w.try_find("open-typed").is_some());
+    ui.press("cmd-enter");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    all_read(&mut ui);
+    assert_eq!(says(&mut ui, "account-title"), "priya.nand@northwind.example");
+    find_role(&mut ui, "Database User");
+    assert_eq!(rows(&mut ui), [PROD]);
+    // One that has nothing anywhere: said with what was not read.
+    ui.click("path-iam-pages");
+    find(&mut ui, "ghost@nowhere.example");
+    ui.click("open-typed");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    all_read(&mut ui);
+    assert_eq!(says(&mut ui, "account-title"), "ghost@nowhere.example");
+    // What everybody has reaches this one as well.
+    assert_eq!(says(&mut ui, "reach-count"), "At least 1 role in 1 of 48 projects");
+}
+
+/// Turns to another part of the page of an account.
+fn part(ui: &mut Ui, name: &str) {
+    ui.click_label(name);
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn the_page_of_a_service_account_has_its_keys_and_who_can_act_as_it(cx: &mut TestAppContext) {
+    // From the access list of another project than its own.
+    let mut ui = access(STAGING, FakeCloud::start(), cx);
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    part(&mut ui, "Keys");
+    ui.until("the keys", |w, _| {
+        w.try_find("fact-0").is_some() && w.try_find("credentials-reading").is_none()
+    });
+    let lines = panel(&mut ui);
+    let leaked = |l: &String| l.contains(fakecloud::iam::LEAKED_KEY);
+    assert!(lines.iter().any(leaked), "{lines:#?}");
+    let team = line(&lines, "Group: release-team@northwind.example");
+    assert!(team.contains("Service Account User"), "{team}");
+    assert!(!has(&lines, "Role: "), "the roles have a part of their own");
+    let asked = ui.fake.requests();
+    let keys: Vec<_> = asked.iter().filter(|r| r.contains("/keys")).collect();
+    assert!(!keys.is_empty());
+    assert!(keys.iter().all(|r| r.contains("ci-deployer")), "only its own keys");
+    // A person has no keys here.
+    ui.click("path-iam-pages");
+    page_of(&mut ui, "jonas.petit");
+    assert!(ui.shows("Roles") && ui.shows("Changes") && !ui.shows("Keys"));
+}
+
+#[gpui_kit::test]
+fn keys_on_the_page_of_an_account_that_can_not_be_read_are_said(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/keys", FaultKind::Forbidden));
+    let mut ui = access(PROD, fake, cx);
+    page_of(&mut ui, "ci-deployer");
+    part(&mut ui, "Keys");
+    ui.until("what is missing", |w, _| w.try_find("credentials-missing").is_some());
+    let lines = panel(&mut ui);
+    assert!(!lines.iter().any(|l| l.contains("No keys")), "{lines:#?}");
+    ui.fake.clear_faults();
+    ui.click("credentials-again");
+    ui.until("everything", |w, _| w.try_find("credentials-missing").is_none());
+    let lines = panel(&mut ui);
+    assert!(
+        lines.iter().any(|l| l.contains(fakecloud::iam::LEAKED_KEY)),
+        "{lines:#?}"
+    );
+}
+
+#[gpui_kit::test]
+fn an_account_that_is_not_in_its_project_is_said_to_be_gone(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "old-robot@northwind-prod-4481.iam.gserviceaccount.com");
+    ui.click("open-typed");
+    all_read(&mut ui);
+    part(&mut ui, "Keys");
+    ui.until_text("Not in its project");
+}
+
+#[gpui_kit::test]
+fn the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_it(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, INTRUDER);
+    part(&mut ui, "Changes");
+    searched(&mut ui);
+    let lines = lines_of(&mut ui);
+    // By the account, and to it by another.
+    assert!(
+        lines.iter().any(|l| l.contains(INTRUDER) && l.contains("Made a key")),
+        "{lines:#?}"
+    );
+    let given = change(&mut ui, &["Gave Owner to", INTRUDER]);
+    assert!(given.contains("ci-deployer"), "{given}");
+    assert!(lines.iter().all(|l| l.contains(INTRUDER)), "{lines:#?}");
+    // Only the logs of this project and above it were searched.
+    assert!(ui.shows("not those of other projects"));
+}
+
+#[gpui_kit::test]
+fn an_expired_login_stops_the_reading_of_the_projects(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    opened(&mut ui, "ci-deployer");
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Expired));
+    ui.click("open-account");
+    ui.until_text("session has expired");
+    let asked = ui.fake.requests();
+    let tried = asked.iter().filter(|r| r.contains("-services-")).count();
+    assert!(tried < 20, "{tried} requests");
+    ui.fake.clear_faults();
+    ui.click_label("Check again");
+    all_read(&mut ui);
+    find_role(&mut ui, "editor");
+    assert_eq!(rows(&mut ui), [PROD, STAGING]);
+}
+
+#[gpui_kit::test]
+fn a_refresh_elsewhere_makes_the_next_page_of_an_account_read_anew(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let staging = |ui: &Ui| {
+        let asked = ui.fake.requests();
+        let policy = format!("projects/{STAGING}:getIamPolicy");
+        asked.iter().filter(|r| r.contains(&policy)).count()
+    };
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    assert_eq!(staging(&ui), 1);
+    ui.click("path-iam-pages");
+    page_of(&mut ui, "jonas.petit");
+    all_read(&mut ui);
+    assert_eq!(staging(&ui), 1, "what was read serves every account");
+    ui.press("cmd-[");
+    assert!(ui.find("access-count").is_some());
+    ui.press("cmd-r");
+    loaded(&mut ui);
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    assert_eq!(staging(&ui), 2);
+}
+
+#[gpui_kit::test]
+fn the_page_of_an_account_opens_from_every_list(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "ci-deployer");
+    from_menu(
+        &mut ui,
+        &format!("{DEPLOYER}, serviceAccount:{DEPLOYER}"),
+        "Open the account",
+    );
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    ui.press("cmd-[");
+    ui.click_role(Role::Tab, "Service accounts");
+    read(&mut ui);
+    ui.press("down");
+    ui.press("cmd-enter");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    // It leads back to the list that it was opened from.
+    assert_eq!(says(&mut ui, "path-iam-pages"), "Service accounts");
+    ui.press("cmd-[");
+    assert!(ui.find("accounts-count").is_some());
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    open_change(&mut ui, &["Made a key", INTRUDER]);
+    ui.click("open-account");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    assert_eq!(says(&mut ui, "account-title"), INTRUDER);
+}

@@ -6,8 +6,11 @@ use crate::ui::controls::Tone;
 use crate::ui::fact_list::{FactGroup, FactLine};
 use cloud_core::format::{date_time, day};
 use cloud_core::iam::access::{Grant, Look, alarming, title};
+use cloud_core::iam::reach::Who;
 use cloud_core::iam::{Condition, Kind, Term, command};
 use gpui_kit::assets::IconName;
+
+pub const OPEN_ACCOUNT: &str = "Open the account";
 
 /// What the panel is about.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +23,8 @@ pub enum About {
 pub struct Told {
     pub title: String,
     pub icon: IconName,
+    /// The account whose page can be opened from here, as Google writes it.
+    pub page: Option<String>,
     pub groups: Vec<FactGroup>,
 }
 
@@ -68,6 +73,7 @@ fn account(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
     Some(Told {
         title: member.name.clone(),
         icon: icon(member.kind),
+        page: Who::new(member).map(|w| w.member.raw),
         groups,
     })
 }
@@ -234,12 +240,14 @@ fn role(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
                     .join(". "),
             ),
             tone: alarming(g, eye.known, eye.clock.now).then_some(Tone::Danger),
+            way: Who::new(&g.member).map(|w| (OPEN_ACCOUNT, w.member.raw)),
             ..line(g.member.word(), g.member.name.clone())
         }
     });
     Some(Told {
         title: title(name, eye.roles),
         icon: IconName::ShieldCheck,
+        page: None,
         groups: vec![
             ("About the role".into(), about),
             ("Who has it here".into(), who.collect()),

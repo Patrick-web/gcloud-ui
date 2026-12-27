@@ -33,6 +33,12 @@ pub trait IamApi: Send + Sync {
     /// there. A level that can't be read is in the list with its error.
     async fn above(&self, project: &str) -> Result<Vec<Reading>, CloudError>;
 
+    /// The same levels, without reading them.
+    async fn levels(&self, quota: &str, project: &str) -> Result<Vec<Level>, CloudError>;
+
+    /// The name of one level and the roles given there. The error is in it.
+    async fn level(&self, quota: &str, level: &Level) -> Reading;
+
     /// These roles, with what they allow. One that can't be read is there with its error.
     async fn roles(&self, project: &str, names: &[String]) -> Result<Roles, CloudError>;
 
@@ -126,8 +132,19 @@ impl IamApi for RestIam {
     }
 
     async fn above(&self, project: &str) -> Result<Vec<Reading>, CloudError> {
+        let levels = self.levels(project, project).await?;
+        Ok(join_all(levels.iter().map(|level| self.level(project, level))).await)
+    }
+
+    async fn level(&self, quota: &str, level: &Level) -> Reading {
+        let (name, policy) = futures::join!(self.name(quota, level), self.policy(quota, level));
+        let level = Level { name, ..level.clone() };
+        Reading { level, policy }
+    }
+
+    async fn levels(&self, quota: &str, project: &str) -> Result<Vec<Level>, CloudError> {
         let path = format!("/v1/projects/{}:getAncestry", encode(project));
-        let request = Request::post(RESOURCES, path, json!({})).project(project).repeatable();
+        let request = Request::post(RESOURCES, path, json!({})).project(quota).repeatable();
         let found: Ancestry = self.0.json(&request).await?;
         if found.ancestor.is_empty() {
             // The project itself is always in the answer.
@@ -151,12 +168,7 @@ impl IamApi for RestIam {
                 name: None,
             });
         }
-        let read = levels.into_iter().map(|mut level| async move {
-            let (name, policy) = futures::join!(self.name(project, &level), self.policy(project, &level));
-            level.name = name;
-            Reading { level, policy }
-        });
-        Ok(join_all(read).await)
+        Ok(levels)
     }
 
     async fn roles(&self, project: &str, names: &[String]) -> Result<Roles, CloudError> {

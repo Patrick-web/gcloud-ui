@@ -3936,50 +3936,76 @@
     {
      "id": "I068",
      "text": "Opening an account shows its roles in every project that can be opened, with the project and where it was given",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_account_opens_with_its_roles_in_every_project",
+      "test:the_page_of_an_account_opens_from_every_list",
+      "screen:docs/screens/iam/one-roles-light-1440.png"
+     ]
     },
     {
      "id": "I069",
      "text": "It says how many projects have been read while it goes on, and can be stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:reading_the_projects_says_how_far_it_is_and_can_be_stopped",
+      "screen:docs/screens/iam/one-reading-light-1440.png"
+     ]
     },
     {
      "id": "I070",
      "text": "Projects that could not be read are counted and named, with a button to try only those again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:projects_that_could_not_be_read_are_named_and_only_those_are_asked_again",
+      "screen:docs/screens/iam/one-roles-dark-1000.png"
+     ]
     },
     {
      "id": "I071",
      "text": "Access through a level above several projects is shown for each of those projects",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_level_above_counts_for_each_project_below_it",
+      "screen:docs/screens/iam/one-role-panel-light-1440.png"
+     ]
     },
     {
      "id": "I072",
      "text": "Access for everybody, or for the whole domain, that also reaches this account is mentioned on its page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:access_for_the_domain_and_for_everybody_is_on_the_page_as_well",
+      "screen:docs/screens/iam/one-roles-light-1440.png"
+     ]
     },
     {
      "id": "I073",
      "text": "The page of a service account shows its keys and who can act as it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_page_of_a_service_account_has_its_keys_and_who_can_act_as_it",
+      "test:keys_on_the_page_of_an_account_that_can_not_be_read_are_said",
+      "screen:docs/screens/iam/one-keys-light-1440.png"
+     ]
     },
     {
      "id": "I074",
      "text": "The page of an account shows what it changed and what was changed about it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_it",
+      "screen:docs/screens/iam/one-changes-light-1440.png"
+     ]
     },
     {
      "id": "I075",
      "text": "Any address can be typed or pasted to open its page, also when it has no access in this project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_address_without_access_here_opens_its_page_too",
+      "screen:docs/screens/iam/one-typed-light-1440.png"
+     ]
     },
     {
      "id": "I076",

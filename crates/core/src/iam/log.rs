@@ -119,6 +119,8 @@ pub struct Ask {
     pub about: Option<About>,
     /// An address on the internet, or any text of an entry, such as an account.
     pub text: String,
+    /// Only entries that name this account, on its own page. The search looks among them.
+    pub of: Option<String>,
 }
 
 impl Ask {
@@ -128,8 +130,10 @@ impl Ask {
         lines.push(self.about.map_or(EVERY, About::filter).into());
         lines.push(format!("timestamp>=\"{}\"", stamp(from)));
         lines.extend(until.map(|t| format!("timestamp<\"{}\"", stamp(t))));
+        let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+        lines.extend(self.of.iter().map(|of| format!("\"{}\"", quoted(of))));
         let text = self.text.trim();
-        let safe = text.replace('\\', "\\\\").replace('"', "\\\"");
+        let safe = quoted(text);
         if text.parse::<IpAddr>().is_ok() {
             lines.push(format!("protoPayload.requestMetadata.callerIp=\"{safe}\""));
         } else if !text.is_empty() {
