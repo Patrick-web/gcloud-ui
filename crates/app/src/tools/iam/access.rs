@@ -4,7 +4,7 @@ use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
 use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, strip, tally, visit};
-use super::state::{COPY, Group, Memory, Wanted, behind, counted, key, need, rows, total, unsure};
+use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
 use crate::load::{self, Load};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
 use crate::ui::listing::heads;
@@ -12,7 +12,7 @@ use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, disk, notice, states};
 use cloud_core::Remote;
-use cloud_core::format::{at_time, plural};
+use cloud_core::format::plural;
 use cloud_core::iam::access::{Count, Grant, Look};
 use cloud_core::iam::file;
 use cloud_core::iam::reach::Who;
@@ -34,7 +34,6 @@ pub struct Access {
     go: Go,
     desk: Desk,
     group: Group,
-    /// Never remembered: a list that opens narrowed down would hide the rest.
     look: Option<Look>,
     /// What each filter finds, in everything that was read.
     found: Vec<(Look, Count)>,
@@ -48,9 +47,12 @@ pub struct Access {
 
 impl Access {
     pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let group = Memory::read(&project, cx).group;
+        let Memory {
+            group, access: kept, ..
+        } = Memory::read(&project, cx);
         let (desk, mut subscriptions) =
             Desk::new((&project, &catalog), FIND, "Access", heads(group.heads()), window, cx);
+        desk.write(&kept.find, window, cx);
         subscriptions.push(cx.observe(&catalog, |this: &mut Self, catalog, cx| {
             let catalog = catalog.read(cx);
             this.found = counted(&catalog.grants, &catalog.known);
@@ -62,7 +64,7 @@ impl Access {
             go,
             desk,
             group,
-            look: None,
+            look: kept.look,
             found: vec![],
             titled: 0,
             about: None,
@@ -127,19 +129,8 @@ impl Access {
     /// Why the list on screen can lack something. `None` only when nothing does.
     fn lacks(&self, cx: &App) -> Option<String> {
         let catalog = self.catalog.read(cx);
-        let old = |what: &str, at, e| format!("{what} could not be read again and are from {at}. {}", need(e));
-        let time = |at| at_time(at, ui::local_offset());
-        let (own, above) = (&catalog.own, &catalog.above);
         let parts = [
-            own.value
-                .error()
-                .map(|e| old("The roles of the project", time(own.at), e)),
             catalog.open(),
-            above
-                .value
-                .error()
-                .filter(|_| above.get().is_some())
-                .map(|e| old("The roles from above the project", time(above.at), e)),
             self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye())),
         ];
         let parts: Vec<String> = parts.into_iter().flatten().collect();
@@ -369,9 +360,13 @@ impl Page for Access {
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
-        let wanted = Wanted {
-            query: &self.desk.query(cx),
+        let narrow = Narrow {
+            find: self.desk.query(cx),
             look: self.look,
+        };
+        let wanted = Wanted {
+            query: &narrow.find,
+            look: narrow.look,
         };
         let catalog = self.catalog.read(cx);
         let eye = catalog.eye();
@@ -384,6 +379,7 @@ impl Page for Access {
             }
             l.set_rows(rows, cx);
         });
+        Memory::edit(&self.project, cx, |m| m.access = narrow);
         self.fill(cx);
         cx.notify();
     }

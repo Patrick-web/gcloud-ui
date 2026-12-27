@@ -63,7 +63,7 @@ pub fn title(role: &str, roles: &Roles) -> String {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Look {
     Public,
     Basic,

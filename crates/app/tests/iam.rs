@@ -2519,3 +2519,299 @@ fn cmd_k_says_once_that_the_session_expired(cx: &mut TestAppContext) {
     assert!(gap.starts_with("Accounts and roles can be missing here."), "{gap}");
     assert_eq!(gap.matches("expired").count(), 1, "{gap}");
 }
+
+#[gpui_kit::test]
+fn after_a_failed_refresh_nobody_is_said_to_have_nothing(cx: &mut TestAppContext) {
+    for (path, what) in [(ABOVE, "The roles from above"), (OWN, "The roles of")] {
+        let mut ui = access(PROD, FakeCloud::start(), cx);
+        palette(&mut ui);
+        let old = offered(&mut ui, "old-importer").remove(0);
+        assert!(old.contains("no role of its own"), "{old}");
+        ui.press("escape");
+        ui.press("escape");
+        ui.fake.fault(Fault::new(path, FaultKind::Unavailable));
+        ui.press("cmd-r");
+        ui.until("the old rows with their age", |w, _| {
+            w.try_find("above-stale").is_some() || w.try_find("access-stale").is_some()
+        });
+        ui.press("cmd-k");
+        ui.until("why something can be missing", |w, _| {
+            let gap = w.try_find("palette-gap-0");
+            gap.and_then(|g| g.label().map(str::to_string))
+                .is_some_and(|l| l.contains(what) && l.contains("could not be read again"))
+        });
+        let gap = says(&mut ui, "palette-gap-0");
+        assert_eq!(gap.matches("could not be read again").count(), 1, "{gap}");
+        let old = offered(&mut ui, "old-importer").remove(0);
+        assert!(!old.contains("no role"), "{old}");
+        ui.press("escape");
+        ui.press("escape");
+        // The panel lists what was read then, and doesn't call it everything.
+        let lines = opened(&mut ui, "quiet.fox");
+        assert!(lines.iter().any(|l| l.contains(what)), "{lines:#?}");
+    }
+}
+
+/// Goes there with Tab alone.
+fn tab_to(ui: &mut Ui, what: &str) {
+    let mut seen = vec![];
+    for _ in 0..50 {
+        let on = ui.keyboard_on().unwrap_or_default();
+        if on == what {
+            return;
+        }
+        seen.push(on);
+        ui.press("tab");
+    }
+    panic!("Tab never reaches {what}: {seen:#?}");
+}
+
+/// Goes to another tab with the arrows, which only move, and chooses it.
+fn choose(ui: &mut Ui, arrows: &[&str]) {
+    arrows.iter().for_each(|key| ui.press(key));
+    ui.press("enter");
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn a_round_through_the_tool_without_the_mouse(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    // The keyboard is in the search from the start.
+    ui.input("quiet.fox");
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    ui.press("escape");
+    assert!(ui.find("iam-panel").is_none());
+    ui.press("escape");
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+    // The ways of looking, and what is worth a look.
+    tab_to(&mut ui, "Tab All");
+    choose(&mut ui, &["right", "right"]);
+    ui.until("a row for each role", |w, _| {
+        w.try_find("panel").is_none() && support::shows(w, "Owner")
+    });
+    assert!(rows(&mut ui).contains(&"Owner".to_string()));
+    choose(&mut ui, &["left", "left"]);
+    tab_to(&mut ui, "Button Public: 1");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(rows(&mut ui).len(), 1);
+    ui.press("escape");
+    ui.settle();
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+    // The other pages, where the search has the keyboard again.
+    tab_to(&mut ui, "Tab Access");
+    choose(&mut ui, &["right"]);
+    read(&mut ui);
+    ui.press("cmd-f");
+    ui.input("ci-deployer");
+    ui.press("down");
+    ui.press("cmd-enter");
+    ui.until("its page", |w, _| w.try_find("reach-count").is_some());
+    tab_to(&mut ui, "Tab Roles");
+    choose(&mut ui, &["right"]);
+    ui.until_label("The keys of the account and who can act as it");
+    ui.press("cmd-[");
+    read(&mut ui);
+    tab_to(&mut ui, "Tab Service accounts");
+    choose(&mut ui, &["right"]);
+    searched(&mut ui);
+    tab_to(&mut ui, "Tab 7 days");
+    choose(&mut ui, &["right"]);
+    ui.until_text("in the last 30 days");
+    tab_to(&mut ui, "Tab Everything");
+    choose(&mut ui, &["right"]);
+    ui.press("cmd-f");
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    // The menu of a row has all that its buttons do.
+    ui.press("escape");
+    tab_to(&mut ui, "Grid Changes");
+    ui.press("shift-f10");
+    ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+}
+
+#[gpui_kit::test]
+fn every_key_of_the_tool_is_in_the_list_of_shortcuts_and_in_the_document(cx: &mut TestAppContext) {
+    let shortcuts = gcloud_ui::tools::iam::INFO.shortcuts;
+    let ui = access(PROD, FakeCloud::start(), cx);
+    let bound: Vec<(String, String)> = ui.cx.update(|cx| {
+        let map = cx.key_bindings();
+        let map = map.borrow();
+        let ours = map.bindings().filter_map(|b| {
+            let context = b.predicate()?.to_string();
+            let [key] = b.keystrokes() else {
+                panic!("one press only")
+            };
+            let (key, m) = (key.inner(), key.inner().modifiers);
+            let held = [
+                ("cmd-", m.platform),
+                ("alt-", m.alt),
+                ("ctrl-", m.control),
+                ("shift-", m.shift),
+            ];
+            let held: String = held.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();
+            context.contains("Iam").then(|| (held + &key.key, context))
+        });
+        ours.collect()
+    });
+    assert!(bound.len() > 10, "{bound:?}");
+    let listed: Vec<String> = shortcuts.iter().map(|s| s.keys.to_string()).collect();
+    for (keys, context) in &bound {
+        assert!(listed.contains(keys), "{keys} in {context} is not in {listed:?}");
+    }
+    let document = include_str!("../../../docs/tools/iam.md");
+    let part = document
+        .split("## Shortcuts")
+        .nth(1)
+        .unwrap()
+        .split("\n## ")
+        .next()
+        .unwrap();
+    for s in shortcuts {
+        let words = s.keys.split('-').map(|k| match k {
+            "cmd" => "Cmd".to_string(),
+            "alt" => "Option".into(),
+            "escape" => "Esc".into(),
+            other => other[..1].to_uppercase() + &other[1..],
+        });
+        let words = words.collect::<Vec<_>>().join("+");
+        assert!(part.contains(&words), "{words} is not in the document");
+    }
+}
+
+/// Opens the app again with what it had written down.
+fn restarted<'a>(mut ui: Ui<'a>) -> Ui<'a> {
+    let kept = ui.settings();
+    // It writes them to a file and reads them from there.
+    Ui::start(kept, None, FakeCloud::start(), ui.cx)
+}
+
+fn written(ui: &mut Ui, id: &str) -> String {
+    let value = ui.find(id).and_then(|e| e.value().map(|v| v.to_string()));
+    value.unwrap_or_default()
+}
+
+fn switch(ui: &mut Ui, project: &str) {
+    ui.press("cmd-p");
+    ui.input(project);
+    ui.press("enter");
+    assert_eq!(ui.project().as_deref(), Some(project));
+}
+
+#[gpui_kit::test]
+fn the_way_of_looking_comes_back_after_a_restart_and_says_that_it_hides_something(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.click_label("By account");
+    find(&mut ui, "in");
+    let searched = rows(&mut ui);
+    ui.click_label("Outside your domains: 16");
+    let (before, said) = (rows(&mut ui), count(&mut ui));
+    assert!(before.len() < searched.len(), "{searched:?} {before:?}");
+    assert!(!before.is_empty() && said.contains(" of 24 accounts"), "{said}");
+    let mut ui = restarted(ui);
+    loaded(&mut ui);
+    assert_eq!((rows(&mut ui), count(&mut ui)), (before, said));
+    assert_eq!(written(&mut ui, "search-access"), "in");
+    // Two steps back to the whole list, which is remembered too.
+    ui.press("escape");
+    ui.press("escape");
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+    let mut ui = restarted(ui);
+    loaded(&mut ui);
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+}
+
+#[gpui_kit::test]
+fn service_accounts_and_changes_come_back_as_they_were_left(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let look = ui
+        .labels_of(Role::Button)
+        .into_iter()
+        .find(|l| l.starts_with("Keys older than"));
+    ui.click_label(&look.expect("the filter for old keys"));
+    ui.settle();
+    let before = rows(&mut ui);
+    let mut ui = restarted(ui);
+    read(&mut ui);
+    assert_eq!(rows(&mut ui), before);
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    look_for(&mut ui, "mara.lindqvist");
+    ui.click_role(Role::Tab, "Keys");
+    ui.click_role(Role::Tab, "30 days");
+    searched(&mut ui);
+    let before = (says(&mut ui, "changes-count"), lines_of(&mut ui));
+    assert!(before.0.contains("in the last 30 days"), "{}", before.0);
+    let mut ui = restarted(ui);
+    searched(&mut ui);
+    assert_eq!((says(&mut ui, "changes-count"), lines_of(&mut ui)), before);
+    assert_eq!(written(&mut ui, "search-changes"), "mara.lindqvist");
+}
+
+#[gpui_kit::test]
+fn the_page_of_an_account_comes_back_and_leads_back_to_where_it_was_opened(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-f");
+    ui.input("ci-deployer");
+    ui.press("down");
+    ui.press("cmd-enter");
+    ui.until("its page", |w, _| w.try_find("reach-count").is_some());
+    part(&mut ui, "Keys");
+    let keys = "The keys of the account and who can act as it";
+    ui.until_label(keys);
+    let mut ui = restarted(ui);
+    ui.until_label(keys);
+    assert!(ui.shows(&email("ci-deployer")));
+    ui.press("cmd-[");
+    read(&mut ui);
+    assert_eq!(rows(&mut ui).len(), 1, "with its search");
+    // The page that was left doesn't come back.
+    let mut ui = restarted(ui);
+    read(&mut ui);
+    assert!(ui.find("search-accounts").is_some());
+}
+
+#[gpui_kit::test]
+fn a_late_answer_of_a_project_that_was_left_never_shows_in_the_next(cx: &mut TestAppContext) {
+    /// What stands on every page.
+    fn all(ui: &mut Ui) -> Vec<(String, Vec<String>)> {
+        let mut out = vec![];
+        for (tab, wait) in [
+            ("Access", loaded as fn(&mut Ui)),
+            ("Service accounts", read),
+            ("Changes", searched),
+        ] {
+            ui.click_role(Role::Tab, tab);
+            wait(ui);
+            out.push((
+                says(ui, &format!("{}-count", tab.to_lowercase().replace("service ", ""))),
+                rows(ui),
+            ));
+        }
+        ui.click_role(Role::Tab, "Access");
+        out
+    }
+    let mut ui = access(STAGING, FakeCloud::start(), cx);
+    let right = all(&mut ui);
+    let slow = || Fault::new("northwind-prod-4481", FaultKind::Slow(700));
+    for page in ["Access", "Service accounts", "Changes"] {
+        ui.fake.fault(slow());
+        let before = ui.fake.count(PROD);
+        switch(&mut ui, PROD);
+        ui.click_role(Role::Tab, page);
+        ui.settle();
+        let sent = std::time::Instant::now();
+        while ui.fake.count(PROD) == before {
+            assert!(sent.elapsed().as_secs() < 5, "nothing was asked for {page}");
+            ui.settle();
+        }
+        switch(&mut ui, STAGING);
+        assert_eq!(all(&mut ui), right, "right after {page}");
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        assert_eq!(all(&mut ui), right, "long after {page}");
+        ui.fake.clear_faults();
+    }
+}

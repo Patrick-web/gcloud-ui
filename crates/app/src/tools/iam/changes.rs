@@ -4,6 +4,7 @@ use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
 use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
 use super::one::Parts;
+use super::state::{Memory, Narrow};
 use super::timeline::Timeline;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
 use crate::ui::listing::heads;
@@ -11,7 +12,7 @@ use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::format::at_time;
-use cloud_core::iam::log::{About, Back};
+use cloud_core::iam::log::{About, Ask, Back};
 use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -53,8 +54,24 @@ impl Changes {
         let mut columns = heads(&["When", "Who", "What", "On what", "From"]);
         columns[2].main = true;
         let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Changes", columns, window, cx);
-        let account = of.as_ref().map(|(who, _)| who.address().to_string());
-        let timeline = cx.new(|cx| Timeline::new(project.clone(), account, catalog.clone(), cx));
+        // The page of one account starts with everything about it.
+        let ask = match &of {
+            Some((who, _)) => Ask {
+                of: Some(who.address().to_string()),
+                ..Ask::default()
+            },
+            None => {
+                let Memory { changes, back, .. } = Memory::read(&project, cx);
+                Ask {
+                    back,
+                    about: changes.look,
+                    text: changes.find,
+                    of: None,
+                }
+            }
+        };
+        desk.write(&ask.text, window, cx);
+        let timeline = cx.new(|cx| Timeline::new(project.clone(), ask, catalog.clone(), cx));
         // It hears of the catalog itself, and tells of it.
         subscriptions.push(cx.observe(&timeline, |this: &mut Self, _, cx| this.list(cx)));
         Self {
@@ -74,6 +91,16 @@ impl Changes {
     }
 
     fn list(&mut self, cx: &mut Context<Self>) {
+        if self.parts.is_none() {
+            let ask = self.timeline.read(cx).ask.clone();
+            Memory::edit(&self.project, cx, |m| {
+                m.back = ask.back;
+                m.changes = Narrow {
+                    find: ask.text,
+                    look: ask.about,
+                };
+            });
+        }
         let eye = self.catalog.read(cx).eye();
         let timeline = self.timeline.read(cx);
         let levels = timeline.levels();

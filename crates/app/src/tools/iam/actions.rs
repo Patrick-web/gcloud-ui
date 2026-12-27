@@ -19,10 +19,13 @@ const fn s(keys: &'static str, what: &'static str) -> Shortcut {
 
 pub const SHORTCUTS: &[Shortcut] = &[
     s("cmd-f", "Find an account, a role or a level"),
+    s("down", "Into the list from the search, and the row below"),
+    s("up", "The row above"),
     s("enter", "Show everything about the account or role"),
     s("cmd-enter", "Open the account as a page"),
     s("cmd-[", "Back from the page of an account"),
     s("space", "Show or hide the panel"),
+    s("shift-f10", "The menu of the selected row"),
     s("alt-down", "The row below, also from the panel"),
     s("alt-up", "The row above, also from the panel"),
     s("cmd-shift-c", "Copy the address of the account"),

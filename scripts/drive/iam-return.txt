@@ -1,0 +1,34 @@
+# The way of looking comes back, a failed refresh is said in Cmd+K, and the list of shortcuts.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+key cmd-/
+wait 500
+!photo iam/return-shortcuts
+key escape
+wait 300
+click id:search-access
+type in
+wait 400
+click label:"Outside your domains: 16"
+wait 400
+!restart
+!until 20 id:access-count
+!gone 20 id:above-reading
+wait 500
+!photo iam/return-access
+key cmd-f
+key escape
+key escape
+!fault getIamPolicy unavailable
+key cmd-r
+!until 30 id:above-missing
+key cmd-k
+wait 1500
+!photo iam/return-stale-search
+key escape
+wait 300
+!photo iam/return-stale

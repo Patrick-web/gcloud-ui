@@ -192,8 +192,11 @@ impl Pages {
         {
             return Some(format!("Accounts and roles can be missing here. {}", need(e)));
         }
+        // That its roles come from an earlier time is in what the list of roles says of itself.
+        let own = catalog.own.get().is_none();
+        let own = own.then(|| lacks("Who has access to this project", &catalog.own));
         let said = [
-            lacks("Who has access to this project", &catalog.own),
+            own.flatten(),
             catalog.open(),
             lacks("The service accounts of this project", accounts),
         ];

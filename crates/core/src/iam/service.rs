@@ -204,7 +204,7 @@ impl Uses {
 }
 
 /// What makes a key worth a look.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum KeyLook {
     Exposed,
     Old,

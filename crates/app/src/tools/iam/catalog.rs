@@ -4,7 +4,9 @@
 use super::state::{Clock, Eye, need};
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::local_offset;
 use cloud_core::Remote;
+use cloud_core::format::at_time;
 use cloud_core::iam::access::{self, Grant, Known, Reading, Roles};
 use cloud_core::iam::member::Homes;
 use cloud_core::iam::{Level, Policy};
@@ -24,6 +26,16 @@ pub struct Catalog {
     pub grants: Vec<Grant>,
     pub known: Known,
     _subscriptions: [Subscription; 2],
+}
+
+/// What is on screen from an earlier time, because it could not be read again.
+fn old<T>(what: &str, load: &Load<T>) -> Option<String> {
+    let e = load.value.error().filter(|_| load.get().is_some())?;
+    let at = at_time(load.at, local_offset());
+    Some(format!(
+        "{what} could not be read again and are from {at}, so something new can be missing here. {}",
+        need(e)
+    ))
 }
 
 impl Catalog {
@@ -171,10 +183,17 @@ impl Catalog {
 
     /// Why roles can be missing, also while they are still being read.
     pub fn open(&self) -> Option<String> {
-        match self.above.value {
+        let gap = match self.above.value {
             Remote::Loading => Some(STILL.into()),
             _ => self.gap(),
-        }
+        };
+        let said = [
+            old("The roles of this project", &self.own),
+            old("The roles from above this project", &self.above),
+            gap,
+        ];
+        let said: Vec<String> = said.into_iter().flatten().collect();
+        (!said.is_empty()).then(|| said.join(" "))
     }
 
     /// What the list does not have, in words. `None` when it is whole, or still being read.

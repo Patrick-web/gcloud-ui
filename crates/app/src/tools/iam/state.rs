@@ -1,11 +1,15 @@
 //! How the list of who has access is looked at, and what its rows say. Nothing here draws.
 
+use super::frame::Place;
+use super::one::Part;
 use crate::state::AppState;
 use crate::ui::controls::Tone;
 use crate::ui::listing::{Act, Item, Row};
 use cloud_core::format::{count, day, plural};
 use cloud_core::iam::access::{Count, Grant, Known, Look, Roles, alarming, gather, title};
+use cloud_core::iam::log::{About, Back};
 use cloud_core::iam::reach::Who;
+use cloud_core::iam::service::KeyLook;
 use cloud_core::iam::{Condition, Kind, Member, Term};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::App;
@@ -51,11 +55,38 @@ impl Group {
     }
 }
 
-/// What the app remembers of this tool, for each project.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// What a page was narrowed down to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Narrow<L> {
+    #[serde(default)]
+    pub find: String,
+    pub look: Option<L>,
+}
+
+impl<L> Default for Narrow<L> {
+    fn default() -> Self {
+        Self {
+            find: String::new(),
+            look: None,
+        }
+    }
+}
+
+/// What the app remembers of this tool, for each project. A list that comes back narrowed down shows
+/// its search and its filter, and says how much of everything it has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Memory {
+    pub place: Place,
+    /// The account whose page is open, as Google writes it, and the part of that page.
+    pub account: Option<String>,
+    pub part: Part,
     pub group: Group,
+    pub access: Narrow<Look>,
+    pub accounts: Narrow<KeyLook>,
+    pub changes: Narrow<About>,
+    /// How far back the changes go.
+    pub back: Back,
     /// Where the line beside the panel was dragged to.
     pub panel: Option<f32>,
 }
@@ -68,7 +99,12 @@ impl Memory {
 
     pub fn edit(project: &str, cx: &mut App, change: impl FnOnce(&mut Self)) {
         let mut memory = Self::read(project, cx);
+        let before = memory.clone();
         change(&mut memory);
+        // Lists are arranged again for many reasons.
+        if memory == before {
+            return;
+        }
         let value = serde_json::to_value(&memory).unwrap_or_default();
         AppState::edit_settings(cx, |s| s.set_tool_state(project, super::ID, value));
     }

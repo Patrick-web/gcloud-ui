@@ -4,7 +4,7 @@ use super::catalog::Catalog;
 use super::dossier::dossier;
 use super::frame::{Desk, Go, Page, Place, frame, left_out, missing, no_match, places, search, strip, tally};
 use super::roster::Roster;
-use super::state::Clock;
+use super::state::{Clock, Memory, Narrow};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
 use crate::ui::listing::heads;
 use crate::ui::tokens::width;
@@ -31,7 +31,6 @@ pub struct Accounts {
     pub roster: Entity<Roster>,
     go: Go,
     desk: Desk,
-    /// Never remembered: a list that opens narrowed down would hide the rest.
     look: Option<KeyLook>,
     /// The address of the account that the panel shows, while it is open.
     about: Option<String>,
@@ -43,6 +42,8 @@ impl Accounts {
         let mut columns = heads(&["Account", "State", "Keys", "Oldest key", "Last used"]);
         columns[2].number = true;
         let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Service accounts", columns, window, cx);
+        let kept = Memory::read(&project, cx).accounts;
+        desk.write(&kept.find, window, cx);
         let roster = cx.new(|cx| Roster::new(project.clone(), cx));
         subscriptions.push(cx.observe(&roster, |this: &mut Self, roster, cx| {
             // The roles on the account need their names as well.
@@ -65,7 +66,7 @@ impl Accounts {
             roster,
             go,
             desk,
-            look: None,
+            look: kept.look,
             about: None,
             _subscriptions: subscriptions,
         }
@@ -271,6 +272,11 @@ impl Page for Accounts {
         let query = self.desk.query(cx);
         let rows = self.roster.read(cx).rows(&query, self.look, Clock::here());
         self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        let narrow = Narrow {
+            find: query,
+            look: self.look,
+        };
+        Memory::edit(&self.project, cx, |m| m.accounts = narrow);
         self.fill(cx);
         cx.notify();
     }

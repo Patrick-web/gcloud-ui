@@ -266,6 +266,16 @@ impl<'a> Ui<'a> {
         self.find(id).is_some_and(|e| e.try_focused() == Ok(Some(true)))
     }
 
+    /// The role and the name of what has the keyboard, such as "Button Export".
+    pub fn keyboard_on(&mut self) -> Option<String> {
+        self.settle();
+        self.with(|w, _| {
+            let all = w.elements();
+            let on = all.iter().find(|e| e.try_focused() == Ok(Some(true)))?;
+            Some(format!("{:?} {}", on.role()?, on.label().unwrap_or_default()))
+        })
+    }
+
     pub fn project(&mut self) -> Option<String> {
         self.shell.read_with(self.cx, |s, _| s.state().project.clone())
     }

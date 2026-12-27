@@ -4058,20 +4058,32 @@
     {
      "id": "I080",
      "text": "The pages can be used with the keyboard alone, and every shortcut is in the list of shortcuts",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_round_through_the_tool_without_the_mouse",
+      "test:every_key_of_the_tool_is_in_the_list_of_shortcuts_and_in_the_document",
+      "test:every_tool_of_the_rail_is_in_the_list_with_its_key",
+      "screen:docs/screens/iam/return-shortcuts-light-1440.png"
+     ]
     },
     {
      "id": "I081",
      "text": "The place in the tool, with page, filter and way of looking, comes back after a restart",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_way_of_looking_comes_back_after_a_restart_and_says_that_it_hides_something",
+      "test:service_accounts_and_changes_come_back_as_they_were_left",
+      "test:the_page_of_an_account_comes_back_and_leads_back_to_where_it_was_opened",
+      "screen:docs/screens/iam/return-access-light-1440.png"
+     ]
     },
     {
      "id": "I082",
      "text": "A slow answer for a project that was left never shows in the next project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_late_answer_of_a_project_that_was_left_never_shows_in_the_next"
+     ]
     },
     {
      "id": "I083",

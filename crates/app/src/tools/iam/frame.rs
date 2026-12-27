@@ -20,6 +20,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable, Role, SharedString, Subscription, TestSupportExt as _, Window, div,
 };
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
 /// The panel when it was never dragged, and the window that has room for it and the list. In the size
@@ -28,7 +29,7 @@ const PANEL: f32 = 28.;
 const BOTH: f32 = 56.;
 
 /// The pages of the tool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Place {
     #[default]
     Access,
@@ -114,6 +115,11 @@ impl Desk {
         (desk, subscriptions)
     }
 
+    /// Puts this into the search box, before there is a list to search.
+    pub fn write<P>(&self, text: &str, window: &mut Window, cx: &mut Context<P>) {
+        self.search.update(cx, |s, cx| s.set_value(text, window, cx));
+    }
+
     pub fn query(&self, cx: &App) -> String {
         self.search.read(cx).value().trim().to_string()
     }
@@ -197,7 +203,7 @@ fn on_listing<P: Page>(
 
 /// Searches the page for this text.
 pub fn search<P: Page>(page: &mut P, text: &str, window: &mut Window, cx: &mut Context<P>) {
-    page.desk().search.update(cx, |s, cx| s.set_value(text, window, cx));
+    page.desk().write(text, window, cx);
     page.arrange(cx);
 }
 

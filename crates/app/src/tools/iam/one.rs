@@ -6,7 +6,7 @@ use super::changes::Changes;
 use super::credentials::Credentials;
 use super::frame::Go;
 use super::reach::Reach;
-use super::state::icon;
+use super::state::{Memory, icon};
 use super::survey::Survey;
 use crate::state::AppState;
 use crate::ui;
@@ -23,9 +23,10 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, AnyView, App, Context, Entity, FocusHandle, Focusable, Role, TestSupportExt as _, Window, div,
 };
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Part {
     #[default]
     Roles,
@@ -106,8 +107,9 @@ impl One {
         }
     }
 
-    fn turn(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn turn(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         self.part = part;
+        Memory::edit(&self.project, cx, |m| m.part = part);
         let parts = parts(&self.who, part, &self.to);
         match part {
             Part::Roles => {}

@@ -9,13 +9,13 @@
 3. Done: the page Service accounts (`accounts.rs`, `keys.rs`, `roster.rs`, `dossier.rs`), with keys, last use, who can act as an account, and commands to copy (I037 to I053). What every page shares moved to `frame.rs`.
 4. Done: the page Changes (I054 to I067). `timeline.rs` searches the log of the project, its folders and the organisation, each on its own, and only shows what is certain; `entry.rs` puts a change in words; `changes.rs` is the page. The stand-in reads the filter of a log request for real (`fakecloud/src/iam/filter.rs`).
 5. Done: the page of one account (I068 to I075). `survey.rs` reads the roles of every project, six at a time, and each folder and organisation once; `found.rs` finds the account in them; `reach.rs`, `credentials.rs` and `changes.rs` are the parts Roles, Keys and Changes; `one.rs` holds them together.
-6. Being built. Done: a role in the panel, with what it is for, who has it here and every permission (I076 to I078; `permissions.rs`, `about.rs`, `core/src/iam/role.rs`), and Cmd+K, which finds accounts, service accounts and roles and says what it could not read (I079; `offers.rs`). Next: shortcuts, memory, speed and finish (I080 to I086). Then 7 (review by a fresh agent).
+6. Being built. Done: a role in the panel, with what it is for, who has it here and every permission (I076 to I078; `permissions.rs`, `about.rs`, `core/src/iam/role.rs`), and Cmd+K, which finds accounts, service accounts and roles and says what it could not read (I079; `offers.rs`); the keyboard, the memory and late answers (I080 to I082; `Memory` in `state.rs`). Next: speed, long names, the console and only reading (I083 to I086). Then 7 (review by a fresh agent).
 
 **IAM, where it goes on (27 December):**
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Next: the rest of part 6,** shortcuts, memory, speed and finish (I080 to I086), see above.
+- **Next: the rest of part 6,** speed, long names, the console and only reading (I083 to I086), see above.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -54,7 +54,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | parts 1 to 5 of 7 done, and roles and Cmd+K of part 6; shortcuts, memory and finish are open |
+| iam | parts 1 to 5 of 7 done, and part 6 up to the memory (I082); speed and finish are open |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -171,6 +171,8 @@
 108. A fact that leads somewhere always shows its arrow; only the copy button waits for the pointer. A list with one column fills the panel.
 109. Before anything is typed, Cmd+K shows up to 12 lines of the tool on screen and 4 of each other tool. With three tools the projects had fallen off the end of the list.
 110. In Cmd+K an account opens its page. What stands for many (the public, a whole domain) has no page, so it opens beside the list of who has access. "No role of its own" is only said when every level could be read.
+111. After a restart a list comes back with its search and its filter, because I081 asks for it. That can't look like "nothing here": the filter is lit, the search shows its text, and the count says "16 of 26 roles". The page of one account always starts with all its changes.
+112. When a refresh fails, the old roles stay, and every place that could say "no role" (Cmd+K, the panel, the page of an account, an empty list) says from when they are and that something new can be missing.
 
 ## Open problems
 

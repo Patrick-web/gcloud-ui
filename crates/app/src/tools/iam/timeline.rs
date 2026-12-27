@@ -55,7 +55,7 @@ pub struct Timeline {
 }
 
 impl Timeline {
-    pub fn new(project: String, of: Option<String>, catalog: Entity<Catalog>, cx: &mut Context<Self>) -> Self {
+    pub fn new(project: String, ask: Ask, catalog: Entity<Catalog>, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             search: Search {
                 began: OffsetDateTime::now_utc(),
@@ -64,7 +64,7 @@ impl Timeline {
             project,
             old: None,
             stale: None,
-            ask: Ask { of, ..Ask::default() },
+            ask,
             goal: ENOUGH,
             stopped: false,
             typing: None,

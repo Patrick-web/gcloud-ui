@@ -37,7 +37,8 @@ use frame::{Go, Place};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window};
-use one::One;
+use one::{One, Part};
+use state::Memory;
 use std::rc::Rc;
 use std::time::Duration;
 use survey::Survey;
@@ -84,7 +85,8 @@ impl Pages {
             this.update(cx, |this, cx| this.go(place, find, window, cx)).ok();
         });
         let access = cx.new(|cx| Access::new(project.clone(), catalog.clone(), go.clone(), window, cx));
-        Self {
+        let kept = Memory::read(&project, cx);
+        let mut pages = Self {
             project,
             shown: Place::default(),
             go,
@@ -95,7 +97,43 @@ impl Pages {
             changes: None,
             one: None,
             survey: None,
+        };
+        pages.come_back(kept, window, cx);
+        pages
+    }
+
+    /// To where somebody was when the app was closed or the project was left.
+    fn come_back(&mut self, kept: Memory, window: &mut Window, cx: &mut Context<Self>) {
+        let before = window.focused(cx);
+        let who = kept.account.and_then(|raw| Who::new(&Member::read(&raw)));
+        match who {
+            Some(who) => {
+                self.shown = kept.place;
+                self.open_one(who, window, cx);
+                if let (Some((one, _)), true) = (&self.one, kept.part != Part::default()) {
+                    one.update(cx, |one, cx| one.turn(kept.part, window, cx));
+                }
+            }
+            None if kept.place != Place::Access => self.go(kept.place, None, window, cx),
+            None => {}
         }
+        // The keyboard goes where the shell wants it, such as an open palette.
+        match before {
+            Some(focus) => focus.focus(window, cx),
+            None => window.blur(cx),
+        }
+    }
+
+    fn remember(&self, cx: &mut App) {
+        let one = self.one.as_ref();
+        let place = one.map_or(self.shown, |(_, from)| *from);
+        let account = one.map(|(one, _)| one.read(cx).who.member.raw.clone());
+        Memory::edit(&self.project, cx, |m| {
+            if m.account != account {
+                m.part = Part::default();
+            }
+            (m.place, m.account) = (place, account);
+        });
     }
 
     fn go(&mut self, place: Place, find: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -125,6 +163,7 @@ impl Pages {
                     .get_or_insert_with(|| cx.new(|cx| Changes::new(project, catalog, (go, None), window, cx)));
             }
         }
+        self.remember(cx);
         self.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
@@ -147,6 +186,7 @@ impl Pages {
         let one = cx.new(|cx| One::new((project, who), read, ways, window, cx));
         self.one = Some((one, from));
         self.shown = Place::One;
+        self.remember(cx);
         self.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
