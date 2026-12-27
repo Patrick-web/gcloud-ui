@@ -63,8 +63,8 @@ fn known_binary(name: &str) -> bool {
     let end = name.rsplit('.').next().unwrap_or_default().to_lowercase();
     let all = [
         "parquet", "bin", "avro", "orc", "tar", "7z", "rar", "bz2", "xz", "zst", "exe", "dmg", "iso", "so", "dylib",
-        "jar", "class", "db", "sqlite", "pb", "npy", "pt", "onnx", "ttf", "otf", "woff", "heic", "psd", "doc", "docx",
-        "xls", "xlsx", "ppt", "pptx",
+        "jar", "class", "db", "sqlite", "pb", "npy", "pt", "onnx", "ttf", "otf", "woff", "psd", "doc", "docx", "xls",
+        "xlsx", "ppt", "pptx",
     ];
     all.contains(&end.as_str())
 }

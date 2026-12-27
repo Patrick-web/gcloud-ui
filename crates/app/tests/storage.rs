@@ -516,6 +516,16 @@ fn text_shows_its_start_and_loads_more(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn photos_of_a_phone_are_shown(cx: &mut TestAppContext) {
+    let mut ui = looking("northwind-data-lake-raw", "inspections/crane.heic", cx);
+    ui.until_label("Picture, 480 × 640 pixels");
+    select(&mut ui, "half-sent.heic");
+    ui.until_text("This is not a picture that can be shown");
+    select(&mut ui, "crane.avif");
+    ui.until_label("Picture, 480 × 640 pixels");
+}
+
+#[gpui_kit::test]
 fn code_is_shown_whatever_its_type_says(cx: &mut TestAppContext) {
     let mut ui = looking("northwind-data-lake-raw", "pipeline/load_bookings.py", cx);
     assert!(text(&mut ui).contains("def read(path: str) -> list[Booking]:"));

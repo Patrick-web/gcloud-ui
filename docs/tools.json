@@ -3284,6 +3284,28 @@
       "screen:docs/screens/storage/preview-code-light-1440.png",
       "screen:docs/screens/storage/preview-markdown-dark-1000.png"
      ]
+    },
+    {
+     "id": "C145",
+     "text": "Photos of a phone (HEIC) and AVIF pictures are shown, turned the way they were taken",
+     "passes": true,
+     "evidence": [
+      "test:photos_of_a_phone_are_shown",
+      "test:photos_of_a_phone_stand_upright",
+      "screen:docs/screens/storage/preview-heic-light-1440.png",
+      "screen:docs/screens/storage/preview-heic-dark-1000.png"
+     ]
+    },
+    {
+     "id": "C146",
+     "text": "A photo that was not uploaded completely says that it cannot be shown, instead of showing a part",
+     "passes": true,
+     "evidence": [
+      "test:photos_of_a_phone_are_shown",
+      "test:a_photo_that_is_cut_off_or_too_large_is_refused",
+      "screen:docs/screens/storage/preview-half-sent-light-1440.png",
+      "screen:docs/screens/storage/preview-half-sent-dark-1000.png"
+     ]
     }
    ]
   }

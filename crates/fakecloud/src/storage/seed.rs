@@ -368,6 +368,20 @@ fn lake(store: &mut Store) {
         5.,
     );
     code(&mut b);
+    // Photos from the phone of an inspector. The first lies on its side, with a mark that says how to turn it.
+    let heic = include_bytes!("../../assets/pictures/crane.heic").to_vec();
+    let avif = include_bytes!("../../assets/pictures/crane.avif").to_vec();
+    let half = heic[..heic.len() / 2].to_vec();
+    put(&mut b, "inspections/crane.heic", "image/heic", &blob(heic), 4.);
+    // Its upload stopped half way.
+    put(&mut b, "inspections/half-sent.heic", "image/heic", &blob(half), 4.);
+    put(
+        &mut b,
+        "inspections/crane.avif",
+        "application/octet-stream",
+        &blob(avif),
+        4.,
+    );
     store.buckets.insert("northwind-data-lake-raw".into(), b);
 }
 

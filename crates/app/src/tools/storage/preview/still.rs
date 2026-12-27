@@ -104,11 +104,7 @@ fn small(image: Arc<RenderImage>) -> Arc<RenderImage> {
 #[cfg(target_os = "macos")]
 fn film(path: &Path) -> Option<(Arc<RenderImage>, f64)> {
     use objc2_av_foundation::{AVAsset, AVAssetImageGenerator};
-    use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
-    use objc2_core_graphics::{
-        CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
-        kCGColorSpaceSRGB,
-    };
+    use objc2_core_foundation::{CFRetained, CGSize};
     use objc2_core_media::CMTime;
     use objc2_foundation::{NSString, NSURL};
 
@@ -131,31 +127,7 @@ fn film(path: &Path) -> Option<(Arc<RenderImage>, f64)> {
             .ok()?;
         (CFRetained::from(image), seconds)
     };
-    let (width, height) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
-    if width == 0 || height == 0 {
-        return None;
-    }
-    let mut buffer = vec![0u8; width * height * 4];
-    // SAFETY: a constant of the system.
-    let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
-    let layout = CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0;
-    // SAFETY: the buffer has a row of `width * 4` bytes for each of `height` rows, and outlives the context.
-    let context = unsafe {
-        CGBitmapContextCreate(
-            buffer.as_mut_ptr().cast(),
-            width,
-            height,
-            8,
-            width * 4,
-            Some(&space),
-            layout,
-        )
-    }?;
-    let whole = CGRect::new(CGPoint::new(0., 0.), CGSize::new(width as f64, height as f64));
-    CGContext::draw_image(Some(&context), whole, Some(&image));
-    drop(context);
-    let pixels = image::RgbaImage::from_raw(width as u32, height as u32, buffer)?;
-    Some((Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])), seconds))
+    Some((picture::drawn(&image)?, seconds))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -200,7 +172,7 @@ mod tests {
     #[test]
     fn only_what_can_be_shown_is_read() {
         let of = |name: &str, size| Source::local(name.into(), size).is_some();
-        assert!(of("dawn.PNG", 9) && of("prices.pdf", 9) && of("harbour.mp4", 9_000_000_000));
+        assert!(of("dawn.PNG", 9) && of("crane.heic", 9) && of("prices.pdf", 9) && of("harbour.mp4", 9_000_000_000));
         assert!(!of("notes.txt", 9) && !of("song.mp3", 9) && !of("empty.png", 0));
         assert!(!of("poster.png", 31 * 1024 * 1024), "too large to wait for");
     }

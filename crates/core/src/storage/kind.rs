@@ -87,7 +87,8 @@ pub fn kind(content_type: &str, name: &str) -> Kind {
 
 fn drawable(mime: &str, name: &str) -> bool {
     let all = [
-        "png", "jpeg", "jpg", "gif", "webp", "svg+xml", "svg", "bmp", "tiff", "tif", "x-icon", "ico",
+        "png", "jpeg", "jpg", "gif", "webp", "svg+xml", "svg", "bmp", "tiff", "tif", "x-icon", "ico", "heic", "heif",
+        "avif",
     ];
     match mime.strip_prefix("image/") {
         Some(sub) => all.contains(&sub),
@@ -97,7 +98,9 @@ fn drawable(mime: &str, name: &str) -> bool {
 
 fn by_name(name: &str) -> Kind {
     match extension(name).as_str() {
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "tif" | "tiff" | "ico" => Kind::Image,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "tif" | "tiff" | "ico" | "heic" | "heif" | "avif" => {
+            Kind::Image
+        }
         "json" | "geojson" | "webmanifest" => Kind::Json,
         "csv" | "tsv" => Kind::Csv,
         "pdf" => Kind::Pdf,
@@ -123,6 +126,9 @@ pub fn content_type(name: &str) -> &'static str {
         "bmp" => "image/bmp",
         "tif" | "tiff" => "image/tiff",
         "ico" => "image/x-icon",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "avif" => "image/avif",
         "json" | "webmanifest" => "application/json",
         "ndjson" | "jsonl" => "application/x-ndjson",
         "csv" => "text/csv",
@@ -287,7 +293,12 @@ mod tests {
         assert_eq!(kind("", "events.json.gz"), Kind::Json);
         assert_eq!(kind("text/plain", "rows.csv"), Kind::Csv);
         assert_eq!(kind("text/plain", "photo.png"), Kind::Text);
-        assert_eq!(kind("image/heic", "a.heic"), Kind::Other);
+        assert_eq!(kind("image/x-canon-cr2", "a.cr2"), Kind::Other);
+        for name in ["a.heic", "a.HEIF", "a.avif"] {
+            assert_eq!(kind(content_type(name), name), Kind::Image, "{name}");
+            assert_eq!(kind("application/octet-stream", name), Kind::Image, "{name}");
+            assert!(content_type(name).starts_with("image/"), "{name}");
+        }
         assert_eq!(kind("application/vnd.api+json", "x"), Kind::Text);
         assert_eq!(kind("application/zip", "a.zip"), Kind::Other);
         assert_eq!(kind("", "v1.2/data"), Kind::Other);

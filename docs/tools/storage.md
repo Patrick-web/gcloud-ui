@@ -85,7 +85,7 @@ A signed link lets anybody with it read one file until it runs out. Google signs
 
 | Kind | How |
 |---|---|
-| Images (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF) | Fitted into the space, up to 30 MB |
+| Images (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF, HEIC, AVIF) | Fitted into the space, up to 30 MB. macOS unpacks HEIC and AVIF, and turns a photo the way it was taken |
 | Text, JSON, CSV, logs, code | The first 256 KB, with "Load more". JSON is indented. Text that is packed with gzip is unpacked. Code has colours, chosen by the end of its name: the list is `language()` in `preview/state.rs`. XML, INI, Terraform, Dockerfiles and logs stay plain, because the toolkit has no colours for them |
 | PDF | Page by page, up to 50 MB |
 | Audio, video | Plays in place, after loading up to 200 MB |

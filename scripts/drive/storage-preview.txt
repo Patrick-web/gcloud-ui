@@ -41,6 +41,16 @@ key enter
 wait 1500
 !photo storage/preview-markdown
 key cmd-f
+type gs://northwind-data-lake-raw/inspections/crane.heic
+key enter
+!until 10 label:"Picture, 480 × 640 pixels"
+!photo storage/preview-heic
+key cmd-f
+type gs://northwind-data-lake-raw/inspections/half-sent.heic
+key enter
+!until 10 label:"This is not a picture that can be shown"
+!photo storage/preview-half-sent
+key cmd-f
 type gs://northwind-invoices-eu/2026/summary.csv
 key enter
 !until 10 label:"400 rows"
