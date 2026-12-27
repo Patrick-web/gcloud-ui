@@ -5,7 +5,20 @@
 **IAM, part by part:**
 
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
-2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel, the filters "Worth a look" with their counts, and the own domains in Settings (25 behaviours proven). **Next action:** the panel (I014, I032 to I034), then copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
+2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel, the filters "Worth a look" with their counts, the own domains in Settings, and the panel beside the list (29 behaviours proven). **Next action:** copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
+
+**Handover of 27 December, where IAM goes on:**
+
+- Decided by the user: layout A. The app only reads. Go through the parts without asking.
+- **Copying (I013, I028)** exists for the most part: the right-click menu of the shared table copies a cell or the row, Cmd+Shift+C copies the address, and the menu of a row copies the address or the name of the role. Missing: tests that prove it, and Copy in the bar.
+- **CSV (I029, I030)**, Cmd+Shift+E and Export in the bar. Settled, not built: one line for each role given, in the order on screen, also in "By account" and "By role", because the cells there count long lists of names and don't write them all. The columns have the exact names beside the titles, and the whole condition. When a part could not be read, the name of the file and its last line say "not complete" with the reason. A cell that starts like a formula is written as text.
+- For the file, move `Unfinished` and `free_name` out of `crates/app/src/tools/spanner/export.rs` into `crates/app/src/ui/disk.rs` and use them in both tools. The format itself belongs in `crates/core/src/iam/`.
+- **I027:** sorting has a test (`the_table_sorts_by_every_column`), resizing the columns has none.
+- **I003:** version 3 has to be tested on the project, the folder and the organisation. **I011:** the words for kinds of members have to come from one place that Cloud Storage uses too; check that before writing the test.
+- After that, part 3. The bar with Access, Service accounts and Changes comes with it.
+- To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/test.sh` runs its parts side by side already. `scripts/mutate.py` changes the source, so nothing else may build, and nothing may be committed, while it runs.
+- `echo $CLOUDSDK_CONFIG` was empty in this session (decision 76), so no gcloud command was run.
+- The prototype is on Bridge, item `iam-tool-of-gcloud-ui` (`bridge resume iam-tool-of-gcloud-ui`).
 
 **Just finished:** the last small review of the new look (`docs/reviews/foundation-5.md`, `spanner-6.md`, `storage-5.md`), and the fixes for all but one part of what it found. Cloud Storage passed, with 4 everywhere. Foundation and Spanner had Clarity 3 and 4 or more for the rest. Both causes are fixed: the name of the open database that disappeared, and the path that named another database than the rows on screen. No reviewer has seen these fixes. Every fix has a test, and most have a break in `scripts/mutants/` that the test catches.
 
@@ -132,6 +145,9 @@
 83. A project counts as your own in IAM only when it is the one you look at, or when it stands directly in a folder or organisation above it. A project that you can only open is "not known", because anybody can give you a role in a project of theirs. This also holds for projects of your company in other folders. Reading the folders of the company could settle those later.
 84. A public mail provider, such as gmail.com, can't be the own domain. That list can never be complete, so the own domains stand in Settings to be checked.
 85. When somebody else signs in, the list of projects of the one before is dropped, so that it is never used to judge who is outside.
+86. The user decided on layout A on 27 December: IAM opens on the full list.
+87. In IAM the arrow keys alone don't open the panel; Enter, Space or a click on the name does. Once it is open, it follows the rows. A role opens in the same panel. What a role allows comes there with part 6, and "Open the account" with part 5.
+88. In a small window the panel covers the list, and Esc gives the list back.
 
 ## Open problems
 

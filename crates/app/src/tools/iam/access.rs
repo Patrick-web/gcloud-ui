@@ -1,12 +1,15 @@
 //! The page with everybody who has access to the project.
 
+use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
+use super::panel::{Panel, PanelEvent};
 use super::state::{COPY, Clock, Eye, Group, Memory, Wanted, counted, rows, total, unsure};
 use crate::state::AppState;
 use crate::ui::controls::{Filter, Tone, filters, search_field, segments};
 use crate::ui::listing::{Listing, ListingEvent, heads};
 use crate::ui::note::Note;
+use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -27,6 +30,13 @@ use time::OffsetDateTime;
 const LEFT_OUT: &str =
     "Not in this list: the members of groups, deny rules, and access to single things such as one bucket.";
 
+/// The panel when it was never dragged, and the window that has room for it and the list. In the size
+/// of the text.
+const PANEL: f32 = 28.;
+const BOTH: f32 = 56.;
+
+const STILL: &str = "The folders and the organisation above are still being read.";
+
 pub struct Access {
     pub project: String,
     pub catalog: Entity<Catalog>,
@@ -42,6 +52,10 @@ pub struct Access {
     grants: Vec<Grant>,
     /// How many roles have shown their title so far.
     titled: usize,
+    /// What the panel shows, while it is open.
+    about: Option<About>,
+    panel: Entity<Panel>,
+    split: Split,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -51,6 +65,10 @@ impl Access {
         let catalog = cx.new(|cx| Catalog::new(project.clone(), cx));
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find an account, a role or a level"));
         let listing = cx.new(|cx| Listing::new("Access", heads(group.heads()), window, cx));
+        let panel = cx.new(Panel::new);
+        let kept = project.clone();
+        let split =
+            Split::right("iam-panes", cx).keep(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size)));
         Self {
             _subscriptions: vec![
                 cx.observe(&catalog, |this, catalog, cx| {
@@ -64,6 +82,10 @@ impl Access {
                     }
                 }),
                 cx.subscribe(&listing, Self::on_listing),
+                cx.subscribe_in(&panel, window, |this, _, event: &PanelEvent, window, cx| match event {
+                    PanelEvent::Step(by) => this.step(*by, cx),
+                    PanelEvent::Close => this.close(window, cx),
+                }),
                 cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
                     if let InputEvent::Change = event {
                         this.arrange(cx);
@@ -80,6 +102,9 @@ impl Access {
             found: vec![],
             grants: vec![],
             titled: 0,
+            about: None,
+            panel,
+            split,
         }
     }
 
@@ -137,6 +162,7 @@ impl Access {
             }
             l.set_rows(rows, cx);
         });
+        self.fill(cx);
         cx.notify();
     }
 
@@ -148,19 +174,66 @@ impl Access {
     }
 
     fn on_listing(&mut self, _: Entity<Listing>, event: &ListingEvent, cx: &mut Context<Self>) {
-        if let ListingEvent::Act { row, act } = event {
-            self.copy(row, *act == COPY, cx);
+        match event {
+            ListingEvent::Act { row, act } => self.copy(row, *act == COPY, cx),
+            ListingEvent::Open { row } => self.open(row, cx),
+            // The panel follows the keyboard and the pointer.
+            ListingEvent::Moved { .. } if self.about.is_some() => {
+                if let Some(row) = self.listing.read(cx).selected(cx) {
+                    self.open(&row, cx);
+                }
+            }
+            _ => {}
         }
+    }
+
+    fn at(&self, row: &str) -> Option<&Grant> {
+        self.grants.iter().find(|g| match self.group {
+            Group::All => super::state::row_id(g) == row,
+            Group::Account => g.member.raw == row,
+            Group::Role => g.role == row,
+        })
+    }
+
+    fn open(&mut self, row: &str, cx: &mut Context<Self>) {
+        let about = self.at(row).map(|g| match self.group {
+            Group::Role => About::Role(g.role.clone()),
+            _ => About::Account(g.member.raw.clone()),
+        });
+        if about.is_some() {
+            self.about = about;
+            self.fill(cx);
+            cx.notify();
+        }
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.about = None;
+        // Who is writing a search goes on with it.
+        if !self.focus_handle(cx).is_focused(window) {
+            self.listing.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Writes into the panel what is known now.
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        let Some(about) = &self.about else { return };
+        let catalog = self.catalog.read(cx);
+        let gap = match catalog.above.value {
+            Remote::Loading => Some(STILL.to_string()),
+            _ => catalog.gap(),
+        };
+        let told = tell(about, &self.grants, gap.as_deref(), self.eye(cx));
+        self.panel.update(cx, |p, cx| match told {
+            Some(told) => p.show(told, cx),
+            None => p.nothing(gap.as_deref(), cx),
+        });
     }
 
     /// The address of the account in a row, or the name of its role.
     fn copy(&self, row: &str, address: bool, cx: &mut Context<Self>) {
-        let at = self.grants.iter().find(|g| match self.group {
-            Group::All => super::state::row_id(g) == row,
-            Group::Account => g.member.raw == row,
-            Group::Role => g.role == row,
-        });
-        if let Some(g) = at {
+        if let Some(g) = self.at(row) {
             ui::copy(if address { g.member.address() } else { &g.role }, cx);
         }
     }
@@ -234,7 +307,7 @@ impl Access {
                     (false, Some(_)) => ("No role matches", "Only what the filter finds was searched."),
                 };
                 let gap = match still {
-                    true => Some("The folders and the organisation above are still being read.".to_string()),
+                    true => Some(STILL.to_string()),
                     false => gap,
                 };
                 let text = [Some(hint.to_string()), gap, unsure]
@@ -256,6 +329,29 @@ impl Access {
             .child(div().flex_1().min_h_0().child(body))
             .child(self.render_left_out(cx))
             .into_any_element()
+    }
+
+    fn render_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.about.is_none() {
+            return self.render_list(window, cx);
+        }
+        // Without room for both the panel covers the list.
+        if window.viewport_size().width / window.rem_size() < BOTH {
+            // Keys go nowhere from something that is not on screen.
+            if self.listing.focus_handle(cx).is_focused(window) {
+                let panel = self.panel.clone();
+                window.defer(cx, move |window, cx| panel.focus_handle(cx).focus(window, cx));
+            }
+            return self.panel.clone().into_any_element();
+        }
+        let list = self.render_list(window, cx);
+        let span = Span {
+            first: Memory::read(&self.project, cx).panel.unwrap_or(PANEL),
+            range: 20.0..80.,
+            share: 0.5,
+            rest: 7.,
+        };
+        self.split.show(span, self.panel.clone(), list, window, cx)
     }
 
     fn render_looks(&self, cx: &Context<Self>) -> AnyElement {
@@ -318,7 +414,7 @@ impl Focusable for Access {
 
 impl Render for Access {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let list = self.render_list(window, cx);
+        let list = self.render_panes(window, cx);
         let this = cx.weak_entity();
         let ways = segments("access-group", Group::WAYS, self.group, move |group, _, cx| {
             this.update(cx, |this, cx| this.gather_by(*group, cx)).ok();
@@ -332,6 +428,20 @@ impl Render for Access {
             .size_full()
             .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &RowAbove, _, cx| this.step(-1, cx)))
+            .on_action(cx.listener(|this, _: &RowBelow, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &OpenCursor, _, cx| {
+                if let Some(row) = this.listing.read(cx).selected(cx) {
+                    this.open(&row, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ShowPanel, window, cx| {
+                if this.about.is_some() {
+                    this.close(window, cx);
+                } else if let Some(row) = this.listing.read(cx).selected(cx) {
+                    this.open(&row, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.focus_handle(cx).focus(window, cx)))
             .on_action(cx.listener(|this, _: &CopyAddress, _, cx| {
                 if let Some(row) = this.listing.read(cx).selected(cx) {
@@ -339,8 +449,10 @@ impl Render for Access {
                 }
             }))
             .on_action(cx.listener(|this, _: &Stop, window, cx| {
-                // First the search, then the filter, then what is running.
-                if !this.query(cx).is_empty() {
+                // First the panel, then the search, then the filter, then what is running.
+                if this.about.is_some() {
+                    this.close(window, cx);
+                } else if !this.query(cx).is_empty() {
                     this.search.update(cx, |s, cx| s.set_value("", window, cx));
                     this.arrange(cx);
                     this.focus_handle(cx).focus(window, cx);

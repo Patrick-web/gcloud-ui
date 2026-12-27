@@ -3,7 +3,7 @@
 use super::actions::{NextFile, PreviousFile};
 use super::catalog::{Catalog, api};
 use super::deeds::{Deed, Picked};
-use super::facts::{Fact, Facts};
+use super::facts::facts;
 use super::files::icon;
 use super::preview::still::Source;
 use super::preview::{Preview, PreviewEvent};
@@ -13,6 +13,7 @@ use super::versions::{Versions, VersionsEvent, written};
 use crate::load::{self, Load};
 use crate::ui::controls::{Tone, icon_button, views};
 use crate::ui::details::Head;
+use crate::ui::fact_list::{FactLine, FactList};
 use crate::ui::note::Note;
 use crate::ui::text::{measure, middle};
 use crate::ui::tokens::{TextStyle as _, height, space};
@@ -67,7 +68,7 @@ pub struct Details {
     /// The files are behind it.
     pub covering: bool,
     preview: Entity<Preview>,
-    facts: Entity<Facts>,
+    facts: Entity<FactList>,
     versions: Entity<Versions>,
     pub(super) size: Entity<Size>,
     /// The folder on screen.
@@ -121,7 +122,7 @@ impl Details {
             whole: false,
             covering: false,
             preview,
-            facts: cx.new(Facts::new),
+            facts: cx.new(FactList::new),
             versions,
             size,
             here: Place::default(),
@@ -187,32 +188,40 @@ impl Details {
     }
 
     /// Who can open the file, in words. Not knowing it is said as well.
-    fn access(&self, cx: &App) -> Option<Fact> {
+    fn access(&self, cx: &App) -> Option<FactLine> {
         let o = self.object().filter(|o| o.is_live())?;
-        let says = |value: String, warn| Fact {
+        let says = |value: String, tone| FactLine {
             name: "Public".into(),
             value,
-            warn,
-            ..Fact::default()
+            tone,
+            ..FactLine::default()
         };
         if self.is_public(cx) {
-            return Some(says("Yes, everybody on the internet can open it".into(), true));
+            return Some(says(
+                "Yes, everybody on the internet can open it".into(),
+                Some(Tone::Warning),
+            ));
         }
         let bucket = self.catalog.read(cx).access(&o.bucket);
         let failed = bucket.and_then(|b| b.value.error()).or(self.open.value.error());
         if let Some(e) = failed {
-            return Some(says(format!("Not known. {}", e.explanation()), false));
+            return Some(says(format!("Not known. {}", e.explanation()), None));
         }
         let value = match bucket.and_then(Load::get).map(Policy::is_public) {
             Some(false) if !self.open.value.is_busy() => "No",
             _ => "Checking…",
         };
-        Some(says(value.into(), false))
+        Some(says(value.into(), None))
     }
 
     fn fill_facts(&mut self, cx: &mut Context<Self>) {
         let (object, access) = (self.object().cloned(), self.access(cx));
-        self.facts.update(cx, |f, cx| f.set(object.as_ref(), access, cx));
+        let mut groups = object.map_or_else(Vec::new, |o| facts(&o, ui::local_offset()));
+        if let Some((_, file)) = groups.first_mut() {
+            file.extend(access);
+        }
+        self.facts
+            .update(cx, |f, cx| f.show(groups, "Everything about this file", cx));
     }
 
     fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {

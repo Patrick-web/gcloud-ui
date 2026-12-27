@@ -50,6 +50,8 @@ impl Group {
 #[serde(default)]
 pub struct Memory {
     pub group: Group,
+    /// Where the line beside the panel was dragged to.
+    pub panel: Option<f32>,
 }
 
 impl Memory {
@@ -157,7 +159,7 @@ fn one(g: &Grant, eye: &Eye) -> Row {
     Row {
         id: row_id(g),
         items: vec![
-            who(&g.member, alarm),
+            who(&g.member, alarm).opens(),
             eye.kind(g),
             marked(Item::text(title(&g.role, eye.roles)).exact(g.role.clone()), alarm),
             Item::text(g.level.label()),
@@ -173,7 +175,7 @@ fn account(gs: &[&Grant], eye: &Eye) -> Row {
     Row {
         id: member.raw.clone(),
         items: vec![
-            who(member, alarm),
+            who(member, alarm).opens(),
             eye.kind(gs[0]),
             marked(
                 list(
@@ -194,7 +196,7 @@ fn role(gs: &[&Grant], eye: &Eye) -> Row {
     Row {
         id: name.clone(),
         items: vec![
-            Item::text(title(name, eye.roles)).exact(name.clone()),
+            Item::text(title(name, eye.roles)).exact(name.clone()).opens(),
             marked(
                 list(
                     gs.iter()
@@ -267,7 +269,11 @@ pub fn unsure(look: Look, grants: &[Grant], eye: Eye) -> Option<String> {
             _ => say(format!("Whose {} is can't be told.", g.member.raw)),
         }
     }
-    let more = plural(open.len() as i128, "more role", "more roles");
+    // "More" only beside others that were found.
+    let more = match grants.iter().any(|g| eye.known.finds(look, g) == Some(true)) {
+        true => plural(open.len() as i128, "more role", "more roles"),
+        false => plural(open.len() as i128, "role", "roles"),
+    };
     let cut = why.len().saturating_sub(REASONS);
     let rest = (cut > 0).then(|| format!("And {} other reasons.", count(cut as i128)));
     why.truncate(REASONS);
@@ -441,7 +447,7 @@ mod tests {
         ];
         let text = unsure(Look::Outside, &grants, eye(&known, &roles)).unwrap();
         for part in [
-            "3 more roles could not be judged.",
+            "3 roles could not be judged.",
             "Your own domains are not known",
             "the list of your projects",
             "future:robots/7",
@@ -449,6 +455,14 @@ mod tests {
             assert!(text.contains(part), "{part}: {text}");
         }
         assert_eq!(unsure(Look::Public, &grants, eye(&known, &roles)), None);
+        // Beside one that was found, the rest are more.
+        let known = Known::new(Some(vec!["example.com".into()]), None, &roles);
+        let mixed = [
+            grant("user:eve@elsewhere.example", "roles/owner"),
+            grant("future:robots/7", "roles/viewer"),
+        ];
+        let text = unsure(Look::Outside, &mixed, eye(&known, &roles)).unwrap();
+        assert!(text.starts_with("1 more role could not be judged."), "{text}");
         // Not every one of hundreds.
         let many: Vec<Grant> = (0..9)
             .map(|i| grant("user:ada@example.com", &format!("roles/r{i}")))

@@ -571,7 +571,7 @@ fn a_project_of_somebody_else_is_not_an_own_one_because_it_can_be_opened(cx: &mu
             .is_some_and(|e| !e.label().unwrap_or_default().contains("list of your projects"))
     });
     let unsure = says(&mut ui, "look-unsure");
-    assert!(unsure.contains("2 more roles could not be judged"), "{unsure}");
+    assert!(unsure.contains("2 roles could not be judged"), "{unsure}");
     assert!(
         unsure.contains(&format!(
             "You can open the project {EMPTY}, but it is not known to belong to your company"
@@ -639,4 +639,202 @@ fn a_domain_that_everybody_can_use_is_not_taken_as_the_own_one(cx: &mut TestAppC
         assert!(wrong.contains(why), "{wrong}");
     }
     assert_eq!(ui.settings().domains, None, "nothing was changed");
+}
+
+/// Everything that the panel says, line by line.
+fn panel(ui: &mut Ui) -> Vec<String> {
+    let mut lines = vec![];
+    while let Some(line) = ui.find(&format!("fact-{}", lines.len())) {
+        lines.push(line.label().unwrap_or_default().to_string());
+    }
+    lines
+}
+
+/// Finds the first row with this text and opens it.
+fn opened(ui: &mut Ui, text: &str) -> Vec<String> {
+    find(ui, text);
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    panel(ui)
+}
+
+fn has(lines: &[String], start: &str) -> bool {
+    lines.iter().any(|l| l.starts_with(start))
+}
+
+#[gpui_kit::test]
+fn the_panel_has_every_role_of_the_account_and_where_each_was_given(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    // Found by one of the two roles: the panel has both.
+    let lines = opened(&mut ui, "mara this project");
+    assert_eq!(says(&mut ui, "panel-title"), "mara.lindqvist@northwind.example");
+    let given: Vec<_> = lines
+        .iter()
+        .filter(|l| l.starts_with("Role: ") || l.starts_with("Given on: "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        given,
+        [
+            "Role: roles/owner",
+            "Given on: This project",
+            "Role: roles/resourcemanager.organizationAdmin",
+            "Given on: northwind.example",
+        ]
+    );
+    assert!(has(&lines, "Address: mara.lindqvist@northwind.example"));
+    assert!(has(&lines, "What it is for: "), "{lines:?}");
+}
+
+#[gpui_kit::test]
+fn the_panel_says_what_to_check(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    let lines = opened(&mut ui, INTRUDER);
+    assert!(has(&lines, "Outside your domains: mailbox.example"), "{lines:?}");
+    let lines = opened(&mut ui, "allUsers");
+    assert!(
+        has(&lines, "Public: Everybody on the internet has these roles"),
+        "{lines:?}"
+    );
+    let lines = opened(&mut ui, "ci-deployer");
+    assert!(
+        has(
+            &lines,
+            "Service accounts with Owner or Editor: A service account with Editor"
+        ),
+        "{lines:?}"
+    );
+    assert!(has(&lines, "Can act as service accounts: Through Editor"), "{lines:?}");
+    let lines = opened(&mut ui, "oskar.brandt");
+    assert!(has(&lines, "Deleted accounts: The account was deleted"), "{lines:?}");
+    // Nothing to check has no words about it, least of all that it is fine.
+    let lines = opened(&mut ui, "tomas");
+    assert!(ui.find("facts-1").unwrap().label().unwrap() != "To check");
+    assert!(!lines.iter().any(|l| l.contains("Not known")), "{lines:?}");
+}
+
+#[gpui_kit::test]
+fn the_panel_names_what_could_not_be_read(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    fake.fault(Fault::new("roles/deployHelper", FaultKind::Forbidden));
+    fake.fault(Fault::new("projects/northwind-prod-4481/roles", FaultKind::Forbidden));
+    let mut ui = access(PROD, fake, cx);
+    let lines = opened(&mut ui, "contractors");
+    let missing = lines.iter().find(|l| l.starts_with("Other roles: Not known"));
+    assert!(
+        missing
+            .unwrap()
+            .contains("the organisation northwind.example could not be read"),
+        "{lines:?}"
+    );
+    assert!(has(&lines, "What it is for: Could not be read"), "{lines:?}");
+    let acting = lines
+        .iter()
+        .find(|l| l.starts_with("Can act as service accounts: Not known"))
+        .unwrap();
+    // "1 more" would say that another one was found.
+    assert!(acting.contains("1 role could not be judged"), "{acting}");
+}
+
+#[gpui_kit::test]
+fn a_condition_is_in_full_in_the_panel(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let lines = opened(&mut ui, "dev@harbour");
+    assert!(has(&lines, "Condition: Until "), "{lines:?}");
+    assert!(has(&lines, "Its title: Partner access until the audit is done"));
+    assert!(has(&lines, "Its description: Agreed with the security team"));
+    assert!(has(&lines, "As it is written: request.time < timestamp(\""));
+    let lines = opened(&mut ui, "lena.roth");
+    assert!(has(&lines, "Condition: Ended "), "{lines:?}");
+    let lines = opened(&mut ui, "objectAdmin");
+    assert!(has(&lines, "Condition: Only under a condition"), "{lines:?}");
+    assert!(has(&lines, "As it is written: resource.name.startsWith(\"projects/_/"));
+}
+
+#[gpui_kit::test]
+fn a_group_says_that_its_members_are_not_listed(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let lines = opened(&mut ui, "platform-admins");
+    assert!(
+        has(
+            &lines,
+            "Members: Not listed here. Everybody in this group has these roles."
+        ),
+        "{lines:?}"
+    );
+    assert!(!has(&opened(&mut ui, "mara"), "Members"));
+}
+
+#[gpui_kit::test]
+fn the_panel_follows_the_rows_and_escape_closes_it(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.press("down");
+    assert!(ui.find("iam-panel").is_none(), "the arrows alone don't open it");
+    ui.press("enter");
+    let title = |ui: &mut Ui| says(ui, "panel-title");
+    let first = title(&mut ui);
+    ui.press("down");
+    let second = title(&mut ui);
+    assert_ne!(first, second);
+    ui.press("up");
+    assert_eq!(title(&mut ui), first);
+    // Also from inside the panel, where the arrows go through its lines.
+    ui.click("fact-0");
+    ui.press("alt-down");
+    assert_eq!(title(&mut ui), second);
+    ui.click("row-before");
+    assert_eq!(title(&mut ui), first);
+    ui.press("escape");
+    assert!(ui.find("iam-panel").is_none());
+    // The list has the keyboard again.
+    ui.press("space");
+    assert_eq!(title(&mut ui), first);
+    ui.press("space");
+    assert!(ui.find("iam-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_panel_before_it_clears_the_search_and_the_filter(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    look(&mut ui, "outside");
+    opened(&mut ui, "quiet");
+    assert_eq!(count(&mut ui), "1 of 26 roles");
+    ui.press("escape");
+    assert!(ui.find("iam-panel").is_none());
+    assert_eq!(count(&mut ui), "1 of 26 roles", "the search stays");
+    ui.press("escape");
+    assert_eq!(count(&mut ui), "3 of 26 roles");
+    ui.press("escape");
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+}
+
+#[gpui_kit::test]
+fn a_role_opens_with_everybody_who_has_it(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    ui.click_label("By role");
+    let lines = opened(&mut ui, "roles/owner");
+    assert_eq!(says(&mut ui, "panel-title"), "Owner");
+    assert!(
+        has(&lines, &format!("Person: {INTRUDER}, user:{INTRUDER}. This project")),
+        "{lines:?}"
+    );
+    assert!(has(&lines, "Group: platform-admins@northwind.example"), "{lines:?}");
+}
+
+#[gpui_kit::test]
+fn a_small_window_shows_the_panel_alone_and_a_refresh_keeps_it(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    opened(&mut ui, "tomas");
+    let before = panel(&mut ui);
+    ui.press("cmd-r");
+    loaded(&mut ui);
+    assert_eq!(panel(&mut ui), before);
+    let size = gpui_kit::size(gpui_kit::px(700.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    assert!(ui.find("iam-panel").is_some() && ui.find("search-access").is_some());
+    assert!(rows(&mut ui).is_empty(), "the list is covered");
+    ui.click("close-panel");
+    assert_eq!(rows(&mut ui).len(), 1);
 }

@@ -8,6 +8,7 @@ use crate::ui::controls::{
 };
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog;
+use crate::ui::fact_list::{FactLine, FactList};
 use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
@@ -85,11 +86,48 @@ pub struct Components {
     on: bool,
     split: Split,
     listing: Entity<Listing>,
+    known: Entity<FactList>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
     later: Entity<SharedString>,
     /// What the last click did, so that it can be seen, and tested, that each one works.
     said: SharedString,
+}
+
+/// One line of each sort.
+fn some_facts(cx: &mut Context<FactList>) -> FactList {
+    let line = |name: &str, value: &str| FactLine {
+        name: name.into(),
+        value: value.into(),
+        ..FactLine::default()
+    };
+    let first = vec![
+        line("Address", "gs://northwind-exports/orders.csv"),
+        FactLine {
+            exact: Some("18,359 bytes".into()),
+            raw: Some("18359".into()),
+            ..line("Size", "17.9 KB")
+        },
+    ];
+    let second = vec![
+        FactLine {
+            tone: Some(Tone::Warning),
+            note: Some("Also without signing in.".into()),
+            ..line("Public", "Everybody on the internet")
+        },
+        FactLine {
+            tone: Some(Tone::Danger),
+            ..line("Role", "Owner")
+        },
+        FactLine {
+            code: true,
+            ..line("Condition", "request.time < timestamp(\"2027-01-16T00:00:00Z\")")
+        },
+    ];
+    let mut list = FactList::new(cx);
+    let groups = vec![("File".to_string(), first), ("To check".to_string(), second)];
+    list.show(groups, "What is known, as an example", cx);
+    list
 }
 
 impl Components {
@@ -119,6 +157,7 @@ impl Components {
             selected: false,
             on: true,
             split: Split::right("piece-split", cx),
+            known: cx.new(some_facts),
             listing,
             said: "Nothing was clicked yet".into(),
         }
@@ -474,6 +513,17 @@ impl Components {
                                 .depth(1)
                                 .draw(cx),
                         ),
+                ),
+            )
+            .child(
+                specimen("FactList and FactLine", cx).child(
+                    div()
+                        .w_full()
+                        .max_w(width::PROMPT)
+                        .h(space::XXL * 10.)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(self.known.clone()),
                 ),
             )
     }

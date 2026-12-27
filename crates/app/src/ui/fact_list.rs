@@ -1,0 +1,179 @@
+//! What is known about one thing, in groups, as lines that the keyboard goes through and copies.
+
+use crate::ui;
+use crate::ui::actions::{CopyCell, CursorDown, CursorUp};
+use crate::ui::controls::{Tone, icon_button};
+use crate::ui::details::{self, Field, Value};
+use crate::ui::tokens::{TextStyle as _, space};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::{Sizable as _, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Context, FocusHandle, Focusable, Point, Role, ScrollHandle, TestSupportExt as _, Window, div};
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FactLine {
+    pub name: String,
+    pub value: String,
+    /// More of it, on pointing and for a screen reader.
+    pub exact: Option<String>,
+    /// What is copied, when that is not the value.
+    pub raw: Option<String>,
+    /// What it means, below it.
+    pub note: Option<String>,
+    /// Something to look at twice.
+    pub tone: Option<Tone>,
+    /// Written for a machine: a condition or an address.
+    pub code: bool,
+}
+
+/// A title and what stands below it.
+pub type FactGroup = (String, Vec<FactLine>);
+
+pub struct FactList {
+    groups: Vec<FactGroup>,
+    label: &'static str,
+    cursor: Option<usize>,
+    scroll: ScrollHandle,
+    focus: FocusHandle,
+}
+
+impl FactList {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            groups: vec![],
+            label: "",
+            cursor: None,
+            scroll: ScrollHandle::new(),
+            focus: cx.focus_handle(),
+        }
+    }
+
+    /// `label` says what this is a list of.
+    pub fn show(&mut self, groups: Vec<FactGroup>, label: &'static str, cx: &mut Context<Self>) {
+        (self.groups, self.label) = (groups, label);
+        let all = self.groups.iter().map(|g| g.1.len()).sum::<usize>();
+        self.cursor = self.cursor.filter(|c| *c < all);
+        cx.notify();
+    }
+
+    /// For another thing: from the top, without losing the keyboard.
+    pub fn restart(&mut self) {
+        self.cursor = None;
+        self.scroll.set_offset(Point::default());
+    }
+
+    fn get(&self, index: usize) -> Option<&FactLine> {
+        self.groups.iter().flat_map(|g| &g.1).nth(index)
+    }
+
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let last = self.groups.iter().map(|g| g.1.len()).sum::<usize>().saturating_sub(1);
+        let to = self.cursor.map_or(0, |c| c.saturating_add_signed(by).min(last));
+        self.cursor = Some(to);
+        // A title stands above each group.
+        let (mut before, mut titles) = (0, 0);
+        for (_, facts) in &self.groups {
+            titles += 1;
+            if to < before + facts.len() {
+                break;
+            }
+            before += facts.len();
+        }
+        self.scroll.scroll_to_item(to + titles);
+        cx.notify();
+    }
+
+    fn copy(&self, index: usize, window: &mut Window, cx: &mut App) {
+        if let Some(f) = self.get(index) {
+            ui::copy(f.raw.clone().unwrap_or_else(|| f.value.clone()), cx);
+            ui::notice::done(format!("Copied: {}", f.name), window, cx);
+        }
+    }
+
+    fn render_fact(&self, index: usize, f: &FactLine, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let at_cursor = self.cursor == Some(index);
+        let more = f.exact.iter().map(|e| format!(", {e}"));
+        let more = more.chain(f.note.iter().map(|n| format!(". {n}"))).collect::<String>();
+        let copy = icon_button(
+            ui::id(format!("copy-fact-{index}")),
+            IconName::Copy,
+            format!("Copy: {}", f.name),
+        );
+        let value = match f.code {
+            true => Value::Code(f.value.clone().into()),
+            false => Value::text(f.value.clone()),
+        };
+        let mut field = Field::new(format!("fact-{index}"), f.name.clone(), value)
+            .spoken(format!("{}: {}{more}", f.name, f.value))
+            .chosen(at_cursor)
+            .keyboard(at_cursor && self.focus.is_focused(window))
+            .end(
+                copy.xsmall()
+                    .tab_stop(false)
+                    .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx))),
+            );
+        if let Some(tone) = f.tone {
+            field = field.tone(tone);
+        }
+        if let Some(exact) = &f.exact {
+            field = field.tip(exact.clone());
+        }
+        if let Some(note) = &f.note {
+            field = field.note(note.clone());
+        }
+        field
+            .draw(cx)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.cursor = Some(index);
+                this.focus.focus(window, cx);
+                cx.notify();
+            }))
+            .into_any_element()
+    }
+}
+
+impl Focusable for FactList {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for FactList {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut lines = vec![];
+        let mut index = 0;
+        for (at, (title, facts)) in self.groups.iter().enumerate() {
+            lines.push(details::group(format!("facts-{at}"), title.clone(), cx).into_any_element());
+            for f in facts {
+                lines.push(self.render_fact(index, f, window, cx));
+                index += 1;
+            }
+        }
+        div()
+            .size_full()
+            .child(
+                v_flex()
+                    .id("facts")
+                    .test_support()
+                    .role(Role::List)
+                    .aria_label(self.label)
+                    .key_context("Facts")
+                    .track_focus(&self.focus.clone().tab_stop(true))
+                    .track_scroll(&self.scroll)
+                    .size_full()
+                    .overflow_y_scroll()
+                    .pb(space::MD)
+                    .text_body()
+                    .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
+                    .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
+                    .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
+                        if let Some(i) = this.cursor {
+                            this.copy(i, window, cx)
+                        }
+                    }))
+                    .children(lines),
+            )
+            .vertical_scrollbar(&self.scroll)
+    }
+}

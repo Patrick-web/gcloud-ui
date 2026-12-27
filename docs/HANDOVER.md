@@ -61,8 +61,68 @@ Nothing open.
 
 Nothing open.
 
-### Cloud Storage: 143 of 143 recorded as passing
+### Cloud Storage: 146 of 146 recorded as passing
 
 Nothing open.
+
+### IAM: 29 of 86 recorded as passing
+
+- I003 Access is always asked for in version 3, so that conditions are never lost
+- I011 Cloud Storage and IAM use the same words for the same kinds of members, from one shared place
+- I013 Roles are shown by their title, and the exact name can be seen and copied
+- I027 The table sorts by every column, and columns can be resized
+- I028 Rows can be copied as text, and the address of an account by itself
+- I029 The table can be exported to CSV with what is on screen, and the file says when a part could not be read
+- I030 A cell of the CSV that a spreadsheet would run as a formula is written as text
+- I037 Service accounts are listed, every page of them, with on or off, number of keys, oldest key and last use
+- I038 Only keys that people made are counted, and the panel says that Google's own keys are not shown
+- I039 When the keys of some accounts can't be read, those rows say "Not known" and a bar names the accounts
+- I040 A project without service accounts says so, and one that can't be read shows the error
+- I041 Each key shows its number, how old it is, when it ends, whether it is on, and when it was last used
+- I042 A key that Google marked as exposed or misused is marked in the list and in the panel, with Google's reason
+- I043 "No recorded use" stands with its limits beside it, and is never called "never used"
+- I044 A key that is switched off says that Google does not tell its last use, not "No recorded use"
+- I045 When last use can't be read, it says "Not known" with the reason and how to switch it on, and the keys still show
+- I046 The filter for old keys finds keys that are on and older than 90 days
+- I047 The filter for keys without recorded use leaves out keys whose use is not known, and says how many those are
+- I048 The filter Exposed keys finds the keys that Google marked
+- I049 The panel of a service account shows its roles and who can act as it, from the account itself and from the levels above
+- I050 When who can act as an account can't be read, the panel says so
+- I051 The command that switches a key off can be copied, says what stops working, and is never run
+- I052 The command that switches a service account off, and the one that takes a role away, can be copied and are never run
+- I053 A name with special characters can't change what a copied command does
+- I054 Changes to access, service accounts, keys and roles are listed, the newest first, with who, what, on what and from which address
+- I055 A change to access says which role was given to whom or taken from whom, one line for each
+- I056 A change that Google does not describe says so, and never shows as nothing
+- I057 Attempts that failed are shown and marked as failed, with the reason
+- I058 The last 7 days show first, and 24 hours, 30 days and 400 days can be chosen
+- I059 An answer without entries but with a next page is read on, and the screen says how far back it has searched
+- I060 More changes load at the end of the list, and a page that fails keeps the rows and offers Try again
+- I061 No changes in the chosen time says which time was searched, and offers a longer one
+- I062 When the log can't be read the error with the permission shows, never an empty timeline
+- I063 Changes on the folder and the organisation above are included, and a log that can't be read is named
+- I064 Changes can be narrowed down to one account, one address or one kind of change
+- I065 A change opens in a panel with the whole entry, which can be copied, and what the program said of itself is marked as such
+- I066 The key that was used for a change is shown when Google tells it, and leads to that key
+- I067 Times are in local time, with the exact time on pointing
+- I068 Opening an account shows its roles in every project that can be opened, with the project and where it was given
+- I069 It says how many projects have been read while it goes on, and can be stopped
+- I070 Projects that could not be read are counted and named, with a button to try only those again
+- I071 Access through a level above several projects is shown for each of those projects
+- I072 Access for everybody, or for the whole domain, that also reaches this account is mentioned on its page
+- I073 The page of a service account shows its keys and who can act as it
+- I074 The page of an account shows what it changed and what was changed about it
+- I075 Any address can be typed or pasted to open its page, also when it has no access in this project
+- I076 A role opens in the panel with its title, what it is for, and every permission, with a search
+- I077 A role that was deleted, is a custom role, or can't be read says so
+- I078 The panel of a role shows who has it here
+- I079 The command palette finds accounts, service accounts and roles, and says when something may be missing
+- I080 The pages can be used with the keyboard alone, and every shortcut is in the list of shortcuts
+- I081 The place in the tool, with page, filter and way of looking, comes back after a restart
+- I082 A slow answer for a project that was left never shows in the next project
+- I083 A project with 5,000 roles given scrolls and searches without the interface waiting
+- I084 Long names and addresses are cut in the middle or shortened, and can be read whole
+- I085 "Open in the web console" leads to the same page there
+- I086 Nothing in the tool sends a request that changes something at Google
 
 <!-- /open -->

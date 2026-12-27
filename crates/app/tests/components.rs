@@ -538,6 +538,7 @@ fn every_shared_piece_is_on_the_screen() {
         "controls",
         "details",
         "dialog",
+        "fact_list",
         "facts",
         "files",
         "form",
@@ -590,4 +591,26 @@ fn a_tick_box_stays_while_several_are_selected(cx: &mut TestAppContext) {
     ui.with(|w, cx| w.hover("piece-says", cx));
     ui.settle();
     assert!(seen(&mut ui, 0) && seen(&mut ui, 1) && !seen(&mut ui, 2));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_through_the_facts_and_copies_them(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let copied = |ui: &mut Ui| ui.cx.read_from_clipboard().and_then(|c| c.text());
+    ui.click("fact-0");
+    ui.press("down");
+    ui.press("cmd-c");
+    assert_eq!(copied(&mut ui).as_deref(), Some("18359"), "the exact value");
+    ui.press("down");
+    ui.press("down");
+    ui.press("down");
+    ui.press("cmd-c");
+    assert!(copied(&mut ui).unwrap().starts_with("request.time <"));
+    // The last one is the end.
+    ui.press("down");
+    ui.press("up");
+    ui.press("cmd-c");
+    assert_eq!(copied(&mut ui).as_deref(), Some("Owner"));
+    let said = ui.find("fact-2").unwrap().label().unwrap().to_string();
+    assert_eq!(said, "Public: Everybody on the internet. Also without signing in.");
 }

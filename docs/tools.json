@@ -3421,8 +3421,12 @@
     {
      "id": "I014",
      "text": "A condition shows in the row in words, and in full in the panel",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_condition_is_in_full_in_the_panel",
+      "test:conditions_are_said_and_access_that_ended_stays",
+      "screen:docs/screens/iam/panel-condition-light-1440.png"
+     ]
     },
     {
      "id": "I015",
@@ -3571,20 +3575,30 @@
     {
      "id": "I032",
      "text": "A row opens a panel with every role of the account here, where each was given, and what to check",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_panel_has_every_role_of_the_account_and_where_each_was_given",
+      "test:the_panel_says_what_to_check",
+      "screen:docs/screens/iam/panel-outside-light-1440.png"
+     ]
     },
     {
      "id": "I033",
      "text": "Up and Down go to the next account while the panel is open, and Esc closes it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_panel_follows_the_rows_and_escape_closes_it",
+      "screen:docs/screens/iam/panel-outside-dark-1000.png"
+     ]
     },
     {
      "id": "I034",
      "text": "A group in the panel says that its members are not listed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_group_says_that_its_members_are_not_listed",
+      "screen:docs/screens/iam/panel-group-light-1440.png"
+     ]
     },
     {
      "id": "I035",

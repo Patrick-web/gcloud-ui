@@ -135,9 +135,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", CursorUp, Some("Versions")),
         KeyBinding::new("down", CursorDown, Some("Versions")),
         KeyBinding::new("enter", OpenCursor, Some("Versions")),
-        KeyBinding::new("up", CursorUp, Some("Facts")),
-        KeyBinding::new("down", CursorDown, Some("Facts")),
-        KeyBinding::new("cmd-c", CopyCell, Some("Facts")),
         // From the search box into what it found.
         KeyBinding::new("down", CursorDown, Some("SearchLine > Input")),
     ]);

@@ -1,9 +1,10 @@
 //! The settings of a bucket and who has access, in words. What can be changed starts here too.
 
 use super::catalog::Catalog;
-use super::facts::{Fact, Facts, Group};
 use super::state::Sheet;
 use crate::load::Load;
+use crate::ui::controls::Tone;
+use crate::ui::fact_list::{FactGroup, FactLine, FactList};
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::format::date_time;
@@ -14,12 +15,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::UtcOffset;
 
-fn fact(name: &str, value: impl Into<String>, note: impl Into<String>) -> Fact {
-    Fact {
+fn fact(name: &str, value: impl Into<String>, note: impl Into<String>) -> FactLine {
+    FactLine {
         name: name.into(),
         value: value.into(),
         note: Some(note.into()).filter(|n| !n.is_empty()),
-        ..Fact::default()
+        ..FactLine::default()
     }
 }
 
@@ -27,7 +28,7 @@ fn on(yes: bool) -> &'static str {
     if yes { "On" } else { "Off" }
 }
 
-pub fn settings(b: &Bucket, zone: UtcOffset) -> Vec<Group> {
+pub fn settings(b: &Bucket, zone: UtcOffset) -> Vec<FactGroup> {
     let kind = match b.location_type.as_str() {
         "region" => ", one region",
         "dual-region" => ", two regions",
@@ -153,7 +154,7 @@ pub fn settings(b: &Bucket, zone: UtcOffset) -> Vec<Group> {
         true => vec![fact("Labels", "None", "")],
         false => b.labels.iter().map(|(k, v)| fact(k, v, "")).collect(),
     };
-    let all: Vec<Group> = vec![
+    let all: Vec<FactGroup> = vec![
         ("Bucket".into(), bucket),
         ("Files that are deleted".into(), kept),
         ("Lifecycle rules".into(), rules),
@@ -165,8 +166,8 @@ pub fn settings(b: &Bucket, zone: UtcOffset) -> Vec<Group> {
 }
 
 /// Roles with their members. What is open to everybody comes first.
-pub fn access(policy: &Policy) -> Vec<Group> {
-    let mut all: Vec<(String, Vec<Fact>)> = vec![];
+pub fn access(policy: &Policy) -> Vec<FactGroup> {
+    let mut all: Vec<(String, Vec<FactLine>)> = vec![];
     for b in &policy.bindings {
         let title = words::role(&b.role);
         let note = b.condition.as_ref().map(|c| match c.title.is_empty() {
@@ -175,8 +176,8 @@ pub fn access(policy: &Policy) -> Vec<Group> {
         });
         let people = b.members.iter().map(|m| {
             let member = Member::read(m);
-            Fact {
-                warn: everybody(m),
+            FactLine {
+                tone: everybody(m).then_some(Tone::Warning),
                 raw: Some(m.clone()),
                 ..fact(member.word(), member.name, note.clone().unwrap_or_default())
             }
@@ -187,15 +188,15 @@ pub fn access(policy: &Policy) -> Vec<Group> {
         }
     }
     for g in &mut all {
-        g.1.sort_by_key(|f| !f.warn);
+        g.1.sort_by_key(|f| f.tone.is_none());
     }
-    all.sort_by_key(|g| !g.1.iter().any(|f| f.warn));
+    all.sort_by_key(|g| !g.1.iter().any(|f| f.tone.is_some()));
     all
 }
 
 pub struct About {
     catalog: Entity<Catalog>,
-    facts: Entity<Facts>,
+    facts: Entity<FactList>,
     /// The keyboard waits here until there is something to go to.
     waiting: FocusHandle,
     known: bool,
@@ -209,7 +210,7 @@ impl About {
         let observed = cx.observe(&catalog, |this, _, cx| this.fill(cx));
         Self {
             catalog,
-            facts: cx.new(Facts::new),
+            facts: cx.new(FactList::new),
             waiting: cx.focus_handle(),
             known: false,
             bucket: String::new(),
@@ -221,7 +222,7 @@ impl About {
     /// Reads it again each time one comes here.
     pub fn show(&mut self, bucket: &str, sheet: Sheet, cx: &mut Context<Self>) {
         if self.bucket != bucket || self.sheet != sheet {
-            self.facts = cx.new(Facts::new);
+            self.facts = cx.new(FactList::new);
         }
         (self.bucket, self.sheet) = (bucket.into(), sheet);
         self.reload(cx);
@@ -321,7 +322,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn find(all: &[Group], name: &str) -> (String, String) {
+    fn find(all: &[FactGroup], name: &str) -> (String, String) {
         let f = all.iter().flat_map(|g| &g.1).find(|f| f.name == name).unwrap();
         (f.value.clone(), f.note.clone().unwrap_or_default())
     }
@@ -360,7 +361,7 @@ mod tests {
         let all = access(&p);
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].0, "Object viewer: read files");
-        assert!(all[0].1[0].warn && all[0].1[0].value == "Everybody on the internet");
+        assert!(all[0].1[0].tone.is_some() && all[0].1[0].value == "Everybody on the internet");
         assert!(all[0].1[0].note.as_ref().unwrap().starts_with("Only when request.time"));
         assert_eq!(
             (all[0].1[1].name.as_str(), all[0].1[1].value.as_str()),

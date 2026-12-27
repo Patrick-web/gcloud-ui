@@ -1,0 +1,225 @@
+//! What stands in the panel beside the list: one account with every role it has here, or one role
+//! with everybody who has it.
+
+use super::state::{Eye, icon, need, unsure};
+use crate::ui::controls::Tone;
+use crate::ui::fact_list::{FactGroup, FactLine};
+use cloud_core::format::{date_time, day};
+use cloud_core::iam::access::{Grant, Look, alarming, title};
+use cloud_core::iam::{Condition, Kind, Term};
+use gpui_kit::assets::IconName;
+
+/// What the panel is about.
+#[derive(Debug, Clone, PartialEq)]
+pub enum About {
+    /// As Google writes the account.
+    Account(String),
+    Role(String),
+}
+
+pub struct Told {
+    pub title: String,
+    pub icon: IconName,
+    pub groups: Vec<FactGroup>,
+}
+
+/// `gap` says what could not be read. `None` when nobody has a role here any more.
+pub fn tell(about: &About, grants: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
+    match about {
+        About::Account(raw) => {
+            let gs: Vec<Grant> = grants.iter().filter(|g| &g.member.raw == raw).cloned().collect();
+            account(&gs, gap, eye)
+        }
+        About::Role(name) => {
+            let gs: Vec<Grant> = grants.iter().filter(|g| &g.role == name).cloned().collect();
+            role(&gs, gap, eye)
+        }
+    }
+}
+
+fn line(name: &str, value: impl Into<String>) -> FactLine {
+    FactLine {
+        name: name.into(),
+        value: value.into(),
+        ..FactLine::default()
+    }
+}
+
+fn account(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
+    let member = &gs.first()?.member;
+    let mut who = vec![line("Address", member.address()), line("Kind", member.word())];
+    if member.raw != member.address() {
+        who.push(line("As Google writes it", member.raw.clone()));
+    }
+    if let Some(note) = many(member.kind) {
+        who.push(FactLine {
+            note: Some(note.into()),
+            ..line("Members", "Not listed here")
+        });
+    }
+    let mut groups = vec![("Account".to_string(), who)];
+    let checks = checks(gs, gap, eye);
+    if !checks.is_empty() {
+        groups.push(("To check".into(), checks));
+    }
+    for g in gs {
+        let mut lines = vec![line("Role", g.role.clone())];
+        lines.extend(purpose(&g.role, &eye));
+        lines.push(line("Given on", g.level.label()));
+        lines.extend(g.condition.iter().flat_map(|c| condition(c, &eye)));
+        groups.push((title(&g.role, eye.roles), lines));
+    }
+    Some(Told {
+        title: member.name.clone(),
+        icon: icon(member.kind),
+        groups,
+    })
+}
+
+/// Who is behind an account that stands for many.
+fn many(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Group => Some("Everybody in this group has these roles. Who is in it is not read by this app."),
+        Kind::Domain => Some("Everybody with an account in this domain has these roles."),
+        Kind::Holders => Some("Everybody with that role on the project has these roles."),
+        _ => None,
+    }
+}
+
+/// Facts to look at twice, and what could not be found out. Never that something is fine.
+fn checks(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Vec<FactLine> {
+    let mut all: Vec<FactLine> = vec![];
+    for look in Look::ALL {
+        let found: Vec<&Grant> = gs.iter().filter(|g| eye.known.finds(look, g) == Some(true)).collect();
+        if let Some(first) = found.first() {
+            let mut roles: Vec<String> = found.iter().map(|g| title(&g.role, eye.roles)).collect();
+            roles.dedup();
+            let (value, note) = match look {
+                Look::Public if first.member.raw == "allUsers" => (
+                    "Everybody on the internet has these roles".to_string(),
+                    Some("Also without signing in.".to_string()),
+                ),
+                Look::Public => ("Everybody with a Google account has these roles".into(), None),
+                Look::Basic => (
+                    format!("A service account with {}", roles.join(" and ")),
+                    Some("Such a role reaches nearly everything in the project. Whoever has a key of this account has it too.".into()),
+                ),
+                Look::Outside => {
+                    let address = first.member.address();
+                    let home = address.rsplit_once('@').map_or(address.as_ref(), |(_, home)| home);
+                    (home.to_string(), None)
+                }
+                Look::Acting => (
+                    format!("Through {}", roles.join(", ")),
+                    Some("That gives what those accounts are allowed as well.".into()),
+                ),
+                Look::Deleted => (
+                    "The account was deleted".into(),
+                    Some("The role is still written down. It works again if the account is restored.".into()),
+                ),
+            };
+            all.push(FactLine {
+                note,
+                tone: Some(Tone::Warning),
+                ..line(look.label(), value)
+            });
+        }
+        if let Some(why) = unsure(look, gs, eye) {
+            all.push(FactLine {
+                note: Some(why),
+                tone: Some(Tone::Warning),
+                ..line(look.label(), "Not known")
+            });
+        }
+    }
+    all.extend(gap.map(|gap| FactLine {
+        note: Some(gap.into()),
+        tone: Some(Tone::Warning),
+        ..line("Other roles", "Not known")
+    }));
+    all
+}
+
+/// What the role is for, or why that is not known.
+fn purpose(name: &str, eye: &Eye) -> Option<FactLine> {
+    let Some(role) = eye.roles.get(name) else {
+        return Some(line("What it is for", "Not read"));
+    };
+    match role {
+        Ok(role) if role.description.is_empty() => None,
+        Ok(role) => Some(line("What it is for", role.description.clone())),
+        Err(e) => Some(FactLine {
+            note: Some(need(e)),
+            tone: Some(Tone::Warning),
+            ..line("What it is for", "Could not be read")
+        }),
+    }
+}
+
+/// The whole of a condition.
+fn condition(c: &Condition, eye: &Eye) -> Vec<FactLine> {
+    let zone = eye.clock.zone;
+    let exact = |t: time::OffsetDateTime| {
+        let text = t
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default();
+        date_time(&text, zone)
+    };
+    let value = match c.term(eye.clock.now) {
+        Term::Until(t) => format!("Until {}", exact(t)),
+        Term::Ended(t) => format!("Ended {}", exact(t)),
+        Term::Other => "Only under a condition".into(),
+    };
+    let mut all = vec![line("Condition", value)];
+    let known = [("Its title", &c.title), ("Its description", &c.description)];
+    all.extend(
+        known
+            .into_iter()
+            .filter(|(_, t)| !t.is_empty())
+            .map(|(n, t)| line(n, t.clone())),
+    );
+    all.push(FactLine {
+        code: true,
+        ..line("As it is written", c.expression.clone())
+    });
+    all
+}
+
+fn role(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
+    let name = &gs.first()?.role;
+    let mut about = vec![line("Role", name.clone())];
+    about.extend(purpose(name, &eye));
+    about.extend(gap.map(|gap| FactLine {
+        note: Some(gap.into()),
+        tone: Some(Tone::Warning),
+        ..line("Others with it", "Not known")
+    }));
+    let who = gs.iter().map(|g| {
+        let end = g.condition.as_ref().map(|c| match c.term(eye.clock.now) {
+            Term::Until(t) => format!("Until {}", day(t, eye.clock.zone)),
+            Term::Ended(t) => format!("Ended {}", day(t, eye.clock.zone)),
+            Term::Other => format!("With a condition: {}", c.name()),
+        });
+        FactLine {
+            exact: Some(g.member.raw.clone()),
+            raw: Some(g.member.address().to_string()),
+            note: Some(
+                [Some(g.level.label()), end]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(". "),
+            ),
+            tone: alarming(g, eye.known, eye.clock.now).then_some(Tone::Danger),
+            ..line(g.member.word(), g.member.name.clone())
+        }
+    });
+    Some(Told {
+        title: title(name, eye.roles),
+        icon: IconName::ShieldCheck,
+        groups: vec![
+            ("About the role".into(), about),
+            ("Who has it here".into(), who.collect()),
+        ],
+    })
+}

@@ -51,6 +51,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", OpenCursor, listing),
         KeyBinding::new("cmd-c", CopyCell, listing),
     ]);
+    let facts = Some("Facts");
+    cx.bind_keys([
+        KeyBinding::new("up", CursorUp, facts),
+        KeyBinding::new("down", CursorDown, facts),
+        KeyBinding::new("cmd-c", CopyCell, facts),
+    ]);
     // A search field on top of the list hears them first.
     for context in ["Page", "Shortcuts", "Shortcuts > Input", "Code"] {
         cx.bind_keys(ScrollList::KEYS.map(|(key, step)| KeyBinding::new(key, step, Some(context))));

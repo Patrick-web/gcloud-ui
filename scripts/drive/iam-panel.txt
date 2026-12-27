@@ -1,0 +1,55 @@
+# One account beside the list: its roles, its conditions, what to check, and what is not known.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+click id:search-access
+type quiet
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+!photo iam/panel-outside
+key cmd-a
+type dev@harbour
+wait 400
+key down
+!photo iam/panel-condition
+key cmd-a
+type ci-deployer
+wait 400
+key down
+!photo iam/panel-service-account
+key cmd-a
+type platform-admins
+wait 400
+key down
+!photo iam/panel-group
+key escape
+key escape
+click label:"By role"
+wait 400
+click id:search-access
+type roles/owner
+wait 400
+key down
+key enter
+!photo iam/panel-role
+key escape
+key escape
+click label:"All"
+!fault 480011223344:getIamPolicy forbidden
+!fault projects/northwind-prod-4481/roles forbidden
+key cmd-r
+!until 20 id:above-missing
+!gone 20 id:refreshing
+click id:search-access
+type contractors
+wait 400
+key down
+key enter
+!photo iam/panel-not-known
+!faults clear

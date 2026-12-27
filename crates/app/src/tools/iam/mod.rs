@@ -1,8 +1,10 @@
 //! IAM: who has access to a project. It only reads.
 
+mod about;
 mod access;
 mod actions;
 mod catalog;
+mod panel;
 mod state;
 
 use super::{PathPart, Tool, ToolInfo};

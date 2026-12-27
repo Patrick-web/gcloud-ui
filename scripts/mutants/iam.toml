@@ -115,3 +115,39 @@ file = "crates/app/src/shell/state.rs"
 find = '''                self.projects = Remote::Idle;'''
 replace = ''''''
 tests = ["somebody_else_does_not_get"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/about.rs"
+find = '''    all.extend(gap.map('''
+replace = '''    all.extend(gap.filter(|_| false).map('''
+tests = ["the_panel_names_what_could_not_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/about.rs"
+find = '''unsure(look, gs, eye) {'''
+replace = '''unsure(look, gs, eye).filter(|_| false) {'''
+tests = ["the_panel_names_what_could_not_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/about.rs"
+find = '''many(member.kind)'''
+replace = '''many(Kind::Person)'''
+tests = ["a_group_says_that_its_members"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/about.rs"
+find = '''c.expression.clone())'''
+replace = '''c.title.clone())'''
+tests = ["a_condition_is_in_full"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''ListingEvent::Moved { .. } if self.about.is_some()'''
+replace = '''ListingEvent::Moved { .. } if false'''
+tests = ["the_panel_follows_the_rows"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/state.rs"
+find = '''false => plural(open.len() as i128, "role", "roles"),'''
+replace = '''false => plural(open.len() as i128, "more role", "more roles"),'''
+tests = ["the_panel_names_what_could_not_be_read"]

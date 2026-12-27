@@ -6,6 +6,7 @@ mod deck;
 pub mod details;
 pub mod dialog;
 pub mod disk;
+pub mod fact_list;
 pub mod facts;
 pub mod files;
 pub mod form;

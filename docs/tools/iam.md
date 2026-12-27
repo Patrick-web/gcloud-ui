@@ -121,6 +121,7 @@ A setting. It starts with the domain of the signed-in account, so nothing has to
 |---|---|
 | Up, Down | The row above, below. The panel follows |
 | Enter, Space | Show the panel |
+| Option+Up, Option+Down | The row above, below, also from inside the panel |
 | Cmd+Enter | Open the account as a page |
 | Cmd+F | Find |
 | Cmd+Shift+C | Copy the address of the account |
