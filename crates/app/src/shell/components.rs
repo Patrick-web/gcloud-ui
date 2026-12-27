@@ -7,7 +7,9 @@ use crate::ui::controls::{
     Tick, Tone, badge, icon_button, line_icon, production, search_field, segments, tight_views, views,
 };
 use crate::ui::details::{self, Field, Head, Value};
-use crate::ui::dialog::{self};
+use crate::ui::dialog;
+use crate::ui::facts::{Fact, Facts};
+use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
 use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
@@ -28,13 +30,47 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Hsla, Rems, Role, SharedString, TestSupportExt as _,
-    Window, div,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Hsla, Image, ImageFormat, Rems, Role, SharedString,
+    TestSupportExt as _, Window, div,
 };
 use time::{Duration, OffsetDateTime};
 
 /// Longer than any place it is put in.
 pub const LONG: &str = "a-name-that-somebody-made-far-too-long-for-any-place-in-which-it-could-ever-be-shown-by-a-list-or-a-panel-of-this-app-europe-west1-archive";
+
+/// More folders than are shown at once.
+const DEEP: &str = "gs://northwind-media-assets/campaigns/2026/harbour/films/";
+
+/// A drawn sunrise, so that no photo has to be carried along.
+const SUNRISE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25406b"/>
+<stop offset="0.6" stop-color="#e58a5c"/><stop offset="1" stop-color="#f6c98a"/></linearGradient></defs>
+<rect width="1200" height="640" fill="url(#s)"/><circle cx="820" cy="400" r="70" fill="#fff1cf"/>
+<rect y="430" width="1200" height="210" fill="#1d3557"/><path d="M180 430l60-150 20 150z" fill="#0f2138"/></svg>"##;
+
+fn looks(cx: &App) -> Vec<Look> {
+    let sunrise = Image::from_bytes(ImageFormat::Svg, SUNRISE.as_bytes().to_vec());
+    let still = sunrise.to_image_data(cx.svg_renderer()).map(|image| {
+        Look::Here(Still {
+            image,
+            length: Some("0:42".into()),
+        })
+    });
+    vec![still.unwrap_or(Look::Icon), Look::Coming, Look::Icon]
+}
+
+fn film_files(n: usize) -> Vec<FileLine> {
+    let line = |i: usize| FileLine {
+        icon: IconName::Film,
+        name: match i {
+            0 => "harbour-at-dawn.mp4".into(),
+            1 => LONG.into(),
+            _ => format!("harbour-{i}.mp4").into(),
+        },
+        detail: "3.5 MB".into(),
+    };
+    (0..n).map(line).collect()
+}
 
 pub struct Components {
     focus: FocusHandle,
@@ -48,6 +84,9 @@ pub struct Components {
     on: bool,
     split: Split,
     listing: Entity<Listing>,
+    /// A picture that is there, one that is on its way, and a file without one.
+    stills: Entity<Stills>,
+    later: Entity<SharedString>,
     /// What the last click did, so that it can be seen, and tested, that each one works.
     said: SharedString,
 }
@@ -69,6 +108,8 @@ impl Components {
             focus: cx.focus_handle(),
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
             field: cx.new(|cx| InputState::new(window, cx).default_value("orders-copy")),
+            stills: cx.new(|cx| Stills::new(looks(cx), cx)),
+            later: cx.new(|_| "about 1,204 rows".into()),
             way: 0,
             part: 0,
             row: 1,
@@ -425,7 +466,7 @@ impl Components {
             .child(
                 specimen("Toolbar", cx).child(
                     Toolbar::new("piece-toolbar")
-                        .left(act("piece-files", "Files", cx))
+                        .left(act("piece-list", "Files", cx))
                         .left(act("piece-access", "Access", cx))
                         .right(select)
                         .selection(self.selected.then_some(selection)),
@@ -544,6 +585,9 @@ impl Components {
             }
         };
         let (delete, name, form) = (after("Deleted"), after("Renamed"), after("Copied to a table"));
+        let (picture, three) = (after("Deleted the film"), after("Ran all"));
+        let (rest, rolled) = (after("Ran the rest"), after("Rolled back"));
+        let stills = self.stills.clone();
         let ask = |id, label| Button::new(id).small().outline().label(label);
         let inside = dialog::body()
             .child(dialog::field(
@@ -605,6 +649,25 @@ impl Components {
                             .text("Name", "OrdersCopy")
                             .ask(move |_, window, cx| done(window, cx), window, cx)
                         }))
+                        .child(ask("ask-picture", "Delete a film…").on_click(move |_, window, cx| {
+                            Confirm::new("Delete harbour-at-dawn.mp4?", "Delete")
+                                .danger()
+                                .warning("This cannot be undone: the bucket keeps no old versions.")
+                                .files(film_files(1), 1)
+                                .stills(stills.clone())
+                                .fact("From", Fact::Place(DEEP.into()))
+                                .fact("Size", "3.5 MB")
+                                .typed("harbour-at-dawn.mp4")
+                                .ask(picture.clone(), window, cx)
+                        }))
+                        .child(ask("ask-three", "Run again…").on_click(move |_, window, cx| {
+                            Confirm::new("Run the 3 statements again?", "Run only the rest")
+                                .text("The first one changed 12 rows, which are not saved yet.")
+                                .fact("Not saved", "12 rows in Orders")
+                                .offer("The first one can be taken back.", "Roll it back", rolled.clone())
+                                .or("Run all on top", three.clone())
+                                .ask(rest.clone(), window, cx)
+                        }))
                         .child(
                             ask("ask-notice", "Show a message")
                                 .on_click(|_, window, cx| notice::done("Copied the address", window, cx)),
@@ -632,6 +695,50 @@ impl Components {
                 ),
             )
             .child(specimen("dialog: body, field, says, code and buttons", cx).child(inside.max_w(width::PROMPT)))
+            .child(
+                specimen("Facts: Text, Place, Folder, Busy and Later", cx).child(
+                    div().w_full().max_w(width::PROMPT).child(
+                        Facts::default()
+                            .fact("Copied to", Fact::Place(DEEP.into()))
+                            .fact("Near", Fact::Place("gs://northwind-media-assets/photos/".into()))
+                            .fact("Long", Fact::Place(format!("gs://{LONG}/{LONG}/").into()))
+                            .fact("On this Mac", Fact::Folder("~/Downloads/northwind".into()))
+                            .fact("Reaches", Fact::Later(self.later.clone()))
+                            .fact("Counting", Fact::Busy("1,204 files so far".into()))
+                            .fact("Undo", "They can be restored for 7 days, from the bucket's page, by anybody who may write to it."),
+                    ),
+                ),
+            )
+            .child(self.files(cx))
+    }
+
+    /// The files that a question is about.
+    fn files(&self, cx: &mut Context<Self>) -> Div {
+        let stills = self.stills.read(cx);
+        let narrow = || v_flex().w_full().max_w(width::PROMPT).gap(space::LG);
+        let one = film_files(1).remove(0);
+        let large = stills
+            .all()
+            .iter()
+            .enumerate()
+            .map(|(i, look)| file_picture(["piece-film", "piece-coming", "piece-no-picture"][i], &one, look, cx));
+        v_flex()
+            .w_full()
+            .gap(space::XL)
+            .child(specimen("file_picture: Still and Look", cx).child(narrow().children(large)))
+            .child(specimen("file_grid with Stills", cx).child(narrow().child(file_grid(
+                "piece-grid",
+                &film_files(9),
+                24,
+                stills,
+                cx,
+            ))))
+            .child(specimen("file_list of FileLine", cx).child(narrow().child(file_list(
+                "piece-names",
+                &film_files(9),
+                24,
+                cx,
+            ))))
     }
 
     fn states(&self, cx: &mut Context<Self>) -> Section {

@@ -147,6 +147,16 @@ All sizes are written in rem in the code.
 | 3. Deletes | Files, rows | Cancel focused, a red strip that says whether it can be restored, action in red |
 | 4. Deletes in production | The same, there | Also type the project name. The button stays off until it matches |
 
+How every question is built, from top to bottom (`ui::dialog`, `ui::facts`, `ui::files`, `ui::prompt`):
+
+1. The title names the object and the verb. One file is named in the title, several are counted. A line goes below it, and the close button stands at its right.
+2. What cannot be undone, in a red box.
+3. A picture, 220px high over the whole width, only when something is uploaded or deleted. A film has its length on it. Several uploads stand in three columns. A cloud file shows a picture only when the app has it already: a question never loads one. What has no picture leaves no empty space.
+4. Facts: a quiet name in a column of 88px, and what is true beside it. Say it as a fact when it answers "where", "how much" or "what happens to it": To, From, In, Size, Holds, There now, Undo.
+5. A sentence only for what no fact can say. Don't tell what the app will ask later.
+6. Lists, code, fields. Several files are lines with an icon, a name and a size.
+7. The buttons, over a line, share the whole width. Cancel is on the left.
+
 **Messages.** Short lines at the bottom right, clear of toolbars and running transfers: "Deleted 2 files". Long work uses one message that counts up and then says it is done. Failures never go only into a message that disappears.
 
 - Up to three stand one above the other. Four or more form a deck, with "5 messages, 1 failed" above it. The pointer, a click or the keyboard opens it.

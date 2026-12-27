@@ -226,11 +226,10 @@ tests = ["replacing_a_file_says_first_what_is_lost"]
 
 [[mutant]]
 file = "crates/app/src/shell/questions.rs"
-find = '''                AppState::set_editing(cx, &target, true);
-                let then = then.clone();
-                window.defer(cx, move |window, cx| then(window, cx));'''
-replace = '''                AppState::set_editing(cx, &target, true);
-                let _ = (&then, window);'''
+find = '''AppState::set_editing(cx, &project, true);
+            then(window, cx);'''
+replace = '''AppState::set_editing(cx, &project, true);
+            let _ = (&then, window);'''
 tests = ["uploading_needs_editing_and_says_what_goes_where"]
 
 [[mutant]]
@@ -351,23 +350,20 @@ tests = ["a_failure_in_another_project_names_the_work_and_the_project"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/ask.rs"
-find = '''true => Note::new("ask-warning", Tone::Danger,'''
-replace = '''true => Note::new("ask-after", Tone::Quiet,'''
+find = '''Note::new("ask-warning", Tone::Danger,'''
+replace = '''Note::new("ask-after", Tone::Quiet,'''
 tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/transfers.rs"
-find = '''false => known.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0),
-            };'''
-replace = '''false => false,
-            };
-            let is_final = false && is_final;'''
+find = '''(None, Some(_)) if live => question.warning(words::GONE),'''
+replace = '''(None, Some(_)) if live => question.text(words::GONE),'''
 tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
 
 [[mutant]]
 file = "crates/app/src/tools/storage/restore.rs"
-find = '''let is_final = bucket.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0);'''
-replace = '''let is_final = false;'''
+find = '''(None, Some(last)) => question.warning(last),'''
+replace = '''(None, Some(last)) => question.text(last),'''
 tests = ["what_cannot_be_undone_is_marked_in_every_question_that_deletes"]
 
 [[mutant]]
@@ -396,8 +392,8 @@ tests = ["files_go_into_a_folder_that_exists_only_after_a_word_about_it", "a_fil
 
 [[mutant]]
 file = "crates/app/src/tools/storage/transfers.rs"
-find = '''let only_old = left == failed.len();'''
-replace = '''let only_old = false;'''
+find = '''match left == failed.len() {'''
+replace = '''match false {'''
 tests = ["half_a_move_is_asked_about_as_what_is_left_of_it"]
 
 [[mutant]]

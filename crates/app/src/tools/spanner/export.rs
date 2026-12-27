@@ -22,7 +22,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{App, Context, Div, Entity, Role, SharedString, TestSupportExt as _, Window, div};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -327,11 +327,10 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
         exporter: exporter.clone(),
         rows,
     });
-    window.open_dialog(cx, move |dialog, window, _| {
+    window.open_dialog(cx, move |dialog, window, cx| {
         let enter = question.clone();
         dialog
-            .title(title.clone())
-            .framed(width::DIALOG, window)
+            .titled(title.clone(), width::DIALOG, window, cx)
             .on_ok(move |_, window, cx| {
                 let question = enter.clone();
                 window.defer(cx, move |window, cx| question.update(cx, |q, cx| q.start(window, cx)));
@@ -339,10 +338,21 @@ pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mu
                 false
             })
             .child(question.clone())
+            .answers(question.update(cx, |q, cx| q.answers(cx)), cx)
     });
 }
 
 impl Question {
+    fn answers(&self, cx: &mut Context<Self>) -> Div {
+        dialog::buttons(
+            dialog::cancel("export-cancel"),
+            [Button::new("export-start")
+                .primary()
+                .label("Export")
+                .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))],
+        )
+    }
+
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let folder = disk::whole_path(&self.folder.read(cx).value());
         let name = self.name.read(cx).value().trim().to_string();
@@ -468,13 +478,6 @@ impl Render for Question {
                     .clone()
                     .map(|w| dialog::says("export-wrong", Tone::Danger, w, cx)),
             )
-            .child(dialog::buttons(
-                dialog::cancel("export-cancel"),
-                [Button::new("export-start")
-                    .primary()
-                    .label("Export")
-                    .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))],
-            ))
     }
 }
 

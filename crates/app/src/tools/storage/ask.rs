@@ -4,15 +4,17 @@
 use super::catalog::{Catalog, api};
 use super::deeds::Picked;
 use super::jobs::Verb;
+use super::preview::still::{Source, stills};
 use super::transfers::{Order, Transfers};
-use super::upload::some_names;
+use super::upload::{file_line, some_names};
 use crate::state::AppState;
-use crate::ui;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
+use crate::ui::facts::{Fact, Facts};
+use crate::ui::files::{FileLine, Look, Stills, file_list, file_picture};
 use crate::ui::note::Note;
-use crate::ui::tokens::{TextStyle as _, space, width};
-use cloud_core::format::count;
+use crate::ui::tokens::{space, width};
+use cloud_core::format::{bytes, count};
 use cloud_core::storage::place::{below, leaf, parent};
 use cloud_core::storage::{Bucket, CLASSES, Object, words};
 use cloud_core::{CloudError, ErrorKind};
@@ -24,12 +26,11 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Rems, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div,
-    rems,
+    App, Context, Div, Entity, FocusHandle, Rems, Role, SharedString, Subscription, Task, TestSupportExt as _, Window,
+    div, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -249,6 +250,8 @@ enum Counting {
 /// Arguments needed to open the question.
 pub struct Request {
     pub kind: Kind,
+    /// The picture of the one file, when it is on the screen already.
+    pub seen: Option<Source>,
     pub project: String,
     pub at: At,
     pub base: String,
@@ -261,7 +264,12 @@ pub struct Request {
 struct Says {
     files: usize,
     size: u64,
+    /// From where to where, when there are several.
     lines: String,
+    /// The first of them.
+    list: Vec<FileLine>,
+    /// Where the only one goes.
+    goes_to: Option<String>,
 }
 
 pub struct Ask {
@@ -285,6 +293,7 @@ pub struct Ask {
     /// What the answer would do, worked out once for each change of it: there can be 100,000 files.
     says: Option<Result<Says, String>>,
     held: Option<String>,
+    still: Option<Entity<Stills>>,
     /// Of everything that was counted.
     size: u64,
     /// Looks whether the bucket exists, before anything is started.
@@ -308,11 +317,11 @@ impl Ask {
         let title = entity.read(cx).kind.title(&entity.read(cx).picked);
         let focus = entity.read(cx).focus_target(cx);
         let shown = entity.clone();
-        window.open_dialog(cx, move |dialog, window, _| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             dialog
-                .title(title.clone())
-                .framed(width::DIALOG, window)
+                .titled(title.clone(), width::DIALOG, window, cx)
                 .child(shown.clone())
+                .answers(shown.update(cx, |ask, cx| ask.answers(cx)), cx)
         });
         match focus {
             FocusTarget::Input(input, select_all) => input.update(cx, |s, cx| {
@@ -366,6 +375,8 @@ impl Ask {
                 }),
             );
         }
+        let still = req.seen.map(|seen| stills([Some(seen)].into_iter(), cx));
+        subscriptions.extend(still.as_ref().map(|s| cx.observe(s, |_, _, cx| cx.notify())));
         let mut this = Self {
             kind: req.kind,
             at: req.at,
@@ -385,6 +396,7 @@ impl Ask {
             class,
             says: None,
             held: None,
+            still,
             size: 0,
             touched: false,
             looking: None,
@@ -506,6 +518,15 @@ impl Ask {
                     files: aims.len(),
                     size: aims.iter().map(|a| a.object.size).sum(),
                     lines: some_names(aims.iter().map(line)),
+                    list: aims
+                        .iter()
+                        .take(Stills::most())
+                        .map(|a| file_line(&a.object.name, &self.base, &a.object.content_type, a.object.size))
+                        .collect(),
+                    goes_to: match &aims[..] {
+                        [a] => Some(format!("gs://{}/{}", a.bucket, a.name)),
+                        _ => None,
+                    },
                 }
             })
         });
@@ -756,73 +777,115 @@ impl Ask {
         self.check(cx);
     }
 
-    fn render_count(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let theme = cx.theme();
+    fn answers(&mut self, cx: &mut Context<Self>) -> Div {
+        let ready = self.can_submit(cx);
+        let danger = self.kind == Kind::Delete;
+        dialog::buttons(
+            dialog::cancel("ask-cancel").track_focus(&self.cancel_focus),
+            [Button::new("ask-ok")
+                .map(|b| if danger { b.danger() } else { b.primary() })
+                .label(self.kind.action())
+                .disabled(!ready)
+                .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))],
+        )
+    }
+
+    /// What it is about: where it is, how much, and what becomes of it.
+    fn render_facts(&self) -> impl IntoElement + use<> {
+        let one = self.picked.one_file().is_some();
+        let place: SharedString = format!("gs://{}/{}", self.at.bucket, self.base).into();
+        let from = match self.kind {
+            Kind::Rename | Kind::Class => "In",
+            Kind::Copy | Kind::Move | Kind::Delete => "From",
+        };
+        let much = if self.picked.folders.is_empty() {
+            "Size"
+        } else {
+            "Holds"
+        };
+        let mut facts = Facts::default().fact(from, Fact::Place(place));
+        let mut said = None;
         match &self.counting {
             Counting::Running { meter, .. } => {
                 let files = meter.files.load(Relaxed) as usize;
-                let size = meter.bytes.load(Relaxed);
                 let text = match files {
                     0 => "Counting files…".to_string(),
-                    _ => format!("{} so far…", words::amount(files, size)),
+                    _ => format!("{} so far…", words::amount(files, meter.bytes.load(Relaxed))),
                 };
-                h_flex()
-                    .id("ask-count")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(text.clone())
-                    .gap(space::SM)
-                    .text_color(theme.muted_foreground)
-                    .child(Spinner::new().small())
-                    .child(text)
-                    .into_any_element()
+                facts = facts.fact(much, Fact::Busy(text.clone().into()));
+                said = Some(text);
             }
             Counting::Ready(objects) => {
-                let text = match &self.says {
-                    Some(Ok(s)) if s.files < objects.len() => {
-                        let there = count((objects.len() - s.files) as i128);
-                        format!(
-                            "{}. {there} more are in this class already",
-                            words::amount(s.files, s.size)
-                        )
-                    }
-                    Some(Ok(s)) => words::amount(s.files, s.size),
-                    _ => words::amount(objects.len(), self.size),
+                let (files, size) = match &self.says {
+                    Some(Ok(s)) => (s.files, s.size),
+                    _ => (objects.len(), self.size),
                 };
-                div()
-                    .id("ask-count")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label(text.clone())
-                    .text_label()
-                    .font_features(ui::tabular())
-                    .child(text)
-                    .into_any_element()
+                let mut text = words::amount(files, size);
+                facts = facts.fact(much, if one { bytes(size) } else { text.clone() });
+                let there = objects.len() - files;
+                if there > 0 {
+                    let there = format!("{} more, in this class already", count(there as i128));
+                    text = format!("{text}. {there}");
+                    facts = facts.fact("Left out", there);
+                }
+                if self.kind == Kind::Class {
+                    let mut classes = objects.iter().map(|o| &o.storage_class);
+                    let first = classes.next();
+                    if let Some(now) = first.filter(|now| classes.all(|c| c == *now)) {
+                        facts = facts.fact("Now", words::class(now));
+                    }
+                }
+                said = Some(text);
             }
+            Counting::Failed(_) => {}
+        }
+        // Nothing can be said about files that could not be counted.
+        let known_files = !matches!(self.counting, Counting::Failed(_));
+        if self.kind == Kind::Delete
+            && known_files
+            && let Some(undo) = self.bucket.as_ref().and_then(words::undo)
+        {
+            facts = facts.fact("Undo", undo);
+        }
+        let known = said.is_some();
+        div()
+            // When counting failed, the message about it has this name.
+            .id(if known { "ask-count" } else { "ask-facts" })
+            .child(facts)
+            .test_support()
+            .when_some(said, |d, said| d.role(Role::Status).aria_label(said))
+    }
+
+    fn render_trouble(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        let theme = cx.theme();
+        match &self.counting {
+            Counting::Running { .. } | Counting::Ready(_) => None,
             Counting::Failed(e) => {
                 let text = format!("{}. {}", e.title(), e.explanation());
-                h_flex()
-                    .id("ask-count")
-                    .test_support()
-                    .role(Role::Alert)
-                    .aria_label(text.clone())
-                    .items_start()
-                    .gap(space::SM)
-                    .child(div().flex_1().min_w_0().text_color(theme.danger).child(text))
-                    .child(
-                        Button::new("ask-retry")
-                            .small()
-                            .outline()
-                            .label("Try again")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.start_count(cx);
-                                // The field comes back, with the keyboard in it.
-                                if let Some(typed) = &this.typed_input {
-                                    typed.update(cx, |s, cx| s.focus(window, cx));
-                                }
-                            })),
-                    )
-                    .into_any_element()
+                Some(
+                    h_flex()
+                        .id("ask-count")
+                        .test_support()
+                        .role(Role::Alert)
+                        .aria_label(text.clone())
+                        .items_start()
+                        .gap(space::SM)
+                        .child(div().flex_1().min_w_0().text_color(theme.danger).child(text))
+                        .child(
+                            Button::new("ask-retry")
+                                .small()
+                                .outline()
+                                .label("Try again")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.start_count(cx);
+                                    // The field comes back, with the keyboard in it.
+                                    if let Some(typed) = &this.typed_input {
+                                        typed.update(cx, |s, cx| s.focus(window, cx));
+                                    }
+                                })),
+                        )
+                        .into_any_element(),
+                )
             }
         }
     }
@@ -923,59 +986,59 @@ impl Ask {
         }
     }
 
-    fn render_notes(&self, cx: &App) -> Vec<gpui_kit::AnyElement> {
-        let theme = cx.theme();
+    /// What has to be known before anything else.
+    fn render_warnings(&self, cx: &App) -> Vec<Note> {
         let mut out = vec![];
-        // Nothing can be said about files that could not be counted, and nothing is to be typed.
-        let counted = !matches!(self.counting, Counting::Failed(_));
         if let Some(Some(says)) = self.around.get(&self.target_value(cx)) {
-            out.push(
-                Note::new("ask-around", Tone::Warning, says.clone())
-                    .role(Role::Alert)
-                    .into_any_element(),
-            );
+            out.push(Note::new("ask-around", Tone::Warning, says.clone()).role(Role::Alert));
         }
-        if self.kind == Kind::Delete && counted {
-            let folder = format!("gs://{}/{}", self.at.bucket, self.base);
-            out.push(dialog::says("ask-where", Tone::Quiet, format!("In {folder}"), cx).into_any_element());
-            if let Some(bucket) = &self.bucket {
-                let files = match &self.counting {
-                    Counting::Ready(objects) => objects.len(),
-                    _ => 0,
-                };
-                let after = words::after_delete(bucket, files);
-                out.push(match words::is_final(Some(bucket)) {
-                    true => Note::new("ask-warning", Tone::Danger, after).into_any_element(),
-                    false => dialog::says("ask-after", Tone::Quiet, after, cx).into_any_element(),
-                });
+        // Nothing can be said about files that could not be counted.
+        if self.kind == Kind::Delete && !matches!(self.counting, Counting::Failed(_)) {
+            if self.bucket.as_ref().is_some_and(|b| words::is_final(Some(b))) {
+                out.push(Note::new("ask-warning", Tone::Danger, words::GONE));
             }
             if let Some(text) = self.held.clone() {
-                out.push(Note::new("ask-held", Tone::Warning, text).into_any_element());
+                out.push(Note::new("ask-held", Tone::Warning, text));
             }
         }
+        out
+    }
+
+    fn render_picture(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let look = self.still.as_ref()?.read(cx).all().first()?;
+        let o = self.picked.one_file().filter(|_| !matches!(look, Look::Icon))?;
+        let file = file_line(&o.name, &self.base, &o.content_type, o.size);
+        Some(file_picture("ask-picture", &file, look, cx))
+    }
+
+    fn render_notes(&self, cx: &App) -> Vec<gpui_kit::AnyElement> {
+        let mut out = vec![];
+        let counted = !matches!(self.counting, Counting::Failed(_));
         match &self.says {
-            Some(Ok(says)) => out.push(dialog::code("ask-says", says.lines.clone(), SOME_LINES).into_any_element()),
+            Some(Ok(says)) => match (self.kind, &says.goes_to) {
+                // The title names it, or the address says it all.
+                (Kind::Delete | Kind::Class | Kind::Rename, Some(_)) => {}
+                (_, Some(to)) if *to == self.target_value(cx) => {}
+                (_, Some(to)) => {
+                    out.push(dialog::says("ask-says", Tone::Quiet, format!("It becomes {to}"), cx).into_any_element())
+                }
+                (Kind::Delete | Kind::Class, None) => {
+                    out.push(file_list("ask-says", &says.list, says.files, cx).into_any_element())
+                }
+                (_, None) => out.push(dialog::code("ask-says", says.lines.clone(), SOME_LINES).into_any_element()),
+            },
             Some(Err(why)) => {
                 let tone = if self.touched { Tone::Danger } else { Tone::Quiet };
                 out.push(dialog::says("ask-says", tone, why.clone(), cx).into_any_element())
             }
             None => {}
         }
-        if matches!(self.kind, Kind::Copy | Kind::Move | Kind::Rename) {
-            out.push(
-                div()
-                    .text_color(theme.muted_foreground)
-                    .child("A file whose name exists there already is not replaced: you are asked about it.")
-                    .into_any_element(),
-            );
-        }
         if self.kind == Kind::Move {
-            out.push(
-                div()
-                    .text_color(theme.muted_foreground)
-                    .child("Each file is removed only after its copy is complete. One that changed meanwhile is kept.")
-                    .into_any_element(),
-            );
+            let text = match self.picked.one_file() {
+                Some(_) => "The original is removed after the copy is complete. It is kept if it changed meanwhile.",
+                None => "Each original is removed after its copy is complete. One that changed meanwhile is kept.",
+            };
+            out.push(dialog::says("ask-move", Tone::Quiet, text, cx).into_any_element());
         }
         if let (Some(name), Some(input), true) = (&self.typed, &self.typed_input, counted) {
             let label: SharedString = format!("Type {name} to go on").into();
@@ -1033,22 +1096,13 @@ impl Render for Ask {
             // The field is gone, and keys must still reach the question.
             self.cancel_focus.focus(window, cx);
         }
-        let ready = self.can_submit(cx);
-        let controls = self.render_controls(cx);
-        let notes = self.render_notes(cx);
-        let danger = self.kind == Kind::Delete;
         dialog::body()
-            .child(self.render_count(cx))
-            .children(controls)
-            .children(notes)
-            .child(dialog::buttons(
-                dialog::cancel("ask-cancel").track_focus(&self.cancel_focus),
-                [Button::new("ask-ok")
-                    .map(|b| if danger { b.danger() } else { b.primary() })
-                    .label(self.kind.action())
-                    .disabled(!ready)
-                    .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))],
-            ))
+            .children(self.render_warnings(cx))
+            .children(self.render_picture(cx))
+            .child(self.render_facts())
+            .children(self.render_trouble(cx))
+            .children(self.render_controls(cx))
+            .children(self.render_notes(cx))
     }
 }
 

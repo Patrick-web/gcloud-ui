@@ -504,9 +504,7 @@ impl PlaceDoc {
             }
             let until = expiry(days, OffsetDateTime::now_utc())?;
             let until = date_time(&until.format(&Rfc3339).unwrap_or_default(), zone);
-            Ok(format!(
-                "Backs up {database} as it is now. The backup is deleted by itself on {until}."
-            ))
+            Ok(format!("The backup of {database} is deleted by itself on {until}."))
         };
         let today = OffsetDateTime::now_utc().to_offset(zone).date();
         let suggested = match &names[..] {
@@ -541,6 +539,7 @@ impl PlaceDoc {
             });
         };
         Form::new(title, "Back up", check)
+            .fact("Data", "As it is now")
             .text("Name", suggested)
             .text("Keep for how many days", "30")
             .choice("Database", shown, 0)
@@ -562,7 +561,7 @@ impl PlaceDoc {
         let (instance, data) = (self.instance.clone(), date_time(&b.version_time, zone));
         let short = short_name(&backup).to_string();
         let check = {
-            let (instance, short) = (instance.clone(), short.clone());
+            let instance = instance.clone();
             move |values: &[String], _: &App| {
                 let name = &values[0];
                 if let Some(problem) = database_id_problem(name) {
@@ -573,9 +572,7 @@ impl PlaceDoc {
                         "There is a database {name} already. A restore always makes a new one"
                     ));
                 }
-                Ok(format!(
-                    "Makes a new database {name} in {place}, with the data of {data} from {short}. No other database changes."
-                ))
+                Ok(format!("Makes the new database {name}. No other database changes."))
             }
         };
         let mut suggested = format!("{}-restored", short_name(&b.database));
@@ -613,6 +610,8 @@ impl PlaceDoc {
             });
         };
         Form::new(format!("Restore {short}"), "Restore", check)
+            .fact("In", place)
+            .fact("Data", format!("As it was on {data}"))
             .text("Name of the new database", suggested)
             .ask(done, window, cx);
     }
@@ -641,10 +640,8 @@ impl PlaceDoc {
         let made = date_time(&b.create_time, zone(&self.common, cx).0);
         let ask = Confirm::new(format!("Delete the backup {short}?"), "Delete the backup")
             .warning("The backup is gone for good. This cannot be undone.")
-            .text(format!(
-                "It was made of {} on {made}. The database itself stays.",
-                short_name(&b.database)
-            ))
+            .fact("Made of", format!("{}, {made}", short_name(&b.database)))
+            .fact("Stays", "The database itself")
             .danger();
         let ask = if production { ask.typed(short.clone()) } else { ask };
         let view = cx.entity();

@@ -3,12 +3,14 @@
 pub mod picture;
 pub mod player;
 pub mod state;
+pub mod still;
 mod table;
 
 use super::actions::{EarlierPart, LaterPart, NextPage, PlayOrPause, PreviousPage};
 use super::catalog::{Catalog, api};
 use crate::load::{self, Load};
 use crate::ui::controls::segments;
+use crate::ui::files::Still;
 use crate::ui::table::table;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
@@ -38,6 +40,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
+use still::Source;
 use table::Csv;
 
 /// Stands for the picture that a sound doesn't have.
@@ -230,6 +233,26 @@ impl Order {
 }
 
 impl Preview {
+    /// What is shown of this file, for a question about it. Nothing when it would have to be loaded.
+    pub fn seen(&self, o: &Object) -> Option<Source> {
+        let here = self.object.as_ref()?;
+        if (&here.bucket, &here.name, here.generation) != (&o.bucket, &o.name, o.generation) {
+            return None;
+        }
+        let ready = |p: &Picture| {
+            Source::Ready(Still {
+                image: p.image.clone(),
+                length: None,
+            })
+        };
+        match self.load.value.value()? {
+            Shown::Picture(p) => Some(ready(p)),
+            Shown::Book(b) => Some(ready(&b.picture)),
+            Shown::Film(f) => (f.kind == Kind::Video).then(|| Source::File(f.path.clone(), f.kind)),
+            Shown::Words(_) | Shown::Nothing(_) => None,
+        }
+    }
+
     pub fn new(catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let text = cx.new(|cx| EditorState::new(window, cx).line_number(true).soft_wrap(true));
         let rem = window.rem_size();

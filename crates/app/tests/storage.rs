@@ -1276,8 +1276,9 @@ fn uploading_needs_editing_and_says_what_goes_where(cx: &mut TestAppContext) {
     let paths = vec![dir.join("new"), dir.join("solo.csv")];
     ui.cx.simulate_path_prompt_response(|_| Some(paths));
     ui.until_label("To gs://northwind-media-assets/photos/");
-    ui.until_label("new/a.txt\nnew/deep/b.json\nsolo.csv");
-    assert!(ui.shows("Upload 3 files, 9 B?"));
+    ui.until_label("Size 9 B");
+    ui.until_label("new/a.txt 3 B, new/deep/b.json 2 B, solo.csv 4 B");
+    assert!(ui.shows("Upload 3 files?"));
     assert!(ui.fake.content(MEDIA, "photos/solo.csv").is_none(), "nothing went yet");
     ui.click("confirm-ok");
     ui.until_text("Uploaded 3 files to gs://");
@@ -1348,7 +1349,8 @@ fn files_dropped_on_the_folder_are_uploaded_after_the_question(cx: &mut TestAppC
             w.dispatch_event(gpui_kit::PlatformInput::FileDrop(e), cx);
         }
     });
-    ui.until_text("Upload 1 file, 6 B?");
+    ui.until_text("Upload star.svg?");
+    ui.until_label("Size 6 B");
     assert!(ui.fake.content(MEDIA, "icons/star.svg").is_none());
     ui.click("confirm-ok");
     ui.until_text("Uploaded star.svg");
@@ -1565,7 +1567,7 @@ fn deleting_counts_first_warns_properly_and_deletes_only_what_was_counted(cx: &m
     ui.click("ask-retry");
     ui.until_text("24 files, ");
     assert!(ui.shows("Delete the folder 01?"));
-    ui.until_text("They can be restored for 7 days.");
+    ui.until_label("Undo Can be restored for 7 days");
     // What goes is named, not only counted.
     let says = ui.find("ask-says").and_then(|e| e.label().map(str::to_string)).unwrap();
     assert!(
@@ -1595,7 +1597,7 @@ fn deleting_counts_first_warns_properly_and_deletes_only_what_was_counted(cx: &m
     at(&mut ui, "gs://northwind-media-assets/");
     select(&mut ui, "robots.txt");
     ui.press("cmd-backspace");
-    ui.until_text("This bucket keeps old versions, so the file can be restored.");
+    ui.until_label("Undo Can be restored: this bucket keeps old versions");
     ui.input("robots.txt");
     ready(&mut ui, "ready to delete");
     submit(&mut ui);
@@ -1955,7 +1957,7 @@ fn an_older_version_comes_back_and_the_live_one_stays_as_a_version(cx: &mut Test
     ui.click("version-restore");
     ui.until_text("Restore harbour-dawn.png?");
     let when = all[1].split(", ").take(2).collect::<Vec<_>>().join(", ");
-    ui.until_text(&format!("The version from {when} comes back."));
+    ui.until_label(&format!("Comes back The version from {when}"));
     ui.until_text("The one that is live now stays as an older version.");
     assert_eq!(ui.fake.content(MEDIA, DAWN), live, "nothing before the answer");
     ui.click("confirm-ok");
@@ -1998,8 +2000,9 @@ fn a_version_is_deleted_for_good_after_a_question(cx: &mut TestAppContext) {
     ui.click("version-delete");
     ui.until_text("Switch editing on for northwind-prod-4481?");
     ui.click_label("Switch editing on");
+    ui.until_faded();
     ui.until_text("Delete an older version of harbour-dawn.png?");
-    ui.until_text("After that it is gone for good.");
+    ui.until_label("Undo Can be restored for 7 days");
     assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
     ui.input("harbour-dawn.png");
     ui.click("confirm-ok");
@@ -2034,13 +2037,14 @@ fn deleted_files_and_folders_are_restored(cx: &mut TestAppContext) {
     ui.click("more-actions");
     ui.click_label("Restore…");
     ui.until_text("Restore the folder 01?");
-    ui.until_text("24 files come back");
+    ui.until_label("To gs://northwind-invoices-eu/2026/01/");
+    ui.until_text("24 files, ");
     let names = ui
-        .find("confirm-code")
+        .find("confirm-files")
         .and_then(|e| e.label().map(str::to_string))
         .unwrap();
     assert!(
-        names.starts_with("2026/01/invoice-") && names.ends_with("and 16 more"),
+        names.starts_with("invoice-") && names.ends_with("and 16 more"),
         "{names}"
     );
     ui.click("confirm-ok");
@@ -2055,7 +2059,7 @@ fn deleted_files_and_folders_are_restored(cx: &mut TestAppContext) {
     select(&mut ui, "summary.csv");
     ui.click("more-actions");
     ui.click_label("Restore…");
-    ui.until_text("Nothing is replaced: there is no live file with this name.");
+    ui.until_label("There now No file with this name");
     ui.click("confirm-ok");
     ui.until_text("Restored summary.csv");
     assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_some());
@@ -2272,8 +2276,11 @@ fn a_lifecycle_rule_is_added_after_saying_what_it_deletes(cx: &mut TestAppContex
     ui.input("2026/");
     ui.click("form-ok");
     // January, February and March are that old, or partly.
-    ui.until_text("It deletes ");
-    let says = ui.labels().into_iter().find(|l| l.contains("It deletes ")).unwrap();
+    ui.until("the second question", |w, _| w.try_find("fact-deletes").is_some());
+    let says = ui
+        .find("fact-deletes")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap();
     let old = ui.fake.names(INVOICES, "2026/").into_iter().filter(|n| {
         let made = ui.fake.about(INVOICES, n).unwrap()["timeCreated"]
             .as_str()
@@ -2284,10 +2291,10 @@ fn a_lifecycle_rule_is_added_after_saying_what_it_deletes(cx: &mut TestAppContex
     });
     let old = old.count();
     assert!(
-        old > 10 && says.contains(&format!("It deletes {old} files, ")),
+        old > 10 && says.contains(&format!("Deletes {old} files, ")),
         "{old}: {says}"
     );
-    ui.until_text("What it deletes can be restored for 7 days. After that it is gone for good.");
+    ui.until_label("Undo Can be restored for 7 days");
     assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
     ui.input(INVOICES);
     ui.click("confirm-ok");
@@ -2806,6 +2813,7 @@ fn replace_and_try_again_need_editing_to_be_on(cx: &mut TestAppContext) {
     ui.click_label("Replace");
     ui.until_text("Switch editing on for northwind-prod-4481?");
     ui.click_label("Switch editing on");
+    ui.until_faded();
     // Then it goes on with what was asked, which has its own question.
     ui.until_text("Replace berth-prices.pdf?");
     assert_eq!(ui.fake.content(MEDIA, "docs/berth-prices.pdf").unwrap(), before);
@@ -2829,12 +2837,13 @@ fn replace_and_try_again_need_editing_to_be_on(cx: &mut TestAppContext) {
     ui.until_text("Switch editing on for northwind-prod-4481?");
     assert_eq!(ui.fake.content(MEDIA, "docs/berth-prices.pdf").unwrap(), before);
     ui.click_label("Switch editing on");
+    ui.until_faded();
     // Switching on is no answer to a delete.
-    ui.until_text("Delete 1 file?");
-    ui.until_label("gs://northwind-media-assets/docs/berth-prices.pdf");
+    ui.until_text("Delete berth-prices.pdf?");
+    ui.until_label("From gs://northwind-media-assets/docs/");
     // It tells as much as the first question.
-    ui.until_label("1 file, 5.5 KB");
-    ui.until_text("This bucket keeps old versions, so the file can be restored.");
+    ui.until_label("Size 5.5 KB");
+    ui.until_label("Undo Can be restored: this bucket keeps old versions");
     assert_eq!(ui.fake.content(MEDIA, "docs/berth-prices.pdf").unwrap(), before);
     ui.input("berth-prices.pdf");
     ui.click("confirm-ok");
@@ -2852,10 +2861,10 @@ fn replacing_a_file_says_first_what_is_lost(cx: &mut TestAppContext) {
     ui.until_text("1 name exists already");
     ui.click_label("Replace");
     ui.until_text("Replace notes.txt?");
-    ui.until_label("gs://northwind-data-lake-raw/models/notes.txt");
+    ui.until_label("In gs://northwind-data-lake-raw/models/");
     ui.until_text("This cannot be undone: the bucket keeps no old versions.");
     let warning = ui.find("confirm-warning").unwrap().bounds();
-    let field = ui.find("confirm-code").unwrap().bounds();
+    let field = ui.find("fact-in").unwrap().bounds();
     assert!(warning.right() <= field.right(), "all of the warning can be read");
     // For good, and in production: the name has to be typed.
     assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
@@ -3116,7 +3125,7 @@ fn replacing_takes_only_the_file_that_the_question_showed(cx: &mut TestAppContex
     upload(&mut ui, vec![dir.join("notes.txt")]);
     ui.until_text("1 name exists already");
     ui.click_label("Replace");
-    ui.until_text("There now: 10 B, changed ");
+    ui.until_text("There now 10 B, changed ");
     ui.fake
         .put(RAW, "models/notes.txt", "text/plain", "written by a colleague");
     ui.input("notes.txt");
@@ -3129,7 +3138,7 @@ fn replacing_takes_only_the_file_that_the_question_showed(cx: &mut TestAppContex
     // A new question shows the new one, and then it goes.
     over(&mut ui);
     ui.click_label("Replace");
-    ui.until_text("There now: 22 B, changed ");
+    ui.until_text("There now 22 B, changed ");
     ui.input("notes.txt");
     ui.press("enter");
     ui.until_text("Uploaded notes.txt");
@@ -3159,7 +3168,7 @@ fn restoring_over_a_file_that_is_lost_for_good_asks_for_its_name(cx: &mut TestAp
     ui.until_text("Restore harbour-dawn.png?");
     ui.until("the warning", |w, _| w.try_find("confirm-warning").is_some());
     ui.until_text("goes for good. This cannot be undone");
-    ui.until_text("There now: ");
+    ui.until_text("There now ");
     assert_eq!(ui.find("confirm-ok").and_then(|e| e.disabled()), Some(true));
     ui.press("enter");
     ui.settle();
@@ -3178,7 +3187,7 @@ fn what_cannot_be_undone_is_marked_in_every_question_that_deletes(cx: &mut TestA
     // What can come back is told, without the mark.
     select(&mut ui, "buoy.gif");
     ui.press("cmd-backspace");
-    ui.until("the consequence", |w, _| w.try_find("ask-after").is_some());
+    ui.until("the consequence", |w, _| w.try_find("fact-undo").is_some());
     assert!(ui.find("ask-warning").is_none());
     ui.press("escape");
     over(&mut ui);
@@ -3197,7 +3206,7 @@ fn what_cannot_be_undone_is_marked_in_every_question_that_deletes(cx: &mut TestA
     set_editing(&mut ui, false);
     ui.click_label("Try again");
     ui.click_label("Switch editing on");
-    ui.until_text("Delete 1 file?");
+    ui.until_text("Delete buoy.gif?");
     ui.until("the mark", |w, _| w.try_find("confirm-warning").is_some());
     ui.press("escape");
     over(&mut ui);
@@ -3423,8 +3432,9 @@ fn half_a_move_is_asked_about_as_what_is_left_of_it(cx: &mut TestAppContext) {
     set_editing(&mut ui, false);
     ui.click_label("Try again");
     ui.click_label("Switch editing on");
-    ui.until_text("Remove 1 old file?");
-    ui.until_text("Move summary.csv to gs://northwind-data-lake-raw/models/: the copy is made already. Only the old file is removed.");
+    ui.until_faded();
+    ui.until_text("Remove the old summary.csv?");
+    ui.until_text("The copy is made already. Only the old file is removed.");
     ui.click("confirm-ok");
     ui.until_text("Moved summary.csv");
 }
@@ -3465,7 +3475,7 @@ fn a_delete_that_could_not_be_counted_asks_for_nothing(cx: &mut TestAppContext) 
     select(&mut ui, "07/");
     ui.press("cmd-backspace");
     ui.until_text("You don't have access to this");
-    assert!(!ui.shows("They can be restored"));
+    assert!(ui.find("fact-undo").is_none());
     ui.with(|w, _| assert!(w.try_find("ask-typed").is_none()));
     // The keyboard is still in the question.
     ui.press("escape");
@@ -3476,7 +3486,7 @@ fn a_delete_that_could_not_be_counted_asks_for_nothing(cx: &mut TestAppContext) 
     ui.until_text("You don't have access to this");
     ui.click("ask-retry");
     ui.until("the name to type", |w, _| w.try_find("ask-typed").is_some());
-    ui.until_text("They can be restored");
+    ui.until_label("Undo Can be restored for 7 days");
 }
 
 #[gpui_kit::test]
@@ -3625,7 +3635,7 @@ fn in_production_trying_a_move_again_asks_before_the_old_file_goes(cx: &mut Test
     submit(&mut ui);
     ui.until_text("1 file was copied, but the old one is still there");
     ui.click_label("Try again");
-    ui.until_text("Remove 1 old file?");
+    ui.until_text("Remove the old summary.csv?");
     assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_some());
 }
 
@@ -3926,4 +3936,72 @@ fn restoring_asks_first_when_editing_was_switched_off(cx: &mut TestAppContext) {
     ui.click_label("Switch editing on");
     ui.until_text("Restored summary.csv");
     assert!(ui.fake.content(INVOICES, "2026/summary.csv").is_some());
+}
+
+#[gpui_kit::test]
+fn an_upload_shows_what_goes_up(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    let picture = ui.fake.content(MEDIA, DAWN).unwrap();
+    let film = ui.fake.content(MEDIA, "video/harbour.mp4").unwrap();
+    let dir = made(&[
+        ("dawn-2.png", &picture),
+        ("harbour-2.mp4", &film),
+        ("notes.txt", b"words"),
+        ("broken.png", b"no picture"),
+    ]);
+    let ask = |ui: &mut Ui, names: &[&str]| {
+        ui.press("cmd-u");
+        let paths = names.iter().map(|n| dir.join(n)).collect();
+        ui.cx.simulate_path_prompt_response(|_| Some(paths));
+        ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    };
+    let picture = |ui: &mut Ui| ui.find("confirm-picture").and_then(|e| e.label().map(str::to_string));
+    let close = |ui: &mut Ui| {
+        ui.press("escape");
+        ui.until_faded();
+    };
+    ask(&mut ui, &["dawn-2.png"]);
+    ui.until_text("Upload dawn-2.png?");
+    ui.until("the picture", |w, _| w.try_find("confirm-picture").is_some());
+    assert_eq!(picture(&mut ui).as_deref(), Some("dawn-2.png"));
+    close(&mut ui);
+    // A film shows a moment of it, and how long it is.
+    ask(&mut ui, &["harbour-2.mp4"]);
+    ui.until_text("harbour-2.mp4, 0:0");
+    close(&mut ui);
+    // What has no picture, or can't be read as one, leaves no empty space.
+    for none in ["notes.txt", "broken.png"] {
+        ask(&mut ui, &[none]);
+        ui.until("no picture", |w, _| w.try_find("confirm-picture").is_none());
+        assert!(ui.find("confirm-files").is_none(), "the title names it");
+        close(&mut ui);
+    }
+    ask(&mut ui, &["dawn-2.png", "notes.txt"]);
+    ui.until_text("Upload 2 files?");
+    ui.until_text("dawn-2.png ");
+    assert!(ui.fake.content(MEDIA, "photos/dawn-2.png").is_none());
+}
+
+#[gpui_kit::test]
+fn a_delete_shows_the_picture_that_is_on_the_screen_already(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "photos/", cx);
+    edit(&mut ui);
+    select(&mut ui, "harbour-dawn.png");
+    ui.press("cmd-backspace");
+    ready(&mut ui, "the question");
+    assert!(ui.find("ask-picture").is_none(), "nothing is loaded for it");
+    assert!(ui.find("ask-says").is_none(), "the title names it");
+    ui.press("escape");
+    ui.until_faded();
+    ui.press("space");
+    ui.until("the preview", |w, _| w.try_find("picture").is_some());
+    ui.press("cmd-backspace");
+    ui.until("the picture", |w, _| w.try_find("ask-picture").is_some());
+    ui.press("escape");
+    ui.until_faded();
+    // Another question about the same file is not about how it looks.
+    ui.press("alt-cmd-c");
+    ui.until("the copy question", |w, _| w.try_find("ask-ok").is_some());
+    assert!(ui.find("ask-picture").is_none());
 }

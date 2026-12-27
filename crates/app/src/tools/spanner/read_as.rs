@@ -2,10 +2,9 @@
 
 use super::Common;
 use super::grid::Grid;
-use crate::ui;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
-use crate::ui::tokens::{space, width};
+use crate::ui::tokens::width;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -13,7 +12,7 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectState};
 use gpui_kit::component::{Disableable as _, IndexPath, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, SharedString, Subscription, Window, div};
+use gpui_kit::{App, Context, Div, Entity, SharedString, Subscription, Window};
 use std::path::PathBuf;
 
 pub struct ReadAs {
@@ -54,15 +53,31 @@ pub fn ask(common: &Common, database: &str, column: &str, grid: &Entity<Grid>, w
         this.list_types(window, cx);
         this
     });
-    window.open_dialog(cx, move |dialog, window, _| {
+    window.open_dialog(cx, move |dialog, window, cx| {
         dialog
-            .title(title.clone())
-            .framed(width::DIALOG, window)
+            .titled(title.clone(), width::DIALOG, window, cx)
             .child(question.clone())
+            .answers(question.update(cx, |q, cx| q.answers(cx)), cx)
     });
 }
 
 impl ReadAs {
+    fn answers(&self, cx: &mut Context<Self>) -> Div {
+        let chosen = self.chosen.read(cx).selected_value().map(|v| v.to_string());
+        let has_type = self.grid.read(cx).columns().read_as.contains_key(&self.column);
+        let bytes = has_type.then(|| {
+            Button::new("read-as-bytes")
+                .label("Show the bytes")
+                .on_click(cx.listener(|this, _, window, cx| this.finish(None, window, cx)))
+        });
+        let read = Button::new("read-as-ok")
+            .primary()
+            .label("Read")
+            .disabled(chosen.is_none())
+            .on_click(cx.listener(move |this, _, window, cx| this.finish(chosen.clone(), window, cx)));
+        dialog::buttons(dialog::cancel("read-as-cancel"), bytes.into_iter().chain([read]))
+    }
+
     fn list_types(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let catalog = self.common.catalog.read(cx);
         let described = catalog.described(&self.database).and_then(|d| d.get().cloned());
@@ -138,8 +153,6 @@ impl Render for ReadAs {
             }
             (None, false) => "The types that this database brings. A descriptor file adds more.".to_string(),
         };
-        let chosen = self.chosen.read(cx).selected_value().map(|v| v.to_string());
-        let has_type = self.grid.read(cx).columns().read_as.contains_key(&self.column);
         dialog::body()
             .child(dialog::says("read-as-note", Tone::Quiet, note, cx))
             .child(
@@ -156,29 +169,12 @@ impl Render for ReadAs {
                     .map(|w| dialog::says("read-as-wrong", Tone::Danger, w, cx)),
             )
             .child(
-                h_flex()
-                    .gap(space::SM)
-                    .child(
-                        Button::new("descriptor-file")
-                            .icon(IconName::FolderOpen)
-                            .label("Choose a descriptor file…")
-                            .on_click(cx.listener(|this, _, window, cx| this.choose_file(window, cx))),
-                    )
-                    .child(div().flex_1())
-                    .when(has_type, |row| {
-                        row.child(
-                            Button::new(ui::id("read-as-bytes"))
-                                .label("Show the bytes")
-                                .on_click(cx.listener(|this, _, window, cx| this.finish(None, window, cx))),
-                        )
-                    })
-                    .child(
-                        Button::new("read-as-ok")
-                            .primary()
-                            .label("Read")
-                            .disabled(chosen.is_none())
-                            .on_click(cx.listener(move |this, _, window, cx| this.finish(chosen.clone(), window, cx))),
-                    ),
+                h_flex().child(
+                    Button::new("descriptor-file")
+                        .icon(IconName::FolderOpen)
+                        .label("Choose a descriptor file…")
+                        .on_click(cx.listener(|this, _, window, cx| this.choose_file(window, cx))),
+                ),
             )
     }
 }

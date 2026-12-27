@@ -343,11 +343,8 @@ pub fn there_now<'a>(files: impl Iterator<Item = &'a Object>, zone: UtcOffset) -
     let when = date_time(newest, zone);
     match n {
         0 => None,
-        1 => Some(format!("There now: {}, changed {when}.", bytes(size))),
-        _ => Some(format!(
-            "There now: {}. The newest was changed {when}.",
-            words::amount(n, size)
-        )),
+        1 => Some(format!("{}, changed {when}", bytes(size))),
+        _ => Some(format!("{}. The newest was changed {when}", words::amount(n, size))),
     }
 }
 
@@ -612,10 +609,10 @@ mod tests {
         let (a, b) = (o(22, "2026-12-26T09:50:00Z"), o(10, "2026-01-02T00:00:00Z"));
         let say = |all: &[&Object]| there_now(all.iter().copied(), UtcOffset::UTC);
         assert_eq!(say(&[]), None);
-        assert_eq!(say(&[&a]).unwrap(), "There now: 22 B, changed 26 Dec 2026, 09:50.");
+        assert_eq!(say(&[&a]).unwrap(), "22 B, changed 26 Dec 2026, 09:50");
         assert_eq!(
             say(&[&b, &a]).unwrap(),
-            "There now: 2 files, 32 B. The newest was changed 26 Dec 2026, 09:50."
+            "2 files, 32 B. The newest was changed 26 Dec 2026, 09:50"
         );
     }
 }

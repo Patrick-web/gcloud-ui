@@ -2,16 +2,16 @@
 
 use super::Common;
 use super::actions::*;
-use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::controls::{icon_button, search_field};
+use crate::ui::prompt::Confirm;
 use crate::ui::row::Row;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::format::{ago, duration_ms, parse_time, short_name};
 use cloud_core::settings::HistoryEntry;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
@@ -153,26 +153,20 @@ impl History {
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let project = self.common.project.to_string();
-        questions::ask(window, cx, move |dialog, opening, _, _| {
-            let (project, opening) = (project.clone(), opening.clone());
-            dialog
-                .confirm()
-                .title("Delete the whole history?")
-                .description(format!(
-                    "Every query that ran in {project} is taken off this list. Saved queries stay."
-                ))
-                .ok_text("Delete")
-                .ok_variant(ButtonVariant::Danger)
-                .on_ok(move |_, window, cx| {
-                    if opening.unread(window) {
-                        return false;
-                    }
+        Confirm::new("Delete the whole history?", "Delete")
+            .text(format!(
+                "Every query that ran in {project} is taken off this list. Saved queries stay."
+            ))
+            .danger()
+            .ask(
+                move |_, cx| {
                     AppState::edit_settings(cx, |s| {
                         s.history.remove(&project);
-                    });
-                    true
-                })
-        });
+                    })
+                },
+                window,
+                cx,
+            );
     }
 
     fn render_line(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {

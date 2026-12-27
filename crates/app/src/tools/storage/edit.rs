@@ -20,7 +20,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, relative, rems,
+    App, Context, Div, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, relative, rems,
 };
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -380,11 +380,11 @@ impl Edit {
             Some(Control::Text(input)) => Some(input.clone()),
             _ => None,
         };
-        window.open_dialog(cx, move |dialog, window, _| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             dialog
-                .title(title.clone())
-                .framed(width::LAYER, window)
+                .titled(title.clone(), width::LAYER, window, cx)
                 .child(view.clone())
+                .answers(view.update(cx, |this, cx| this.answers(cx)), cx)
         });
         if let Some(first) = first {
             first.update(cx, |s, cx| s.focus(window, cx));
@@ -613,6 +613,23 @@ impl Edit {
         )
     }
 
+    fn answers(&self, cx: &mut Context<Self>) -> Div {
+        let result = changes(&self.subject, &self.draft(cx));
+        let list: &[Change] = result.as_ref().map_or(&[], |(list, _)| list);
+        let saving = self.saving.is_some();
+        let ready = !list.is_empty() && !saving && self.agreed(list, cx);
+        let final_from_now = self.subject.takes_the_way_back(list);
+        dialog::buttons(
+            dialog::cancel("edit-cancel"),
+            [Button::new("edit-save")
+                .map(|b| if final_from_now { b.danger() } else { b.primary() })
+                .label("Save")
+                .loading(saving)
+                .disabled(!ready)
+                .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))],
+        )
+    }
+
     fn render_changes(&self, list: &[Change], cx: &App) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let word = |v: &str| match v.is_empty() {
@@ -654,12 +671,8 @@ impl Edit {
             .test_support()
             .role(Role::List)
             .aria_label("What will change")
-            .gap(space::XS)
-            .max_h(rems(9.))
-            .overflow_y_scroll()
-            .p(space::MD)
-            .rounded(theme.radius)
-            .bg(theme.muted)
+            .gap(space::SM)
+            .child(div().text_heading().child("What will change"))
             .children(rows.collect::<Vec<_>>())
             .children(follows)
     }
@@ -671,8 +684,7 @@ impl Render for Edit {
         let list: &[Change] = result.as_ref().map_or(&[], |(list, _)| list);
         let ready = !list.is_empty();
         let final_from_now = self.subject.takes_the_way_back(list);
-        let (to_type, agreed) = (self.to_type(list, cx), self.agreed(list, cx));
-        let saving = self.saving.is_some();
+        let to_type = self.to_type(list, cx);
         let title = |text: &'static str| div().text_heading().child(text);
         let mut fixed = vec![];
         for (i, (f, control)) in self.subject.fields().into_iter().zip(&self.fixed).enumerate() {
@@ -715,19 +727,18 @@ impl Render for Edit {
         } else {
             None
         };
-        // What stands below the fields: always, with the warning, and with the name to type.
-        let below = 22. + if final_from_now { 4.5 } else { 0. } + if to_type.is_some() { 4.5 } else { 0. };
+        // What stands around the fields: always, with the warning, and with the name to type.
+        let around = 22. + if final_from_now { 4.5 } else { 0. } + if to_type.is_some() { 4.5 } else { 0. };
         let room = window.viewport_size().height / window.rem_size();
         dialog::body()
             .child(
                 v_flex()
                     .id("edit-fields")
                     .test_support()
-                    // The buttons stay in sight in a small window.
-                    .max_h(rems((room - below).clamp(8., 26.)))
+                    // What will change, and the name to type, stay in sight in a small window.
+                    .max_h(rems((room - around).clamp(8., 26.)))
                     .overflow_y_scroll()
                     .gap(space::SM)
-                    .p(space::XXS)
                     .child(title(first))
                     .children(fixed)
                     .child(title(second).pt(space::SM))
@@ -748,15 +759,6 @@ impl Render for Edit {
                 let label = SharedString::from(format!("Type {name} to go on"));
                 dialog::field(label.clone(), Input::new(&self.typed).aria_label(label))
             }))
-            .child(dialog::buttons(
-                dialog::cancel("edit-cancel"),
-                [Button::new("edit-save")
-                    .map(|b| if final_from_now { b.danger() } else { b.primary() })
-                    .label("Save")
-                    .loading(saving)
-                    .disabled(!ready || saving || !agreed)
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))],
-            ))
     }
 }
 

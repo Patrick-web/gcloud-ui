@@ -16,7 +16,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, FocusHandle, Rems, SharedString, Subscription, Task, Window, div, rems};
+use gpui_kit::{App, Context, Div, Entity, FocusHandle, Rems, SharedString, Subscription, Task, Window, div, rems};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -72,11 +72,11 @@ impl Link {
         let title = format!("Make a link to {}", cloud_core::storage::place::leaf(&object.name));
         let view = cx.new(|cx| Self::new(at, object, window, cx));
         let main = view.read(cx).main.clone();
-        window.open_dialog(cx, move |dialog, window, _| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             dialog
-                .title(title.clone())
-                .framed(width::DIALOG, window)
+                .titled(title.clone(), width::DIALOG, window, cx)
                 .child(view.clone())
+                .answers(view.update(cx, |this, cx| this.answers(cx)), cx)
         });
         main.focus(window, cx);
     }
@@ -247,24 +247,9 @@ impl Link {
         )
     }
 
-    fn render_made(&self, made: &Made, cx: &App) -> impl IntoElement + use<> {
-        let text = format!("Works until {}, for anybody who has it.", made.until);
-        v_flex()
-            .gap(space::SM)
-            .child(dialog::code("link-made", made.url.clone(), LINK))
-            .child(dialog::says("link-until", Tone::Good, text, cx))
-    }
-}
-
-impl Render for Link {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let first = self.accounts.get().and_then(|a| a.first()).cloned();
-        let typed = !self.account.read(cx).value().is_empty();
-        let hint = first.filter(|_| !typed).map(|a| format!("Signs as {a}."));
-        let muted = cx.theme().muted_foreground;
+    fn answers(&self, cx: &mut Context<Self>) -> Div {
         let making = self.making.is_some();
         let ready = self.signer(cx).is_some() && !making;
-        let made = self.made.as_ref().map(|m| self.render_made(m, cx).into_any_element());
         let button = match &self.made {
             Some(m) => {
                 let url = m.url.clone();
@@ -283,6 +268,28 @@ impl Render for Link {
                 .disabled(!ready)
                 .on_click(cx.listener(|this, _, window, cx| this.make(window, cx))),
         };
+        dialog::buttons(
+            dialog::cancel("link-close").when(self.made.is_some(), |b| b.label("Close")),
+            [button.track_focus(&self.main)],
+        )
+    }
+
+    fn render_made(&self, made: &Made, cx: &App) -> impl IntoElement + use<> {
+        let text = format!("Works until {}, for anybody who has it.", made.until);
+        v_flex()
+            .gap(space::SM)
+            .child(dialog::code("link-made", made.url.clone(), LINK))
+            .child(dialog::says("link-until", Tone::Good, text, cx))
+    }
+}
+
+impl Render for Link {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let first = self.accounts.get().and_then(|a| a.first()).cloned();
+        let typed = !self.account.read(cx).value().is_empty();
+        let hint = first.filter(|_| !typed).map(|a| format!("Signs as {a}."));
+        let muted = cx.theme().muted_foreground;
+        let made = self.made.as_ref().map(|m| self.render_made(m, cx).into_any_element());
         dialog::body()
             .child(
                 div()
@@ -298,9 +305,5 @@ impl Render for Link {
                     .map(|text| dialog::says("link-failed", Tone::Danger, text, cx)),
             )
             .children(made)
-            .child(dialog::buttons(
-                dialog::cancel("link-close").when(self.made.is_some(), |b| b.label("Close")),
-                [button.track_focus(&self.main)],
-            ))
     }
 }

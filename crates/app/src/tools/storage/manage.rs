@@ -181,8 +181,8 @@ impl StorageView {
             ..Listing::default()
         };
         if rule["action"]["type"] == "AbortIncompleteMultipartUpload" {
-            let text = "Unfinished uploads are not files yet. What is given up can't be continued.";
-            self.ask_rule(rule, b, text.into(), window, cx);
+            let text = "Unfinished uploads. What is given up can't be continued.";
+            self.ask_rule(rule, b, ("Gives up", text.into()), window, cx);
             return;
         }
         let (api, at) = (api(cx), self.at(cx));
@@ -199,21 +199,21 @@ impl StorageView {
                         let hit: Vec<_> = read.page.files.iter().filter(|o| takes(&rule, o, now)).collect();
                         let amount = words::amount(hit.len(), hit.iter().map(|o| o.size).sum());
                         let looked = cloud_core::format::count(read.page.files.len() as i128);
-                        let does = if deletes(&rule) { "deletes" } else { "moves" };
                         match (hit.is_empty(), read.page.next.is_some()) {
-                            (true, false) => format!("It {does} no file now. More follow as files get older."),
+                            (true, false) => "No file now. More follow as files get older.".to_string(),
                             (false, false) => {
-                                format!("It {does} {amount} within about a day. More follow as files get older.")
+                                format!("{amount} within about a day. More follow as files get older.")
                             }
                             (_, true) => format!(
-                                "In the first {looked} files it {does} {amount}, and probably more in the rest. This starts \
-                                 within about a day."
+                                "{amount} of the first {looked} files, and probably more of the rest. This starts within \
+                                 about a day."
                             ),
                         }
                     }
-                    Err(e) => format!("How many files this is about is not known. {}. {}", e.title(), e.explanation()),
+                    Err(e) => format!("Not known. {}. {}", e.title(), e.explanation()),
                 };
-                this.ask_rule(rule, b, text, window, cx);
+                let does = if deletes(&rule) { "Deletes" } else { "Moves" };
+                this.ask_rule(rule, b, (does, text), window, cx);
                 cx.notify();
             })
             .ok();
@@ -221,21 +221,24 @@ impl StorageView {
         cx.notify();
     }
 
-    fn ask_rule(&mut self, rule: Value, b: Bucket, now: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn ask_rule(
+        &mut self,
+        rule: Value,
+        b: Bucket,
+        (does, what): (&'static str, String),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut question = Confirm::new(format!("Add this rule to {}?", b.name), "Add the rule")
-            .text(now)
-            .code(words::rule(&rule));
+            .fact("Rule", words::rule(&rule))
+            .fact(does, what);
         if deletes(&rule) {
-            question = question
-                .danger()
-                .warning("Google deletes by this rule without asking again.");
-            question = question.text(match b.soft_delete_policy.retention_duration_seconds {
-                0 => "What it deletes can't be restored.".to_string(),
-                n => format!(
-                    "What it deletes can be restored for {}. After that it is gone for good.",
-                    words::seconds(n)
-                ),
-            });
+            let warning = "Google deletes by this rule without asking again.";
+            question = match words::undo_version(&b) {
+                Some(undo) => question.warning(warning).fact("Undo", undo),
+                None => question.warning(format!("{warning} What it deletes can't be restored.")),
+            }
+            .danger();
             if AppState::settings(cx).is_production(&self.project) {
                 question = question.typed(b.name.clone());
             }
@@ -260,7 +263,7 @@ impl StorageView {
                 true => "Files are no longer deleted by it. They stay, and cost money, until somebody deletes them.",
                 false => "It does nothing more from now on. What it did already stays as it is.",
             })
-            .code(words::rule(&rule));
+            .fact("Rule", words::rule(&rule));
         let said = format!("Removed a rule from {}", b.name);
         self.ask_change(question, b, json!({"lifecycle": {"rule": rules}}), said, window, cx);
     }

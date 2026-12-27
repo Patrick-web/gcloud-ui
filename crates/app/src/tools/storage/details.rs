@@ -5,6 +5,7 @@ use super::catalog::{Catalog, api};
 use super::deeds::{Deed, Picked};
 use super::facts::{Fact, Facts};
 use super::files::icon;
+use super::preview::still::Source;
 use super::preview::{Preview, PreviewEvent};
 use super::size::{Size, What};
 use super::state::picked;
@@ -227,6 +228,11 @@ impl Details {
             None => p.stop(cx),
         });
         cx.notify();
+    }
+
+    /// The picture of this file, when it is on the screen already.
+    pub fn seen(&self, o: &Object, cx: &App) -> Option<Source> {
+        self.preview.read(cx).seen(o)
     }
 
     pub fn set_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {

@@ -577,8 +577,13 @@ impl StorageView {
         if !self.may_change(move |v, w, cx| v.ask(kind, again.clone(), w, cx), window, cx) {
             return;
         }
+        let seen = picked
+            .one_file()
+            .filter(|_| kind == ask::Kind::Delete)
+            .and_then(|o| self.details.read(cx).seen(o, cx));
         let req = ask::Request {
             kind,
+            seen,
             project: self.project.clone(),
             at: self.at(cx),
             base: self.spot(cx).place.folder.clone(),

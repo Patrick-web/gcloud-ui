@@ -1930,7 +1930,7 @@ fn a_change_is_refused_while_editing_is_off(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_question_counts_the_statements_and_all_of_them_can_be_read(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
-    let one = "UPDATE Orders SET Note = 'checked by hand, once more, with a rather long note' WHERE OrderId = 'none'";
+    let one = "UPDATE Orders SET Note = 'checked by hand, once more, with a note that is long enough to need more than one line in the question, and then some' WHERE OrderId = 'none'";
     write(
         &mut ui,
         &format!("{one}; {one}; {one}; DELETE FROM OrderLines WHERE TRUE"),
@@ -1938,18 +1938,23 @@ fn the_question_counts_the_statements_and_all_of_them_can_be_read(cx: &mut TestA
     ui.press("cmd-shift-enter");
     ui.until_text("Switch on and run 4 statements");
     ui.settle();
-    let words = |ui: &mut Ui| ui.find("runs-then-text").expect("the statements").bounds();
-    let all = ui.find("runs-then").expect("the box").bounds();
+    let words = |ui: &mut Ui| ui.find("confirm-code-text").expect("the statements").bounds();
+    let all = ui.find("confirm-code").expect("the box").bounds();
     let before = words(&mut ui);
     assert!(before.bottom() > all.bottom(), "there is more than fits");
     // The box takes the keyboard, and goes to the end.
-    ui.press("tab");
-    ui.press("tab");
+    for _ in 0..5 {
+        if !ui.has_keyboard("confirm-code") {
+            ui.press("tab");
+        }
+    }
+    assert!(ui.has_keyboard("confirm-code"));
     ui.press("end");
     ui.settle();
+    let (end, all) = (words(&mut ui), ui.find("confirm-code").expect("the box").bounds());
     assert!(
-        words(&mut ui).bottom() <= all.bottom(),
-        "the last statement is in sight"
+        end.bottom() <= all.bottom(),
+        "the last statement is in sight: {end:?} in {all:?}, before {before:?}"
     );
     // Reading is no answer.
     ui.press("enter");
@@ -2451,7 +2456,7 @@ fn closing_or_switching_asks_while_something_is_not_saved(cx: &mut TestAppContex
     ui.press("cmd-t");
     run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
     ui.press("cmd-w");
-    ui.until_text("holds 1 row in Orders");
+    ui.until_label("Not saved Query 1: 1 row in Orders");
     // Enter means no.
     ui.press("enter");
     ui.until_gone("Roll back and close?");
@@ -2853,7 +2858,7 @@ fn a_backup_is_made_with_a_name_and_a_time_that_are_checked(cx: &mut TestAppCont
     ui.input("14");
     ui.settle();
     assert!(
-        says(&mut ui).starts_with("Backs up orders as it is now."),
+        says(&mut ui).starts_with("The backup of orders is deleted by itself on "),
         "{}",
         says(&mut ui)
     );
@@ -2886,6 +2891,7 @@ fn changing_backups_needs_editing(cx: &mut TestAppContext) {
     assert_eq!(ui.fake.count("backupId"), 0);
     // Then the question that was asked for comes.
     ui.click_label("Switch editing on");
+    ui.until_faded();
     ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
     assert_eq!(ui.fake.count(":cancel"), 0);
 }
@@ -2908,10 +2914,12 @@ fn a_backup_is_restored_to_a_new_database(cx: &mut TestAppContext) {
     ui.until("the form", |w, _| w.try_find("form-says").is_some());
     let text = says(&mut ui);
     assert!(
-        text.starts_with("Makes a new database orders-restored in Commerce main")
-            && text.contains("nightly-2026-12-23"),
+        text == "Makes the new database orders-restored. No other database changes.",
         "{text}"
     );
+    ui.until_label("In Commerce main");
+    ui.until_text("As it was on ");
+    ui.until_text("Restore nightly-2026-12-23");
     ui.input("orders");
     ui.settle();
     assert!(says(&mut ui).starts_with("There is a database orders already"));
@@ -4455,7 +4463,8 @@ fn a_formatted_or_changed_list_asks_as_well(cx: &mut TestAppContext) {
     ui.until_gone("Some of this is in the open");
     replace_sql(&mut ui, &format!("{}; {TOTAL}", REFUND.replace("+ 1", "+ 2")));
     ui.press("cmd-shift-enter");
-    ui.until_text("It holds 1 row in Orders. These statements would come on top of them.");
+    ui.until_label("It holds 1 row in Orders");
+    ui.until_text("These statements would come on top of them.");
     ui.click("confirm-other");
     assert_eq!(first_value(&mut ui), "69.22", "67.22 and once 2");
 }

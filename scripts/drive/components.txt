@@ -16,6 +16,16 @@ scroll id:components 0 -800
 scroll id:components 0 -600
 !photo components/4-split
 scroll id:components 0 -700
-!photo components/5-questions
-scroll id:components 0 -800
-!photo components/6-states
+!photo components/5-notes
+scroll id:components 0 -700
+!photo components/6-tables
+scroll id:components 0 -700
+!photo components/7-more
+scroll id:components 0 -700
+!photo components/8-more
+scroll id:components 0 -700
+!photo components/9-more
+scroll id:components 0 -700
+!photo components/10-more
+scroll id:components 0 -700
+!photo components/11-more

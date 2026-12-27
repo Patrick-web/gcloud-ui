@@ -2,17 +2,21 @@
 
 use super::catalog::api;
 use super::deeds::Picked;
+use super::files::icon;
 use super::jobs::{Verb, downloads};
 use super::preview::shelf;
+use super::preview::still::{Source, stills};
 use super::state::Sheet;
 use super::transfers::Order;
 use super::view::StorageView;
 use crate::shell::questions;
+use crate::ui::facts::Fact;
+use crate::ui::files::{FileLine, Stills};
 use crate::ui::prompt::Confirm;
 use crate::ui::{disk, notice};
-use cloud_core::format::count;
-use cloud_core::storage::place::leaf;
-use cloud_core::storage::{local, words};
+use cloud_core::format::{bytes, count, plural};
+use cloud_core::storage::place::{self, leaf};
+use cloud_core::storage::{kind, local};
 use cloud_gcp::storage::jobs::{Work, everything, files_on_disk};
 use cloud_gcp::storage::{At, Show};
 use gpui_kit::{App, AppContext as _, Context, Window};
@@ -33,6 +37,15 @@ pub fn some_names(names: impl ExactSizeIterator<Item = impl Into<String>>) -> St
         lines.push(format!("and {} more", count(more as i128)));
     }
     lines.join("\n")
+}
+
+/// A file in a question: its kind, its name below where one is, and its size.
+pub fn file_line(name: &str, below: &str, content_type: &str, size: u64) -> FileLine {
+    FileLine {
+        icon: icon(kind::kind(content_type, name)),
+        name: place::below(name, below).to_string().into(),
+        detail: bytes(size).into(),
+    }
 }
 
 impl StorageView {
@@ -198,12 +211,19 @@ impl StorageView {
                         return;
                     }
                 };
-                let size = files.iter().map(|(_, size, _)| size).sum();
-                let what = match &files[..] {
-                    [(_, _, name)] => leaf(name).to_string(),
-                    all => cloud_core::format::plural(all.len() as i128, "file", "files"),
+                let size: u64 = files.iter().map(|(_, size, _)| size).sum();
+                let many = plural(files.len() as i128, "file", "files");
+                let (what, action) = match &files[..] {
+                    [(_, _, name)] => (leaf(name).to_string(), "Upload".to_string()),
+                    _ => (many.clone(), format!("Upload {many}")),
                 };
-                let names = some_names(files.iter().map(|(_, _, name)| &name[place.folder.len()..]));
+                let lines = files
+                    .iter()
+                    .take(Stills::most())
+                    .map(|(_, size, name)| file_line(name, &place.folder, kind::content_type(name), *size))
+                    .collect();
+                let sources = files.iter().map(|(from, size, _)| Source::local(from.clone(), *size));
+                let pictures = stills(sources, cx);
                 let work: Vec<Work> = files
                     .into_iter()
                     .map(|(from, size, name)| Work::Upload {
@@ -216,10 +236,11 @@ impl StorageView {
                     .collect();
                 let transfers = this.transfers.clone();
                 let (files, bucket) = (work.len(), place.bucket.clone());
-                Confirm::new(format!("Upload {}?", words::amount(files, size)), "Upload")
-                    .text(format!("To {}", place.gs()))
-                    .code(names)
-                    .text("A file whose name exists there already is not replaced: you are asked about it.")
+                Confirm::new(format!("Upload {what}?"), action)
+                    .fact("To", Fact::Place(place.gs().into()))
+                    .fact("Size", bytes(size))
+                    .files(lines, files)
+                    .stills(pictures)
                     .ask(
                         move |_, cx| {
                             let work = work.clone();

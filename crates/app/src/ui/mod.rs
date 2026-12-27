@@ -6,6 +6,8 @@ mod deck;
 pub mod details;
 pub mod dialog;
 pub mod disk;
+pub mod facts;
+pub mod files;
 pub mod form;
 pub mod icons;
 pub mod listing;
@@ -85,7 +87,7 @@ pub fn popup(at: Point<Pixels>, menu: Entity<PopupMenu>) -> impl IntoElement {
 /// line. Otherwise the layer cuts the list, and the selected line with it.
 pub fn list_height(wanted: f32, note: bool, window: &Window) -> gpui_kit::Rems {
     let window_height = window.viewport_size().height / window.rem_size();
-    let beside = 9. + if note { 4. } else { 0. };
+    let beside = 9. + if note { 4.5 } else { 0. };
     gpui_kit::rems(wanted.min(window_height * 0.9 - beside).max(6.))
 }
 

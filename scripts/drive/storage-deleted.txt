@@ -19,7 +19,7 @@ click label:"Switch editing on"
 wait 300
 type 01
 click id:ask-ok
-!until 10 label:"Deleted 01: 24 files"
+!until 10 id:undo-1
 click id:deleted
 !until 10 label:"01/"
 wait 300

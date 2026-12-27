@@ -202,12 +202,14 @@ impl Shell {
             .cancel("Keep it open")
             .danger();
         if !unsaved.is_empty() {
-            ask = unsaved.into_iter().fold(ask, Confirm::text);
-            ask = ask.text("These changes are not saved. Quitting undoes them.");
+            ask = ask
+                .fact("Not saved", unsaved.join("\n"))
+                .text("Quitting undoes the changes that are not saved.");
         }
         if !running.is_empty() {
-            ask = running.into_iter().fold(ask, Confirm::text);
-            ask = ask.text("What is done already stays done. The rest is left as it is.");
+            ask = ask
+                .fact("Running", running.join("\n"))
+                .text("What is done already stays done. The rest is left as it is.");
         }
         let shell = cx.entity();
         ask.ask(
@@ -559,7 +561,7 @@ impl Shell {
         tools().for_each(|t| t.hold_changing(true, cx));
         let (shell, project) = (cx.weak_entity(), project.to_string());
         let (go_on, of) = (shell.clone(), project.clone());
-        let says = format!("{project} is read-only now. This began before that, and waits for your answer:");
+        let says = format!("{project} is read-only now. What began before that waits for your answer.");
         let stop = move |window: &mut Window, cx: &mut App| {
             let stopped = shell.update(cx, |this, cx| {
                 let tools = this.tools.iter().filter(|(key, _)| key.0 == project);
@@ -581,9 +583,8 @@ impl Shell {
                     .ok();
             })
             .text(says);
-        running
-            .into_iter()
-            .fold(question, Confirm::text)
+        question
+            .fact("Running", running.join("\n"))
             .text("What is done already stays done. The rest is left as it is.")
             .ask(stop, window, cx);
     }

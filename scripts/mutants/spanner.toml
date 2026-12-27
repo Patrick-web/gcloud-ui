@@ -886,8 +886,8 @@ tests = ["the_values_of_a_query_start_below_each_other"]
 
 [[mutant]]
 file = "crates/app/src/shell/questions.rs"
-find = '''Some(_) => "Switch on and run",'''
-replace = '''Some(_) => "Switch editing on",'''
+find = '''Some(_) => "Switch on and run".into(),'''
+replace = '''Some(_) => "Switch editing on".into(),'''
 tests = ["a_change_is_refused_while_editing_is_off"]
 
 [[mutant]]

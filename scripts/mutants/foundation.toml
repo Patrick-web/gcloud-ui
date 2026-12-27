@@ -202,10 +202,10 @@ tests = ['a_question_keeps_the_keyboard_whatever_is_pressed']
 
 [[mutant]]
 file = "crates/app/src/shell/questions.rs"
-find = '''                AppState::set_editing(cx, &target, false);
-'''
-replace = ''''''
-tests = ['taking_the_production_mark_away_asks_first_and_ends_editing']
+find = '''AppState::set_editing(cx, &project, false);
+                AppState::edit_settings(cx, |s| s.set_production(&project, false));'''
+replace = '''AppState::edit_settings(cx, |s| s.set_production(&project, false));'''
+tests = ["taking_the_production_mark_away_asks_first_and_ends_editing"]
 
 [[mutant]]
 file = "crates/app/src/shell/questions.rs"
@@ -256,10 +256,10 @@ replace = ''''''
 tests = ["a_running_refresh_is_visible_and_can_be_cancelled", "a_slow_first_load_says_so_and_can_be_cancelled"]
 
 [[mutant]]
-file = "crates/app/src/shell/questions.rs"
-find = '''is_none_or(|whole| whole.is_focused(window))'''
-replace = '''is_none()'''
-tests = ['enter_in_the_same_instant_answers_no_question']
+file = "crates/app/src/ui/dialog.rs"
+find = '''.on_ok(|_, _, _| false)'''
+replace = ''''''
+tests = ["enter_in_the_same_instant_answers_no_question"]
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
@@ -308,7 +308,7 @@ replace = ''''''
 tests = ["the_shortcut_list_starts_with_what_works_everywhere_and_scrolls_by_keyboard"]
 
 [[mutant]]
-file = "crates/app/src/shell/questions.rs"
-find = '''.tab_index(1)'''
-replace = ''''''
+file = "crates/app/src/ui/prompt.rs"
+find = '''Button::new("confirm-offer").tab_index(1)'''
+replace = '''Button::new("confirm-offer")'''
 tests = ["a_project_that_looks_like_production_offers_the_mark_before_editing"]

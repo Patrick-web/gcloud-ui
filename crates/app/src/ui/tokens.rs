@@ -56,17 +56,23 @@ pub mod height {
     /// The bar at the top, and the rail's width.
     pub const TOP_BAR: Rems = pixels(48.);
 
+    /// The picture of one file among several.
+    pub const TILE: Rems = pixels(92.);
     /// The small map of a large drawing.
     pub const MAP: Rems = pixels(112.);
+    /// The picture of the one file that a question is about.
+    pub const PICTURE: Rems = pixels(220.);
 
-    pub const ALL: [(&str, Rems); 7] = [
+    pub const ALL: [(&str, Rems); 9] = [
         ("LINE", LINE),
         ("SIDE_ROW", SIDE_ROW),
         ("ROW", ROW),
         ("TALL_ROW", TALL_ROW),
         ("TOOLBAR", TOOLBAR),
         ("TOP_BAR", TOP_BAR),
+        ("TILE", TILE),
         ("MAP", MAP),
+        ("PICTURE", PICTURE),
     ];
 }
 
@@ -74,9 +80,11 @@ pub mod height {
 pub mod width {
     use super::{Rems, pixels};
 
-    /// A search field in a bar, or a small list to choose from.
+    /// The names of the facts in a question.
+    pub const FACT: Rems = pixels(88.);
     /// The small map of a large drawing.
     pub const MAP: Rems = pixels(176.);
+    /// A search field in a bar, or a small list to choose from.
     pub const FIELD: Rems = pixels(224.);
     /// What stands beside a drawing.
     pub const PANEL: Rems = pixels(304.);
@@ -93,7 +101,8 @@ pub mod width {
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 9] = [
+    pub const ALL: [(&str, Rems); 10] = [
+        ("FACT", FACT),
         ("MAP", MAP),
         ("FIELD", FIELD),
         ("PANEL", PANEL),

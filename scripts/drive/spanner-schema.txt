@@ -55,7 +55,6 @@ wait 300
 !snap spanner/back-up-read-only
 click label:"Switch editing on"
 wait 500
-click id:act-back-up
 !until 5 id:form-says
 wait 300
 !photo spanner/back-up

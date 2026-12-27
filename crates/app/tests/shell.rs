@@ -509,7 +509,7 @@ fn one_layer_takes_the_place_of_another_but_never_of_a_question(cx: &mut TestApp
     ui.until_label("Switch editing on");
     ui.press("cmd-k");
     assert!(ui.shows("Switch editing on for"), "the question stays");
-    assert!(!ui.shows("Find anything") || ui.find("ok").is_some());
+    assert!(!ui.shows("Find anything") || ui.find("confirm-ok").is_some());
 }
 
 #[gpui_kit::test]
@@ -822,7 +822,7 @@ fn a_project_that_looks_like_production_offers_the_mark_before_editing(cx: &mut 
     assert!(!ui.settings().is_production(PROD) && !ui.can_edit(PROD));
     ui.press("escape");
     ui.press("cmd-shift-e");
-    ui.click("mark-first");
+    ui.click("confirm-offer");
     assert!(ui.settings().is_production(PROD));
     assert!(!ui.can_edit(PROD));
     assert!(!ui.shows("looks like a production project"));
@@ -942,7 +942,7 @@ fn enter_twice_never_switches_editing_on(cx: &mut TestAppContext) {
     ui.press("enter");
     assert!(!ui.settings().is_production(PROD) && !ui.can_edit(PROD));
     ui.press("cmd-shift-e");
-    ui.click("mark-first");
+    ui.click("confirm-offer");
     assert!(ui.shows("Switch editing on"), "the question is asked again");
     ui.press("enter");
     assert!(!ui.can_edit(PROD));
@@ -1199,7 +1199,7 @@ fn enter_in_the_same_instant_answers_no_question(cx: &mut TestAppContext) {
         };
         w.dispatch_event(PlatformInput::MouseUp(up), cx);
     });
-    ui.click("ok");
+    ui.click("confirm-ok");
     assert!(ui.can_edit(STAGING));
 }
 

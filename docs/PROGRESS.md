@@ -24,7 +24,8 @@
    - Done: second pages in the command palette, for tables, databases, buckets and projects.
    - Done: a picture of the schema.
 7. Next: the independent reviews of these five parts, by a fresh agent (`docs/reviews/README.md`): the messages, the path and the palette for foundation, Restore for storage, the picture for spanner. None was started.
-8. Then: the first tool of stage 2 in `docs/BRIEF.md`.
+8. Done: every question has the new look that the user chose on Bridge (27 December). It is in one commit of its own. The photos are made by `questions` and the older scripts; how a question is built stands in `docs/DESIGN.md`, "Questions". Its independent review belongs with the five of point 7: `ui/dialog.rs`, `ui/facts.rs`, `ui/files.rs` and `ui/prompt.rs` for foundation, and the questions of each tool for that tool. A reviewer should also look at the empty line that a form keeps below its explanation, so that the window does not jump when the text gets longer.
+9. Then: the first tool of stage 2 in `docs/BRIEF.md`.
 
 ## State of the tools
 
@@ -103,6 +104,9 @@
 65. The picture shows the first columns of a wide table and how many more there are. The Schema page of the table has all of them.
 66. The made-up warehouse database now has links between its tables, so that a large picture could be tried. In "Show everything" with 313 tables the boxes have no names, and lines run behind other boxes. Choosing a table makes its own lines stand out.
 67. Smaller Supabase ideas that you did not choose were not built: Connect in the header, the nearest table name after a mistake in a query, a note when the query's own LIMIT cut the list, favourites, Copy as SQL, a palette of a fixed size with a line of key hints and its lists that failed to load, and the date in the question before a delete. Say which ones you want.
+68. Every question has the new look that you chose on Bridge: a title over a line, facts beside their names, large pictures, and buttons over the whole width. Copy, move and rename show no picture, as agreed. Replacing shows none either, because the file that is there now is mostly not loaded.
+69. A question about deleting a cloud file shows its picture only when the preview has loaded it already. It never loads one only for the question.
+70. The side room of a question is the same above and below its lines, and the title has the size of the toolkit's titles. Both differ a little from the prototype.
 
 ## Open problems
 

@@ -1,0 +1,59 @@
+# The questions about files: facts, large pictures, lists, and buttons over the whole width.
+!pick harbour-dawn-2.png=gs://northwind-media-assets/photos/harbour-dawn.png
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/harbour-dawn.png
+key enter
+!until 10 label:"harbour-dawn.png"
+wait 300
+key cmd-u
+!until 10 label:"Switch editing on"
+!photo questions/editing
+click label:"Switch editing on"
+!until 10 id:confirm-picture
+wait 300
+!photo questions/upload-picture
+key escape
+wait 400
+!pick harbour-tour.mp4=gs://northwind-media-assets/video/harbour.mp4
+key cmd-u
+!until 10 id:confirm-picture
+wait 300
+!photo questions/upload-film
+key escape
+wait 400
+!pick harbour-dawn-2.png=gs://northwind-media-assets/photos/harbour-dawn.png pier-2.jpg=gs://northwind-media-assets/photos/pier.jpg harbour-tour.mp4=gs://northwind-media-assets/video/harbour.mp4 notes.txt=hello berth-prices-for-the-new-harbour-2027.csv=a,b
+key cmd-u
+!until 10 id:confirm-files
+wait 800
+!photo questions/upload-several
+key escape
+wait 400
+!pick notes.txt=hello
+key cmd-u
+!until 10 id:confirm-ok
+wait 300
+!photo questions/upload-plain
+key escape
+wait 400
+# A delete shows the picture that the preview has loaded already.
+key space
+!until 10 id:picture
+key cmd-backspace
+!until 10 id:ask-picture
+wait 300
+!photo questions/delete-picture
+key escape
+wait 400
+key space
+wait 300
+key cmd-a
+key cmd-backspace
+!until 10 id:ask-ok
+wait 600
+!photo questions/delete-several
+key escape
+wait 400

@@ -11,7 +11,7 @@ use support::{Edge, Ui};
 /// The screen, in a window so high that nothing has to be scrolled to.
 fn components(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(8000.)));
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(12000.)));
     ui.press("cmd-k");
     ui.input("components");
     ui.press("enter");
@@ -280,13 +280,13 @@ fn the_toolbar_turns_into_the_selection_and_nothing_below_moves(cx: &mut TestApp
     let (bar, below) = (place(&mut ui, "piece-toolbar"), place(&mut ui, "Notes"));
     ui.click("select-two");
     assert_eq!(ui.find("selected").unwrap().label(), Some("2 files selected"));
-    assert!(ui.find("piece-files").is_none_or(|b| !b.visible()));
+    assert!(ui.find("piece-list").is_none_or(|b| !b.visible()));
     assert_eq!((place(&mut ui, "piece-toolbar"), place(&mut ui, "Notes")), (bar, below));
     ui.click("piece-move");
     assert_eq!(said(&mut ui), "Move");
     ui.click("clear-selection");
     assert_eq!(said(&mut ui), "Cleared");
-    assert!(ui.find("selected").is_none() && ui.find("piece-files").is_some());
+    assert!(ui.find("selected").is_none() && ui.find("piece-list").is_some());
 }
 
 #[gpui_kit::test]
@@ -330,6 +330,8 @@ fn a_question_has_as_much_room_below_its_buttons_as_beside_them(cx: &mut TestApp
         ("ask-delete", "confirm-ok"),
         ("ask-name", "prompt-ok"),
         ("ask-form", "form-ok"),
+        ("ask-picture", "confirm-ok"),
+        ("ask-three", "confirm-ok"),
     ] {
         ui.click(open);
         ui.settle();
@@ -343,6 +345,147 @@ fn a_question_has_as_much_room_below_its_buttons_as_beside_them(cx: &mut TestApp
         );
         ui.press("escape");
     }
+}
+
+/// Two answers share the width of the question; three are as wide as their words need.
+#[gpui_kit::test]
+fn the_answers_fill_the_width_of_the_question(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for (open, back, on) in [
+        ("ask-delete", "confirm-cancel", "confirm-ok"),
+        ("ask-name", "prompt-cancel", "prompt-ok"),
+        ("ask-form", "form-cancel", "form-ok"),
+    ] {
+        ui.click(open);
+        ui.settle();
+        let (back, on) = (place(&mut ui, back), place(&mut ui, on));
+        let around = window_around(&mut ui);
+        assert!(
+            (back.size.width - on.size.width).abs() <= px(1.),
+            "{open}: {back:?} {on:?}"
+        );
+        assert!((on.left() - back.right() - px(8.)).abs() <= px(1.), "{open}: the gap");
+        let (left, right) = (back.left() - around.left(), around.right() - on.right());
+        assert!(
+            (left - right).abs() <= px(1.) && left < px(20.),
+            "{open}: {left:?} {right:?}"
+        );
+        ui.press("escape");
+    }
+    ui.click("ask-three");
+    ui.settle();
+    let all = ["confirm-cancel", "confirm-other", "confirm-ok"].map(|id| place(&mut ui, id));
+    let around = window_around(&mut ui);
+    assert!(all.iter().all(|b| b.top() == all[0].top()), "in one line: {all:?}");
+    let first = all.iter().map(|b| b.left()).min().unwrap();
+    let last = all.iter().map(|b| b.right()).max().unwrap();
+    assert!((first - around.left() - (around.right() - last)).abs() <= px(1.));
+}
+
+fn window_around(ui: &mut Ui) -> Bounds<Pixels> {
+    let mut window = gpui_kit::VisualTestContext::from_window(ui.window, ui.cx);
+    window.debug_bounds("dialog-0").expect("the question")
+}
+
+#[gpui_kit::test]
+fn a_question_shows_a_large_picture_and_its_answers_stay_in_a_low_window(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("ask-picture");
+    ui.settle();
+    let picture = place(&mut ui, "confirm-picture");
+    assert_eq!(picture.size.height, px(220.));
+    let around = window_around(&mut ui);
+    assert!(
+        (picture.size.width - (around.size.width - px(32.))).abs() <= px(3.),
+        "{picture:?} in {around:?}"
+    );
+    let said = ui.find("confirm-picture").unwrap().label().unwrap().to_string();
+    assert_eq!(said, "harbour-at-dawn.mp4, 0:42 long");
+    assert!(
+        place(&mut ui, "confirm-warning").bottom() < picture.top(),
+        "what is dangerous stands first"
+    );
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(420.)));
+    ui.settle();
+    let (around, go) = (window_around(&mut ui), place(&mut ui, "confirm-ok"));
+    assert!(
+        around.bottom() <= px(420.) && go.bottom() < around.bottom(),
+        "{go:?} in {around:?}"
+    );
+    assert!(ui.find("confirm-ok").unwrap().visible() && ui.find("confirm-cancel").unwrap().visible());
+}
+
+#[gpui_kit::test]
+fn an_offer_closes_the_question_and_does_what_it_says(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("ask-three");
+    ui.settle();
+    ui.click("confirm-offer");
+    ui.settle();
+    assert!(ui.find("confirm-ok").is_none());
+    assert_eq!(said(&mut ui), "Rolled back");
+    ui.click("ask-three");
+    ui.settle();
+    // It starts on the safe answer, not on the offer.
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.find("confirm-ok").is_none());
+    assert_eq!(said(&mut ui), "Rolled back");
+}
+
+#[gpui_kit::test]
+fn the_facts_stand_in_one_column_and_a_long_place_folds(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let names = [
+        "copied-to",
+        "near",
+        "long",
+        "on-this-mac",
+        "reaches",
+        "counting",
+        "undo",
+    ];
+    let left = place(&mut ui, "fact-near-value").left();
+    for name in names {
+        assert_eq!(place(&mut ui, &format!("fact-{name}-value")).left(), left, "{name}");
+        holds(&mut ui, &format!("fact-{name}"), &format!("fact-{name}-value"));
+        let (row, value) = (
+            place(&mut ui, &format!("fact-{name}")),
+            place(&mut ui, &format!("fact-{name}-value")),
+        );
+        assert!(value.bottom() <= row.bottom(), "{name} goes on below its line");
+    }
+    // A name of several lines starts beside its icon, not below it.
+    let (bucket, value) = (place(&mut ui, "fact-long-bucket"), place(&mut ui, "fact-long-value"));
+    assert_eq!(bucket.top(), value.top());
+    assert!(bucket.right() <= value.right(), "the name goes on beside the column");
+    let label = ui.find("fact-near").unwrap().label().unwrap().to_string();
+    assert_eq!(label, "Near gs://northwind-media-assets/photos/");
+    // Two steps are not folded, and five are.
+    assert!(ui.find("fact-near-more").is_none());
+    ui.click("fact-copied-to-more");
+    ui.settle();
+    assert!(ui.find("fact-copied-to-more").is_none(), "every folder is shown");
+    ui.click("fact-copied-to-copy");
+    let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
+    assert_eq!(
+        copied.as_deref(),
+        Some("gs://northwind-media-assets/campaigns/2026/harbour/films/")
+    );
+}
+
+#[gpui_kit::test]
+fn small_pictures_stand_three_in_a_row_and_the_others_are_counted(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let tiles: Vec<_> = (0..9).map(|i| place(&mut ui, &format!("piece-grid-{i}"))).collect();
+    let alike = |t: &Bounds<Pixels>| (t.size.width - tiles[0].size.width).abs() <= px(1.);
+    assert!(tiles.iter().all(alike), "{tiles:?}");
+    assert!(tiles[0].top() == tiles[2].top() && tiles[3].top() > tiles[0].bottom());
+    holds(&mut ui, "piece-grid", "piece-grid-2");
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert!(label(&mut ui, "piece-grid").ends_with("and 15 more"));
+    let list = label(&mut ui, "piece-names");
+    assert!(list.starts_with("harbour-at-dawn.mp4 3.5 MB") && list.ends_with("and 16 more"));
 }
 
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
@@ -373,6 +516,8 @@ fn every_shared_piece_is_on_the_screen() {
         "controls",
         "details",
         "dialog",
+        "facts",
+        "files",
         "form",
         "note",
         "page",

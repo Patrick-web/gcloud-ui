@@ -5,18 +5,20 @@ use super::ask::typed_for;
 use super::catalog::{Catalog, api};
 use super::jobs::{Numbers, Outcome, Speed, Stage, Verb, grouped, is_folder, is_left, keep_both, there_now};
 use super::undo::Undo;
-use super::upload::some_names;
+use super::upload::file_line;
 use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::controls::Tone;
+use crate::ui::facts::Fact;
+use crate::ui::files::{FileLine, Stills};
 use crate::ui::prompt::Confirm;
 use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{self, notice};
 use cloud_core::CloudError;
-use cloud_core::format::plural;
-use cloud_core::storage::place::leaf;
-use cloud_core::storage::{Object, words};
+use cloud_core::format::{bytes, plural};
+use cloud_core::storage::place::{leaf, together};
+use cloud_core::storage::{Object, kind, words};
 use cloud_gcp::storage::jobs::{Existing, Here, Meter, Work, run};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -489,18 +491,19 @@ impl Transfers {
         let after = words::after_replace(known, there.len());
         let lost = there_now(there.iter().filter_map(|e| e.there.as_ref()), ui::local_offset());
         let names: Vec<String> = there.iter().map(|e| e.work.goes_to()).collect();
-        let what = match &names[..] {
-            [one] => leaf(one).to_string(),
-            all => plural(all.len() as i128, "file", "files"),
-        };
+        let files = there.iter().zip(&names);
+        let lines = files.map(|(e, name)| (name.clone(), e.there.as_ref().map(|o| o.size)));
+        let (what, place, lines) = about(lines.collect());
         let is_final = words::is_final(known);
         let production = AppState::settings(cx).is_production(&self.project);
-        let mut question = Confirm::new(format!("Replace {what}?"), "Replace").code(some_names(names.iter()));
+        let mut question = Confirm::new(format!("Replace {what}?"), "Replace")
+            .fact("In", place)
+            .files(lines, there.len());
         question = match is_final {
             true => question.danger().warning(after),
             false => question.text(after),
         };
-        question = lost.into_iter().fold(question, Confirm::text);
+        question = lost.into_iter().fold(question, |q, lost| q.fact("There now", lost));
         if is_final && production {
             question = question.typed(typed_for(bucket, &names));
         }
@@ -514,11 +517,9 @@ impl Transfers {
     /// Files on this Mac have no older versions.
     fn ask_replace_here(&self, id: u64, files: &[&Path], window: &mut Window, cx: &mut Context<Self>) {
         let there: Vec<Object> = files.iter().filter_map(|path| on_disk(path)).collect();
-        let names: Vec<String> = files.iter().map(|path| path.display().to_string()).collect();
-        let what = match files {
-            [one] => one.file_name().unwrap_or_default().to_string_lossy().to_string(),
-            all => plural(all.len() as i128, "file", "files"),
-        };
+        let sizes = there.iter().map(|o| Some(o.size));
+        let names = files.iter().map(|path| path.display().to_string());
+        let (what, place, lines) = about(names.zip(sizes).collect());
         let after = match files.len() {
             1 => "The file on this Mac goes for good.",
             _ => "The files on this Mac go for good.",
@@ -526,9 +527,10 @@ impl Transfers {
         let question = Confirm::new(format!("Replace {what} on this Mac?"), "Replace")
             .danger()
             .warning(after)
-            .code(some_names(names.iter()));
+            .fact("In", place)
+            .files(lines, files.len());
         let lost = there_now(there.iter(), ui::local_offset());
-        let question = lost.into_iter().fold(question, Confirm::text);
+        let question = lost.into_iter().fold(question, |q, lost| q.fact("There now", lost));
         let view = cx.weak_entity();
         let done = move |_: &mut Window, cx: &mut App| {
             view.update(cx, |this, cx| this.existing(id, true, cx)).ok();
@@ -554,28 +556,46 @@ impl Transfers {
         let Some(job) = self.jobs.iter().find(|j| j.id == id) else {
             return;
         };
-        let failed: Vec<_> = job.outcome.repeatable().collect();
-        let names: Vec<String> = failed.iter().map(|(w, _)| w.goes_to()).collect();
+        let failed: Vec<&Work> = job.outcome.repeatable().map(|(w, _)| w).collect();
         let verb = job.verb.plain();
         let action = verb.split(' ').next().unwrap_or(verb);
-        let files = plural(names.len() as i128, "file", "files");
+        let ends: Vec<String> = failed.iter().map(|w| w.goes_to()).collect();
+        let starts: Vec<String> = failed
+            .iter()
+            .zip(&ends)
+            .map(|(w, end)| match w {
+                Work::Copy { at, object, .. } | Work::Download { at, object, .. } => {
+                    format!("gs://{}/{}", at.bucket, object.name)
+                }
+                Work::Upload { from, .. } => from.display().to_string(),
+                Work::Finish { .. } | Work::Delete { .. } | Work::Restore { .. } => end.clone(),
+            })
+            .collect();
+        let sizes = failed.iter().map(|w| match w {
+            Work::Upload { size, .. } => Some(*size),
+            _ => w.object().map(|o| o.size),
+        });
+        let size = sizes.clone().flatten().sum::<u64>();
+        let (what, from, lines) = about(starts.iter().cloned().zip(sizes).collect());
         // The second half of a move: the copies are there.
-        let left = failed.iter().filter(|(w, _)| is_left(w)).count();
-        let only_old = left == failed.len();
-        let mut question = match only_old {
-            true => Confirm::new(
-                format!("Remove {}?", plural(left as i128, "old file", "old files")),
-                "Remove",
-            )
-            .danger()
-            .text(format!(
-                "{verb} {}: the copy is made already. Only the old {} removed.",
-                job.what,
-                if left == 1 { "file is" } else { "files are" }
-            )),
-            false => Confirm::new(format!("{verb} {files}?"), action),
+        let left = failed.iter().filter(|w| is_left(w)).count();
+        let mut question = match left == failed.len() {
+            true => {
+                let (what, text) = match left {
+                    1 => (
+                        format!("the old {what}"),
+                        "The copy is made already. Only the old file is removed.",
+                    ),
+                    n => (
+                        plural(n as i128, "old file", "old files"),
+                        "The copies are made already. Only the old files are removed.",
+                    ),
+                };
+                Confirm::new(format!("Remove {what}?"), "Remove").danger().text(text)
+            }
+            false => Confirm::new(format!("{verb} {what}?"), action),
         };
-        if left > 0 && !only_old {
+        if left > 0 && left < failed.len() {
             question = question.text(format!(
                 "{} copied already: there only the old file is removed.",
                 match left {
@@ -584,34 +604,36 @@ impl Transfers {
                 }
             ));
         }
-        let line = |(w, _): &&(Work, CloudError)| match w {
-            Work::Copy { at, object, to, .. } if to.class.is_none() => {
-                format!("gs://{}/{} → {}", at.bucket, object.name, w.goes_to())
+        question = question.fact("From", from);
+        let class = failed.iter().find_map(|w| match w {
+            Work::Copy { to, .. } => to.class.as_deref(),
+            _ => None,
+        });
+        if let Some(class) = class {
+            question = question.fact("New class", words::class(class));
+        } else if starts != ends {
+            question = question.fact("To", place(together(ends.iter().map(String::as_str))));
+            if let ([start], [end]) = (&starts[..], &ends[..])
+                && leaf(start) != leaf(end)
+            {
+                question = question.fact("New name", leaf(end).to_string());
             }
-            _ => w.goes_to(),
-        };
-        question = question.code(some_names(failed.iter().map(line)));
+        }
+        question = question.fact("Size", bytes(size)).files(lines, failed.len());
         if job.verb == Verb::Delete {
             let bucket = job.buckets.first().map_or("", String::as_str);
-            let objects = failed.iter().filter_map(|(w, _)| w.object());
-            let size = objects.clone().map(|o| o.size).sum();
+            let live = failed.iter().filter_map(|w| w.object()).all(Object::is_live);
             let known = self.catalog.read(cx).bucket(bucket);
-            let is_final = match objects.clone().all(Object::is_live) {
-                true => words::is_final(known),
-                false => known.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0),
-            };
-            let after = match known {
-                Some(b) if objects.clone().all(Object::is_live) => words::after_delete(b, names.len()),
-                Some(b) => words::after_version_delete(b),
-                None => "The settings of this bucket are not known, so take it as final.".into(),
-            };
-            question = question.danger().text(words::amount(names.len(), size));
-            question = match is_final {
-                true => question.warning(after),
-                false => question.text(after),
-            };
+            let undo = known.and_then(if live { words::undo } else { words::undo_version });
+            question = match (undo, known) {
+                (Some(undo), _) => question.fact("Undo", undo),
+                (None, Some(_)) if live => question.warning(words::GONE),
+                (None, Some(_)) => question.warning("This cannot be undone."),
+                (None, None) => question.warning(words::UNKNOWN),
+            }
+            .danger();
             if AppState::settings(cx).is_production(&self.project) {
-                question = question.typed(typed_for(bucket, &names));
+                question = question.typed(typed_for(bucket, &ends));
             }
         }
         let view = cx.weak_entity();
@@ -910,6 +932,32 @@ impl Transfers {
 }
 
 /// What is known of a file on this Mac, in the words of a bucket.
+/// A folder in a bucket, or on this Mac.
+fn place(folder: &str) -> Fact {
+    match folder.starts_with("gs://") {
+        true => Fact::Place(folder.to_string().into()),
+        false => Fact::Folder(folder.trim_end_matches('/').to_string().into()),
+    }
+}
+
+/// What to call these files, the folder that holds them, and the first of them.
+fn about(files: Vec<(String, Option<u64>)>) -> (String, Fact, Vec<FileLine>) {
+    let folder = together(files.iter().map(|(name, _)| name.as_str()));
+    let what = match &files[..] {
+        [(one, _)] => leaf(one).to_string(),
+        all => plural(all.len() as i128, "file", "files"),
+    };
+    let line = |(name, size): &(String, Option<u64>)| {
+        let mut line = file_line(name, folder, kind::content_type(name), size.unwrap_or_default());
+        if size.is_none() {
+            line.detail = "".into();
+        }
+        line
+    };
+    let lines = files.iter().take(Stills::most()).map(line).collect();
+    (what, place(folder), lines)
+}
+
 fn on_disk(path: &Path) -> Option<Object> {
     let known = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
     let changed = OffsetDateTime::from(known.modified().ok()?);

@@ -5,14 +5,16 @@ use super::deeds::Picked;
 use super::jobs::{Verb, there_now};
 use super::reads;
 use super::transfers::Order;
-use super::upload::some_names;
+use super::upload::file_line;
 use super::versions::written;
 use super::view::StorageView;
 use crate::state::AppState;
+use crate::ui::facts::Fact;
+use crate::ui::files::Stills;
 use crate::ui::prompt::Confirm;
 use crate::ui::{self, notice};
-use cloud_core::format::plural;
-use cloud_core::storage::place::leaf;
+use cloud_core::format::bytes;
+use cloud_core::storage::place::{leaf, parent, together};
 use cloud_core::storage::{Bucket, Object, words};
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::StorageApi;
@@ -70,7 +72,13 @@ fn replaced(bucket: Option<&Bucket>) -> String {
         (false, 0) => words::after_replace(Some(b), 1),
         (false, _) => format!(
             "It takes the place of the live file. {}",
-            words::after_version_delete(b)
+            match words::undo_version(b) {
+                Some(undo) => format!(
+                    "That one can be restored{}.",
+                    undo.trim_start_matches("Can be restored")
+                ),
+                None => "This cannot be undone.".into(),
+            }
         ),
     }
 }
@@ -132,15 +140,16 @@ impl StorageView {
             bucket,
         } = found;
         let what = what.trim_end_matches('/').to_string();
-        let names = some_names(plan.iter().map(|(o, _)| o.name.clone()));
         let zone = ui::local_offset();
+        let place = |folder: &str| Fact::Place(format!("gs://{}/{folder}", at.bucket).into());
         let production = AppState::settings(cx).is_production(&self.project);
         let alone = plan.len() == 1 && !folder;
         let question = match &plan[..] {
             [(o, live)] if !folder => {
                 let name = leaf(&o.name);
                 let question = Confirm::new(format!("Restore {name}?"), "Restore")
-                    .text(format!("The version from {} comes back.", written(o, zone)));
+                    .fact("In", place(parent(&o.name)))
+                    .fact("Comes back", format!("The version from {}", written(o, zone)));
                 let after = replaced(bucket.as_ref());
                 let question = match live {
                     // As bad as replacing it with another file, so it asks the same.
@@ -153,24 +162,31 @@ impl StorageView {
                         }
                     }
                     Some(_) => question.text(after),
-                    None => question.text("Nothing is replaced: there is no live file with this name."),
+                    None => question,
                 };
-                there_now(live.iter(), zone).into_iter().fold(question, Confirm::text)
+                let now = there_now(live.iter(), zone).unwrap_or_else(|| "No file with this name".into());
+                question.fact("There now", now)
             }
-            _ => Confirm::new(
-                match folder {
+            _ => {
+                let folder_of_all = together(plan.iter().map(|(o, _)| o.name.as_str()));
+                let size = plan.iter().map(|(o, _)| o.size).sum();
+                let lines = plan
+                    .iter()
+                    .take(Stills::most())
+                    .map(|(o, _)| file_line(&o.name, folder_of_all, &o.content_type, o.size))
+                    .collect();
+                let title = match folder {
                     true => format!("Restore the folder {what}?"),
                     false => format!("Restore {what}?"),
-                },
-                "Restore",
-            )
-            .text(format!(
-                "{} back under the old names. A name that exists again is left alone, and you are asked about it.",
-                match plan.len() {
-                    1 => "1 file comes".to_string(),
-                    n => format!("{} come", plural(n as i128, "file", "files")),
-                }
-            )),
+                };
+                Confirm::new(title, "Restore")
+                    .fact("To", place(folder_of_all))
+                    .fact(
+                        "Holds",
+                        format!("{}, under the old names", words::amount(plan.len(), size)),
+                    )
+                    .files(lines, plan.len())
+            }
         };
         let view = cx.weak_entity();
         let done = move |_: &mut Window, cx: &mut gpui_kit::App| {
@@ -187,7 +203,7 @@ impl StorageView {
             })
             .ok();
         };
-        question.code(names).ask(done, window, cx);
+        question.ask(done, window, cx);
     }
 
     fn run_work(&mut self, verb: Verb, what: String, bucket: &str, work: Vec<Work>, cx: &mut Context<Self>) {
@@ -214,22 +230,29 @@ impl StorageView {
         let bucket = self.catalog.read(cx).bucket(&at.bucket).cloned();
         let name = leaf(&o.name).to_string();
         let when = written(&o, ui::local_offset());
-        let after = match &bucket {
-            Some(b) if b.soft_delete_policy.retention_duration_seconds > 0 => {
-                format!("{} After that it is gone for good.", words::after_version_delete(b))
-            }
-            Some(_) => "It is gone for good. This cannot be undone.".into(),
-            None => "The settings of this bucket are not known, so take it as final.".into(),
-        };
         let mut question = Confirm::new(format!("Delete an older version of {name}?"), "Delete")
             .danger()
-            .text(format!("The version from {when} is removed. Other versions stay."))
-            .code(format!("{} #{}", o.gs(), o.generation));
-        let is_final = bucket.is_none_or(|b| b.soft_delete_policy.retention_duration_seconds == 0);
-        question = match (words::held(&o), is_final) {
-            (Some(why), _) => question.text(after).warning(why),
-            (None, true) => question.warning(after),
-            (None, false) => question.text(after),
+            .fact("Version", format!("{when}, {}", bytes(o.size)))
+            .fact(
+                "In",
+                Fact::Place(format!("gs://{}/{}", o.bucket, parent(&o.name)).into()),
+            )
+            .fact("Stays", "Every other version");
+        let last = match &bucket {
+            Some(b) => match words::undo_version(b) {
+                Some(undo) => {
+                    question = question.fact("Undo", undo);
+                    None
+                }
+                None => Some("This cannot be undone."),
+            },
+            None => Some(words::UNKNOWN),
+        };
+        question = match (words::held(&o), last) {
+            (Some(why), Some(last)) => question.text(last).warning(why),
+            (Some(why), None) => question.warning(why),
+            (None, Some(last)) => question.warning(last),
+            (None, None) => question,
         };
         if AppState::settings(cx).is_production(&self.project) {
             question = question.typed(name.clone());

@@ -19,6 +19,12 @@ pub trait Frame: Sized {
     /// Enter does nothing by itself.
     /// The toolkit would close on Enter, also when something is missing or wrong.
     fn framed(self, width: Rems, window: &Window) -> Self;
+
+    /// The same with its name above a line.
+    fn titled(self, title: impl Into<SharedString>, width: Rems, window: &Window, cx: &App) -> Self;
+
+    /// The answers, below a line of their own. They stay in sight when what is above them is long.
+    fn answers(self, answers: Div, cx: &App) -> Self;
 }
 
 impl Frame for Dialog {
@@ -26,6 +32,36 @@ impl Frame for Dialog {
         let rem = window.rem_size();
         let room = window.viewport_size().width - space::XXL.to_pixels(rem);
         self.on_ok(|_, _, _| false).w(width.to_pixels(rem).min(room))
+    }
+
+    fn titled(self, title: impl Into<SharedString>, width: Rems, window: &Window, cx: &App) -> Self {
+        let line = cx.theme().border;
+        self.title(title.into())
+            .framed(width, window)
+            .pt(space::MD)
+            .pb(Rems::default())
+            .px(space::LG)
+            .gap_0()
+            // Between the title and the body, so that it doesn't scroll away.
+            .content(move |c, _, _| {
+                c.flex_none()
+                    .px(Rems::default())
+                    .pt(space::XS)
+                    .rounded_none()
+                    .border_b_1()
+                    .border_color(line)
+            })
+    }
+
+    fn answers(self, answers: Div, cx: &App) -> Self {
+        self.footer(
+            div()
+                .mx(-space::LG)
+                .p(space::LG)
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .child(answers),
+        )
     }
 }
 
@@ -50,21 +86,22 @@ pub fn layer<V: Render>(
     });
 }
 
-/// Everything below the title. The dialog has the room below it already.
+/// Everything between the title and the answers.
 pub fn body() -> Div {
-    v_flex().w_full().pt(space::SM).gap(space::MD).text_body()
+    v_flex().w_full().pt(space::SM).pb(space::LG).gap(space::LG).text_body()
 }
 
-/// The last line: the way back first, then what goes on.
-pub fn buttons(back: Button, on: impl IntoIterator<Item = impl IntoElement>) -> Div {
-    h_flex()
-        .w_full()
-        .flex_wrap()
-        .justify_end()
-        .pt(space::XS)
-        .gap(space::SM)
-        .child(back)
-        .children(on)
+/// The answers over the full width: the way back first, then what goes on. Two are equally wide;
+/// three are as wide as their words need, and share what is left.
+pub fn buttons(back: impl Into<Option<Button>>, on: impl IntoIterator<Item = Button>) -> Div {
+    let all: Vec<Button> = back.into().into_iter().chain(on).collect();
+    let several = all.len() > 2;
+    let row = h_flex().w_full().flex_wrap().gap(space::SM);
+    row.children(all.into_iter().map(|b| match several {
+        true => b.flex_auto().into_any_element(),
+        // A button with a border would be wider than one without, by itself.
+        false => div().flex_1().min_w_0().child(b.w_full()).into_any_element(),
+    }))
 }
 
 /// Closes without doing anything.

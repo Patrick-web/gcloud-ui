@@ -36,8 +36,7 @@ pub fn open(tool: usize, window: &mut Window, cx: &mut App) {
             search.update(cx, |s, cx| s.focus(window, cx));
         }
         dialog
-            .title("Shortcuts")
-            .framed(width::DIALOG, window)
+            .titled("Shortcuts", width::DIALOG, window, cx)
             .child(content.clone())
     });
 }

@@ -1,0 +1,170 @@
+//! What a question is about, one line for each fact: a quiet name and what it is.
+
+use crate::ui;
+use crate::ui::controls::{icon_button, line_icon};
+use crate::ui::roles::roles;
+use crate::ui::text::ends;
+use crate::ui::tokens::{TextStyle as _, height, space, width};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Entity, FontWeight, Role, SharedString, TestSupportExt as _, Window, div};
+
+/// Letters of a folder that are shown. A longer name loses its middle.
+const LONGEST: f32 = 28.;
+/// More steps than this fold into "…".
+const STEPS: usize = 3;
+
+#[derive(Clone)]
+pub enum Fact {
+    Text(SharedString),
+    /// A gs:// address, to be read in parts and copied whole.
+    Place(SharedString),
+    /// A folder on this Mac.
+    Folder(SharedString),
+    /// Still being worked out, and what is known so far.
+    Busy(SharedString),
+    /// Not known yet when the question opens.
+    Later(Entity<SharedString>),
+}
+
+impl<T: Into<SharedString>> From<T> for Fact {
+    fn from(text: T) -> Self {
+        Self::Text(text.into())
+    }
+}
+
+/// The names stand in one column and the facts in another.
+#[derive(IntoElement, Default, Clone)]
+pub struct Facts(Vec<(SharedString, Fact)>);
+
+impl Facts {
+    pub fn fact(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
+        self.0.push((name.into(), fact.into()));
+        self
+    }
+
+    /// Above those that are there already.
+    pub fn first(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
+        self.0.insert(0, (name.into(), fact.into()));
+        self
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl RenderOnce for Facts {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let quiet = roles(cx).quiet;
+        let rows = self.0.into_iter().map(|(name, fact)| {
+            let id = ui::id(format!("fact-{}", name.to_lowercase().replace(' ', "-")));
+            let (said, shown) = match fact {
+                Fact::Text(text) => (text.clone(), div().child(text).into_any_element()),
+                Fact::Later(line) => {
+                    let text = line.read(cx).clone();
+                    (text.clone(), div().child(text).into_any_element())
+                }
+                Fact::Busy(text) => {
+                    let row = h_flex()
+                        .gap(space::SM)
+                        .text_color(quiet)
+                        .child(h_flex().flex_none().h(height::LINE).child(Spinner::new().small()))
+                        .child(text.clone());
+                    (text, row.into_any_element())
+                }
+                Fact::Folder(folder) => (folder.clone(), on_this_mac(folder, cx).into_any_element()),
+                Fact::Place(address) => (address.clone(), place(&id, address, window, cx).into_any_element()),
+            };
+            h_flex()
+                .id(id.clone())
+                .test_support()
+                .role(Role::Paragraph)
+                .aria_label(format!("{name} {said}"))
+                .w_full()
+                .items_start()
+                .gap(space::MD)
+                .child(div().flex_none().w(width::FACT).text_color(quiet).child(name))
+                .child(
+                    div()
+                        .id(ui::id(format!("{id}-value")))
+                        .test_support()
+                        .flex_1()
+                        .min_w_0()
+                        .child(shown),
+                )
+        });
+        v_flex().w_full().gap(space::SM).text_body().children(rows)
+    }
+}
+
+fn on_this_mac(folder: SharedString, cx: &App) -> impl IntoElement {
+    let icon = Icon::new(IconName::Folder).text_color(roles(cx).quiet);
+    h_flex()
+        .items_start()
+        .gap(space::SM)
+        .child(line_icon(icon))
+        .child(div().min_w_0().child(folder))
+}
+
+/// The bucket, and the last folder. What lies between is one press away.
+fn place(id: &SharedString, address: SharedString, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let open = window.use_keyed_state(ui::id(format!("{id}-open")), cx, |_, _| false);
+    let all = *open.read(cx);
+    let quiet = roles(cx).quiet;
+    let steps: Vec<&str> = parts(&address);
+    let folds = steps.len() > STEPS && !all;
+    let short = |step: &str| match all {
+        true => step.to_string(),
+        false => ends(step, LONGEST, 0.6, |_| 1.),
+    };
+    let slash = || div().text_color(quiet).child("/");
+    // One piece, or a long name would leave its icon alone on a line.
+    let bucket = h_flex()
+        .max_w_full()
+        .min_w_0()
+        .items_start()
+        .gap(space::SM)
+        .child(line_icon(Icon::new(IconName::Archive).text_color(quiet)))
+        .children(steps.first().map(|bucket| {
+            div()
+                .id(ui::id(format!("{id}-bucket")))
+                .test_support()
+                .min_w_0()
+                .font_weight(FontWeight::MEDIUM)
+                .child(bucket.to_string())
+        }));
+    let mut row = h_flex().flex_wrap().gap_x(space::SM).child(bucket);
+    if folds {
+        row = row.child(slash()).child(
+            Button::new(ui::id(format!("{id}-more")))
+                .xsmall()
+                .ghost()
+                .label("…")
+                .accessibility_label("Show every folder")
+                .on_click(move |_, _, cx| {
+                    open.update(cx, |open, cx| {
+                        *open = true;
+                        cx.notify();
+                    })
+                }),
+        );
+    }
+    let rest = steps.iter().skip(if folds { steps.len() - 1 } else { 1 });
+    for step in rest {
+        row = row.child(slash()).child(div().min_w_0().child(short(step)));
+    }
+    row.child(
+        icon_button(ui::id(format!("{id}-copy")), IconName::Copy, "Copy the address")
+            .xsmall()
+            .on_click(move |_, _, cx| ui::copy(address.to_string(), cx)),
+    )
+}
+
+fn parts(address: &str) -> Vec<&str> {
+    let path = address.strip_prefix("gs://").unwrap_or(address);
+    path.split('/').filter(|p| !p.is_empty()).collect()
+}

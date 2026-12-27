@@ -2,12 +2,14 @@
 
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
+use crate::ui::facts::{Fact, Facts};
+use crate::ui::files::{FileLine, Look, Stills, file_grid, file_list, file_picture};
 use crate::ui::note::Note;
-use crate::ui::tokens::{space, width};
-use gpui_kit::component::WindowExt as _;
+use crate::ui::roles::roles;
+use crate::ui::tokens::width;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{Disableable as _, h_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ElementId, Entity, Role, SharedString, Task, TestSupportExt as _, Window, div, rems};
 use std::rc::Rc;
@@ -46,20 +48,20 @@ pub fn name(
         }
     }));
     let field = input.clone();
-    window.open_dialog(cx, move |dialog, window, _| {
+    window.open_dialog(cx, move |dialog, window, cx| {
         let _keep = _enter.clone();
         let give = give.clone();
-        dialog.title(title.clone()).framed(width::PROMPT, window).child(
-            dialog::body()
-                .child(Input::new(&field).aria_label(label))
-                .child(dialog::buttons(
-                    dialog::cancel("prompt-cancel"),
-                    [Button::new("prompt-ok")
-                        .primary()
-                        .label(action)
-                        .on_click(move |_, window, cx| give(window, cx))],
-                )),
-        )
+        let answers = dialog::buttons(
+            dialog::cancel("prompt-cancel"),
+            [Button::new("prompt-ok")
+                .primary()
+                .label(action)
+                .on_click(move |_, window, cx| give(window, cx))],
+        );
+        dialog
+            .titled(title.clone(), width::PROMPT, window, cx)
+            .child(dialog::body().child(dialog::field(label, Input::new(&field).aria_label(label))))
+            .answers(answers, cx)
     });
     input.update(cx, |s, cx| {
         s.focus(window, cx);
@@ -83,11 +85,17 @@ pub struct Confirm {
     text: Vec<SharedString>,
     warning: Option<SharedString>,
     later: Option<Later>,
+    facts: Facts,
+    files: Vec<FileLine>,
+    /// Of all files, also of those that `files` leaves out.
+    count: usize,
+    stills: Option<Entity<Stills>>,
     code: Option<SharedString>,
     typed: Option<SharedString>,
     action: SharedString,
     cancel: SharedString,
     danger: bool,
+    offer: Option<(SharedString, SharedString, Then)>,
     on_action: bool,
     other: Option<(SharedString, Then)>,
     dismissed: Option<Then>,
@@ -100,11 +108,16 @@ impl Confirm {
             text: vec![],
             warning: None,
             later: None,
+            facts: Facts::default(),
+            files: vec![],
+            count: 0,
+            stills: None,
             code: None,
             typed: None,
             action: action.into(),
             cancel: "Cancel".into(),
             danger: false,
+            offer: None,
             on_action: false,
             other: None,
             dismissed: None,
@@ -127,7 +140,26 @@ impl Confirm {
         self
     }
 
-    /// How much it reaches, right below the warning.
+    /// What it is about: where, how large, what stands there now.
+    pub fn fact(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
+        self.facts = self.facts.fact(name, fact);
+        self
+    }
+
+    /// The files it is about, `count` with those that are left out. A single one is named in the
+    /// title, so only its picture is shown.
+    pub fn files(mut self, files: Vec<FileLine>, count: usize) -> Self {
+        (self.files, self.count) = (files, count);
+        self
+    }
+
+    /// What the files look like. They are shown as pictures then, not as a list.
+    pub fn stills(mut self, stills: Entity<Stills>) -> Self {
+        self.stills = Some(stills);
+        self
+    }
+
+    /// How much it reaches, the first of the facts.
     pub fn later(mut self, later: Later) -> Self {
         self.later = Some(later);
         self
@@ -147,6 +179,17 @@ impl Confirm {
 
     pub fn cancel(mut self, label: impl Into<SharedString>) -> Self {
         self.cancel = label.into();
+        self
+    }
+
+    /// Something that makes this safer, which can be done first. The question closes for it.
+    pub fn offer(
+        mut self,
+        hint: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        run: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.offer = Some((hint.into(), label.into(), Rc::new(run)));
         self
     }
 
@@ -214,9 +257,25 @@ impl Confirm {
                 .as_ref()
                 .is_none_or(|t| field.read(cx).value().trim() == t.as_ref());
 
-            let later = self.later.as_ref().map(|l| {
-                let _work = &l.work;
-                l.line.read(cx).clone()
+            let facts = match &self.later {
+                Some(later) => {
+                    let _work = &later.work;
+                    self.facts.clone().first("Reaches", Fact::Later(later.line.clone()))
+                }
+                None => self.facts.clone(),
+            };
+            let quiet = roles(cx).quiet;
+            let stills = self.stills.as_ref().map(|s| s.read(cx)).filter(|s| s.any());
+            let (one, all) = (self.files.len() == 1, self.count);
+            let picture = match (stills.and_then(|s| s.all().first()), self.files.first()) {
+                (Some(look), Some(file)) if one && !matches!(look, Look::Icon) => {
+                    Some(file_picture("confirm-picture", file, look, cx))
+                }
+                _ => None,
+            };
+            let several = (self.files.len() > 1).then(|| match stills {
+                Some(stills) => file_grid("confirm-files", &self.files, all, stills, cx).into_any_element(),
+                None => file_list("confirm-files", &self.files, all, cx).into_any_element(),
             });
             let line = |name: ElementId, text: SharedString| {
                 div()
@@ -224,12 +283,22 @@ impl Confirm {
                     .test_support()
                     .role(Role::Paragraph)
                     .aria_label(text.clone())
+                    .text_color(quiet)
                     .child(text)
             };
             let warning = self
                 .warning
                 .clone()
                 .map(|w| Note::new("confirm-warning", Tone::Danger, w));
+            let offer = self.offer.clone().map(|(hint, label, run)| {
+                // After the answers, or the question would start on it.
+                let go = Button::new("confirm-offer").tab_index(1).small().outline().label(label);
+                Note::new("confirm-hint", Tone::Warning, hint).button(go.on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let run = run.clone();
+                    window.defer(cx, move |window, cx| run(window, cx));
+                }))
+            });
             let lines = self
                 .text
                 .iter()
@@ -240,7 +309,7 @@ impl Confirm {
                 let label = format!("Type {name} to go on");
                 dialog::field(label.clone(), Input::new(&field).aria_label(label))
             });
-            let dialog = dialog.framed(width::DIALOG, window);
+            let dialog = dialog.titled(self.title.clone(), width::DIALOG, window, cx);
             let dismissed = self.dismissed.clone();
             let on_cancel = dismissed.clone();
             let dialog = dialog.on_cancel(move |_, window, cx| {
@@ -249,46 +318,41 @@ impl Confirm {
                 }
                 true
             });
-            dialog.title(self.title.clone()).child(
-                dialog::body()
-                    .children(warning)
-                    .children(later.map(|l| line("confirm-reach".into(), l)))
-                    .children(lines)
-                    .children(code)
-                    .children(ask_name)
-                    .child(
-                        h_flex()
-                            .pt(space::XS)
-                            .justify_end()
-                            .gap(space::SM)
-                            // Where closing means something, every answer has a button of its own.
-                            .when(dismissed.is_none(), |row| {
-                                row.child(
-                                    Button::new("confirm-cancel")
-                                        .label(self.cancel.clone())
-                                        .when(!self.on_action, |b| b.track_focus(&handle))
-                                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                                )
-                            })
-                            .children(self.other.clone().map(|(label, done)| {
-                                Button::new("confirm-other")
-                                    .label(label)
-                                    .on_click(move |_, window, cx| {
-                                        window.close_dialog(cx);
-                                        let done = done.clone();
-                                        window.defer(cx, move |window, cx| done(window, cx));
-                                    })
-                            }))
-                            .child(
-                                Button::new("confirm-ok")
-                                    .map(|b| if self.danger { b.danger() } else { b.primary() })
-                                    .label(self.action.clone())
-                                    .disabled(!ready)
-                                    .when(self.on_action, |b| b.track_focus(&handle))
-                                    .on_click(move |_, window, cx| go(window, cx)),
-                            ),
-                    ),
-            )
+            // Where closing means something, every answer has a button of its own.
+            let back = dismissed.is_none().then(|| {
+                Button::new("confirm-cancel")
+                    .label(self.cancel.clone())
+                    .when(!self.on_action, |b| b.track_focus(&handle))
+                    .on_click(|_, window, cx| window.close_dialog(cx))
+            });
+            let other = self.other.clone().map(|(label, done)| {
+                Button::new("confirm-other")
+                    .label(label)
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let done = done.clone();
+                        window.defer(cx, move |window, cx| done(window, cx));
+                    })
+            });
+            let ok = Button::new("confirm-ok")
+                .map(|b| if self.danger { b.danger() } else { b.primary() })
+                .label(self.action.clone())
+                .disabled(!ready)
+                .when(self.on_action, |b| b.track_focus(&handle))
+                .on_click(move |_, window, cx| go(window, cx));
+            dialog
+                .child(
+                    dialog::body()
+                        .children(warning)
+                        .children(offer)
+                        .children(picture)
+                        .children(lines)
+                        .when(!facts.is_empty(), |b| b.child(facts))
+                        .children(several)
+                        .children(code)
+                        .children(ask_name),
+                )
+                .answers(dialog::buttons(back, other.into_iter().chain([ok])), cx)
         });
         match typed {
             true => input.update(cx, |s, cx| s.focus(window, cx)),

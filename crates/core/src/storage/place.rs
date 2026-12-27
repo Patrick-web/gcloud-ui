@@ -54,6 +54,18 @@ pub fn parent(name: &str) -> &str {
     inner.rfind('/').map_or("", |i| &name[..=i])
 }
 
+/// The deepest folder that holds all of them, with its slash.
+pub fn together<'a>(names: impl IntoIterator<Item = &'a str>) -> &'a str {
+    let mut names = names.into_iter();
+    let first = names.next().map_or("", parent);
+    names.fold(first, |mut folder, name| {
+        while !name.starts_with(folder) {
+            folder = parent(folder);
+        }
+        folder
+    })
+}
+
 /// The last part of a name. A folder without a name shows as a slash.
 pub fn leaf(name: &str) -> &str {
     let inner = name.strip_suffix('/').unwrap_or(name);
@@ -208,5 +220,15 @@ mod tests {
     #[test]
     fn a_pattern_takes_signs_literally() {
         assert_eq!(anywhere("a/", "x*[1]"), r"a/**x\*\[1\]**");
+    }
+
+    #[test]
+    fn names_share_a_folder() {
+        assert_eq!(together(["a/b/c.txt"]), "a/b/");
+        assert_eq!(together(["a/b/c.txt", "a/b/d/e.txt"]), "a/b/");
+        assert_eq!(together(["a/b/c.txt", "a/bcd/e.txt"]), "a/");
+        assert_eq!(together(["gs://one/x/a", "gs://one/y/b"]), "gs://one/");
+        assert_eq!(together(["a.txt", "b.txt"]), "");
+        assert_eq!(together([]), "");
     }
 }

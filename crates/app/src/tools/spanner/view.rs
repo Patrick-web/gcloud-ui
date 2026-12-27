@@ -553,7 +553,7 @@ impl SpannerView {
         let open: Vec<(String, bool)> = docs
             .filter_map(|(id, doc)| {
                 let name = &self.memory.tabs.get(*id)?.name;
-                Some((format!("“{name}” holds {}.", doc.unsaved(cx)?), doc.is_saving(cx)))
+                Some((format!("{name}: {}", doc.unsaved(cx)?), doc.is_saving(cx)))
             })
             .collect();
         if open.is_empty() {
@@ -568,10 +568,9 @@ impl SpannerView {
         let mut ask = Confirm::new("Roll back and close?", "Roll back and close")
             .cancel("Keep it open")
             .danger();
-        for (line, _) in open {
-            ask = ask.text(line);
-        }
-        ask.text("These changes are not saved. Closing undoes them.").ask(
+        let lines: Vec<String> = open.into_iter().map(|(line, _)| line).collect();
+        ask = ask.fact("Not saved", lines.join("\n"));
+        ask.text("Closing undoes these changes.").ask(
             move |window, cx| view.update(cx, |this, cx| this.close_now(ids.clone(), window, cx)),
             window,
             cx,
@@ -759,7 +758,7 @@ impl SpannerView {
         let open = self.queries().filter_map(|(id, doc)| {
             let name = &self.memory.tabs.get(id)?.name;
             let changes = doc.read(cx).unsaved(cx)?;
-            Some(format!("“{name}” in {} holds {changes}.", self.common.project))
+            Some(format!("{name} in {}: {changes}", self.common.project))
         });
         open.collect()
     }

@@ -195,9 +195,8 @@ impl QueryDoc {
         let view = cx.entity();
         let to = short_name(&name).to_string();
         Confirm::new(format!("Roll back and switch to {to}?"), "Roll back and switch")
-            .text(format!(
-                "The open transaction holds {changes} that are not saved. Switching the database undoes them."
-            ))
+            .fact("Not saved", changes)
+            .text("Switching the database undoes these changes.")
             .cancel("Keep it open")
             .danger()
             .ask(
@@ -367,10 +366,9 @@ impl QueryDoc {
             false => Confirm::new("Some of this is in the open transaction already", "").text(format!(
                 "{twice} of this list worked before and would be made a second time."
             )),
-            true => Confirm::new("The open transaction holds changes of the list that stopped", "").text(format!(
-                "It holds {}. These statements would come on top of them.",
-                open.summary()
-            )),
+            true => Confirm::new("The open transaction holds changes of the list that stopped", "")
+                .fact("It holds", open.summary())
+                .text("These statements would come on top of them."),
         };
         let (view, all) = (cx.entity(), jobs);
         let anew = {
@@ -476,9 +474,8 @@ impl QueryDoc {
             ask = ask.later(later);
         }
         ask = ask
-        .text("Spanner splits the work and saves each piece at once. That suits very many rows, more than one transaction can hold.")
+        .text("Spanner splits the work and saves each piece at once, for more rows than one transaction can hold. It only tells the least number of rows that it changed.")
         .text(format!("{preview} If it stops half way, some rows are changed and others are not. A row can be reached more than once, so the statement must give the same result when it is repeated."))
-        .text("Spanner only tells the least number of rows that it changed.")
         .code(job.sql)
         .danger();
         if verb == Verb::Delete && self.is_production(cx) {
@@ -503,16 +500,16 @@ impl QueryDoc {
         let call = AppState::cloud(cx)
             .runtime
             .run(async move { read_all(api.as_ref(), &database, query, 1).await });
-        let line = cx.new(|_| SharedString::from("Counting the rows that it reaches…"));
+        let line = cx.new(|_| SharedString::from("Counting the rows…"));
         let shown = line.downgrade();
         let work = window.spawn(cx, async move |cx| {
             let text = match call
                 .await
                 .map(|a| a.rows.first()?.first()?.as_str()?.parse::<i64>().ok())
             {
-                Ok(Some(n)) => format!("It reaches {} as things are now.", plural(n, "row", "rows")),
-                Ok(None) => "The rows that it reaches could not be counted.".into(),
-                Err(e) => format!("The rows that it reaches could not be counted. {}.", e.title()),
+                Ok(Some(n)) => format!("{} as things are now", plural(n, "row", "rows")),
+                Ok(None) => "Not known: the rows could not be counted".into(),
+                Err(e) => format!("Not known: the rows could not be counted. {}", e.title()),
             };
             shown.update(cx, |line, _| *line = text.into()).ok();
             cx.update(|window, _| window.refresh()).ok();
@@ -548,7 +545,7 @@ impl QueryDoc {
         let session = self.session.clone();
         Confirm::new(format!("Delete from {deleted} in production?"), "Commit")
             .warning("After the commit this cannot be undone.")
-            .text(format!("The transaction changes {summary}."))
+            .fact("Changes", summary)
             .typed(deleted)
             .danger()
             .ask(move |_, cx| session.update(cx, |s, cx| s.commit(cx)), window, cx);
@@ -767,21 +764,13 @@ impl QueryDoc {
                 return;
             }
             let view = view.clone();
-            questions::ask(window, cx, move |dialog, opening, _, _| {
-                let (view, name, opening) = (view.clone(), name.clone(), opening.clone());
-                dialog
-                    .confirm()
-                    .title(format!("Replace the saved query “{name}”?"))
-                    .description("There is already a query with this name. Its text will be lost.")
-                    .ok_text("Replace")
-                    .on_ok(move |_, window, cx| {
-                        if opening.unread(window) {
-                            return false;
-                        }
-                        view.update(cx, |this, cx| this.save_as(name.clone(), window, cx));
-                        true
-                    })
-            });
+            Confirm::new(format!("Replace the saved query “{name}”?"), "Replace")
+                .text("There is already a query with this name. Its text will be lost.")
+                .ask(
+                    move |window, cx| view.update(cx, |this, cx| this.save_as(name.clone(), window, cx)),
+                    window,
+                    cx,
+                );
         };
         prompt::name("Save the query", "Name", String::new(), "Save", done, window, cx);
     }

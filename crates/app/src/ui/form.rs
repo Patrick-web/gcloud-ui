@@ -2,6 +2,7 @@
 
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
+use crate::ui::facts::{Fact, Facts};
 use crate::ui::tokens::{height, width};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::WindowExt as _;
@@ -39,6 +40,7 @@ pub struct Form {
     title: SharedString,
     action: &'static str,
     fields: Vec<Field>,
+    facts: Facts,
     check: Check,
 }
 
@@ -53,12 +55,19 @@ impl Form {
             title: title.into(),
             action,
             fields: vec![],
+            facts: Facts::default(),
             check: Rc::new(check),
         }
     }
 
     pub fn text(mut self, label: &'static str, value: impl Into<String>) -> Self {
         self.fields.push(Field::Text(label, value.into()));
+        self
+    }
+
+    /// What stays the same, whatever is filled in.
+    pub fn fact(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
+        self.facts = self.facts.fact(name, fact);
         self
     }
 
@@ -118,7 +127,7 @@ impl Form {
             .collect();
         let events = Rc::new(events);
         let first = texts().next();
-        let (title, action, check) = (self.title, self.action, self.check);
+        let (title, action, check, facts) = (self.title, self.action, self.check, self.facts);
         window.open_dialog(cx, move |dialog, window, cx| {
             let _keep = events.clone();
             let go = go.clone();
@@ -161,22 +170,26 @@ impl Form {
                 Ok(text) => (text.clone(), Tone::Quiet),
                 Err(text) => (text.clone(), Tone::Danger),
             };
-            dialog.title(title.clone()).framed(width::DIALOG, window).child(
-                dialog::body()
-                    .children(rows)
-                    .child(
-                        // Two lines, so that the buttons stay where they are when it changes.
-                        dialog::says("form-says", tone, text, cx).min_h(height::TALL_ROW),
-                    )
-                    .child(dialog::buttons(
-                        dialog::cancel("form-cancel"),
-                        [Button::new("form-ok")
-                            .primary()
-                            .label(action)
-                            .disabled(result.is_err())
-                            .on_click(move |_, window, cx| go(window, cx))],
-                    )),
-            )
+            let answers = dialog::buttons(
+                dialog::cancel("form-cancel"),
+                [Button::new("form-ok")
+                    .primary()
+                    .label(action)
+                    .disabled(result.is_err())
+                    .on_click(move |_, window, cx| go(window, cx))],
+            );
+            dialog
+                .titled(title.clone(), width::DIALOG, window, cx)
+                .child(
+                    dialog::body()
+                        .children(rows)
+                        .when(!facts.is_empty(), |b| b.child(facts.clone()))
+                        .child(
+                            // Two lines, so that the buttons stay where they are when it changes.
+                            dialog::says("form-says", tone, text, cx).min_h(height::TALL_ROW),
+                        ),
+                )
+                .answers(answers, cx)
         });
         if let Some(input) = first {
             input.update(cx, |s, cx| {

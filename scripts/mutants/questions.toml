@@ -1,0 +1,20 @@
+# The questions: facts, lists, pictures and answers.
+
+[[mutant]]
+file = "crates/app/src/tools/storage/upload.rs"
+find = '''.stills(pictures)'''
+replace = ''''''
+tests = ["an_upload_shows_what_goes_up"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''.filter(|_| kind == ask::Kind::Delete)'''
+replace = ''''''
+tests = ["a_delete_shows_the_picture_that_is_on_the_screen_already"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/preview/mod.rs"
+find = '''pub fn seen(&self, o: &Object) -> Option<Source> {'''
+replace = '''pub fn seen(&self, o: &Object) -> Option<Source> {
+        return None;'''
+tests = ["a_delete_shows_the_picture_that_is_on_the_screen_already"]

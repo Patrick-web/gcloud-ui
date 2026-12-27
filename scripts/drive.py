@@ -18,12 +18,13 @@ Lines are driver commands (https://gpui-kit.com/docs/driver.md), or one of these
   !slowlogin <seconds>       how long the made-up browser login takes, from the next start
   !project <id>              open this project at the start (only before the first other line)
   !production <id>           mark it as production from the start
-  !pick <name=content>...    what "choose files" answers with, instead of the dialog of the Mac
+  !pick <name=content>...    what "choose files" answers with, instead of the dialog of the Mac;
+                             name=gs://bucket/name takes that file of the fake cloud
   !restart                   quit the app and start it again with the same settings
 
 The screenshots go to docs/screens. Build first: scripts/build-drive.sh
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -186,7 +187,14 @@ class Run:
                 name, _, content = part.partition("=")
                 path = self.dir / "picked" / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content)
+                if content.startswith("gs://"):
+                    bucket, _, object = content[5:].partition("/")
+                    object = urllib.parse.quote(object, safe="")
+                    media = f"{self.url}/storage.googleapis.com/storage/v1/b/{bucket}/o/{object}?alt=media"
+                    ask = urllib.request.Request(media, headers={"Authorization": "Bearer made-up"})
+                    path.write_bytes(urllib.request.urlopen(ask).read())
+                else:
+                    path.write_text(content)
         elif word == "restart":
             self.quit()
             self.start()
