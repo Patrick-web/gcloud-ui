@@ -1,6 +1,6 @@
 //! Small still pictures of files, for the questions about them.
 
-use super::picture::{self, Picture};
+use super::picture::{self, Moves, Picture};
 use super::state::clock;
 use crate::ui::files::{Look, Still, Stills};
 use cloud_core::storage::kind::{self, Kind};
@@ -69,7 +69,9 @@ fn make(path: &Path, kind: Kind, svg: &SvgRenderer) -> Option<Still> {
         length: None,
     };
     match kind {
-        Kind::Image => picture::decode(std::fs::read(path).ok()?, svg).ok().map(plain),
+        Kind::Image => picture::decode(std::fs::read(path).ok()?, svg, Moves::Still)
+            .ok()
+            .map(plain),
         Kind::Pdf => picture::page(&std::fs::read(path).ok()?, 1).ok().map(|(p, _)| plain(p)),
         Kind::Video => film(path).map(|(image, seconds)| Still {
             image,

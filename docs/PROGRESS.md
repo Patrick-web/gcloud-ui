@@ -107,6 +107,7 @@
 68. Every question has the new look that you chose on Bridge: a title over a line, facts beside their names, large pictures, and buttons over the whole width. Copy, move and rename show no picture, as agreed. Replacing shows none either, because the file that is there now is mostly not loaded.
 69. A question about deleting a cloud file shows its picture only when the preview has loaded it already. It never loads one only for the question.
 70. The side room of a question is the same above and below its lines, and the title has the size of the toolkit's titles. Both differ a little from the prototype.
+71. A picture that moves plays only when all its frames together stay under 100 million pixels (400 MB). A longer one shows its first moment and stands still. Questions always show the first moment.
 
 ## Open problems
 
@@ -116,3 +117,4 @@ None of them loses data:
 2. An export that is broken off can leave a file ending in `.part` next to the chosen name.
 3. While a preview covers the list, Tab doesn't start inside it but at the tools on the left, and nothing shows that the preview has the keyboard (part of finding 1 of `storage-5.md`).
 4. For a quarter of a second after a dialog closes, the toolkit still catches clicks in the whole window. This was so before the new messages, too.
+5. Two breaks in `scripts/mutants/spanner.toml` are no longer noticed by their tests, so the tests need another look: `None => this.focus_tool(window, cx)` in `shell/view.rs` (probably because a second way brings the shortcuts back now), and the smaller heights of a low window in `query_doc.rs`. A third one, `to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();` (there and in `frame.toml`), names a line that is no longer in the code and has to be pointed at the new one. The drop, cancel, close and quit questions have tests but no photos yet.

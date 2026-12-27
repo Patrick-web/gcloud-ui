@@ -291,8 +291,7 @@ impl Confirm {
                 .clone()
                 .map(|w| Note::new("confirm-warning", Tone::Danger, w));
             let offer = self.offer.clone().map(|(hint, label, run)| {
-                // After the answers, or the question would start on it.
-                let go = Button::new("confirm-offer").tab_index(1).small().outline().label(label);
+                let go = Button::new("confirm-offer").small().outline().label(label);
                 Note::new("confirm-hint", Tone::Warning, hint).button(go.on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     let run = run.clone();

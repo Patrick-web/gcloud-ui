@@ -815,7 +815,13 @@ fn a_project_that_looks_like_production_offers_the_mark_before_editing(cx: &mut 
     ui.until_text("Commerce main, instance");
     ui.press("cmd-shift-e");
     assert!(ui.shows("looks like a production project"));
-    // It starts on Cancel, so Enter changes nothing.
+    // It starts on Cancel, so Enter changes nothing. Tab reaches the offer after the answers.
+    for id in ["confirm-cancel", "confirm-ok", "close", "confirm-offer"] {
+        assert!(ui.has_keyboard(id), "{id}");
+        ui.press("tab");
+    }
+    ui.press("escape");
+    ui.press("cmd-shift-e");
     ui.settle();
     ui.press("enter");
     ui.settle();

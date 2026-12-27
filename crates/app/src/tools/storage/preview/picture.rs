@@ -1,6 +1,9 @@
 //! Pictures and PDF pages, turned into pixels away from the interface thread.
 
 use gpui_kit::{Image, ImageFormat, RenderImage, SvgRenderer};
+use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
+use image::{AnimationDecoder, Frame, ImageResult, Rgba};
+use std::io::Cursor;
 use std::sync::Arc;
 
 /// Holding more pixels than this costs more memory than a preview is worth: 100 million are 400 MB.
@@ -12,6 +15,14 @@ pub enum Trouble {
     Damaged,
     TooManyPixels,
     Password,
+}
+
+/// How much of a picture that moves is unpacked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moves {
+    All,
+    /// The first moment only.
+    Still,
 }
 
 #[derive(Clone)]
@@ -39,22 +50,69 @@ fn format(bytes: &[u8]) -> Option<ImageFormat> {
 
 /// The size as the file says it, before anything is unpacked.
 fn pixels(bytes: &[u8]) -> Option<u64> {
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
+    let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     let (w, h) = reader.into_dimensions().ok()?;
     Some(u64::from(w) * u64::from(h))
 }
 
+/// The frames of a picture that moves, unpacked one at a time. A small file can hold thousands of large ones,
+/// so when they are more than `most` pixels together, only the first stays.
+fn frames(all: impl Iterator<Item = ImageResult<Frame>>, moves: Moves, most: u64) -> Result<Vec<Frame>, Trouble> {
+    let mut kept = Vec::new();
+    let mut held = 0;
+    for frame in all {
+        // What came before a damaged frame can be shown.
+        let Ok(mut frame) = frame else { break };
+        let (w, h) = frame.buffer().dimensions();
+        held += u64::from(w) * u64::from(h);
+        if held > most && !kept.is_empty() {
+            kept.truncate(1);
+            break;
+        }
+        // The screen wants blue first.
+        for pixel in frame.buffer_mut().as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        kept.push(frame);
+        if moves == Moves::Still {
+            break;
+        }
+    }
+    match kept.is_empty() {
+        true => Err(Trouble::Damaged),
+        false => Ok(kept),
+    }
+}
+
+/// Nothing when the picture doesn't move: the toolkit unpacks those.
+fn moving(bytes: &[u8], format: ImageFormat, moves: Moves, most: u64) -> Option<Result<Vec<Frame>, Trouble>> {
+    let bytes = Cursor::new(bytes);
+    match format {
+        ImageFormat::Gif => Some(match GifDecoder::new(bytes) {
+            Ok(gif) => frames(gif.into_frames(), moves, most),
+            Err(_) => Err(Trouble::Damaged),
+        }),
+        ImageFormat::Webp => {
+            let mut webp = WebPDecoder::new(bytes).ok().filter(WebPDecoder::has_animation)?;
+            let _ = webp.set_background_color(Rgba([0; 4]));
+            Some(frames(webp.into_frames(), moves, most))
+        }
+        _ => None,
+    }
+}
+
 /// The bytes decide what it is: a type can be wrong.
-pub fn decode(bytes: Vec<u8>, svg: &SvgRenderer) -> Result<Picture, Trouble> {
+pub fn decode(bytes: Vec<u8>, svg: &SvgRenderer, moves: Moves) -> Result<Picture, Trouble> {
     let format = format(&bytes).ok_or(Trouble::Damaged)?;
     if pixels(&bytes).is_some_and(|n| n > MOST_PIXELS) {
         return Err(Trouble::TooManyPixels);
     }
-    let image = Image::from_bytes(format, bytes)
-        .to_image_data(svg.clone())
-        .map_err(|_| Trouble::Damaged)?;
+    let image = match moving(&bytes, format, moves, MOST_PIXELS) {
+        Some(frames) => Arc::new(RenderImage::new(frames?)),
+        None => Image::from_bytes(format, bytes)
+            .to_image_data(svg.clone())
+            .map_err(|_| Trouble::Damaged)?,
+    };
     let size = image.size(0);
     Ok(Picture {
         width: size.width.0 as u32,
@@ -155,6 +213,30 @@ mod tests {
         assert!(dark(0, h / 3) > 100);
         assert!(dark(0, h / 3) > dark(h * 2 / 3, h));
         assert_eq!(page(b"%PDF-1.4 nothing", 1).err(), Some(Trouble::Damaged));
+    }
+
+    #[test]
+    fn a_picture_that_moves_is_unpacked_only_as_far_as_the_memory_allows() {
+        let mut gif = Vec::new();
+        let red = image::RgbaImage::from_pixel(10, 10, Rgba([255, 0, 0, 255]));
+        image::codecs::gif::GifEncoder::new(&mut gif)
+            .encode_frames(vec![Frame::new(red); 5])
+            .unwrap();
+        let count = |moves, most| moving(&gif, ImageFormat::Gif, moves, most).unwrap().unwrap().len();
+        assert_eq!(count(Moves::All, 500), 5);
+        assert_eq!(count(Moves::All, 499), 1, "too many together: only the first stays");
+        assert_eq!(count(Moves::Still, 500), 1);
+        // Frames after the limit are never unpacked, however many the file holds.
+        let taken = std::cell::Cell::new(0);
+        let endless = std::iter::repeat_with(|| {
+            taken.set(taken.get() + 1);
+            Ok(Frame::new(image::RgbaImage::new(10, 10)))
+        });
+        assert_eq!(frames(endless, Moves::All, 500).unwrap().len(), 1);
+        assert_eq!(taken.get(), 6);
+        let first = &moving(&gif, ImageFormat::Gif, Moves::Still, 500).unwrap().unwrap()[0];
+        assert_eq!(first.buffer().as_raw()[..4], [0, 0, 255, 255], "blue comes first");
+        assert!(moving(b"GIF89a", ImageFormat::Gif, Moves::All, 500).unwrap().is_err());
     }
 
     #[test]

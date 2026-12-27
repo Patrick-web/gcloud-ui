@@ -33,7 +33,7 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, ObjectFit, Rems, Role, Subscription,
     SvgRenderer, Task, TestSupportExt as _, Window, div, img, relative,
 };
-use picture::{Picture, Trouble};
+use picture::{Moves, Picture, Trouble};
 use player::{Playing, Ready};
 use state::{MOST_ROWS, MOST_TEXT, PART, Plan, Why, clock, language, plan};
 use std::path::PathBuf;
@@ -198,7 +198,7 @@ impl Order {
         };
         let (raw, whole) = beginning(&*self.api, &self.at, o, most, &self.seen).await?;
         Ok(match kind {
-            Kind::Image => picture::decode(raw, &self.svg).map_or_else(damaged(*kind), Got::Picture),
+            Kind::Image => picture::decode(raw, &self.svg, Moves::All).map_or_else(damaged(*kind), Got::Picture),
             Kind::Pdf => match picture::page(&raw, 1) {
                 Ok((first, pages)) => Got::Pdf(Arc::new(raw), first, pages),
                 Err(t) => damaged(*kind)(t),

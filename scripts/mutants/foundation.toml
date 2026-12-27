@@ -259,7 +259,7 @@ tests = ["a_running_refresh_is_visible_and_can_be_cancelled", "a_slow_first_load
 file = "crates/app/src/ui/dialog.rs"
 find = '''.on_ok(|_, _, _| false)'''
 replace = ''''''
-tests = ["enter_in_the_same_instant_answers_no_question"]
+tests = ["the_question_counts_the_statements_and_all_of_them_can_be_read"]
 
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
@@ -306,9 +306,3 @@ file = "crates/app/src/shell/shortcuts.rs"
 find = '''.clean_on_escape()'''
 replace = ''''''
 tests = ["the_shortcut_list_starts_with_what_works_everywhere_and_scrolls_by_keyboard"]
-
-[[mutant]]
-file = "crates/app/src/ui/prompt.rs"
-find = '''Button::new("confirm-offer").tab_index(1)'''
-replace = '''Button::new("confirm-offer")'''
-tests = ["a_project_that_looks_like_production_offers_the_mark_before_editing"]

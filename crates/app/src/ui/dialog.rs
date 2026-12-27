@@ -176,12 +176,6 @@ impl RenderOnce for Code {
                 step.run(&steps, window);
                 cx.stop_propagation();
             })
-            // Reading is no answer, and the dialog takes Enter as yes.
-            .on_key_down(|key, _, cx| {
-                if key.keystroke.key == "enter" {
-                    cx.stop_propagation();
-                }
-            })
             .child(
                 div()
                     .id(self.id)

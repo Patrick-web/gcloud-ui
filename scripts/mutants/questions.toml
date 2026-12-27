@@ -18,3 +18,9 @@ find = '''pub fn seen(&self, o: &Object) -> Option<Source> {'''
 replace = '''pub fn seen(&self, o: &Object) -> Option<Source> {
         return None;'''
 tests = ["a_delete_shows_the_picture_that_is_on_the_screen_already"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/preview/picture.rs"
+find = '''if held > most && !kept.is_empty() {'''
+replace = '''if held > most * 100 && !kept.is_empty() {'''
+tests = ["a_picture_that_moves_is_unpacked_only_as_far_as_the_memory_allows"]

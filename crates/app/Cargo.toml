@@ -19,7 +19,7 @@ cloud-gcp.workspace = true
 futures.workspace = true
 gpui-kit = { workspace = true, features = ["tree-sitter-sql", "tree-sitter-yaml"] }
 # The same version as the kit's, for the pixels of a preview.
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
 # The types that the kit's editor takes for completion and hover.
 lsp-types = "0.97"
 serde.workspace = true

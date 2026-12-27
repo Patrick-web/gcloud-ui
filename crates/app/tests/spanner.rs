@@ -1958,7 +1958,10 @@ fn the_question_counts_the_statements_and_all_of_them_can_be_read(cx: &mut TestA
     );
     // Reading is no answer.
     ui.press("enter");
-    assert!(ui.shows("Switch on and run 4 statements") && !ui.can_edit(PROD));
+    ui.settle();
+    // One that closes is still drawn for a moment, so what is drawn proves nothing.
+    assert!(ui.with(gpui_kit::component::WindowExt::has_active_dialog));
+    assert!(!ui.can_edit(PROD));
     ui.press("escape");
     assert!(!ui.can_edit(PROD));
 }
@@ -2335,6 +2338,20 @@ fn a_change_waits_with_its_rows_until_it_is_committed(cx: &mut TestAppContext) {
     assert!(bar(&mut ui, "transaction-ended").ends_with("1 row in Orders"));
     assert_eq!(ui.fake.open_transactions(), 0);
     assert_eq!(checked(&mut ui), "1");
+}
+
+#[gpui_kit::test]
+fn a_waiting_change_is_not_saved_after_editing_was_switched_off(cx: &mut TestAppContext) {
+    let mut ui = editing(false, cx);
+    ui.press("cmd-t");
+    run_and_wait(&mut ui, ONE_ORDER, "1 row changed");
+    can_commit(&mut ui);
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, PROD, false));
+    ui.click("commit");
+    ui.until_text("Switch editing on for northwind-prod-4481?");
+    assert_eq!(ui.fake.count(":commit"), 0, "nothing was saved");
+    assert_eq!(ui.fake.open_transactions(), 1, "the change still waits");
 }
 
 #[gpui_kit::test]
