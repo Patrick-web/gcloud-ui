@@ -49,7 +49,8 @@ pub struct Access {
 impl Access {
     pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let group = Memory::read(&project, cx).group;
-        let (desk, mut subscriptions) = Desk::new(&project, FIND, "Access", heads(group.heads()), window, cx);
+        let (desk, mut subscriptions) =
+            Desk::new((&project, &catalog), FIND, "Access", heads(group.heads()), window, cx);
         subscriptions.push(cx.observe(&catalog, |this: &mut Self, catalog, cx| {
             let catalog = catalog.read(cx);
             this.found = counted(&catalog.grants, &catalog.known);
@@ -350,6 +351,10 @@ impl Page for Access {
         Who::new(&g.member).map(|w| w.member.raw)
     }
 
+    fn role_of(&self, row: &str, cx: &App) -> Option<String> {
+        self.at(row, cx).map(|g| g.role.clone())
+    }
+
     fn typed(&self, cx: &App) -> Option<String> {
         let who = Who::typed(&self.desk.query(cx))?;
         let grants = &self.catalog.read(cx).grants;
@@ -398,11 +403,6 @@ impl Page for Access {
 
     fn shut(&mut self) {
         self.about = None;
-    }
-
-    /// A role leads to the accounts that have it.
-    fn follow(&mut self, raw: &str, window: &mut Window, cx: &mut Context<Self>) {
-        visit(self, raw.to_string(), window, cx);
     }
 
     fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {

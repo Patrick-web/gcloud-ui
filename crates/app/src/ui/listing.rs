@@ -225,9 +225,13 @@ const MAIN: f32 = 1.6;
 /// The widest that a column gets by itself.
 const MOST: f32 = 30.;
 
-/// Takes room from the widest columns until all of them are in sight. Below their least width the
-/// table scrolls sideways instead.
+/// A single column fills the list. Otherwise takes room from the widest columns until all of them
+/// are in sight. Below their least width the table scrolls sideways instead.
 fn squeeze(widths: &[f32], main: Option<usize>, room: f32) -> Vec<f32> {
+    // One alone has nobody to share with, and a line beside it would divide nothing.
+    if let [one] = widths {
+        return vec![room.max(LEAST.min(*one))];
+    }
     let share = move |i: usize| if main == Some(i) { MAIN } else { 1. };
     let narrower = |most: f32| widths.iter().enumerate().map(move |(i, w)| w.min(most * share(i)));
     let (mut low, mut high) = (LEAST, widths.iter().copied().fold(LEAST, f32::max));
@@ -769,6 +773,7 @@ mod tests {
     #[test]
     fn the_widest_columns_give_room_to_the_others() {
         assert_eq!(squeeze(&[30., 14., 26.], None, 80.), [30., 14., 26.]);
+        assert_eq!(squeeze(&[12.], None, 80.), [80.], "one alone fills the list");
         let tight = squeeze(&[30., 14., 26.], None, 60.);
         assert_eq!(tight[1], 14.);
         assert!(

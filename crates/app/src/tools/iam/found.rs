@@ -2,7 +2,7 @@
 //! Nothing here draws.
 
 use super::about::{Told, given, line};
-use super::state::{COPY_ROLE, Eye, copy_role, matches, row_id, when};
+use super::state::{COPY_ROLE, Eye, copy_role, matches, row_id, show_role, when};
 use super::survey::Survey;
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::FactLine;
@@ -140,7 +140,7 @@ fn row(spot: &Spot, who: &Who, eye: &Eye) -> Row {
                     .as_ref()
                     .map_or_else(|| Item::text(""), |c| when(c, eye.clock)),
             ];
-            (items, vec![copy, copy_role()])
+            (items, vec![show_role(), copy, copy_role()])
         }
     };
     Row {
@@ -235,6 +235,7 @@ pub fn tell(spot: &Spot, who: &Who, eye: &Eye) -> Told {
     Told {
         title: spot.project().into(),
         icon: IconName::FolderKanban,
+        role: None,
         page: None,
         groups,
     }

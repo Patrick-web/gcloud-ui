@@ -2943,7 +2943,8 @@ fn a_backup_is_restored_to_a_new_database(cx: &mut TestAppContext) {
     ui.press("cmd-a");
     ui.input("orders-check");
     ui.press("enter");
-    ui.until_label("Restore");
+    // Not "Restore": the button of the form has that name too.
+    ui.until_label("orders-check");
     let row = line(&mut ui, "Restore", 3);
     assert_eq!(row[1], "orders-check");
     assert!(row[2].starts_with("Running"), "{row:?}");

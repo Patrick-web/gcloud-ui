@@ -18,6 +18,8 @@ pub const COPY: &str = "copy-address";
 /// The command that leads to the page of an account.
 pub const OPEN: &str = "open-page";
 pub const COPY_ROLE: &str = "copy-role";
+/// The command that shows the role of a row.
+pub const ROLE: &str = "show-role";
 /// More names than this in one cell are counted, not written.
 const NAMES: usize = 20;
 /// More reasons than this are counted.
@@ -197,7 +199,9 @@ fn one(g: &Grant, eye: &Eye) -> Row {
             Item::text(g.level.label()),
             condition.map_or_else(|| Item::text(""), |c| when(c, eye.clock)),
         ],
-        acts: visits(&g.member).chain([copy_address(), copy_role()]).collect(),
+        acts: visits(&g.member)
+            .chain([show_role(), copy_address(), copy_role()])
+            .collect(),
     }
 }
 
@@ -401,6 +405,14 @@ pub fn open_account() -> Act {
         id: OPEN,
         label: "Open the account",
         icon: IconName::ArrowRight,
+    }
+}
+
+pub fn show_role() -> Act {
+    Act {
+        id: ROLE,
+        label: "Show the role",
+        icon: IconName::ShieldCheck,
     }
 }
 

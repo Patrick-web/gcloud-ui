@@ -52,7 +52,7 @@ impl Changes {
     ) -> Self {
         let mut columns = heads(&["When", "Who", "What", "On what", "From"]);
         columns[2].main = true;
-        let (desk, mut subscriptions) = Desk::new(&project, FIND, "Changes", columns, window, cx);
+        let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Changes", columns, window, cx);
         let account = of.as_ref().map(|(who, _)| who.address().to_string());
         let timeline = cx.new(|cx| Timeline::new(project.clone(), account, catalog.clone(), cx));
         // It hears of the catalog itself, and tells of it.

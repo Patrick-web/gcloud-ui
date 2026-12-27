@@ -435,3 +435,42 @@ file = "crates/app/src/tools/iam/access.rs"
 find = '''(!grants.iter().any(|g| who.is(&g.member.raw))).then_some(who.member.raw)'''
 replace = '''{ let _ = grants; None }'''
 tests = ["an_address_without_access_here_opens_its_page_too"]
+
+[[mutant]]
+file = "crates/core/src/iam/role.rs"
+package = "gcloud-ui"
+find = '''_ if self.deleted => Standing::Deleted,'''
+replace = '''_ if self.deleted => Standing::Works,'''
+tests = ["a_role_that_does_not_work_or_is_gone_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/panel.rs"
+find = '''let gap: Vec<String> = [project_gap(catalog), catalog.open()].into_iter().flatten().collect();'''
+replace = '''let gap: Vec<String> = [project_gap(catalog), None].into_iter().flatten().collect();'''
+tests = ["who_has_a_role_is_never_nobody_when_something_was_not_read", "a_role_that_nobody_has_here_says_where_that_was_looked_for"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/permissions.rs"
+find = '''Some(Ok(role)) if role.permissions.is_empty() => {'''
+replace = '''Some(Ok(role)) if role.permissions.len() == usize::MAX => {'''
+tests = ["a_role_that_does_not_work_or_is_gone_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/permissions.rs"
+find = '''Some(Err(e)) => states::error("permissions-error", e, retry, cx).into_any_element(),
+            None'''
+replace = '''Some(Err(_)) => states::empty("No permissions are named", NONE_NAMED, cx).into_any_element(),
+            None'''
+tests = ["a_role_that_can_not_be_read_says_what_is_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/panel.rs"
+find = '''down.update(cx, |p, cx| p.step(1, cx))'''
+replace = '''{ let _ = &down; cx.propagate() }'''
+tests = ["the_keyboard_goes_through_permissions_and_not_the_list_behind"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/panel.rs"
+find = '''if !stop.update(cx, |p, cx| p.clear(window, cx)) {'''
+replace = '''if { let _ = (&stop, &window); true } {'''
+tests = ["a_role_opens_from_an_account_with_what_it_allows_and_leads_back"]

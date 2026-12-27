@@ -1,6 +1,6 @@
 //! What one change says: in the list, and in the panel beside it. Nothing here draws.
 
-use super::about::{Told, line};
+use super::about::{SHOW_ROLE, Told, line};
 use super::state::{Eye, open_account};
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::FactLine;
@@ -154,6 +154,7 @@ pub fn tell(change: &Change, project: &str, levels: &[Level], eye: &Eye) -> Told
     };
     what.extend(change.deltas.iter().map(|d| FactLine {
         note: Some(d.role.clone()),
+        way: Some((SHOW_ROLE, d.role.clone())),
         ..line(name, given(d, eye))
     }));
     for (name, all) in [
@@ -199,6 +200,7 @@ pub fn tell(change: &Change, project: &str, levels: &[Level], eye: &Eye) -> Told
         },
     ];
     Told {
+        role: None,
         page: Who::typed(&change.who).map(|w| w.member.raw),
         title: change.deed(),
         icon: if change.failed.is_some() {

@@ -46,7 +46,14 @@ impl Reach {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (desk, mut subscriptions) = Desk::new(project, FIND, "Roles of the account", heads(&HEADS), window, cx);
+        let (desk, mut subscriptions) = Desk::new(
+            (project, &catalog),
+            FIND,
+            "Roles of the account",
+            heads(&HEADS),
+            window,
+            cx,
+        );
         subscriptions.push(cx.observe(&survey, |this: &mut Self, _, cx| this.gather(cx)));
         // The titles of the roles.
         subscriptions.push(cx.observe(&catalog, |this: &mut Self, _, cx| this.arrange(cx)));
@@ -241,6 +248,13 @@ impl Page for Reach {
 
     fn shut(&mut self) {
         self.about = None;
+    }
+
+    fn role_of(&self, row: &str, _: &App) -> Option<String> {
+        match self.at(row)? {
+            Spot::Role(found) => Some(found.grant.role.clone()),
+            _ => None,
+        }
     }
 
     fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {

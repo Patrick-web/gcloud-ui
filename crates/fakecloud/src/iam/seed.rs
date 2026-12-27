@@ -17,6 +17,9 @@ pub const LEAKED_KEY: &str = "7c1f0e52b94d4a6f8e03d1c2a5b69788f0412d3e";
 /// Several thousand roles given, and many service accounts.
 pub const MANY: &str = "beacon-services-prod";
 
+/// Has roles that were deleted, that are off, and one with thousands of permissions.
+pub const DEV: &str = "northwind-dev-9913";
+
 /// Below a folder that can't be read.
 const PARTNER: &str = "harbour-booking-widget-integration-eu-w1";
 const ADDRESS: &str = "203.0.113.77";
@@ -62,7 +65,7 @@ pub fn ancestry(project: &str) -> Vec<Value> {
     let level = |kind: &str, id: &str| json!({"resourceId": {"type": kind, "id": id}});
     let mut all = vec![level("project", project)];
     match project {
-        PROD | STAGING | "northwind-dev-9913" => all.push(level("folder", FOLDER)),
+        PROD | STAGING | DEV => all.push(level("folder", FOLDER)),
         PARTNER => all.push(level("folder", UNREADABLE_FOLDER)),
         // Made by a person, outside of the company.
         EMPTY => return all,
@@ -162,6 +165,19 @@ pub fn project_access(project: &str) -> Vec<Value> {
             // From a project that can be opened, but that is not the company's.
             give("roles/browser", &[account("importer", EMPTY)]),
         ],
+        // Everything that can be the matter with a role that people made.
+        DEV => {
+            let role = |name: &str| format!("projects/{DEV}/roles/{name}");
+            vec![
+                give("roles/owner", &[format!("group:northwind-leads@{COMPANY}")]),
+                give("roles/run.developer", &[account("app", project)]),
+                give(&role("oldDeploys"), &[person("sven.aldana")]),
+                give(&role("nightShift"), &[person("sven.aldana")]),
+                give(&role("longGone"), &[person("sven.aldana")]),
+                give(&role("emptyBox"), &[person("sven.aldana")]),
+                give(&role("wholeWorkshop"), &[person("sven.aldana")]),
+            ]
+        }
         EMPTY => vec![give("roles/owner", &[person("mara.lindqvist")])],
         MANY => {
             let kinds = ["roles/viewer", "roles/logging.viewer", "roles/spanner.databaseUser", "roles/run.developer"];
@@ -451,6 +467,39 @@ pub fn roles(owner: &str) -> Vec<Value> {
             "For contractors who help with releases",
             &["iam.serviceAccounts.actAs", "run.services.get", "run.services.update"],
         )];
+    }
+    if owner == format!("projects/{DEV}") {
+        let named = |id: &str, title: &str, about: &str, permissions: &[&str]| {
+            role(format!("{owner}/roles/{id}"), title, about, permissions)
+        };
+        let mut deleted = named(
+            "oldDeploys",
+            "Old deploys",
+            "Before there was a build",
+            &["run.services.update"],
+        );
+        deleted["deleted"] = json!(true);
+        let mut off = named(
+            "nightShift",
+            "Night shift",
+            "Restarts at night",
+            &["run.services.update"],
+        );
+        off["stage"] = json!("DISABLED");
+        let (things, verbs) = (100, ["create", "delete", "get", "list", "update"]);
+        let all: Vec<String> = ["compute", "run", "spanner", "storage", "bigquery", "logging"]
+            .iter()
+            .flat_map(|service| (0..things).map(move |i| format!("{service}.kind{i:02}")))
+            .flat_map(|thing| verbs.iter().map(move |verb| format!("{thing}.{verb}")))
+            .collect();
+        let all: Vec<&str> = all.iter().map(String::as_str).collect();
+        // `longGone` is written in the access list, and is nowhere any more.
+        return vec![
+            deleted,
+            off,
+            named("emptyBox", "Empty box", "", &[]),
+            named("wholeWorkshop", "Whole workshop", "Everything, for trying out", &all),
+        ];
     }
     if owner == format!("organizations/{ORGANIZATION}") {
         return vec![role(

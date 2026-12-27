@@ -2,8 +2,9 @@
 //! it, the keys that work on them, and the words below.
 
 use super::actions::*;
+use super::catalog::Catalog;
 use super::panel::{Panel, PanelEvent};
-use super::state::{Memory, OPEN};
+use super::state::{Memory, OPEN, ROLE};
 use crate::ui;
 use crate::ui::controls::{Tone, views};
 use crate::ui::listing::{Head, Listing, ListingEvent};
@@ -72,7 +73,7 @@ pub struct Desk {
 
 impl Desk {
     pub fn new<P: Page>(
-        project: &str,
+        (project, catalog): (&str, &Entity<Catalog>),
         find: &'static str,
         name: &'static str,
         heads: Vec<Head>,
@@ -81,7 +82,7 @@ impl Desk {
     ) -> (Self, Vec<Subscription>) {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(find));
         let listing = cx.new(|cx| Listing::new(name, heads, window, cx));
-        let panel = cx.new(Panel::new);
+        let panel = cx.new(|cx| Panel::new(project.into(), catalog.clone(), cx));
         let kept = project.to_string();
         let split =
             Split::right("iam-panes", cx).keep(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size)));
@@ -132,6 +133,10 @@ pub trait Page: Render + Focusable {
     fn whose(&self, _: &str, _: &App) -> Option<String> {
         None
     }
+    /// The role that this row is about.
+    fn role_of(&self, _: &str, _: &App) -> Option<String> {
+        None
+    }
     /// The account whose address stands in the search and that is in no row.
     fn typed(&self, _: &App) -> Option<String> {
         None
@@ -175,6 +180,12 @@ fn on_listing<P: Page>(
                 visit(page, raw, window, cx);
             }
         }
+        ListingEvent::Act { row, act } if *act == ROLE => {
+            if let Some(role) = page.role_of(row, cx) {
+                page.open(row, cx);
+                page.desk().panel.update(cx, |p, cx| p.show_role(role, cx));
+            }
+        }
         ListingEvent::Act { row, act } => page.act(row, act, window, cx),
         ListingEvent::Open { row } => page.open(row, cx),
         // The panel follows the keyboard and the pointer.
@@ -216,6 +227,7 @@ fn step<P: Page>(page: &mut P, by: isize, cx: &mut Context<P>) {
 
 fn close<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
     page.shut();
+    page.desk().panel.update(cx, |p, cx| p.restart(cx));
     // Who is writing a search goes on with it.
     if !page.focus_handle(cx).is_focused(window) {
         page.desk().listing.focus_handle(cx).focus(window, cx);
@@ -223,10 +235,12 @@ fn close<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
     cx.notify();
 }
 
-/// First the panel, then the search, then the filter, then what is running.
+/// First what was opened in the panel, then the panel, then the search, then the filter, then what is running.
 fn stop<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
     if page.is_open() {
-        close(page, window, cx);
+        if !page.desk().panel.update(cx, |p, cx| p.back(cx)) {
+            close(page, window, cx);
+        }
     } else if !page.desk().query(cx).is_empty() {
         search(page, "", window, cx);
         page.focus_handle(cx).focus(window, cx);

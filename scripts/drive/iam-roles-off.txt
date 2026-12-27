@@ -1,0 +1,51 @@
+# Roles that are deleted, off, gone or empty, and one with thousands of permissions.
+!project northwind-dev-9913
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click label:"By role"
+wait 400
+click id:search-access
+type oldDeploys
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 500
+!photo iam/role-deleted
+click label:"Permissions"
+wait 500
+!photo iam/role-deleted-permissions
+click id:close-panel
+click id:search-access
+key cmd-a
+type longGone
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 500
+!photo iam/role-gone
+click id:close-panel
+click id:search-access
+key cmd-a
+type wholeWorkshop
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+click label:"Permissions"
+wait 500
+!photo iam/role-thousands
+click id:close-panel
+click id:search-access
+key cmd-a
+type emptyBox
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+click label:"Permissions"
+wait 500
+!photo iam/role-empty

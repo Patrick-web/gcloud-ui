@@ -1,7 +1,7 @@
 //! What is known about one thing, in groups, as lines that the keyboard goes through and copies.
 
 use crate::ui;
-use crate::ui::actions::{CopyCell, CursorDown, CursorUp};
+use crate::ui::actions::{CopyCell, CursorDown, CursorUp, OpenCursor};
 use crate::ui::controls::{Tone, icon_button};
 use crate::ui::details::{self, Field, Value};
 use crate::ui::tokens::{TextStyle as _, space};
@@ -124,7 +124,7 @@ impl FactList {
             );
         if let Some((label, target)) = &f.way {
             let target = target.clone();
-            field = field.end(
+            field = field.way(
                 icon_button(ui::id(format!("follow-fact-{index}")), IconName::ArrowRight, *label)
                     .xsmall()
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(Followed(target.clone())))),
@@ -184,6 +184,13 @@ impl Render for FactList {
                     .text_body()
                     .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
                     .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
+                    .on_action(cx.listener(|this, _: &OpenCursor, _, cx| {
+                        let way = this.cursor.and_then(|i| this.get(i)?.way.clone());
+                        match way {
+                            Some((_, target)) => cx.emit(Followed(target)),
+                            None => cx.propagate(),
+                        }
+                    }))
                     .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
                         if let Some(i) = this.cursor {
                             this.copy(i, window, cx)

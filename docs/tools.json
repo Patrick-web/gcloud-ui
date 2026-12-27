@@ -4010,20 +4010,34 @@
     {
      "id": "I076",
      "text": "A role opens in the panel with its title, what it is for, and every permission, with a search",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_role_opens_from_an_account_with_what_it_allows_and_leads_back",
+      "test:a_role_with_thousands_of_permissions_is_searched_at_once",
+      "screen:docs/screens/iam/role-about-light-1440.png",
+      "screen:docs/screens/iam/role-search-light-1440.png"
+     ]
     },
     {
      "id": "I077",
      "text": "A role that was deleted, is a custom role, or can't be read says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_role_that_does_not_work_or_is_gone_says_so",
+      "test:a_role_that_can_not_be_read_says_what_is_missing",
+      "screen:docs/screens/iam/role-deleted-light-1440.png",
+      "screen:docs/screens/iam/role-gone-light-1440.png"
+     ]
     },
     {
      "id": "I078",
      "text": "The panel of a role shows who has it here",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:who_has_a_role_is_never_nobody_when_something_was_not_read",
+      "test:a_role_that_nobody_has_here_says_where_that_was_looked_for",
+      "screen:docs/screens/iam/role-about-light-1440.png"
+     ]
     },
     {
      "id": "I079",

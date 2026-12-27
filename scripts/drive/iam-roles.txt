@@ -1,0 +1,43 @@
+# One role in the panel: what is known about it, what it allows, and roles that do not work.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click id:search-access
+type contractors
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 400
+click label:"Show this role"
+!until 10 id:role-bar
+wait 600
+!photo iam/role-about
+click label:"Permissions"
+!until 10 id:permissions-count
+wait 400
+!photo iam/role-permissions
+key escape
+click id:close-panel
+click label:"By role"
+wait 400
+click id:search-access
+key cmd-a
+type owner
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 400
+click label:"Permissions"
+!until 10 id:permissions-count
+type set iam
+wait 500
+!photo iam/role-search
+key cmd-a
+type zebra
+wait 400
+!photo iam/role-no-match

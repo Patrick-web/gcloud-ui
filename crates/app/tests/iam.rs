@@ -1482,7 +1482,11 @@ fn look_for(ui: &mut Ui, text: &str) {
 /// Scrolls the panel down until this button is on screen, and presses it.
 #[track_caller]
 fn click_in_panel(ui: &mut Ui, label: &str) {
-    let step = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-60.)));
+    let by = |y| gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(y)));
+    let step = by(-60.);
+    // Reading the lines can have left it at its end.
+    ui.with(|w, cx| w.scroll("facts", by(9999.), cx));
+    ui.settle();
     for _ in 0..60 {
         let panel = ui.find("facts").expect("the panel").bounds();
         let there = |w: &mut gpui_kit::Window| {
@@ -2117,4 +2121,241 @@ fn the_page_of_an_account_opens_from_every_list(cx: &mut TestAppContext) {
     ui.click("open-account");
     ui.until("the page", |w, _| w.try_find("reach-count").is_some());
     assert_eq!(says(&mut ui, "account-title"), INTRUDER);
+}
+
+// Roles
+
+/// The permissions of the role in the panel, as far as they are on screen.
+fn permissions(ui: &mut Ui) -> Vec<String> {
+    ui.click_role(Role::Tab, "Permissions");
+    ui.until("the permissions", |w, _| {
+        w.try_find("permissions").is_some() && w.try_find("loading").is_none()
+    });
+    allowed(ui)
+}
+
+fn allowed(ui: &mut Ui) -> Vec<String> {
+    let rows = rows(ui);
+    rows.into_iter()
+        .filter(|r| r.contains('.') && !r.contains(['@', ' ']))
+        .collect()
+}
+
+/// The role that this person has in the project for development, in the panel.
+fn made_role(ui: &mut Ui, name: &str) -> Vec<String> {
+    if ui.find("iam-panel").is_some() {
+        ui.click("close-panel");
+    }
+    ui.click_label("By role");
+    opened(ui, name)
+}
+
+#[gpui_kit::test]
+fn a_role_opens_from_an_account_with_what_it_allows_and_leads_back(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    opened(&mut ui, "contractors");
+    click_in_panel(&mut ui, "Show this role");
+    assert_eq!(says(&mut ui, "panel-title"), "Deploy helper");
+    let lines = panel(&mut ui);
+    assert!(has(&lines, &format!("Role: projects/{PROD}/roles/deployHelper")));
+    assert!(has(&lines, "What it is for: For contractors who help with releases"));
+    assert!(
+        has(&lines, &format!("Made by: Somebody in the project {PROD}")),
+        "{lines:#?}"
+    );
+    assert!(has(&lines, "Group: contractors@harbour-partners.example"), "{lines:#?}");
+    let all = permissions(&mut ui);
+    assert_eq!(
+        all,
+        ["iam.serviceAccounts.actAs", "run.services.get", "run.services.update"]
+    );
+    assert_eq!(says(&mut ui, "permissions-count"), "3 permissions");
+    // The keyboard is in the search already.
+    ui.input("run up");
+    assert_eq!(allowed(&mut ui), ["run.services.update"]);
+    assert_eq!(says(&mut ui, "permissions-count"), "1 of 3 permissions");
+    ui.press("cmd-a");
+    ui.input("zebra");
+    assert!(ui.shows("No permission matches"));
+    // One step back at a time: the search, the role, the panel.
+    ui.press("escape");
+    assert_eq!(says(&mut ui, "permissions-count"), "3 permissions");
+    ui.press("escape");
+    assert_eq!(says(&mut ui, "panel-title"), "contractors@harbour-partners.example");
+    assert!(has(&panel(&mut ui), "Address: "), "the account again");
+    ui.press("escape");
+    assert!(ui.find("iam-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_through_permissions_and_not_the_list_behind(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.click_label("By role");
+    opened(&mut ui, "deployHelper");
+    find(&mut ui, "");
+    ui.press("backspace");
+    permissions(&mut ui);
+    let title = says(&mut ui, "panel-title");
+    ui.press("down");
+    ui.press("down");
+    ui.press("enter");
+    assert_eq!(says(&mut ui, "panel-title"), title);
+    ui.click_role(Role::Cell, "run.services.get");
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "run.services.get");
+    // It searches where the keyboard is.
+    ui.press("cmd-f");
+    ui.input("actas");
+    assert_eq!(allowed(&mut ui), ["iam.serviceAccounts.actAs"]);
+    // The next role stays with its permissions, and with the search.
+    ui.press("alt-down");
+    assert_ne!(says(&mut ui, "panel-title"), title);
+    assert!(says(&mut ui, "permissions-count").contains(" of "));
+    ui.click("close-panel");
+    assert!(ui.find("permissions").is_none());
+}
+
+#[gpui_kit::test]
+fn a_role_with_thousands_of_permissions_is_searched_at_once(cx: &mut TestAppContext) {
+    let mut ui = access(fakecloud::iam::DEV, FakeCloud::start(), cx);
+    made_role(&mut ui, "wholeWorkshop");
+    permissions(&mut ui);
+    assert_eq!(says(&mut ui, "permissions-count"), "3,000 permissions");
+    ui.input("spanner.kind42");
+    assert_eq!(
+        allowed(&mut ui),
+        ["create", "delete", "get", "list", "update"].map(|v| format!("spanner.kind42.{v}"))
+    );
+}
+
+#[gpui_kit::test]
+fn a_role_that_does_not_work_or_is_gone_says_so(cx: &mut TestAppContext) {
+    let mut ui = access(fakecloud::iam::DEV, FakeCloud::start(), cx);
+    let lines = made_role(&mut ui, "oldDeploys");
+    assert!(line(&lines, "State: Deleted").contains("gives nothing"), "{lines:#?}");
+    assert_eq!(permissions(&mut ui), ["run.services.update"]);
+    assert!(says(&mut ui, "role-standing").contains("Deleted"));
+    let lines = made_role(&mut ui, "nightShift");
+    assert!(
+        line(&lines, "State: Switched off").contains("gives nothing"),
+        "{lines:#?}"
+    );
+    let lines = made_role(&mut ui, "longGone");
+    let gone = line(&lines, "What it is for: Not found");
+    assert!(gone.contains("deleted for good"), "{gone}");
+    permissions(&mut ui);
+    assert!(ui.shows("deleted for good") && !ui.shows("0 permissions"));
+    // Nothing named is no proof of nothing allowed.
+    made_role(&mut ui, "emptyBox");
+    permissions(&mut ui);
+    assert!(ui.shows("Google names no permissions for this role"));
+}
+
+#[gpui_kit::test]
+fn a_role_that_can_not_be_read_says_what_is_missing(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("roles/deployHelper", FaultKind::Forbidden));
+    fake.fault(Fault::new("projects/northwind-prod-4481/roles", FaultKind::Forbidden));
+    let mut ui = access(PROD, fake, cx);
+    opened(&mut ui, "contractors");
+    click_in_panel(&mut ui, "Show this role");
+    let lines = panel(&mut ui);
+    assert!(has(&lines, "What it is for: Could not be read"), "{lines:#?}");
+    // Whoever has it is known all the same.
+    assert!(has(&lines, "Group: contractors@harbour-partners.example"));
+    ui.click_role(Role::Tab, "Permissions");
+    ui.until("the error", |w, _| w.try_find("permissions-error").is_some());
+    assert!(ui.shows("iam.roles.get"));
+    assert!(ui.find("permissions-count").is_none());
+    ui.fake.clear_faults();
+    ui.click_label("Try again");
+    ui.until("the permissions", |w, _| w.try_find("permissions-count").is_some());
+    assert_eq!(says(&mut ui, "permissions-count"), "3 permissions");
+}
+
+#[gpui_kit::test]
+fn who_has_a_role_is_never_nobody_when_something_was_not_read(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    let mut ui = access(PROD, fake, cx);
+    ui.click_label("By role");
+    let lines = opened(&mut ui, "roles/owner");
+    let missing = line(&lines, "Others with it: Not known");
+    assert!(missing.contains("the organisation northwind.example could not be read"));
+    // A role that nobody has here, on the page about every project.
+    ui.click_label("All");
+    page_of(&mut ui, "jonas.petit");
+    all_read(&mut ui);
+    find_role(&mut ui, "editor");
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    click_in_panel(&mut ui, "Show this role");
+    assert_eq!(says(&mut ui, "panel-title"), "Editor");
+    assert!(
+        ui.shows(&format!("Who has it in {PROD}")),
+        "not in the project of the row"
+    );
+    let lines = panel(&mut ui);
+    assert!(has(&lines, "Others with it: Not known"), "{lines:#?}");
+}
+
+#[gpui_kit::test]
+fn a_role_that_nobody_has_here_says_where_that_was_looked_for(cx: &mut TestAppContext) {
+    let shown = |refused: bool, cx: &mut TestAppContext| {
+        let fake = FakeCloud::start();
+        if refused {
+            fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+        }
+        let mut ui = access(STAGING, fake, cx);
+        find(&mut ui, "priya.nand@northwind.example");
+        ui.press("cmd-enter");
+        ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+        all_read(&mut ui);
+        find_role(&mut ui, "Database User");
+        ui.press("down");
+        ui.press("enter");
+        ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+        click_in_panel(&mut ui, "Show this role");
+        assert!(ui.shows(&format!("Who has it in {STAGING}")) != refused);
+        panel(&mut ui)
+    };
+    let lines = shown(false, cx);
+    let nobody = line(&lines, "Accounts: Nobody on this project or above it");
+    assert!(nobody.contains("on another project"), "{nobody}");
+    let lines = shown(true, cx);
+    assert!(has(&lines, "Others with it: Not known"), "{lines:#?}");
+    assert!(!lines.iter().any(|l| l.contains("Nobody")), "{lines:#?}");
+}
+
+#[gpui_kit::test]
+fn a_role_opens_from_a_menu_a_change_and_the_keys_of_an_account(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "contractors");
+    from_menu(&mut ui, "Group, outside your domains", "Show the role");
+    ui.until("the role", |w, _| w.try_find("iam-panel").is_some());
+    assert_eq!(says(&mut ui, "panel-title"), "Deploy helper");
+    // Whoever has it has a page.
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    open_change(&mut ui, &["Gave Owner to", INTRUDER]);
+    click_in_panel(&mut ui, "Show this role");
+    assert_eq!(says(&mut ui, "panel-title"), "Owner");
+    let lines = panel(&mut ui);
+    assert!(has(&lines, &format!("Person: {INTRUDER}")), "{lines:#?}");
+    click_in_panel(&mut ui, "Open the account");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    ui.click("path-iam-pages");
+    ui.click_role(Role::Tab, "Access");
+    loaded(&mut ui);
+    page_of(&mut ui, "ci-deployer");
+    part(&mut ui, "Keys");
+    ui.until("the keys", |w, _| {
+        w.try_find("fact-0").is_some() && w.try_find("credentials-reading").is_none()
+    });
+    click_in_panel(&mut ui, "Show this role");
+    assert_eq!(says(&mut ui, "panel-title"), "Service Account User");
+    ui.press("escape");
+    assert!(ui.find("iam-panel").is_none(), "the keys again");
+    assert!(has(&panel(&mut ui), "Group: release-team@northwind.example"));
 }

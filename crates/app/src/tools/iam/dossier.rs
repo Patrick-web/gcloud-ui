@@ -1,6 +1,6 @@
 //! What stands in the panel about one service account: its keys, its roles, and who can act as it.
 
-use super::about::{Told, command, given, line};
+use super::about::{SHOW_ROLE, Told, command, given, line};
 use super::catalog::Catalog;
 use super::keys::{NO_RECORD, NOT_KNOWN};
 use super::roster::{Held, Roster, held};
@@ -40,6 +40,7 @@ pub fn credentials(project: &str, email: &str, roster: &Roster, catalog: &Catalo
     Some(Told {
         title: email.into(),
         icon: IconName::Bot,
+        role: None,
         page: Some(format!("serviceAccount:{email}")),
         groups,
     })
@@ -198,6 +199,7 @@ fn holder(g: &Grant, place: &str, eye: &Eye) -> FactLine {
         exact: Some(g.member.raw.clone()),
         raw: Some(g.member.address().to_string()),
         tone: (eye.known.finds(Look::Outside, g) == Some(true)).then_some(Tone::Danger),
+        way: Some((SHOW_ROLE, g.role.clone())),
         ..noted(
             line(g.member.word(), g.member.name.clone()),
             format!("{}. {place}{condition}", title(&g.role, eye.roles)),
@@ -244,7 +246,7 @@ fn acting(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -> Vec
 }
 
 /// Why the roles given on the project itself are not there.
-fn project_gap(catalog: &Catalog) -> Option<String> {
+pub fn project_gap(catalog: &Catalog) -> Option<String> {
     match held(&catalog.own) {
         Held::Here(_) => None,
         Held::Reading => Some("They are still being read.".into()),

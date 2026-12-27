@@ -1,12 +1,14 @@
 //! The keys of one service account and who can act as it, read in the project that it belongs to.
 
+use super::actions::Stop;
 use super::catalog::Catalog;
 use super::dossier::credentials;
-use super::frame::{missing, strip};
+use super::frame::{Go, Place, missing, strip};
 use super::one::Parts;
+use super::panel::{Panel, PanelEvent};
 use super::roster::Roster;
 use crate::ui::controls::Tone;
-use crate::ui::fact_list::FactList;
+use crate::ui::fact_list::{FactList, Followed};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::Remote;
@@ -26,19 +28,39 @@ pub struct Credentials {
     catalog: Entity<Catalog>,
     parts: Parts,
     facts: Entity<FactList>,
+    /// Shows a role, in place of the rest while that is open.
+    panel: Entity<Panel>,
+    role: bool,
     known: bool,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
 }
 
 impl Credentials {
     pub fn new(
         (home, email): (String, String),
         catalog: Entity<Catalog>,
-        parts: Parts,
+        (go, parts): (Go, Parts),
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let roster = cx.new(|cx| Roster::only(home.clone(), email.clone(), cx));
+        let facts = cx.new(FactList::new);
+        let panel = cx.new(|cx| Panel::new(home.clone(), catalog.clone(), cx));
         let subscriptions = [
+            cx.subscribe_in(&facts, window, |this, _, Followed(role), window, cx| {
+                this.panel.update(cx, |p, cx| p.show_role(role.clone(), cx));
+                this.role = true;
+                this.focus_handle(cx).focus(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(&panel, window, move |this, _, event, window, cx| match event {
+                PanelEvent::Close => this.close(window, cx),
+                PanelEvent::Visit(raw) => {
+                    let (go, raw) = (go.clone(), raw.clone());
+                    window.defer(cx, move |window, cx| go(Place::One, Some(raw), window, cx));
+                }
+                PanelEvent::Step(_) | PanelEvent::Follow(_) => {}
+            }),
             cx.observe(&roster, |this: &mut Self, roster, cx| {
                 // The roles on the account need their names as well.
                 if let Some(policy) = roster.read(cx).policy.get() {
@@ -58,7 +80,9 @@ impl Credentials {
             roster,
             catalog,
             parts,
-            facts: cx.new(FactList::new),
+            facts,
+            panel,
+            role: false,
             known: false,
             _subscriptions: subscriptions,
         }
@@ -71,6 +95,14 @@ impl Credentials {
             let label = "The keys of the account and who can act as it";
             self.facts.update(cx, |f, cx| f.show(told.groups, label, cx));
         }
+        cx.notify();
+    }
+
+    /// Back from the role to the keys.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.role = false;
+        self.panel.update(cx, |p, cx| p.restart(cx));
+        self.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
@@ -132,19 +164,29 @@ impl Credentials {
 
 impl Focusable for Credentials {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.facts.focus_handle(cx)
+        match self.role {
+            true => self.panel.focus_handle(cx),
+            false => self.facts.focus_handle(cx),
+        }
     }
 }
 
 impl Render for Credentials {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.render_body(window, cx);
+        let body = match self.role {
+            true => self.panel.clone().into_any_element(),
+            false => self.render_body(window, cx),
+        };
         v_flex()
             .id("credentials")
             .test_support()
             .role(Role::Region)
             .aria_label("Keys of the account")
             .size_full()
+            .on_action(cx.listener(|this, _: &Stop, window, cx| match this.role {
+                true => this.close(window, cx),
+                false => cx.propagate(),
+            }))
             .child(Toolbar::new("credentials-bar").left(self.parts.draw()))
             .child(div().flex_1().min_h_0().child(body))
     }

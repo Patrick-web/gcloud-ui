@@ -4,13 +4,19 @@
 use super::state::{Eye, icon, need, unsure};
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::{FactGroup, FactLine};
+use cloud_core::ErrorKind;
 use cloud_core::format::{date_time, day};
 use cloud_core::iam::access::{Grant, Look, alarming, title};
 use cloud_core::iam::reach::Who;
+use cloud_core::iam::role::{Maker, Standing};
 use cloud_core::iam::{Condition, Kind, Term, command};
 use gpui_kit::assets::IconName;
 
 pub const OPEN_ACCOUNT: &str = "Open the account";
+pub const SHOW_ROLE: &str = "Show this role";
+/// Said of a role that Google does not know.
+pub const GONE: &str =
+    "There is no role with this name now. It can have been deleted for good. What it allowed is not known.";
 
 /// What the panel is about.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,9 +26,12 @@ pub enum About {
     Role(String),
 }
 
+#[derive(Clone)]
 pub struct Told {
     pub title: String,
     pub icon: IconName,
+    /// The name of the role that this is about, which has permissions to look through.
+    pub role: Option<String>,
     /// The account whose page can be opened from here, as Google writes it.
     pub page: Option<String>,
     pub groups: Vec<FactGroup>,
@@ -37,7 +46,7 @@ pub fn tell(about: &About, grants: &[Grant], gap: Option<&str>, eye: Eye) -> Opt
         }
         About::Role(name) => {
             let gs: Vec<Grant> = grants.iter().filter(|g| &g.role == name).cloned().collect();
-            role(&gs, gap, eye)
+            (!gs.is_empty()).then(|| role(name, &gs, (gap, "Who has it here".into()), eye))
         }
     }
 }
@@ -73,6 +82,7 @@ fn account(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
     Some(Told {
         title: member.name.clone(),
         icon: icon(member.kind),
+        role: None,
         page: Who::new(member).map(|w| w.member.raw),
         groups,
     })
@@ -80,7 +90,10 @@ fn account(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
 
 /// One role of an account: what it is for, where it was given, and how to take it away.
 pub fn given(g: &Grant, eye: &Eye) -> FactGroup {
-    let mut lines = vec![line("Role", g.role.clone())];
+    let mut lines = vec![FactLine {
+        way: Some((SHOW_ROLE, g.role.clone())),
+        ..line("Role", g.role.clone())
+    }];
     lines.extend(purpose(&g.role, eye));
     lines.push(line("Given on", g.level.label()));
     lines.extend(g.condition.iter().flat_map(|c| condition(c, eye)));
@@ -177,6 +190,11 @@ fn purpose(name: &str, eye: &Eye) -> Option<FactLine> {
     match role {
         Ok(role) if role.description.is_empty() => None,
         Ok(role) => Some(line("What it is for", role.description.clone())),
+        Err(e) if e.kind == ErrorKind::NotFound => Some(FactLine {
+            note: Some(GONE.into()),
+            tone: Some(Tone::Warning),
+            ..line("What it is for", "Not found")
+        }),
         Err(e) => Some(FactLine {
             note: Some(need(e)),
             tone: Some(Tone::Warning),
@@ -214,10 +232,56 @@ fn condition(c: &Condition, eye: &Eye) -> Vec<FactLine> {
     all
 }
 
-fn role(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
-    let name = &gs.first()?.role;
-    let mut about = vec![line("Role", name.clone())];
+/// Who made the role, as far as its name and the levels that were read tell.
+fn maker(name: &str, gs: &[Grant]) -> Option<FactLine> {
+    let made = match Maker::read(name)? {
+        Maker::Google => "Google".into(),
+        Maker::Project(id) => format!("Somebody in the project {id}"),
+        Maker::Organization(id) => {
+            let level = gs.iter().map(|g| &g.level).find(|l| l.id == id);
+            level.map_or_else(
+                || format!("Somebody in the organisation {id}"),
+                |l| format!("Somebody in {}", l.phrase()),
+            )
+        }
+    };
+    Some(line("Made by", made))
+}
+
+/// What to know about a role that is not simply in use, and what that means.
+pub fn stands(standing: Standing) -> Option<(&'static str, Tone, &'static str)> {
+    match standing {
+        Standing::Works => None,
+        Standing::Early => Some(("Not final", Tone::Busy, "What it allows can still change.")),
+        Standing::Deprecated => Some((
+            "Deprecated",
+            Tone::Warning,
+            "It still works, but another role should be used in its place.",
+        )),
+        Standing::Off => Some((
+            "Switched off",
+            Tone::Warning,
+            "It gives nothing while it is off, and gives everything again when somebody switches it on.",
+        )),
+        Standing::Deleted => Some((
+            "Deleted",
+            Tone::Warning,
+            "It gives nothing now, although it still stands in the access list. For 7 days it can be restored, and then gives everything again.",
+        )),
+    }
+}
+
+/// Everything about one role. `gap` says what could not be read, `title` is above whoever has it.
+pub fn role(name: &str, gs: &[Grant], (gap, who_title): (Option<&str>, String), eye: Eye) -> Told {
+    let mut about = vec![line("Role", name)];
     about.extend(purpose(name, &eye));
+    about.extend(maker(name, gs));
+    let standing = eye.roles.get(name).and_then(|r| r.as_ref().ok()).map(|r| r.standing());
+    about.extend(standing.and_then(stands).map(|(state, tone, note)| FactLine {
+        note: Some(note.into()),
+        tone: Some(tone),
+        ..line("State", state)
+    }));
     about.extend(gap.map(|gap| FactLine {
         note: Some(gap.into()),
         tone: Some(Tone::Warning),
@@ -244,13 +308,22 @@ fn role(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Option<Told> {
             ..line(g.member.word(), g.member.name.clone())
         }
     });
-    Some(Told {
+    let mut who: Vec<FactLine> = who.collect();
+    if who.is_empty() && gap.is_none() {
+        who.push(FactLine {
+            note: Some("Somebody can still have it on another project, or on a single thing such as a bucket.".into()),
+            ..line("Accounts", "Nobody on this project or above it")
+        });
+    }
+    let mut groups = vec![("About the role".into(), about)];
+    if !who.is_empty() {
+        groups.push((who_title, who));
+    }
+    Told {
         title: title(name, eye.roles),
         icon: IconName::ShieldCheck,
+        role: Some(name.into()),
         page: None,
-        groups: vec![
-            ("About the role".into(), about),
-            ("Who has it here".into(), who.collect()),
-        ],
-    })
+        groups,
+    }
 }

@@ -118,8 +118,9 @@ impl One {
                     true => self.catalog.clone(),
                     false => cx.new(|cx| Catalog::new(home.clone(), cx)),
                 };
+                let go = self.go.clone();
                 let account = (home, self.who.address().to_string());
-                self.keys = Some(cx.new(|cx| Credentials::new(account, catalog, parts, cx)));
+                self.keys = Some(cx.new(|cx| Credentials::new(account, catalog, (go, parts), window, cx)));
             }
             Part::Changes if self.changes.is_none() => {
                 let (project, catalog, go) = (self.project.clone(), self.catalog.clone(), self.go.clone());

@@ -151,6 +151,7 @@ pub struct Field {
     tip: Option<SharedString>,
     tone: Tone,
     end: Option<AnyElement>,
+    way: Option<AnyElement>,
     /// For something with parts: whether they are shown.
     open: Option<bool>,
     depth: usize,
@@ -173,6 +174,7 @@ impl Field {
             tip: None,
             tone: Tone::Quiet,
             end: None,
+            way: None,
             open: None,
             depth: 0,
             chosen: false,
@@ -217,6 +219,12 @@ impl Field {
     /// A button for this field, at the far end. It shows under the pointer and on the chosen line.
     pub fn end(mut self, end: impl IntoElement) -> Self {
         self.end = Some(end.into_any_element());
+        self
+    }
+
+    /// A button that leads somewhere, after all else. It always shows, so that one knows of it.
+    pub fn way(mut self, way: impl IntoElement) -> Self {
+        self.way = Some(way.into_any_element());
         self
     }
 
@@ -318,12 +326,17 @@ impl Field {
                             .children(self.note.map(|n| div().text_small().text_color(quiet).child(n))),
                     ),
             )
-            .children(self.end.map(|end| {
-                div()
+            .child(
+                h_flex()
                     .flex_none()
-                    .when(quiet_end, |d| d.invisible().group_hover(group, |s| s.visible()))
-                    .child(end)
-            }))
+                    .gap(space::XS)
+                    .children(self.end.map(|end| {
+                        div()
+                            .when(quiet_end, |d| d.invisible().group_hover(group, |s| s.visible()))
+                            .child(end)
+                    }))
+                    .children(self.way),
+            )
     }
 }
 

@@ -9,7 +9,7 @@ use axum::response::Response;
 use filter::Filter;
 use serde_json::{Value, json};
 
-pub use seed::{COMPANY, FOLDER, INTRUDER, LEAKED_KEY, MANY, ORGANIZATION, UNREADABLE_FOLDER};
+pub use seed::{COMPANY, DEV, FOLDER, INTRUDER, LEAKED_KEY, MANY, ORGANIZATION, UNREADABLE_FOLDER};
 
 /// The permission that a call needs, for a refusal that names the right one.
 pub(crate) fn permission(call: &Call) -> Option<&'static str> {

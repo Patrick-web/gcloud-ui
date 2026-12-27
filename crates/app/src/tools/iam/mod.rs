@@ -14,6 +14,7 @@ mod frame;
 mod keys;
 mod one;
 mod panel;
+mod permissions;
 mod reach;
 mod roster;
 mod state;

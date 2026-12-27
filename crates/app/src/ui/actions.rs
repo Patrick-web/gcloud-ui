@@ -55,6 +55,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("up", CursorUp, facts),
         KeyBinding::new("down", CursorDown, facts),
+        KeyBinding::new("enter", OpenCursor, facts),
         KeyBinding::new("cmd-c", CopyCell, facts),
     ]);
     // A search field on top of the list hears them first.

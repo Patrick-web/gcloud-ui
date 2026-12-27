@@ -42,7 +42,7 @@ impl Accounts {
     pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut columns = heads(&["Account", "State", "Keys", "Oldest key", "Last used"]);
         columns[2].number = true;
-        let (desk, mut subscriptions) = Desk::new(&project, FIND, "Service accounts", columns, window, cx);
+        let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Service accounts", columns, window, cx);
         let roster = cx.new(|cx| Roster::new(project.clone(), cx));
         subscriptions.push(cx.observe(&roster, |this: &mut Self, roster, cx| {
             // The roles on the account need their names as well.
