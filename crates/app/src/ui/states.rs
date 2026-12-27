@@ -1,6 +1,7 @@
 //! What a region shows when it has no data to show: loading, empty, failed.
 
 use super::{Handler, on_click};
+use crate::clock;
 use crate::shell::actions::{InstallGcloudHelp, SignIn};
 use crate::ui::controls::Tone;
 use crate::ui::note::Note;
@@ -257,7 +258,7 @@ pub fn stale_bar(id: &'static str, error: &CloudError, loaded: OffsetDateTime, r
         } => format!(" (permission {p})"),
         _ => String::new(),
     };
-    let age = ago(loaded, OffsetDateTime::now_utc());
+    let age = ago(loaded, clock::now());
     let text = format!("{}{missing}. Showing what was loaded {age}.", error.title());
     let mut note = Note::new(id, Tone::Warning, text)
         .icon(icon(&error.kind))

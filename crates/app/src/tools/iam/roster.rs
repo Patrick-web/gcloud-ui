@@ -10,6 +10,7 @@ use cloud_core::iam::Policy;
 use cloud_core::iam::service::{Key, Keys, ServiceAccount, Uses};
 use gpui_kit::Context;
 use std::collections::BTreeMap;
+use time::OffsetDateTime;
 
 /// Something that was asked for: here, on its way, or not there and why.
 pub enum Held<'a, T: ?Sized> {
@@ -111,6 +112,19 @@ impl Roster {
     /// The accounts whose keys could not be read again, while those of others were.
     pub fn older_accounts(&self) -> &BTreeMap<String, Older> {
         &self.older
+    }
+
+    /// When the oldest was read of what is here.
+    pub fn read_at(&self) -> Option<OffsetDateTime> {
+        let parts = [
+            self.keys.read_at(),
+            self.key_uses.read_at(),
+            self.account_uses.read_at(),
+            self.policy.read_at(),
+        ];
+        let older = self.older.values().map(|o| o.at);
+        let accounts = self.accounts.read_at()?;
+        older.chain(parts.into_iter().flatten()).chain([accounts]).min()
     }
 
     pub fn load_keys_again(&mut self, cx: &mut Context<Self>) {

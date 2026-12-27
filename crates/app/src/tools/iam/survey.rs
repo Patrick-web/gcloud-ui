@@ -9,6 +9,7 @@ use cloud_core::iam::access::Reading;
 use cloud_core::iam::{Level, Policy};
 use cloud_core::{CloudError, Remote};
 use gpui_kit::{App, Context, Subscription};
+use time::OffsetDateTime;
 
 /// So many are read at the same time. More would use up the quota of everybody in the project.
 const AT_ONCE: usize = 6;
@@ -314,6 +315,19 @@ impl Survey {
             Some((level.clone(), below(level), why))
         });
         all.collect()
+    }
+
+    /// When the oldest was read of what is here.
+    pub fn read_at(&self) -> Option<OffsetDateTime> {
+        let projects = self
+            .projects
+            .iter()
+            .map(|p| (from_before(&p.part.load), p.part.load.read_at()));
+        let above = self.above.iter().map(|a| (a.earlier(), a.part.load.read_at()));
+        projects
+            .chain(above)
+            .filter_map(|(old, at)| old.map(|o| o.at).or(at))
+            .min()
     }
 
     /// The projects that are from an earlier time.

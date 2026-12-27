@@ -1,10 +1,11 @@
 //! The keys of one service account and who can act as it, read in the project that it belongs to.
 
+use super::accounts::LEFT_OUT;
 use super::actions::{Export, Stop};
 use super::catalog::Catalog;
 use super::dossier::credentials;
 use super::export::{self, Exports, Sheet};
-use super::frame::{Go, Place, missing, strip};
+use super::frame::{Go, Place, below, missing, strip};
 use super::one::Parts;
 use super::panel::{Panel, PanelEvent};
 use super::roster::{Held, Roster};
@@ -225,6 +226,7 @@ impl Focusable for Credentials {
 impl Render for Credentials {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_focus(window, cx);
+        let read = self.roster.read(cx).read_at();
         let body = match self.role {
             true => self.panel.clone().into_any_element(),
             false => self.render_body(window, cx),
@@ -247,5 +249,6 @@ impl Render for Credentials {
                     .right(export::button(self, cx)),
             )
             .child(div().flex_1().min_h_0().child(body))
+            .children(read.map(|at| below(("keys-left-out", LEFT_OUT), at, cx)))
     }
 }

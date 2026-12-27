@@ -77,9 +77,18 @@ fn line(cells: &[impl AsRef<str>]) -> String {
 
 /// A cell of a CSV that no spreadsheet runs as a formula, also when the text came from a stranger.
 pub fn cell(text: &str) -> String {
-    let risky = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
-    let text = if risky { format!("'{text}") } else { text.to_string() };
-    match text.contains([',', '"', '\n', '\r']) {
+    let mut safe = String::with_capacity(text.len());
+    // Where commas are decimal, a spreadsheet splits at semicolons, whatever the quotes say.
+    let mut starts = true;
+    for c in text.chars() {
+        if starts && matches!(c, '=' | '+' | '-' | '@') {
+            safe.push('\'');
+        }
+        starts = matches!(c, ';' | '\t' | '\n' | '\r') || (starts && c == ' ');
+        safe.push(c);
+    }
+    let text = safe;
+    match text.contains([',', ';', '\t', '"', '\n', '\r']) {
         true => format!("\"{}\"", text.replace('"', "\"\"")),
         false => text,
     }
@@ -96,6 +105,17 @@ mod tests {
         assert_eq!(cell("@sum"), "'@sum");
         assert_eq!(cell("a, b"), "\"a, b\"");
         assert_eq!(cell("plain"), "plain");
+    }
+
+    /// A spreadsheet can also start a new cell at these, as it does in countries with a decimal comma.
+    #[test]
+    fn a_formula_can_not_hide_behind_another_separator() {
+        assert_eq!(cell("x;=1+1"), "\"x;'=1+1\"");
+        assert_eq!(cell("x; @sum"), "\"x; '@sum\"");
+        assert_eq!(cell("x\t+1"), "\"x\t'+1\"");
+        assert_eq!(cell("x\n-1"), "\"x\n'-1\"");
+        assert_eq!(cell(" =1"), " '=1");
+        assert_eq!(cell("Mozilla/5.0 (X11; Linux) a=b"), "\"Mozilla/5.0 (X11; Linux) a=b\"");
     }
 
     fn grant(member: &str, title: &str, expression: &str) -> Grant {

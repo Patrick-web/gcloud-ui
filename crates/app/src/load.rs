@@ -1,5 +1,6 @@
 //! One value being loaded into a view: its state, its newest request and its age.
 
+use crate::clock;
 use crate::state::AppState;
 use cloud_core::{CloudError, Remote, Tickets};
 use gpui_kit::{Context, Task};
@@ -20,7 +21,7 @@ impl<T> Default for Load<T> {
             value: Remote::Idle,
             tickets: Tickets::default(),
             task: None,
-            at: OffsetDateTime::now_utc(),
+            at: clock::now(),
         }
     }
 }
@@ -28,6 +29,11 @@ impl<T> Default for Load<T> {
 impl<T> Load<T> {
     pub fn get(&self) -> Option<&T> {
         self.value.value()
+    }
+
+    /// When that was read which is here.
+    pub fn read_at(&self) -> Option<OffsetDateTime> {
+        self.get().map(|_| self.at)
     }
 
     /// Stops the request and keeps what was there.
@@ -77,7 +83,7 @@ pub fn start_with<V: 'static, T: Send + 'static, U: 'static>(
             let result = result.map(|v| keep(view, v, cx));
             let load = place(view);
             if result.is_ok() {
-                load.at = OffsetDateTime::now_utc();
+                load.at = clock::now();
             }
             load.value.finish(result);
             AppState::report(cx, &health);

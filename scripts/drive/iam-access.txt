@@ -53,8 +53,8 @@ key escape
 wait 400
 !fault 480011223344:getIamPolicy forbidden
 key cmd-r
-!until 20 id:above-missing
-!photo iam/access-missing
+!until 20 id:above-older
+!photo iam/access-older
 !faults clear
 !fault v3/projects/ unavailable
 key cmd-r
@@ -68,4 +68,12 @@ key cmd-r
 click id:look-acting
 wait 400
 !photo iam/access-unsure
+!faults clear
+# A level that could not be read since the app was opened.
+!fault 480011223344:getIamPolicy forbidden
+!restart
+!until 20 id:above-missing
+click id:look-acting
+wait 400
+!photo iam/access-missing
 !faults clear

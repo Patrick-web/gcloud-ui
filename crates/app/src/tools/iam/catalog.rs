@@ -11,6 +11,7 @@ use cloud_core::iam::member::Homes;
 use cloud_core::iam::{Level, Policy};
 use gpui_kit::{App, Context, Subscription};
 use std::collections::BTreeSet;
+use time::OffsetDateTime;
 
 const STILL: &str = "The folders and the organisation above are still being read.";
 
@@ -207,6 +208,13 @@ impl Catalog {
     }
 
     /// Which levels above are from an earlier time.
+    /// When the oldest was read of what is here.
+    pub fn read_at(&self) -> Option<OffsetDateTime> {
+        let older = self.older.iter().map(|(_, o)| o.at);
+        let own = self.own.read_at()?;
+        older.chain(self.above.read_at()).chain([own]).min()
+    }
+
     pub fn older_levels(&self) -> Option<String> {
         older::say(&self.levels())
     }

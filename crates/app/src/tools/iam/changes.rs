@@ -3,9 +3,7 @@
 use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
 use super::export::{self, Sheet};
-use super::frame::{
-    Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally,
-};
+use super::frame::{Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally};
 use super::one::Parts;
 use super::sheets;
 use super::state::{Memory, Narrow};
@@ -23,6 +21,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
+use time::OffsetDateTime;
 
 const FIND: &str = "Find an account, an address or a role";
 
@@ -216,10 +215,6 @@ impl Changes {
             .children(reading)
             .child(div().flex_1().min_h_0().child(body))
             .children(more)
-            .child(match self.parts {
-                Some(_) => left_out("changes-left-out", LEFT_OUT_ONE, cx),
-                None => left_out("changes-left-out", LEFT_OUT, cx),
-            })
             .into_any_element()
     }
 
@@ -379,6 +374,17 @@ impl Page for Changes {
         if let Some(change) = row.and_then(|row| self.change_of(&row, cx)) {
             ui::copy(change.who, cx);
         }
+    }
+
+    fn left_out(&self) -> (&'static str, &'static str) {
+        match self.parts {
+            Some(_) => ("changes-left-out", LEFT_OUT_ONE),
+            None => ("changes-left-out", LEFT_OUT),
+        }
+    }
+
+    fn read_at(&self, cx: &App) -> Option<OffsetDateTime> {
+        self.timeline.read(cx).read_at()
     }
 
     fn widen(&mut self, cx: &mut Context<Self>) -> bool {

@@ -1,5 +1,6 @@
 //! The desktop app. `shell` is the window around the tools; each tool is a module in `tools`.
 
+pub mod clock;
 pub mod config;
 pub mod icon;
 pub mod load;

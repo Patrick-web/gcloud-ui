@@ -43,7 +43,7 @@ key escape
 click label:"All"
 !fault 480011223344:getIamPolicy forbidden
 !fault projects/northwind-prod-4481/roles forbidden
-key cmd-r
+!restart
 !until 20 id:above-missing
 !gone 20 id:refreshing
 click id:search-access

@@ -419,8 +419,8 @@ tests = ["the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_
 
 [[mutant]]
 file = "crates/app/src/tools/iam/changes.rs"
-find = '''left_out("changes-left-out", LEFT_OUT_ONE, cx)'''
-replace = '''left_out("changes-left-out", LEFT_OUT, cx)'''
+find = '''Some(_) => ("changes-left-out", LEFT_OUT_ONE)'''
+replace = '''Some(_) => ("changes-left-out", LEFT_OUT)'''
 tests = ["the_page_of_an_account_has_what_it_changed_and_what_was_changed_about_it"]
 
 [[mutant]]
@@ -789,3 +789,46 @@ file = "crates/app/src/tools/iam/credentials.rs"
 find = '''.right(export::button(self, cx))'''
 replace = ''''''
 tests = ["each_part_of_the_page"]
+
+[[mutant]]
+file = "crates/app/src/clock.rs"
+find = '''if this.update(cx, |_, cx| cx.notify()).is_err() {'''
+replace = '''if this.update(cx, |_, _| ()).is_err() {'''
+tests = ["a_view_is_drawn_again_while_nobody_touches_it"]
+
+[[mutant]]
+file = "crates/app/src/load.rs"
+find = '''load.at = clock::now();'''
+replace = ''''''
+tests = ["every_page_says_when_it_was_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''self.begun().then(|| self.shown().began)'''
+replace = '''self.begun().then(clock::now)'''
+tests = ["every_page_says_when_it_was_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/catalog.rs"
+find = '''older.chain(self.above.read_at()).chain([own]).min()'''
+replace = '''older.chain([own]).min()'''
+tests = ["a_page_is_as_old_as_its_oldest_part"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''old.map(|o| o.at).or(at)'''
+replace = '''old.map(|o| o.at).or(at).map(|_| crate::clock::now())'''
+tests = ["each_part_of_the_page_of_an_account_says_when_it_was_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/credentials.rs"
+find = '''.children(read.map('''
+replace = '''
+.children(read.filter(|_| false).map('''
+tests = ["each_part_of_the_page_of_an_account_says_when_it_was_read"]
+
+[[mutant]]
+file = "crates/core/src/iam/file.rs"
+find = '''starts = matches!(c, ';' |'''
+replace = '''starts = matches!('x', ';' |'''
+tests = ["a_formula_can_not_hide_behind_another_separator"]

@@ -5,7 +5,7 @@ use super::actions::*;
 use super::catalog::Catalog;
 use super::export::{self, Sheet};
 use super::frame::{
-    Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally, visit,
+    Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally, visit,
 };
 use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
 use crate::shell::actions::OpenSettings;
@@ -25,6 +25,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
+use time::OffsetDateTime;
 
 const FIND: &str = "Find an account, a role or a level";
 
@@ -245,7 +246,6 @@ impl Access {
             .children(own)
             .children(typed)
             .child(div().flex_1().min_h_0().child(body))
-            .child(left_out("left-out", LEFT_OUT, cx))
             .into_any_element()
     }
 
@@ -415,6 +415,14 @@ impl Page for Access {
         if let Some(row) = self.desk.selected(cx) {
             self.copy(&row, self.group != Group::Role, cx);
         }
+    }
+
+    fn left_out(&self) -> (&'static str, &'static str) {
+        ("left-out", LEFT_OUT)
+    }
+
+    fn read_at(&self, cx: &App) -> Option<OffsetDateTime> {
+        self.catalog.read(cx).read_at()
     }
 
     fn widen(&mut self, cx: &mut Context<Self>) -> bool {

@@ -26,6 +26,7 @@ mod survey;
 mod timeline;
 
 use super::{PathPart, Tool, ToolInfo};
+use crate::clock;
 use crate::load::Load;
 use crate::state::PaletteEntry;
 use access::Access;
@@ -39,7 +40,7 @@ use cloud_core::iam::service::ServiceAccount;
 use frame::{Go, Place};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window};
+use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
 use one::{One, Part};
 use state::Memory;
 use std::rc::Rc;
@@ -78,6 +79,8 @@ struct Pages {
     one: Option<(Entity<One>, Place)>,
     /// What was read in the other projects serves the page of every account.
     survey: Option<Entity<Survey>>,
+    /// Every page says how long ago it was read, and that goes on while nobody touches the app.
+    _aging: Task<()>,
 }
 
 impl Pages {
@@ -100,6 +103,7 @@ impl Pages {
             changes: None,
             one: None,
             survey: None,
+            _aging: clock::keep_counting(cx),
         };
         pages.come_back(kept, window, cx);
         pages

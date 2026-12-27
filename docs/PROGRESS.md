@@ -16,7 +16,7 @@
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. Fixed: 1 and 3 to 12. Left: 2 (the age of what is shown).
+- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Next: review round 2 by a fresh agent, into `docs/reviews/iam-2.md`.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -182,6 +182,8 @@
 118. The number of a service account finds it only when it is written whole. Every number begins alike, so a part of it found everything.
 119. While your own domains are not set, the filter "Outside your domains" says which domain counts as yours, and opens Settings.
 120. Every page of IAM exports what is on screen, in that order. Service accounts have one line for each key, and an account without keys has a line that says so. A key that could not be read says "Not known" and why. A file that misses something says it in its name, in its last line and on screen.
+121. Every page of IAM says at the bottom right when it was read ("Read 3 minutes ago"), with the age of its oldest part. It does not read again by itself when you come back: a search of the changes and the reading of all projects cost much of the quota that everybody shares. Cmd+R reads again.
+122. In a file, an apostrophe also stands before a formula sign that follows a semicolon, a tab or a line break. In countries with a decimal comma a spreadsheet starts a new cell there.
 
 ## Open problems
 
@@ -194,3 +196,4 @@ None of them loses data:
 5. Two breaks in `scripts/mutants/spanner.toml` are no longer noticed by their tests, so the tests need another look: `None => this.focus_tool(window, cx)` in `shell/view.rs` (probably because a second way brings the shortcuts back now), and the smaller heights of a low window in `query_doc.rs`. A third one, `to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();` (there and in `frame.toml`), names a line that is no longer in the code and has to be pointed at the new one. The drop, cancel, close and quit questions have tests but no photos yet.
 6. On a very busy Mac (load above 20, seen on 27 December) `a_change_does_not_run_by_itself_after_signing_in` can fail, because the stand-in for gcloud needs more than 10 seconds to start, and so can the two tests with a hundred thousand rows. Alone they passed every time (6 of 6 and 3 of 3). The last full run of all tests had only the two speed tests failing. No limit was raised.
 7. Solved on 28 December: `the_palette_offers_sign_in_when_the_session_expired` failed now and then. Signing in did stand first in the palette; the test also counted the lines of the page behind it. It now looks inside the palette only.
+8. The export of query results in Spanner does not yet put an apostrophe before a formula sign that follows a semicolon, a tab or a line break inside a cell, as IAM does now (decision 122). See `cell` in `crates/core/src/iam/file.rs` and `crates/core/src/spanner/export.rs`.

@@ -25,7 +25,7 @@ key escape
 key escape
 !fault getIamPolicy unavailable
 key cmd-r
-!until 30 id:above-missing
+!until 30 id:access-stale
 key cmd-k
 wait 1500
 !photo iam/return-stale-search

@@ -88,6 +88,7 @@ These are facts to check. The app never says "safe", and never says that somethi
 8. **A change that Google does not describe** says "The entry does not say what changed", and opens the whole entry.
 9. **An attempt that failed is shown as failed.** It is part of the story.
 10. **The name of the program that made a change is what it said of itself.** The panel says so.
+11. **Every page says when it was read,** at the bottom right: "Read 3 minutes ago". A page is as old as its oldest part. It counts on by itself, but only Cmd+R reads again.
 
 ## Commands to copy
 

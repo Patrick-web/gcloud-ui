@@ -142,7 +142,7 @@ pub struct Clock {
 impl Clock {
     pub fn here() -> Self {
         Self {
-            now: OffsetDateTime::now_utc(),
+            now: crate::clock::now(),
             zone: crate::ui::local_offset(),
         }
     }

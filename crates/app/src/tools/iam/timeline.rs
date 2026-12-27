@@ -3,6 +3,7 @@
 use super::catalog::Catalog;
 use super::older::{self, Older};
 use super::state::need;
+use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use cloud_core::format::{at_time, plural};
@@ -60,7 +61,7 @@ impl Timeline {
     pub fn new(project: String, ask: Ask, catalog: Entity<Catalog>, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             search: Search {
-                began: OffsetDateTime::now_utc(),
+                began: clock::now(),
                 logs: vec![],
             },
             project,
@@ -87,7 +88,7 @@ impl Timeline {
     /// Searches from the beginning.
     fn begin(&mut self, cx: &mut Context<Self>) {
         self.search = Search {
-            began: OffsetDateTime::now_utc(),
+            began: clock::now(),
             logs: vec![],
         };
         (self.goal, self.stopped, self.stale) = (ENOUGH, false, None);
@@ -289,6 +290,11 @@ impl Timeline {
 
     fn shown(&self) -> &Search {
         self.old.as_ref().unwrap_or(&self.search)
+    }
+
+    /// When the search began that is shown. Later changes are not in it.
+    pub fn read_at(&self) -> Option<OffsetDateTime> {
+        self.begun().then(|| self.shown().began)
     }
 
     /// Something is certain.

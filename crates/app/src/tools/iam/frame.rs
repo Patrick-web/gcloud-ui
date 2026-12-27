@@ -6,6 +6,7 @@ use super::catalog::Catalog;
 use super::export::{self, Exports, Sheet};
 use super::panel::{Panel, PanelEvent};
 use super::state::{Memory, OPEN, ROLE};
+use crate::clock;
 use crate::load::Load;
 use crate::ui;
 use crate::ui::controls::{Tone, views};
@@ -14,6 +15,7 @@ use crate::ui::note::Note;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::toolbar::Toolbar;
+use cloud_core::format::ago;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -25,6 +27,7 @@ use gpui_kit::{
 };
 use serde::{Deserialize, Serialize};
 use std::rc::Rc;
+use time::OffsetDateTime;
 
 /// The panel when it was never dragged, and the window that has room for it and the list. In the size
 /// of the text.
@@ -178,6 +181,11 @@ pub trait Page: Render + Focusable {
     }
     /// What is on screen, for a file.
     fn sheet(&self, cx: &App) -> Sheet;
+
+    /// What this list never has, however much was read.
+    fn left_out(&self) -> (&'static str, &'static str);
+    /// When the oldest was read of what is on screen. `None` when nothing was.
+    fn read_at(&self, cx: &App) -> Option<OffsetDateTime>;
 
     /// Lets go of the filter. False when there was none.
     fn widen(&mut self, cx: &mut Context<Self>) -> bool;
@@ -343,6 +351,7 @@ pub fn frame<P: Page>(
     cx: &mut Context<P>,
 ) -> impl IntoElement + use<P> {
     let list = panes(page, window, cx);
+    let below = page.read_at(cx).map(|at| below(page.left_out(), at, cx));
     v_flex()
         .id(id)
         .key_context("Iam")
@@ -367,23 +376,42 @@ pub fn frame<P: Page>(
         .on_action(cx.listener(|page, _: &Stop, window, cx| stop(page, window, cx)))
         .child(bar)
         .child(div().flex_1().min_h_0().child(list))
+        .children(below)
 }
 
-/// Said below a list, always: one that looks whole but is not would mislead.
-pub fn left_out(id: &'static str, text: &'static str, cx: &App) -> impl IntoElement + use<> {
-    div()
-        .id(id)
-        .test_support()
-        .role(Role::Note)
-        .aria_label(text)
+/// Said below a list, always: what is not in it, and how old it is. One that looks whole or new but
+/// is not would mislead.
+pub fn below((id, text): (&'static str, &'static str), read: OffsetDateTime, cx: &App) -> impl IntoElement + use<> {
+    let age = format!("Read {}", ago(read, clock::now()));
+    h_flex()
         .flex_none()
+        .items_start()
+        .gap(space::LG)
         .px(space::MD)
         .py(space::SM)
         .border_t_1()
         .border_color(cx.theme().border)
         .text_body()
         .text_color(cx.theme().muted_foreground)
-        .child(text)
+        .child(
+            div()
+                .id(id)
+                .test_support()
+                .role(Role::Note)
+                .aria_label(text)
+                .flex_1()
+                .min_w_0()
+                .child(text),
+        )
+        .child(
+            div()
+                .id("read-at")
+                .test_support()
+                .role(Role::Status)
+                .aria_label(age.clone())
+                .flex_none()
+                .child(age),
+        )
 }
 
 /// The title of a list with nothing in it. What was not read could match, or be all there is.

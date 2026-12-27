@@ -3,9 +3,7 @@
 use super::catalog::Catalog;
 use super::dossier::dossier;
 use super::export::{self, Sheet};
-use super::frame::{
-    Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally,
-};
+use super::frame::{Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally};
 use super::roster::Roster;
 use super::state::{Clock, Memory, Narrow};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
@@ -27,7 +25,7 @@ use time::OffsetDateTime;
 const FIND: &str = "Find an account or the number of a key";
 
 /// Said below the list, always.
-const LEFT_OUT: &str = "Not in this list: the keys that Google keeps for itself. “No recorded use” is no proof that nobody used it: Google does not record everything, and the newest use can be missing.";
+pub const LEFT_OUT: &str = "Not in this list: the keys that Google keeps for itself. “No recorded use” is no proof that nobody used it: Google does not record everything, and the newest use can be missing.";
 
 pub struct Accounts {
     project: String,
@@ -234,7 +232,6 @@ impl Accounts {
             .child(self.render_looks(cx))
             .children(open)
             .child(div().flex_1().min_h_0().child(body))
-            .child(left_out("accounts-left-out", LEFT_OUT, cx))
             .into_any_element()
     }
 
@@ -340,6 +337,14 @@ impl Page for Accounts {
         if let Some(row) = self.desk.selected(cx) {
             ui::copy(row, cx);
         }
+    }
+
+    fn left_out(&self) -> (&'static str, &'static str) {
+        ("accounts-left-out", LEFT_OUT)
+    }
+
+    fn read_at(&self, cx: &App) -> Option<OffsetDateTime> {
+        self.roster.read(cx).read_at()
     }
 
     fn widen(&mut self, cx: &mut Context<Self>) -> bool {

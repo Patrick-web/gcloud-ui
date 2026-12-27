@@ -3302,3 +3302,78 @@ fn a_file_of_changes_that_go_on_says_how_far_back_it_goes(cx: &mut TestAppContex
     let last = lines.last().unwrap();
     assert!(last.contains("Not complete: Searched back to 20"), "{last}");
 }
+
+/// The app stays open for so long, with nobody at it.
+fn minutes_pass(ui: &mut Ui, minutes: i64) {
+    gcloud_ui::clock::pass(time::Duration::minutes(minutes));
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(60));
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn every_page_says_when_it_was_read(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    assert_eq!(says(&mut ui, "read-at"), "Read just now");
+    minutes_pass(&mut ui, 3);
+    assert_eq!(says(&mut ui, "read-at"), "Read 3 minutes ago");
+    // A page that is opened later is newer. Back on the first one, that is as old as it is.
+    ui.click_role(Role::Tab, "Service accounts");
+    read(&mut ui);
+    assert_eq!(says(&mut ui, "read-at"), "Read just now");
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    assert_eq!(says(&mut ui, "read-at"), "Read just now");
+    minutes_pass(&mut ui, 2);
+    assert_eq!(says(&mut ui, "read-at"), "Read 2 minutes ago");
+    ui.click_role(Role::Tab, "Service accounts");
+    ui.settle();
+    assert_eq!(says(&mut ui, "read-at"), "Read 2 minutes ago");
+    ui.click_role(Role::Tab, "Access");
+    ui.settle();
+    assert_eq!(says(&mut ui, "read-at"), "Read 5 minutes ago");
+    // Read again, it is new.
+    ui.press("cmd-r");
+    ui.until("the new answer", |w, _| {
+        let at = w.try_find("read-at").and_then(|e| e.label().map(str::to_string));
+        at.as_deref() == Some("Read just now")
+    });
+}
+
+#[gpui_kit::test]
+fn each_part_of_the_page_of_an_account_says_when_it_was_read(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    assert_eq!(says(&mut ui, "read-at"), "Read just now");
+    minutes_pass(&mut ui, 4);
+    assert_eq!(says(&mut ui, "read-at"), "Read 4 minutes ago");
+    part(&mut ui, "Keys");
+    ui.until("the keys", |w, _| {
+        w.try_find("credentials-reading").is_none() && w.try_find("read-at").is_some()
+    });
+    assert_eq!(says(&mut ui, "read-at"), "Read just now");
+    part(&mut ui, "Changes");
+    searched(&mut ui);
+    assert_eq!(says(&mut ui, "read-at"), "Read just now");
+    minutes_pass(&mut ui, 6);
+    assert_eq!(says(&mut ui, "read-at"), "Read 6 minutes ago");
+    part(&mut ui, "Keys");
+    assert_eq!(says(&mut ui, "read-at"), "Read 6 minutes ago");
+    part(&mut ui, "Roles");
+    assert_eq!(says(&mut ui, "read-at"), "Read 10 minutes ago");
+}
+
+/// The oldest part counts: a page is not newer than what was read first.
+#[gpui_kit::test]
+fn a_page_is_as_old_as_its_oldest_part(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    minutes_pass(&mut ui, 7);
+    // The project answers anew, and what is above it does not.
+    ui.fake.fault(Fault::new(ABOVE, FaultKind::Unavailable));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| {
+        w.try_find("refreshing").is_none()
+            && (w.try_find("above-stale").is_some() || w.try_find("above-older").is_some())
+    });
+    assert_eq!(says(&mut ui, "read-at"), "Read 7 minutes ago");
+}

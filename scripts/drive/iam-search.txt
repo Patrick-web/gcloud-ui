@@ -32,7 +32,7 @@ key escape
 wait 400
 !fault 480011223344:getIamPolicy forbidden
 !fault serviceAccounts? forbidden
-key cmd-r
+!restart
 !until 20 id:above-missing
 key cmd-k
 wait 1500

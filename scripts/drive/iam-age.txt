@@ -1,0 +1,23 @@
+# How old the list is, also after a while and back from another page.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+click label:"Service accounts"
+!until 20 id:accounts-count
+!gone 20 id:accounts-reading
+wait 60000
+wait 60000
+wait 8000
+click label:"Access"
+wait 500
+!photo iam/age
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+!photo iam/age-panel
