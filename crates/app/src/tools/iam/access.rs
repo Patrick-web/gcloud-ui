@@ -94,6 +94,13 @@ impl Access {
         grants.iter().find(|g| key(g, self.group) == row)
     }
 
+    /// Shows an account or a role beside the list, also when the list does not have it on screen.
+    pub fn show(&mut self, about: About, cx: &mut Context<Self>) {
+        self.about = Some(about);
+        self.fill(cx);
+        cx.notify();
+    }
+
     /// Writes into the panel what is known now.
     fn fill(&mut self, cx: &mut Context<Self>) {
         let Some(about) = &self.about else { return };
@@ -390,10 +397,8 @@ impl Page for Access {
             Group::Role => About::Role(g.role.clone()),
             _ => About::Account(g.member.raw.clone()),
         });
-        if about.is_some() {
-            self.about = about;
-            self.fill(cx);
-            cx.notify();
+        if let Some(about) = about {
+            self.show(about, cx);
         }
     }
 

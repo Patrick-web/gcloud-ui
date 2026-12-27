@@ -1035,8 +1035,16 @@ fn the_palette_offers_sign_in_when_the_session_expired(cx: &mut TestAppContext) 
     ui.press("cmd-k");
     // The tool can hear of it a moment before the check of the login does.
     ui.until("signing in to be offered first", |w, _| {
+        // The page behind has lines as well, so only those as wide as the palette count.
+        let Some(palette) = w.try_find("palette-gap-0").map(|e| e.bounds()) else {
+            return false;
+        };
         let all = w.find_all_by_role(Role::ListBoxOption);
-        all.iter().find(|e| e.visible()).and_then(|e| e.label()) == Some("Sign in with your browser")
+        let inside = |e: &&gpui_kit::test::ElementSnapshot| {
+            let b = e.bounds();
+            e.visible() && b.left() >= palette.left() && b.right() <= palette.right()
+        };
+        all.iter().find(inside).and_then(|e| e.label()) == Some("Sign in with your browser")
     });
 }
 

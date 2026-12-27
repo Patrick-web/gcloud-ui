@@ -1,0 +1,39 @@
+# Cmd+K: accounts, service accounts and roles, and what may be missing.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+key cmd-k
+!gone 20 id:palette-gap-0
+wait 800
+!photo iam/search-first
+type importer
+wait 500
+!photo iam/search-account
+key cmd-a
+type deploy
+wait 500
+!photo iam/search-deploy
+key cmd-a
+type ghost@nowhere.example
+wait 500
+!photo iam/search-address
+key cmd-a
+type find an account
+key enter
+wait 500
+!photo iam/search-accounts
+key escape
+key escape
+key escape
+key escape
+wait 400
+!fault 480011223344:getIamPolicy forbidden
+!fault serviceAccounts? forbidden
+key cmd-r
+!until 20 id:above-missing
+key cmd-k
+wait 1500
+!photo iam/search-missing

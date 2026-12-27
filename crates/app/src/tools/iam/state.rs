@@ -252,11 +252,15 @@ impl Eye<'_> {
     }
 
     fn kind(&self, g: &Grant) -> Item {
+        Item::text(self.kind_of(g))
+    }
+
+    pub fn kind_of(&self, g: &Grant) -> String {
         let word = g.member.word();
-        Item::text(match self.known.finds(Look::Outside, g) {
+        match self.known.finds(Look::Outside, g) {
             Some(true) => format!("{word}, outside your domains"),
             _ => word.to_string(),
-        })
+        }
     }
 }
 

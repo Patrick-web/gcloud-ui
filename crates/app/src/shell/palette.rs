@@ -25,8 +25,12 @@ use std::collections::HashMap;
 /// More rows than this are slower to read than another letter is to type.
 const LIMIT: usize = 60;
 
-/// The rows of each tool before anything is typed.
+/// The rows of the tool on screen before anything is typed.
 const AT_FIRST: usize = 12;
+
+/// The rows of each other tool, so that the projects after them keep their place however many
+/// tools there are.
+const OF_OTHERS: usize = 4;
 
 /// A page with the lines of one kind.
 struct Page {
@@ -153,7 +157,7 @@ impl Palette {
         if let Some(page) = &self.page {
             return self.on_page(page.of, cx);
         }
-        if let Some((group, entry)) = self.shell.read(cx).palette_address(&self.shell, &self.query) {
+        if let Some((group, entry)) = self.shell.read(cx).palette_address(&self.shell, &self.query, cx) {
             return vec![(group, vec![entry])];
         }
         let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
@@ -165,11 +169,13 @@ impl Palette {
         entries[urgent..].sort_by_key(|(group, _)| *group != GO_TO);
         if self.query.trim().is_empty() {
             // Hundreds of tables would hide everything after them.
+            let current = TOOLS[self.shell.read(cx).state.tool].name;
             let mut seen = HashMap::new();
             entries.retain(|(group, _)| {
                 let n = seen.entry(*group).or_insert(0);
                 *n += 1;
-                *n <= AT_FIRST || !TOOLS.iter().any(|t| t.name == *group)
+                let most = if *group == current { AT_FIRST } else { OF_OTHERS };
+                *n <= most || !TOOLS.iter().any(|t| t.name == *group)
             });
         }
         let best = fuzzy::rank(&entries, &self.query, LIMIT, |(group, e)| match *group {
@@ -263,7 +269,7 @@ impl Render for Palette {
         };
         let (words, name) = match page {
             Some(p) => (p.find, p.find),
-            None => ("Find a table, bucket, project or action", "Find anything"),
+            None => ("Find a table, bucket, account, project or action", "Find anything"),
         };
         let nothing_typed = self.query.trim().is_empty();
         let mut command = self

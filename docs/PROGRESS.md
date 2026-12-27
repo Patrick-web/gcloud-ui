@@ -9,13 +9,13 @@
 3. Done: the page Service accounts (`accounts.rs`, `keys.rs`, `roster.rs`, `dossier.rs`), with keys, last use, who can act as an account, and commands to copy (I037 to I053). What every page shares moved to `frame.rs`.
 4. Done: the page Changes (I054 to I067). `timeline.rs` searches the log of the project, its folders and the organisation, each on its own, and only shows what is certain; `entry.rs` puts a change in words; `changes.rs` is the page. The stand-in reads the filter of a log request for real (`fakecloud/src/iam/filter.rs`).
 5. Done: the page of one account (I068 to I075). `survey.rs` reads the roles of every project, six at a time, and each folder and organisation once; `found.rs` finds the account in them; `reach.rs`, `credentials.rs` and `changes.rs` are the parts Roles, Keys and Changes; `one.rs` holds them together.
-6. Being built. Done: a role in the panel, with what it is for, who has it here and every permission (I076 to I078; `permissions.rs`, `about.rs`, `core/src/iam/role.rs`). Next: palette, shortcuts, memory, speed and finish (I079 to I086). Then 7 (review by a fresh agent).
+6. Being built. Done: a role in the panel, with what it is for, who has it here and every permission (I076 to I078; `permissions.rs`, `about.rs`, `core/src/iam/role.rs`), and Cmd+K, which finds accounts, service accounts and roles and says what it could not read (I079; `offers.rs`). Next: shortcuts, memory, speed and finish (I080 to I086). Then 7 (review by a fresh agent).
 
 **IAM, where it goes on (27 December):**
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Next: the rest of part 6,** palette, shortcuts, memory, speed and finish (I079 to I086), see above.
+- **Next: the rest of part 6,** shortcuts, memory, speed and finish (I080 to I086), see above.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -54,7 +54,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | parts 1 to 5 of 7 done, and roles of part 6; palette, shortcuts and finish are open |
+| iam | parts 1 to 5 of 7 done, and roles and Cmd+K of part 6; shortcuts, memory and finish are open |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -169,6 +169,8 @@
 106. "Who has it" in the panel of a role is about one project and what stands above it, and the title names the project when it isn't plain. When a level could not be read, it says "Not known" and never "Nobody".
 107. A role for which Google names no permissions says "No permissions are named", and that this is no proof that it allows nothing.
 108. A fact that leads somewhere always shows its arrow; only the copy button waits for the pointer. A list with one column fills the panel.
+109. Before anything is typed, Cmd+K shows up to 12 lines of the tool on screen and 4 of each other tool. With three tools the projects had fallen off the end of the list.
+110. In Cmd+K an account opens its page. What stands for many (the public, a whole domain) has no page, so it opens beside the list of who has access. "No role of its own" is only said when every level could be read.
 
 ## Open problems
 
@@ -180,4 +182,4 @@ None of them loses data:
 4. For a quarter of a second after a dialog closes, the toolkit still catches clicks in the whole window. This was so before the new messages, too.
 5. Two breaks in `scripts/mutants/spanner.toml` are no longer noticed by their tests, so the tests need another look: `None => this.focus_tool(window, cx)` in `shell/view.rs` (probably because a second way brings the shortcuts back now), and the smaller heights of a low window in `query_doc.rs`. A third one, `to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();` (there and in `frame.toml`), names a line that is no longer in the code and has to be pointed at the new one. The drop, cancel, close and quit questions have tests but no photos yet.
 6. On a very busy Mac (load above 20, seen on 27 December) `a_change_does_not_run_by_itself_after_signing_in` can fail, because the stand-in for gcloud needs more than 10 seconds to start, and so can the two tests with a hundred thousand rows. Alone they passed every time (6 of 6 and 3 of 3). The last full run of all tests had only the two speed tests failing. No limit was raised.
-7. `the_palette_offers_sign_in_when_the_session_expired` failed once in a full run (27 December) and then passed. The databases still stood first, where signing in should come first. In the report, lines of the old order and of the new one have the same height. The cause is not found: it can be a frame that the test tool still remembered, or a palette that keeps its old order. Look at `ui/search_list.rs` first if it comes back.
+7. Solved on 28 December: `the_palette_offers_sign_in_when_the_session_expired` failed now and then. Signing in did stand first in the palette; the test also counted the lines of the page behind it. It now looks inside the palette only.

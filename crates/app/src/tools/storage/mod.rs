@@ -116,7 +116,7 @@ impl Tool for Storage {
         self.0.read(cx).palette(&self.0, cx)
     }
 
-    fn read_address(&self, text: &str) -> Option<PaletteEntry> {
+    fn read_address(&self, text: &str, _: &App) -> Option<PaletteEntry> {
         StorageView::read_address(&self.0, text)
     }
 

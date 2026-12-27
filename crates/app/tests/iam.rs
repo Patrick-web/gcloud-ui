@@ -2359,3 +2359,163 @@ fn a_role_opens_from_a_menu_a_change_and_the_keys_of_an_account(cx: &mut TestApp
     assert!(ui.find("iam-panel").is_none(), "the keys again");
     assert!(has(&panel(&mut ui), "Group: release-team@northwind.example"));
 }
+
+/// The lines of the palette for these words.
+fn offered(ui: &mut Ui, words: &str) -> Vec<String> {
+    if ui.find("palette-input").is_none() {
+        ui.press("cmd-k");
+    }
+    ui.press("cmd-a");
+    ui.input(words);
+    ui.settle();
+    ui.labels_of(Role::ListBoxOption)
+}
+
+/// Opens the palette and waits until nothing is missing in it.
+fn palette(ui: &mut Ui) {
+    ui.press("cmd-k");
+    ui.until("everything", |w, _| w.try_find("palette-gap-0").is_none());
+}
+
+#[gpui_kit::test]
+fn cmd_k_finds_accounts_service_accounts_and_roles(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    palette(&mut ui);
+    let first = |ui: &mut Ui, words: &str| offered(ui, words).first().cloned().unwrap_or_default();
+    assert_eq!(
+        first(&mut ui, "quiet.fox"),
+        format!("{INTRUDER} Person, outside your domains")
+    );
+    // One that no role names is in no list of who has access.
+    let old = first(&mut ui, "old-importer");
+    assert!(
+        old.starts_with(&format!("old-importer@{PROD}.iam.gserviceaccount.com Service account")),
+        "{old}"
+    );
+    // Before the name, which can be cut.
+    assert!(old.contains("Service account, no role of its own, "), "{old}");
+    // An account opens its page.
+    offered(&mut ui, "quiet.fox");
+    ui.press("enter");
+    ui.until("its page", |w, _| w.try_find("reach-count").is_some());
+    assert_eq!(says(&mut ui, "account-title"), INTRUDER);
+    // A role opens beside the list, from any page.
+    palette(&mut ui);
+    let role = first(&mut ui, "deploy helper");
+    assert_eq!(role, format!("Deploy helper Role, projects/{PROD}/roles/deployHelper"));
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("role-bar").is_some());
+    assert_eq!(says(&mut ui, "panel-title"), "Deploy helper");
+    ui.press("escape");
+    assert!(ui.find("iam-panel").is_none());
+    // The public has no page: it opens beside the list.
+    palette(&mut ui);
+    offered(&mut ui, "everybody on the internet");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    assert!(has(&panel(&mut ui), "Address: allUsers"));
+}
+
+#[gpui_kit::test]
+fn cmd_k_lists_every_account_and_every_role_and_goes_to_the_pages(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    palette(&mut ui);
+    let all = |ui: &mut Ui, way: &str| {
+        offered(ui, way);
+        ui.press("enter");
+        ui.settle();
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..60 {
+            seen.extend(ui.labels_of(Role::ListBoxOption));
+            ui.press("down");
+            ui.settle();
+        }
+        ui.press("escape");
+        seen
+    };
+    let accounts = all(&mut ui, "find an account");
+    assert!(accounts.iter().any(|a| a.starts_with(INTRUDER)), "{accounts:#?}");
+    assert!(accounts.iter().any(|a| a.starts_with("old-importer@")), "{accounts:#?}");
+    assert!(!accounts.iter().any(|a| a.contains(" Role, ")), "{accounts:#?}");
+    let roles = all(&mut ui, "find a role");
+    assert_eq!(roles.len(), 19, "{roles:#?}");
+    offered(&mut ui, "changes to access");
+    ui.press("enter");
+    ui.until("the changes", |w, _| w.try_find("search-changes").is_some());
+}
+
+#[gpui_kit::test]
+fn cmd_k_opens_an_address_that_nothing_here_names(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    palette(&mut ui);
+    // Still being typed: the account that is here stays in sight.
+    let lines = offered(&mut ui, "quiet.fox.8841@mailbox.ex");
+    assert!(lines[0].starts_with(INTRUDER), "{lines:?}");
+    let lines = offered(&mut ui, "ghost@nowhere.example");
+    assert_eq!(
+        lines,
+        ["Open the page of ghost@nowhere.example Reads its roles in every project"]
+    );
+    ui.press("enter");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+    assert_eq!(says(&mut ui, "account-title"), "ghost@nowhere.example");
+}
+
+#[gpui_kit::test]
+fn cmd_k_says_why_an_account_or_a_role_can_be_missing(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    fake.fault(Fault::new("/serviceAccounts?", FaultKind::Forbidden));
+    let mut ui = access(PROD, fake, cx);
+    ui.press("cmd-k");
+    ui.until("the refusal", |w, _| {
+        let gap = w.try_find("palette-gap-0");
+        gap.and_then(|g| g.label().map(str::to_string))
+            .is_some_and(|l| l.contains("iam.serviceAccounts.list"))
+    });
+    let gap = says(&mut ui, "palette-gap-0");
+    assert!(gap.contains("resourcemanager.organizations.getIamPolicy"), "{gap}");
+    assert!(gap.contains("The service accounts of this project: not read"), "{gap}");
+    ui.press("escape");
+    // The next time it asks again. Without the organisation, nobody is said to have nothing.
+    ui.fake.clear_faults();
+    ui.press("cmd-k");
+    ui.until("the service accounts", |w, _| {
+        let gap = w.try_find("palette-gap-0");
+        gap.and_then(|g| g.label().map(str::to_string))
+            .is_some_and(|l| !l.contains("service accounts"))
+    });
+    let old = offered(&mut ui, "old-importer").remove(0);
+    assert!(old.contains("Service account") && !old.contains("no role"), "{old}");
+}
+
+#[gpui_kit::test]
+fn cmd_k_says_when_who_has_access_is_not_read_yet_or_was_refused(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(OWN, FaultKind::Slow(60_000)));
+    let mut ui = opening(PROD, fake, cx);
+    ui.press("cmd-k");
+    ui.until_text("Who has access to this project: still being read");
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(OWN, FaultKind::Forbidden));
+    let mut ui = opening(PROD, fake, cx);
+    ui.until("the error", |w, _| w.try_find("access-error").is_some());
+    ui.press("cmd-k");
+    ui.until_text("Who has access to this project: not read");
+}
+
+#[gpui_kit::test]
+fn cmd_k_says_once_that_the_session_expired(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("", FaultKind::Expired));
+    let mut ui = opening(PROD, fake, cx);
+    ui.press("cmd-k");
+    ui.until("the reason", |w, _| {
+        let gap = w.try_find("palette-gap-0");
+        gap.and_then(|g| g.label().map(str::to_string))
+            .is_some_and(|l| l.contains("expired"))
+    });
+    let gap = says(&mut ui, "palette-gap-0");
+    assert!(gap.starts_with("Accounts and roles can be missing here."), "{gap}");
+    assert_eq!(gap.matches("expired").count(), 1, "{gap}");
+}

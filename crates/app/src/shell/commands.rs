@@ -85,9 +85,14 @@ fn in_tool(shell: &Entity<Shell>, index: usize, mut entry: PaletteEntry) -> (&'s
 
 impl Shell {
     /// Where a pasted address leads.
-    pub(super) fn palette_address(&self, shell: &Entity<Self>, text: &str) -> Option<(&'static str, PaletteEntry)> {
+    pub(super) fn palette_address(
+        &self,
+        shell: &Entity<Self>,
+        text: &str,
+        cx: &App,
+    ) -> Option<(&'static str, PaletteEntry)> {
         let mut open = self.open_tools().into_iter();
-        open.find_map(|(i, t)| Some(in_tool(shell, i, t.read_address(text)?)))
+        open.find_map(|(i, t)| Some(in_tool(shell, i, t.read_address(text, cx)?)))
     }
 
     /// The tools that are open in this project, the current one first.

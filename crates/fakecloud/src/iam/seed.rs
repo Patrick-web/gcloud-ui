@@ -852,8 +852,10 @@ pub fn log(place: &str) -> Vec<Value> {
         did(me("priya.nand"), ago(45.), OFFICE, IAM, &new_key, of("report-builder")).entry(place, json!({})),
     ];
     // Ordinary work, back to where the log ends. Written the way Google's own examples write it.
+    // Never a whole number of days: the app searches in steps such as 300 days, and an entry on the
+    // border of a step would be on either side of it by chance.
     all.extend((0..40).map(|i| {
-        let (action, days) = (if i % 2 == 0 { "Add" } else { "Remove" }, 60. + 8. * f64::from(i));
+        let (action, days) = (if i % 2 == 0 { "Add" } else { "Remove" }, 60.5 + 8. * f64::from(i));
         let who = person(["tomas.okafor", "ines.varga", "lena.roth"][i as usize / 2 % 3]);
         let change = delta(&[(action, "roles/run.developer", who)]);
         let by = me("mara.lindqvist");

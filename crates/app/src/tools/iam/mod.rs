@@ -12,6 +12,7 @@ mod entry;
 mod found;
 mod frame;
 mod keys;
+mod offers;
 mod one;
 mod panel;
 mod permissions;
@@ -22,6 +23,7 @@ mod survey;
 mod timeline;
 
 use super::{PathPart, Tool, ToolInfo};
+use crate::load::Load;
 use crate::state::PaletteEntry;
 use access::Access;
 use accounts::Accounts;
@@ -30,6 +32,7 @@ use changes::Changes;
 use cloud_core::console;
 use cloud_core::iam::Member;
 use cloud_core::iam::reach::Who;
+use cloud_core::iam::service::ServiceAccount;
 use frame::{Go, Place};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::*;
@@ -64,6 +67,8 @@ struct Pages {
     access: Entity<Access>,
     /// Made, and read, when it is first opened.
     accounts: Option<Entity<Accounts>>,
+    /// The service accounts, read for the palette while that page was not opened.
+    named: Load<Vec<ServiceAccount>>,
     changes: Option<Entity<Changes>>,
     /// The account whose page is open, and the page that it was opened from.
     one: Option<(Entity<One>, Place)>,
@@ -86,6 +91,7 @@ impl Pages {
             catalog,
             access,
             accounts: None,
+            named: Load::default(),
             changes: None,
             one: None,
             survey: None,
@@ -158,6 +164,8 @@ impl Pages {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.catalog.update(cx, |c, cx| c.load(cx));
+        // Read again when the palette opens the next time.
+        self.named = Load::default();
         if let Some(accounts) = &self.accounts {
             accounts.update(cx, |a, cx| a.refresh(cx));
         }
@@ -322,16 +330,31 @@ impl Tool for Iam {
         self.0.update(cx, |v, cx| v.cancel(cx));
     }
 
-    fn palette(&self, _: &App) -> Vec<PaletteEntry> {
-        vec![]
+    fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
+        self.0.read(cx).offers(&self.0, cx)
+    }
+
+    fn read_address(&self, text: &str, cx: &App) -> Option<PaletteEntry> {
+        self.0.read(cx).read_address(&self.0, text, cx)
     }
 
     fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription {
-        cx.observe(&self.0, move |_, cx| changed(cx))
+        self.0.update(cx, |p, cx| p.feed(cx));
+        let changed = Rc::new(changed);
+        let also = changed.clone();
+        let again = changed.clone();
+        let pages = self.0.read(cx);
+        let roster = pages.accounts.as_ref().map(|a| a.read(cx).roster.clone());
+        let catalog = cx.observe(&pages.catalog.clone(), move |_, cx| also(cx));
+        let read = Subscription::join(cx.observe(&self.0, move |_, cx| changed(cx)), catalog);
+        match roster {
+            Some(roster) => Subscription::join(read, cx.observe(&roster, move |_, cx| again(cx))),
+            None => read,
+        }
     }
 
-    fn palette_gap(&self, _: &App) -> Option<String> {
-        None
+    fn palette_gap(&self, cx: &App) -> Option<String> {
+        self.0.read(cx).gap(cx)
     }
 
     fn console_url(&self, cx: &App) -> String {

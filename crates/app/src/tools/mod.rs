@@ -89,7 +89,7 @@ pub trait Tool {
     /// Resources and actions for the palette.
     fn palette(&self, cx: &App) -> Vec<PaletteEntry>;
     /// Where a pasted address leads, when this tool understands it.
-    fn read_address(&self, _text: &str) -> Option<PaletteEntry> {
+    fn read_address(&self, _text: &str, _cx: &App) -> Option<PaletteEntry> {
         None
     }
     /// The palette is open: loads what it offers, and tells when that changes.

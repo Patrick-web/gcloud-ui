@@ -4042,8 +4042,18 @@
     {
      "id": "I079",
      "text": "The command palette finds accounts, service accounts and roles, and says when something may be missing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_k_finds_accounts_service_accounts_and_roles",
+      "test:cmd_k_lists_every_account_and_every_role_and_goes_to_the_pages",
+      "test:cmd_k_opens_an_address_that_nothing_here_names",
+      "test:cmd_k_says_why_an_account_or_a_role_can_be_missing",
+      "test:cmd_k_says_when_who_has_access_is_not_read_yet_or_was_refused",
+      "test:cmd_k_says_once_that_the_session_expired",
+      "screen:docs/screens/iam/search-missing-light-1440.png",
+      "screen:docs/screens/iam/search-account-light-1440.png",
+      "screen:docs/screens/iam/search-accounts-dark-1000.png"
+     ]
     },
     {
      "id": "I080",

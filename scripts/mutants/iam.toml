@@ -474,3 +474,49 @@ file = "crates/app/src/tools/iam/panel.rs"
 find = '''if !stop.update(cx, |p, cx| p.clear(window, cx)) {'''
 replace = '''if { let _ = (&stop, &window); true } {'''
 tests = ["a_role_opens_from_an_account_with_what_it_allows_and_leads_back"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/offers.rs"
+find = '''false => p.show(About::Account(raw.clone()), window, cx),'''
+replace = '''false => p.go(Place::Access, None, window, cx),'''
+tests = ["cmd_k_finds_accounts_service_accounts_and_roles"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/offers.rs"
+find = '''            Some(_) => "",
+        };'''
+replace = '''            Some(_) => "no role of its own",
+        };'''
+tests = ["cmd_k_says_why_an_account_or_a_role_can_be_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/offers.rs"
+find = '''            catalog.open(),
+            lacks("The service'''
+replace = '''            None,
+            lacks("The service'''
+tests = ["cmd_k_says_why_an_account_or_a_role_can_be_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/offers.rs"
+find = '''            lacks("Who has access to this project", &catalog.own),'''
+replace = '''            None,'''
+tests = ["cmd_k_says_when_who_has_access_is_not_read_yet_or_was_refused"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/offers.rs"
+find = '''if known.iter().any(|e| e.label.to_lowercase().contains(&typed)) {'''
+replace = '''if known.iter().any(|e| e.label.to_lowercase() == typed) {'''
+tests = ["cmd_k_opens_an_address_that_nothing_here_names"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/offers.rs"
+find = '''let read = self.named.get().is_some() && self.named.value.error().is_none();'''
+replace = '''let read = self.named.get().is_some() || self.named.value.error().is_some();'''
+tests = ["cmd_k_says_why_an_account_or_a_role_can_be_missing"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''let most = if *group == current { AT_FIRST } else { OF_OTHERS };'''
+replace = '''let most = if *group == current { AT_FIRST } else { AT_FIRST + OF_OTHERS };'''
+tests = ["many_tables_do_not_hide_the_rest_of_the_palette"]
