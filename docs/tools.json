@@ -4088,26 +4088,37 @@
     {
      "id": "I083",
      "text": "A project with 5,000 roles given scrolls and searches without the interface waiting",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:five_thousand_roles_scroll_and_search_without_waiting",
+      "screen:docs/screens/iam/many-light-1440.png"
+     ]
     },
     {
      "id": "I084",
      "text": "Long names and addresses are cut in the middle or shortened, and can be read whole",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_cell_that_is_cut_says_all_of_its_text_when_pointed_at",
+      "screen:docs/screens/iam/long-panel-light-1440.png",
+      "screen:docs/screens/iam/long-tip.png"
+     ]
     },
     {
      "id": "I085",
      "text": "\"Open in the web console\" leads to the same page there",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_web_console_opens_at_the_same_page"
+     ]
     },
     {
      "id": "I086",
      "text": "Nothing in the tool sends a request that changes something at Google",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_tool_only_asks_and_never_changes_anything"
+     ]
     }
    ]
   }
