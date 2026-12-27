@@ -3,8 +3,10 @@
 
 use super::actions::*;
 use super::catalog::Catalog;
+use super::export::{self, Exports, Sheet};
 use super::panel::{Panel, PanelEvent};
 use super::state::{Memory, OPEN, ROLE};
+use crate::load::Load;
 use crate::ui;
 use crate::ui::controls::{Tone, views};
 use crate::ui::listing::{Head, Listing, ListingEvent};
@@ -71,6 +73,7 @@ pub struct Desk {
     pub listing: Entity<Listing>,
     pub panel: Entity<Panel>,
     split: Split,
+    saving: Load<()>,
 }
 
 impl Desk {
@@ -112,6 +115,7 @@ impl Desk {
             listing,
             panel,
             split,
+            saving: Load::default(),
         };
         (desk, subscriptions)
     }
@@ -168,12 +172,35 @@ pub trait Page: Render + Focusable {
     /// These lines are on screen.
     fn seen(&mut self, _: &[String], _: &mut Context<Self>) {}
     fn copy_selected(&self, cx: &mut Context<Self>);
-    fn export(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+    /// There is something to export.
+    fn listed(&self, cx: &App) -> bool {
+        self.desk().listing.read(cx).len(cx) > 0
+    }
+    /// What is on screen, for a file.
+    fn sheet(&self, cx: &App) -> Sheet;
 
     /// Lets go of the filter. False when there was none.
     fn widen(&mut self, cx: &mut Context<Self>) -> bool;
     /// Stops what is still loading. False when nothing was.
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool;
+}
+
+impl<P: Page> Exports for P {
+    fn saving(&self) -> &Load<()> {
+        &self.desk().saving
+    }
+
+    fn saving_mut(&mut self) -> &mut Load<()> {
+        &mut self.desk_mut().saving
+    }
+
+    fn ready(&self, cx: &App) -> bool {
+        self.listed(cx)
+    }
+
+    fn sheet(&self, cx: &App) -> Sheet {
+        Page::sheet(self, cx)
+    }
 }
 
 fn on_listing<P: Page>(
@@ -335,7 +362,7 @@ pub fn frame<P: Page>(
         .on_action(cx.listener(|page, _: &Find, window, cx| page.focus_handle(cx).focus(window, cx)))
         .on_action(cx.listener(|page, _: &CopyAddress, _, cx| page.copy_selected(cx)))
         .on_action(cx.listener(|page, _: &OpenPage, window, cx| visit_selected(page, window, cx)))
-        .on_action(cx.listener(|page, _: &Export, window, cx| page.export(window, cx)))
+        .on_action(cx.listener(|page, _: &Export, window, cx| export::save(page, window, cx)))
         .on_action(cx.listener(|page, _: &ShowContextMenu, window, cx| menu(page, window, cx)))
         .on_action(cx.listener(|page, _: &Stop, window, cx| stop(page, window, cx)))
         .child(bar)

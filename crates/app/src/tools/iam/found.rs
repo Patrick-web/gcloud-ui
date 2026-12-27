@@ -11,6 +11,7 @@ use crate::ui::listing::{Act, Item, Row};
 use cloud_core::format::{count, plural};
 use cloud_core::iam::LevelKind;
 use cloud_core::iam::access::{Grant, title};
+use cloud_core::iam::file;
 use cloud_core::iam::reach::{Way, Who};
 use gpui_kit::assets::IconName;
 
@@ -100,6 +101,20 @@ fn wanted(spot: &Spot, who: &Who, eye: &Eye, query: &str) -> bool {
                 Spot::Gap { why, .. } => has(NOT_KNOWN, word) || has(why, word),
             }
     })
+}
+
+/// These lines for a file.
+pub fn table(shown: &[&Spot], who: &Who, eye: &Eye, missing: Option<&str>) -> String {
+    let heads: Vec<&str> = ["Project", "Through"].into_iter().chain(file::HEADS).collect();
+    let rows = shown.iter().map(|spot| match spot {
+        Spot::Role(f) => {
+            let mut row = vec![f.project.clone(), through(who, f.way)];
+            row.extend(file::cells(&f.grant, eye.roles, eye.known, eye.clock.now));
+            row
+        }
+        Spot::Gap { project, why } => vec![project.clone(), format!("{NOT_KNOWN}. {why}")],
+    });
+    file::table(&heads, rows, missing)
 }
 
 /// The rows that the search asks for.

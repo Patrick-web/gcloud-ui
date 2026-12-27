@@ -17,7 +17,7 @@ pub const ACCOUNT: &str = "only-account";
 pub const ADDRESS: &str = "only-address";
 
 const NOT_TOLD: &str = "Not told";
-const SILENT: &str = "The entry does not say what changed";
+pub const SILENT: &str = "The entry does not say what changed";
 
 /// One line for each role that somebody got or lost, and one for anything else.
 pub fn rows(change: &Change, levels: &[Level], eye: &Eye) -> Vec<Row> {
@@ -86,7 +86,7 @@ fn acts(change: &Change) -> Vec<Act> {
         .collect()
 }
 
-fn deed(change: &Change) -> String {
+pub fn deed(change: &Change) -> String {
     let (more, fewer) = (change.permissions.0.len(), change.permissions.1.len());
     let count =
         |n: usize, word: &str| (n > 0).then(|| format!("{} {word}", plural(n as i128, "permission", "permissions")));
@@ -120,7 +120,7 @@ fn given(d: &Delta, eye: &Eye) -> String {
 }
 
 /// What it was done to. A project, a folder or the organisation by its name.
-fn on(change: &Change, levels: &[Level]) -> String {
+pub fn on(change: &Change, levels: &[Level]) -> String {
     let same = |l: &&Level| change.on == format!("{}/{}", l.kind.path(), l.id);
     match levels.iter().find(same) {
         Some(level) => level.label(),

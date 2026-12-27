@@ -3175,3 +3175,130 @@ fn the_filter_for_strangers_says_whose_domain_counts_as_the_own_one(cx: &mut Tes
     ui.until("the hint is gone", |w, _| w.try_find("own-domains").is_none());
     assert_eq!(says(&mut ui, "look-outside"), "Outside your domains: 3");
 }
+
+/// The cells of one line of a file. No cell in these tests has a quote in it.
+fn values(line: &str) -> Vec<String> {
+    let (mut all, mut quoted) = (vec![String::new()], false);
+    for c in line.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => all.push(String::new()),
+            _ => all.last_mut().unwrap().push(c),
+        }
+    }
+    all
+}
+
+#[gpui_kit::test]
+fn service_accounts_are_exported_with_every_key(cx: &mut TestAppContext) {
+    let mut ui = accounts(PROD, FakeCloud::start(), cx);
+    read(&mut ui);
+    let shown = rows(&mut ui).len();
+    let (name, lines) = exported(&mut ui);
+    assert_eq!(name, format!("Service accounts of {PROD}.csv"));
+    assert!(
+        lines[0].starts_with("Account,Name,State,Key,State of the key"),
+        "{}",
+        lines[0]
+    );
+    let mut all: Vec<String> = lines[1..].iter().map(|l| values(l)[0].clone()).collect();
+    assert!(all.len() > shown, "one line for each key");
+    all.dedup();
+    assert_eq!(all.len(), shown);
+    let text = lines.join("\n");
+    assert!(text.contains("No recorded use") && text.contains("Found in public") && text.contains("No keys"));
+    assert!(!text.contains("Not complete"));
+}
+
+#[gpui_kit::test]
+fn a_file_of_service_accounts_says_which_keys_it_misses(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    for at in ["%40", "@"] {
+        let keys = format!("ci-deployer{at}{PROD}.iam.gserviceaccount.com{KEYS_OF}");
+        fake.fault(Fault::new(&keys, FaultKind::Forbidden));
+    }
+    let mut ui = accounts(PROD, fake, cx);
+    ui.until("the missing keys", |w, _| w.try_find("keys-missing").is_some());
+    let (name, lines) = exported(&mut ui);
+    assert!(name.ends_with(", not complete.csv"), "{name}");
+    let line = lines.iter().find(|l| l.starts_with("ci-deployer@")).unwrap();
+    assert!(values(line)[3].starts_with("Not known"), "{line}");
+    let last = lines.last().unwrap();
+    assert!(
+        last.contains("Not complete") && last.contains("could not be read"),
+        "{last}"
+    );
+}
+
+#[gpui_kit::test]
+fn changes_are_exported_with_who_what_and_from_where(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let (name, lines) = exported(&mut ui);
+    assert_eq!(name, format!("Changes in {PROD}, last 7 days.csv"));
+    assert!(
+        lines[0].starts_with("When,Who,What was done,Result,Gave or took,Role"),
+        "{}",
+        lines[0]
+    );
+    let (shown, first) = (rows(&mut ui).len(), values(&lines[1]));
+    assert!(lines.len() > 3 && shown > 3);
+    assert!(first[0].starts_with("2026-") && first[0].ends_with('Z'), "{first:?}");
+    let text = lines.join("\n");
+    assert!(text.contains("roles/owner") && text.contains("Gave"));
+    assert!(text.contains("does not say what changed"));
+    assert!(!text.contains("Not complete"));
+}
+
+#[gpui_kit::test]
+fn a_file_of_changes_says_how_far_the_search_came(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(COMPANY_LOG, FaultKind::Forbidden));
+    let mut ui = changes(PROD, fake, cx);
+    ui.until("what is missing", |w, _| w.try_find("logs-missing").is_some());
+    let (name, lines) = exported(&mut ui);
+    assert!(name.ends_with(", not complete.csv"), "{name}");
+    let last = lines.last().unwrap();
+    assert!(
+        last.contains("Not complete") && last.contains("could not be read"),
+        "{last}"
+    );
+}
+
+#[gpui_kit::test]
+fn each_part_of_the_page_of_an_account_has_a_file(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let email = format!("ci-deployer@{PROD}.iam.gserviceaccount.com");
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    let folder = std::path::PathBuf::from(ui.settings().download_folder.clone().unwrap());
+    for (part_name, name, head) in [
+        ("Roles", format!("Roles of {email}"), "Project,Through,Account"),
+        ("Keys", format!("Keys of {email}"), "Account,Name,State"),
+        ("Changes", format!("Changes of {email}, last "), "When,Who"),
+    ] {
+        part(&mut ui, part_name);
+        ui.until("something to export", |w, _| w.find("export").disabled() != Some(true));
+        ui.click("export");
+        let made = |folder: &std::path::Path| {
+            let all = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path());
+            all.into_iter()
+                .find(|p| p.file_name().unwrap().to_string_lossy().starts_with(&name))
+        };
+        ui.until("the file", |_, _| made(&folder).is_some());
+        let text = std::fs::read_to_string(made(&folder).unwrap()).unwrap();
+        assert!(text.starts_with(head), "{text}");
+        assert!(text.lines().count() > 1, "{text}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_file_of_changes_that_go_on_says_how_far_back_it_goes(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "400 days");
+    ui.until_text("At least ");
+    searched(&mut ui);
+    let (name, lines) = exported(&mut ui);
+    assert_eq!(name, format!("Changes in {PROD}, last 400 days, not complete.csv"));
+    let last = lines.last().unwrap();
+    assert!(last.contains("Not complete: Searched back to 20"), "{last}");
+}

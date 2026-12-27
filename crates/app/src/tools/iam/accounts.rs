@@ -2,6 +2,7 @@
 
 use super::catalog::Catalog;
 use super::dossier::dossier;
+use super::export::{self, Sheet};
 use super::frame::{
     Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally,
 };
@@ -12,6 +13,7 @@ use crate::ui::listing::heads;
 use crate::ui::tokens::width;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
+use cloud_core::format::plural;
 use cloud_core::iam::Level;
 use cloud_core::iam::access::Reading;
 use cloud_core::iam::service::KeyLook;
@@ -321,6 +323,19 @@ impl Page for Accounts {
         ui::copy(row, cx);
     }
 
+    fn sheet(&self, cx: &App) -> Sheet {
+        let (roster, clock) = (self.roster.read(cx), Clock::here());
+        let shown: Vec<&str> = self.desk.listing.read(cx).ids(cx).collect();
+        let unsure = self.look.and_then(|look| roster.unsure(look, clock));
+        let lacks = export::lacks(roster.open().into_iter().chain([unsure]));
+        Sheet {
+            name: format!("Service accounts of {}", self.project),
+            count: plural(shown.len() as i128, "service account", "service accounts"),
+            text: roster.table(&shown, clock.now, lacks.as_deref()),
+            whole: lacks.is_none(),
+        }
+    }
+
     fn copy_selected(&self, cx: &mut Context<Self>) {
         if let Some(row) = self.desk.selected(cx) {
             ui::copy(row, cx);
@@ -362,7 +377,8 @@ impl Render for Accounts {
                     .disabled(!selected)
                     .tooltip_with_action(copy, &super::actions::CopyAddress, Some("Iam"))
                     .on_click(cx.listener(|this, _, _, cx| this.copy_selected(cx))),
-            );
+            )
+            .right(export::button(self, cx));
         frame(self, "accounts", "Service accounts", bar, window, cx)
     }
 }

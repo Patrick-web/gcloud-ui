@@ -2,10 +2,12 @@
 
 use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
+use super::export::{self, Sheet};
 use super::frame::{
     Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally,
 };
 use super::one::Parts;
+use super::sheets;
 use super::state::{Memory, Narrow};
 use super::timeline::Timeline;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
@@ -13,8 +15,8 @@ use crate::ui::listing::heads;
 use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
-use cloud_core::format::at_time;
-use cloud_core::iam::log::{About, Ask, Back};
+use cloud_core::format::{at_time, plural};
+use cloud_core::iam::log::{About, Ask, Back, Change};
 use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -258,7 +260,7 @@ impl Changes {
             .child(segments("changes-about", kinds, ask.about, look_at))
     }
 
-    fn change_of(&self, row: &str, cx: &App) -> Option<cloud_core::iam::log::Change> {
+    fn change_of(&self, row: &str, cx: &App) -> Option<Change> {
         self.timeline.read(cx).change(entry::id_of(row)).cloned()
     }
 }
@@ -346,6 +348,32 @@ impl Page for Changes {
         }
     }
 
+    fn sheet(&self, cx: &App) -> Sheet {
+        let timeline = self.timeline.read(cx);
+        let shown: Vec<(&Change, usize)> = self
+            .desk
+            .listing
+            .read(cx)
+            .ids(cx)
+            .filter_map(|r| timeline.line(r))
+            .collect();
+        let mut changes: Vec<&str> = shown.iter().map(|(c, _)| c.id.as_str()).collect();
+        changes.sort_unstable();
+        changes.dedup();
+        let lacks = export::lacks(timeline.open(cx));
+        let whose = match &timeline.ask.of {
+            Some(of) => format!("of {of}"),
+            None => format!("in {}", self.project),
+        };
+        let eye = self.catalog.read(cx).eye();
+        Sheet {
+            name: format!("Changes {whose}, last {}", timeline.ask.back.label()),
+            count: plural(changes.len() as i128, "change", "changes"),
+            text: sheets::changes(&shown, &timeline.levels(), &eye, lacks.as_deref()),
+            whole: lacks.is_none(),
+        }
+    }
+
     fn copy_selected(&self, cx: &mut Context<Self>) {
         let row = self.desk.selected(cx);
         if let Some(change) = row.and_then(|row| self.change_of(&row, cx)) {
@@ -391,7 +419,8 @@ impl Render for Changes {
                     .disabled(!selected)
                     .tooltip_with_action(copy, &super::actions::CopyAddress, Some("Iam"))
                     .on_click(cx.listener(|this, _, _, cx| this.copy_selected(cx))),
-            );
+            )
+            .right(export::button(self, cx));
         frame(self, "changes", "Changes", bar, window, cx)
     }
 }

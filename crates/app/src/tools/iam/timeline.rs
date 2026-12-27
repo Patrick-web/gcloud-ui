@@ -1,10 +1,12 @@
 //! The search in the logs of the project and of what is above it. Nothing here draws.
 
 use super::catalog::Catalog;
+use super::older::{self, Older};
 use super::state::need;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use cloud_core::format::{at_time, plural};
+use cloud_core::iam::file::exact;
 use cloud_core::iam::log::{About, Ask, Back, Change, Track};
 use cloud_core::iam::{Level, LevelKind};
 use cloud_core::{CloudError, Remote};
@@ -302,6 +304,29 @@ impl Timeline {
     pub fn change(&self, id: &str) -> Option<&Change> {
         let mut all = self.shown().logs.iter().flat_map(|l| &l.track.changes);
         all.find(|c| c.id == id)
+    }
+
+    /// The change behind a row, and which of its roles the row is about.
+    pub fn line(&self, row: &str) -> Option<(&Change, usize)> {
+        let (id, place) = row.rsplit_once('#')?;
+        Some((self.change(id)?, place.parse().ok()?))
+    }
+
+    /// Every reason why the list can lack something.
+    pub fn open(&self, cx: &gpui_kit::App) -> [Option<String>; 4] {
+        let stale = self.stale.clone().map(|why| {
+            let at = self.search.began;
+            ("the changes".to_string(), Older { why, at })
+        });
+        let unread = self.unread(cx);
+        let unread = (!unread.is_empty()).then(|| format!("Still being read: {}.", unread.join(", ")));
+        let far = self.reached().filter(|_| !self.searched_all());
+        [
+            older::say(stale.as_slice()),
+            self.gap(cx),
+            unread,
+            far.map(|t| format!("Searched back to {}.", exact(t))),
+        ]
     }
 
     /// The log of the project was refused before anything was found.

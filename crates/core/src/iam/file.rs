@@ -5,7 +5,7 @@ use super::{LevelKind, Term};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-const HEADS: [&str; 10] = [
+pub const HEADS: [&str; 10] = [
     "Account",
     "Kind",
     "Role",
@@ -21,17 +21,19 @@ const HEADS: [&str; 10] = [
 /// One line for each role that was given. `missing` says why the list is not complete, and stands in
 /// the last line.
 pub fn csv(grants: &[&Grant], roles: &Roles, known: &Known, now: OffsetDateTime, missing: Option<&str>) -> String {
-    let mut text = line(HEADS.map(String::from));
-    for g in grants {
-        text += &line(cells(g, roles, known, now));
-    }
-    if let Some(why) = missing {
-        text += &line([format!("Not complete: {why}")]);
-    }
+    table(&HEADS, grants.iter().map(|g| cells(g, roles, known, now)), missing)
+}
+
+/// Any list, with the names of its columns.
+pub fn table(heads: &[&str], rows: impl IntoIterator<Item = Vec<String>>, missing: Option<&str>) -> String {
+    let mut text = line(heads);
+    text.extend(rows.into_iter().map(|row| line(&row)));
+    text.extend(missing.map(|why| line(&[format!("Not complete: {why}")])));
     text
 }
 
-fn cells(g: &Grant, roles: &Roles, known: &Known, now: OffsetDateTime) -> [String; HEADS.len()] {
+/// What the list says about one role.
+pub fn cells(g: &Grant, roles: &Roles, known: &Known, now: OffsetDateTime) -> Vec<String> {
     let outside = match known.finds(Look::Outside, g) {
         Some(true) => "Yes",
         Some(false) => "No",
@@ -42,7 +44,7 @@ fn cells(g: &Grant, roles: &Roles, known: &Known, now: OffsetDateTime) -> [Strin
         kind => format!("{}/{}", kind.path(), g.level.id),
     };
     let condition = g.condition.as_ref();
-    [
+    vec![
         g.member.name.clone(),
         g.member.word().to_string(),
         title(&g.role, roles),
@@ -63,12 +65,14 @@ fn cells(g: &Grant, roles: &Roles, known: &Known, now: OffsetDateTime) -> [Strin
     ]
 }
 
-fn exact(t: OffsetDateTime) -> String {
+/// A time that every program reads the same.
+pub fn exact(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()
 }
 
-fn line<const N: usize>(cells: [String; N]) -> String {
-    cells.map(|c| cell(&c)).join(",") + "\n"
+fn line(cells: &[impl AsRef<str>]) -> String {
+    let cells: Vec<String> = cells.iter().map(|c| cell(c.as_ref())).collect();
+    cells.join(",") + "\n"
 }
 
 /// A cell of a CSV that no spreadsheet runs as a formula, also when the text came from a stranger.

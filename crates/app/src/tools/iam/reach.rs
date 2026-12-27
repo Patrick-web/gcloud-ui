@@ -1,6 +1,7 @@
 //! The roles of one account on every project that can be opened.
 
 use super::catalog::Catalog;
+use super::export::{self, Sheet};
 use super::found::{self, HEADS, Spot};
 use super::frame::{Desk, Go, Page, frame, keep_to_list, left_out, missing_from, no_match, strip, tally};
 use super::one::Parts;
@@ -37,6 +38,8 @@ pub struct Reach {
     about: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
+
+const ALONE: &str = "The list of your projects is not known, so only this project was read.";
 
 impl Reach {
     pub fn new(
@@ -124,8 +127,7 @@ impl Reach {
         let survey = self.survey.read(cx);
         let mut all = vec![];
         if AppState::projects(cx).is_none() {
-            let text = "The list of your projects is not known, so only this project was read.";
-            all.push(strip("reach-alone", Tone::Warning, text).into_any_element());
+            all.push(strip("reach-alone", Tone::Warning, ALONE).into_any_element());
         }
         let again = ui::handler(cx, |this: &mut Self, _, cx| {
             this.survey.update(cx, |s, cx| s.again(cx));
@@ -275,6 +277,29 @@ impl Page for Reach {
         }
     }
 
+    fn sheet(&self, cx: &App) -> Sheet {
+        let (survey, eye) = (self.survey.read(cx), self.catalog.read(cx).eye());
+        let ids = self.desk.listing.read(cx).ids(cx);
+        let shown: Vec<&Spot> = ids.filter_map(|id| self.at(id)).collect();
+        let roles = shown.iter().filter(|s| matches!(s, Spot::Role(_))).count();
+        let alone = AppState::projects(cx).is_none();
+        let lacks = export::lacks([
+            alone.then(|| ALONE.to_string()),
+            found::older(survey),
+            found::gap(survey),
+            survey.busy().then(|| "Some projects are still being read.".into()),
+            survey
+                .halted()
+                .then(|| "The reading was stopped before the end.".into()),
+        ]);
+        Sheet {
+            name: format!("Roles of {}", self.who.address()),
+            count: plural(roles as i128, "role", "roles"),
+            text: found::table(&shown, &self.who, &eye, lacks.as_deref()),
+            whole: lacks.is_none(),
+        }
+    }
+
     fn copy_selected(&self, cx: &mut Context<Self>) {
         ui::copy(self.who.address().to_string(), cx);
     }
@@ -304,7 +329,8 @@ impl Render for Reach {
         let bar = Toolbar::new("reach-bar")
             .left(self.parts.draw())
             .left(div().w(width::TEXT).max_w_full().child(find))
-            .right(h_flex().child(tally("reach-count", words, cx)));
+            .right(h_flex().child(tally("reach-count", words, cx)))
+            .right(export::button(self, cx));
         frame(self, "reach", "Roles of the account", bar, window, cx)
     }
 }

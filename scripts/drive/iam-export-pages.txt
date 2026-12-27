@@ -1,0 +1,26 @@
+# Export on the other pages: service accounts, changes and the page of one account.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+click label:"Service accounts"
+!until 20 id:accounts-count
+!gone 20 id:accounts-reading
+!gone 20 id:refreshing
+click id:export
+wait 700
+!photo iam/export-accounts
+click label:"Changes"
+!until 20 id:changes-count
+!gone 20 id:changes-searching
+wait 5000
+click label:"400 days"
+wait 600
+!gone 20 id:changes-searching
+wait 400
+click id:export
+wait 700
+!photo iam/export-changes-part

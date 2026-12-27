@@ -3,18 +3,18 @@
 use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
+use super::export::{self, Sheet};
 use super::frame::{
     Desk, Go, Page, Place, frame, keep_to_list, left_out, missing, no_match, places, search, strip, tally, visit,
 };
 use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
-use crate::load::{self, Load};
 use crate::shell::actions::OpenSettings;
 use crate::state::AppState;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
 use crate::ui::listing::heads;
 use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
-use crate::ui::{self, disk, notice, states};
+use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::format::plural;
 use cloud_core::iam::access::{Count, Grant, Look};
@@ -45,7 +45,6 @@ pub struct Access {
     titled: usize,
     /// What the panel shows, while it is open.
     about: Option<About>,
-    saving: Load<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -72,7 +71,6 @@ impl Access {
             found: vec![],
             titled: 0,
             about: None,
-            saving: Load::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -147,62 +145,6 @@ impl Access {
         ];
         let parts: Vec<String> = parts.into_iter().flatten().collect();
         (!parts.is_empty()).then(|| parts.join(" "))
-    }
-
-    fn can_export(&self, cx: &App) -> bool {
-        self.catalog.read(cx).own.get().is_some()
-            && self.desk.listing.read(cx).len(cx) > 0
-            && !matches!(self.saving.value, Remote::Loading)
-    }
-
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_export(cx) {
-            return;
-        }
-        let lacks = self.lacks(cx);
-        let catalog = self.catalog.read(cx);
-        let shown = behind(&catalog.grants, self.group, self.desk.listing.read(cx).ids(cx));
-        let eye = catalog.eye();
-        let text = file::csv(&shown, eye.roles, eye.known, eye.clock.now, lacks.as_deref());
-        let count = plural(shown.len() as i128, "role", "roles");
-        let whole = lacks.is_none();
-        let end = if whole { "" } else { ", not complete" };
-        let target = disk::whole_path(&disk::downloads(cx)).join(format!("Access to {}{end}.csv", self.project));
-        // A disk that fails says nothing about the connection, so its error is part of the answer.
-        let work = async move { Ok(disk::save(&target, &text)) };
-        let handle = window.window_handle();
-        load::start_with(
-            self,
-            cx,
-            |v| &mut v.saving,
-            work,
-            move |_, saved, cx| {
-                let tell = move |window: &mut Window, cx: &mut App| match saved {
-                    Ok(path) => {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                        let text = format!("Exported {count} to “{name}”.");
-                        let about = path.display().to_string().into();
-                        let show = move |_: &mut Window, cx: &mut App| cx.reveal_path(&path);
-                        if whole {
-                            notice::done_with(text, "Show in Finder", show, window, cx);
-                        } else {
-                            let text = format!("{text} The list is not complete. The last line of the file says why.");
-                            notice::offer(about, (Tone::Warning, text), ("Show in Finder", show), window, cx);
-                        }
-                    }
-                    Err(e) => {
-                        let text = format!(
-                            "The list could not be exported. {} Nothing was written.",
-                            e.explanation()
-                        );
-                        notice::failed(text, window, cx);
-                    }
-                };
-                cx.defer(move |cx| {
-                    handle.update(cx, |_, window, cx| tell(window, cx)).ok();
-                });
-            },
-        );
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -338,16 +280,7 @@ impl Access {
                     .tooltip_with_action(copy, &CopyAddress, Some("Iam"))
                     .on_click(cx.listener(|this, _, _, cx| this.copy_selected(cx))),
             )
-            .child(
-                Button::new("export")
-                    .small()
-                    .outline()
-                    .icon(IconName::Download)
-                    .label("Export")
-                    .disabled(!self.can_export(cx))
-                    .tooltip_with_action("Export the access list to a CSV file", &Export, Some("Iam"))
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-            )
+            .child(export::button(self, cx))
     }
 
     fn render_count(&self, cx: &App) -> Option<impl IntoElement + use<>> {
@@ -461,14 +394,27 @@ impl Page for Access {
     }
 
     /// The address of the account in the selected row, or the name of the role when rows are roles.
+    fn listed(&self, cx: &App) -> bool {
+        self.catalog.read(cx).own.get().is_some() && self.desk.listing.read(cx).len(cx) > 0
+    }
+
+    fn sheet(&self, cx: &App) -> Sheet {
+        let lacks = self.lacks(cx);
+        let catalog = self.catalog.read(cx);
+        let shown = behind(&catalog.grants, self.group, self.desk.listing.read(cx).ids(cx));
+        let eye = catalog.eye();
+        Sheet {
+            name: format!("Access to {}", self.project),
+            count: plural(shown.len() as i128, "role", "roles"),
+            text: file::csv(&shown, eye.roles, eye.known, eye.clock.now, lacks.as_deref()),
+            whole: lacks.is_none(),
+        }
+    }
+
     fn copy_selected(&self, cx: &mut Context<Self>) {
         if let Some(row) = self.desk.selected(cx) {
             self.copy(&row, self.group != Group::Role, cx);
         }
-    }
-
-    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.save(window, cx);
     }
 
     fn widen(&mut self, cx: &mut Context<Self>) -> bool {

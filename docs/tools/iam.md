@@ -127,7 +127,7 @@ A setting. It starts with the domain of the signed-in account, so nothing has to
 | Cmd+F | Find |
 | Shift+F10 | The menu of the selected row |
 | Cmd+Shift+C | Copy the address of the account |
-| Cmd+Shift+S | Export the table to CSV |
+| Cmd+Shift+S | Export the list to a CSV file |
 | Esc | Close the panel, then clear the search, then the filter |
 | Cmd+3 | IAM |
 

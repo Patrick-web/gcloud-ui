@@ -16,7 +16,7 @@
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. Fixed: 1, 3, 4, 6 to 12. Left: 5 (export on the other pages) and 2 (the age of what is shown).
+- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. Fixed: 1 and 3 to 12. Left: 2 (the age of what is shown).
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -181,6 +181,7 @@
 117. A panel closes when the search or a filter leaves out what it shows. When something is gone from the project instead, the panel stays and says so. What Cmd+K opens ends a search that would hide it.
 118. The number of a service account finds it only when it is written whole. Every number begins alike, so a part of it found everything.
 119. While your own domains are not set, the filter "Outside your domains" says which domain counts as yours, and opens Settings.
+120. Every page of IAM exports what is on screen, in that order. Service accounts have one line for each key, and an account without keys has a line that says so. A key that could not be read says "Not known" and why. A file that misses something says it in its name, in its last line and on screen.
 
 ## Open problems
 

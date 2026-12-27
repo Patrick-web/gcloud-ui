@@ -1,17 +1,21 @@
 //! The keys of one service account and who can act as it, read in the project that it belongs to.
 
-use super::actions::Stop;
+use super::actions::{Export, Stop};
 use super::catalog::Catalog;
 use super::dossier::credentials;
+use super::export::{self, Exports, Sheet};
 use super::frame::{Go, Place, missing, strip};
 use super::one::Parts;
 use super::panel::{Panel, PanelEvent};
-use super::roster::Roster;
+use super::roster::{Held, Roster};
+use super::state::Clock;
+use crate::load::Load;
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::{FactList, Followed};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::Remote;
+use cloud_core::format::plural;
 use cloud_core::iam::Level;
 use cloud_core::iam::access::Reading;
 use gpui_kit::component::v_flex;
@@ -34,6 +38,7 @@ pub struct Credentials {
     panel: Entity<Panel>,
     role: bool,
     known: bool,
+    saving: Load<()>,
     _subscriptions: [Subscription; 4],
 }
 
@@ -87,6 +92,7 @@ impl Credentials {
             panel,
             role: false,
             known: false,
+            saving: Load::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -178,6 +184,34 @@ impl Credentials {
     }
 }
 
+impl Exports for Credentials {
+    fn saving(&self) -> &Load<()> {
+        &self.saving
+    }
+
+    fn saving_mut(&mut self) -> &mut Load<()> {
+        &mut self.saving
+    }
+
+    fn ready(&self, cx: &App) -> bool {
+        self.roster.read(cx).find(&self.email).is_some()
+    }
+
+    fn sheet(&self, cx: &App) -> Sheet {
+        let roster = self.roster.read(cx);
+        let lacks = export::lacks(roster.open_about(&self.email));
+        Sheet {
+            name: format!("Keys of {}", self.email),
+            count: match roster.keys_of(&self.email) {
+                Held::Here(keys) => plural(keys.len() as i128, "key", "keys"),
+                _ => "the account without its keys".into(),
+            },
+            text: roster.table(&[&self.email], Clock::here().now, lacks.as_deref()),
+            whole: lacks.is_none(),
+        }
+    }
+}
+
 impl Focusable for Credentials {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match self.role {
@@ -202,11 +236,16 @@ impl Render for Credentials {
             .aria_label("Keys of the account")
             .track_focus(&self.bare)
             .size_full()
+            .on_action(cx.listener(|this, _: &Export, window, cx| export::save(this, window, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| match this.role {
                 true => this.close(window, cx),
                 false => cx.propagate(),
             }))
-            .child(Toolbar::new("credentials-bar").left(self.parts.draw()))
+            .child(
+                Toolbar::new("credentials-bar")
+                    .left(self.parts.draw())
+                    .right(export::button(self, cx)),
+            )
             .child(div().flex_1().min_h_0().child(body))
     }
 }
