@@ -367,7 +367,38 @@ fn lake(store: &mut Store) {
         &Arc::new(Blob::pretend(88_000_000)),
         5.,
     );
+    code(&mut b);
     store.buckets.insert("northwind-data-lake-raw".into(), b);
+}
+
+/// The programs that fill the lake.
+fn code(b: &mut Bucket) {
+    let all: [(&str, &str, &str); 5] = [
+        (
+            "load_bookings.py",
+            "text/x-python",
+            include_str!("../../assets/code/load_bookings.py"),
+        ),
+        (
+            "main.go",
+            "application/octet-stream",
+            include_str!("../../assets/code/main.go"),
+        ),
+        ("berths.ts", "text/plain", include_str!("../../assets/code/berths.ts")),
+        (
+            "deploy.sh",
+            "application/x-sh",
+            include_str!("../../assets/code/deploy.sh"),
+        ),
+        (
+            "README.md",
+            "text/markdown",
+            include_str!("../../assets/code/README.md"),
+        ),
+    ];
+    for (name, kind, words) in all {
+        put(b, &format!("pipeline/{name}"), kind, &blob(words), 6.);
+    }
 }
 
 fn rest(store: &mut Store) {

@@ -516,6 +516,24 @@ fn text_shows_its_start_and_loads_more(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn code_is_shown_whatever_its_type_says(cx: &mut TestAppContext) {
+    let mut ui = looking("northwind-data-lake-raw", "pipeline/load_bookings.py", cx);
+    assert!(text(&mut ui).contains("def read(path: str) -> list[Booking]:"));
+    for (name, words) in [
+        ("main.go", "func main() {"),
+        ("berths.ts", "export type Berth"),
+        ("deploy.sh", "set -eu"),
+    ] {
+        select(&mut ui, name);
+        ui.until(name, |w, _| {
+            w.find_all_by_label("The text of the file")
+                .iter()
+                .any(|e| e.value().is_some_and(|v| v.contains(words)))
+        });
+    }
+}
+
+#[gpui_kit::test]
 fn json_is_indented_and_can_be_seen_as_it_is(cx: &mut TestAppContext) {
     let mut ui = looking(INVOICES, "2026/export.json", cx);
     let nice = text(&mut ui);

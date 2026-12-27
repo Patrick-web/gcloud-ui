@@ -61,6 +61,8 @@
   "syntax": {
     "keyword": "code-keyword", "type": "code-type", "function": "code-name", "variable": "text", "variable.special": "code-special",
     "attribute": "code-number", "string": "code-text", "number": "code-number", "boolean": "code-number", "constant": "code-number",
-    "comment": "quiet", "operator": "muted", "punctuation": "muted", "property": "text"
+    "comment": "quiet", "operator": "muted", "punctuation": "muted", "property": "text",
+    "tag": "code-keyword", "tag.doctype": "quiet", "constructor": "code-type", "title": "code-keyword", "emphasis.strong": "code-special",
+    "emphasis": "code-special", "link_text": "code-name", "link_uri": "code-text", "text.literal": "code-number", "text.code.span": "code-number"
   }
 }

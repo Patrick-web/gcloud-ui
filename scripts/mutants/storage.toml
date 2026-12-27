@@ -594,3 +594,15 @@ file = "crates/app/src/shell/title_bar.rs"
 find = '''let tight = room < 56.;'''
 replace = '''let tight = false;'''
 tests = ["a_public_bucket_keeps_its_name_with_large_text"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/preview/state.rs"
+find = '''"c" | "h" => "c",'''
+replace = '''"c" => "c",'''
+tests = ["code_has_colours_by_its_name"]
+
+[[mutant]]
+file = "crates/core/src/storage/kind.rs"
+find = '''let leaf = leaf.strip_suffix(".gz").unwrap_or(&leaf);'''
+replace = '''let leaf = leaf.as_str();'''
+tests = ["the_end_of_a_name_is_read_without_its_packing"]

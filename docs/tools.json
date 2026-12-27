@@ -3273,6 +3273,17 @@
      "evidence": [
       "test:restoring_asks_first_when_editing_was_switched_off"
      ]
+    },
+    {
+     "id": "C144",
+     "text": "Code files are shown with colours that fit their language, chosen by the end of the name",
+     "passes": true,
+     "evidence": [
+      "test:code_has_colours_by_its_name",
+      "test:code_is_shown_whatever_its_type_says",
+      "screen:docs/screens/storage/preview-code-light-1440.png",
+      "screen:docs/screens/storage/preview-markdown-dark-1000.png"
+     ]
     }
    ]
   }

@@ -17,7 +17,13 @@ anyhow = "1"
 cloud-core.workspace = true
 cloud-gcp.workspace = true
 futures.workspace = true
-gpui-kit = { workspace = true, features = ["tree-sitter-sql", "tree-sitter-yaml"] }
+gpui-kit = { workspace = true, features = [
+    "tree-sitter-bash", "tree-sitter-c", "tree-sitter-cpp", "tree-sitter-css", "tree-sitter-diff", "tree-sitter-go",
+    "tree-sitter-html", "tree-sitter-java", "tree-sitter-javascript", "tree-sitter-kotlin", "tree-sitter-make",
+    "tree-sitter-markdown", "tree-sitter-proto", "tree-sitter-python", "tree-sitter-ruby", "tree-sitter-rust",
+    "tree-sitter-sql", "tree-sitter-swift", "tree-sitter-toml", "tree-sitter-tsx", "tree-sitter-typescript",
+    "tree-sitter-yaml",
+] }
 # The same version as the kit's, for the pixels of a preview.
 image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
 # The types that the kit's editor takes for completion and hover.

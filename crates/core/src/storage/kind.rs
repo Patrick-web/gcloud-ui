@@ -45,7 +45,8 @@ impl Kind {
     }
 }
 
-fn extension(name: &str) -> String {
+/// The end of the name in small letters, without the one that says it is packed.
+pub fn extension(name: &str) -> String {
     let leaf = leaf(name).to_lowercase();
     let leaf = leaf.strip_suffix(".gz").unwrap_or(&leaf);
     leaf.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default()
@@ -270,6 +271,13 @@ pub fn table(text: &str, most: usize) -> Vec<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_end_of_a_name_is_read_without_its_packing() {
+        assert_eq!(extension("a/load.PY"), "py");
+        assert_eq!(extension("rows.sql.gz"), "sql");
+        assert_eq!(extension("v1.2/Makefile"), "");
+    }
 
     #[test]
     fn the_type_decides_and_the_name_helps_out() {

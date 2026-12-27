@@ -2,7 +2,8 @@
 
 use cloud_core::format::bytes;
 use cloud_core::storage::Object;
-use cloud_core::storage::kind::{Kind, content_type, kind};
+use cloud_core::storage::kind::{Kind, content_type, extension, kind};
+use cloud_core::storage::place::leaf;
 
 /// Text is read in parts of this size.
 pub const PART: u64 = 256 * 1024;
@@ -109,13 +110,35 @@ impl Why {
     }
 }
 
-/// The colours that fit the name.
+/// The colours that fit the name, as the toolkit calls them.
 pub fn language(kind: Kind, name: &str) -> &'static str {
-    let name = name.strip_suffix(".gz").unwrap_or(name);
-    match (kind, name.rsplit('.').next().unwrap_or_default()) {
-        (Kind::Json, _) => "json",
-        (_, "sql") => "sql",
-        (_, "yaml" | "yml") => "yaml",
+    if kind == Kind::Json {
+        return "json";
+    }
+    match extension(name).as_str() {
+        "ndjson" | "jsonl" => "json",
+        "sql" => "sql",
+        "yaml" | "yml" => "yaml",
+        "toml" => "toml",
+        "sh" | "env" => "bash",
+        "py" => "python",
+        "go" => "go",
+        "rs" => "rust",
+        "js" | "mjs" | "jsx" => "javascript",
+        "ts" => "typescript",
+        "tsx" => "tsx",
+        "html" | "htm" | "vue" => "html",
+        "css" => "css",
+        "md" => "markdown",
+        "proto" => "proto",
+        "java" => "java",
+        "kt" => "kotlin",
+        "swift" => "swift",
+        "rb" => "ruby",
+        "c" | "h" => "c",
+        "cpp" => "cpp",
+        "diff" | "patch" => "diff",
+        "" if leaf(name) == "Makefile" => "make",
         _ => "text",
     }
 }
@@ -132,6 +155,9 @@ pub fn clock(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::TestAppContext;
+    use gpui_kit::component::ActiveTheme as _;
+    use gpui_kit::component::highlighter::SyntaxHighlighter;
 
     fn object(name: &str, kind: &str, size: u64) -> Object {
         Object {
@@ -168,5 +194,78 @@ mod tests {
         assert_eq!(clock(4.9), "0:04");
         assert_eq!(clock(65.), "1:05");
         assert_eq!(clock(3725.), "1:02:05");
+    }
+
+    #[gpui_kit::test]
+    fn code_has_colours_by_its_name(cx: &mut TestAppContext) {
+        let theme = cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            crate::theme::init(cx);
+            cx.theme().highlight_theme.clone()
+        });
+        // The name, the words, the language, and a part that must stand out from plain text.
+        let all = [
+            ("load.py", "import os\ndef go():\n    return 1\n", "python", "import"),
+            ("deploy.sh", "if true; then echo \"hi\"; fi\n", "bash", "\"hi\""),
+            (".env", "export PORT=\"80\"\n", "bash", "\"80\""),
+            ("main.go", "package main\nfunc main() { return }\n", "go", "return"),
+            ("lib.rs", "fn main() { let a = 1; }\n", "rust", "let"),
+            ("a.c", "int main(void) { return 0; }\n", "c", "return"),
+            ("a.h", "int main(void);\n", "c", "int"),
+            ("a.cpp", "class A { int b; };\n", "cpp", "class"),
+            ("a.css", "a { color: #ff0000; }\n", "css", "a"),
+            ("a.patch", "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n", "diff", "+new"),
+            ("a.patch", "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n", "diff", "-old"),
+            ("a.htm", "<p class=\"a\">b</p>\n", "html", "p"),
+            ("a.vue", "<p class=\"a\">b</p>\n", "html", "class"),
+            ("A.java", "class A { int b = 1; }\n", "java", "class"),
+            ("a.mjs", "const a = \"b\";\n", "javascript", "const"),
+            ("a.jsx", "const a = \"b\";\n", "javascript", "const"),
+            ("a.kt", "fun main() { val a = 1 }\n", "kotlin", "fun"),
+            ("build/Makefile", "# Builds\nall: a\n\techo b\n", "make", "# Builds"),
+            ("a.md", "# Title\n\ntext\n", "markdown", "Title"),
+            ("a.md", "Some **bold** words\n", "markdown", "bold"),
+            (
+                "a.md",
+                "See [the book](https://example.com).\n",
+                "markdown",
+                "https://example.com",
+            ),
+            ("a.md", "Run `go` now\n", "markdown", "go"),
+            (
+                "a.proto",
+                "syntax = \"proto3\";\nmessage A { string b = 1; }\n",
+                "proto",
+                "message",
+            ),
+            ("a.rb", "def a\n  \"b\"\nend\n", "ruby", "def"),
+            ("a.swift", "func a() { let b = 1 }\n", "swift", "func"),
+            ("a.toml", "[a]\nb = \"c\"\n", "toml", "\"c\""),
+            ("a.ts", "const a: string = \"b\";\n", "typescript", "const"),
+            ("a.tsx", "const a: string = \"b\";\n", "tsx", "const"),
+            ("a.jsonl", "{\"a\": 1}\n{\"a\": 2}\n", "json", "2"),
+            ("LOAD.PY", "import os\n", "python", "import"),
+            ("a.sql.gz", "SELECT 1\n", "sql", "SELECT"),
+            ("a.yml", "a: \"b\"\n", "yaml", "\"b\""),
+        ];
+        let plain = theme.style("variable").and_then(|s| s.color);
+        let mut without = Vec::new();
+        for (name, words, wanted, part) in all {
+            assert_eq!(language(Kind::Text, name), wanted, "{name}");
+            let mut colours = SyntaxHighlighter::new(wanted);
+            colours.update(None, &words.into(), None);
+            assert_eq!(colours.language().as_ref(), wanted, "{name}");
+            let at = words.find(part).unwrap();
+            let found = colours.styles(&(0..words.len()), &*theme);
+            let colour = found.iter().find(|(r, _)| r.contains(&at)).and_then(|(_, s)| s.color);
+            if colour.is_none() || colour == plain {
+                without.push((name, part));
+            }
+        }
+        assert!(without.is_empty(), "without a colour: {without:?}");
+        for name in ["access.log", "a.xml", "app.ini", "main.tf", "notes", "go"] {
+            assert_eq!(language(Kind::Text, name), "text", "{name}");
+        }
+        assert_eq!(language(Kind::Json, "export"), "json");
     }
 }
