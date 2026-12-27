@@ -7,17 +7,14 @@
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
 2. In progress: the Access page (`crates/app/src/tools/iam/`). Done: the full list with the levels above, what can't be read, by account and by role, search, sorting, refresh and cancel, the filters "Worth a look" with their counts, the own domains in Settings, and the panel beside the list (29 behaviours proven). **Next action:** copying and CSV (I013, I027 to I030). Tests are still missing for I003 (version 3 on every level) and I011 (same words as Cloud Storage). Then 3 (service accounts and keys), 4 (changes), 5 (one account across projects), 6 (roles, palette, shortcuts), 7 (review by a fresh agent).
 
-**Handover of 27 December, where IAM goes on:**
+**IAM, where it goes on (27 December):**
 
-- Decided by the user: layout A. The app only reads. Go through the parts without asking.
-- **Copying (I013, I028)** exists for the most part: the right-click menu of the shared table copies a cell or the row, Cmd+Shift+C copies the address, and the menu of a row copies the address or the name of the role. Missing: tests that prove it, and Copy in the bar.
-- **CSV (I029, I030)**, Cmd+Shift+E and Export in the bar. Settled, not built: one line for each role given, in the order on screen, also in "By account" and "By role", because the cells there count long lists of names and don't write them all. The columns have the exact names beside the titles, and the whole condition. When a part could not be read, the name of the file and its last line say "not complete" with the reason. A cell that starts like a formula is written as text.
-- For the file, move `Unfinished` and `free_name` out of `crates/app/src/tools/spanner/export.rs` into `crates/app/src/ui/disk.rs` and use them in both tools. The format itself belongs in `crates/core/src/iam/`.
-- **I027:** sorting has a test (`the_table_sorts_by_every_column`), resizing the columns has none.
-- **I003:** version 3 has to be tested on the project, the folder and the organisation. **I011:** the words for kinds of members have to come from one place that Cloud Storage uses too; check that before writing the test.
-- After that, part 3. The bar with Access, Service accounts and Changes comes with it.
-- To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/test.sh` runs its parts side by side already. `scripts/mutate.py` changes the source, so nothing else may build, and nothing may be committed, while it runs.
-- `echo $CLOUDSDK_CONFIG` was empty in this session (decision 76), so no gcloud command was run.
+- Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
+- **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
+- **Next: part 3,** service accounts and their keys (I037 to I053). The bar with Access, Service accounts and Changes comes with it. `fakecloud` already answers for service accounts, keys, last use and the log; the client (`crates/gcp/src/iam.rs`) does not ask yet.
+- To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` changes the source, so nothing else may build, and nothing may be committed, while it runs. A photo script can't switch the project halfway: use a second script.
+- `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
+- The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
 - The prototype is on Bridge, item `iam-tool-of-gcloud-ui` (`bridge resume iam-tool-of-gcloud-ui`).
 
 **Just finished:** the last small review of the new look (`docs/reviews/foundation-5.md`, `spanner-6.md`, `storage-5.md`), and the fixes for all but one part of what it found. Cloud Storage passed, with 4 everywhere. Foundation and Spanner had Clarity 3 and 4 or more for the rest. Both causes are fixed: the name of the open database that disappeared, and the path that named another database than the rows on screen. No reviewer has seen these fixes. Every fix has a test, and most have a break in `scripts/mutants/` that the test catches.
@@ -148,6 +145,9 @@
 86. The user decided on layout A on 27 December: IAM opens on the full list.
 87. In IAM the arrow keys alone don't open the panel; Enter, Space or a click on the name does. Once it is open, it follows the rows. A role opens in the same panel. What a role allows comes there with part 6, and "Open the account" with part 5.
 88. In a small window the panel covers the list, and Esc gives the list back.
+89. Export in IAM is Cmd+Shift+S. Cmd+Shift+E, from the design, already switches editing on everywhere.
+90. Export in IAM saves straight to the download folder without asking for a place, and never writes over a file. An empty list can't be exported.
+91. A file that misses something has "not complete" in its name, the reason in its last line, and a warning on screen. That also holds while the levels above are still loading. The note about groups and deny rules stands only on screen, not in the file.
 
 ## Open problems
 

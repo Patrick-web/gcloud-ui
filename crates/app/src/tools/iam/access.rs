@@ -4,22 +4,25 @@ use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
 use super::panel::{Panel, PanelEvent};
-use super::state::{COPY, Clock, Eye, Group, Memory, Wanted, counted, rows, total, unsure};
+use super::state::{COPY, Clock, Eye, Group, Memory, Wanted, behind, counted, key, need, rows, total, unsure};
+use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::controls::{Filter, Tone, filters, search_field, segments};
+use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
 use crate::ui::listing::{Listing, ListingEvent, heads};
 use crate::ui::note::Note;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::toolbar::Toolbar;
-use crate::ui::{self, states};
+use crate::ui::{self, disk, notice, states};
+use cloud_core::format::{at_time, plural};
 use cloud_core::iam::access::{Count, Grant, Known, Look, Roles};
+use cloud_core::iam::file;
 use cloud_core::iam::member::Homes;
 use cloud_core::{Remote, console};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _, Window, div,
@@ -56,6 +59,7 @@ pub struct Access {
     about: Option<About>,
     panel: Entity<Panel>,
     split: Split,
+    saving: Load<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -105,6 +109,7 @@ impl Access {
             about: None,
             panel,
             split,
+            saving: Load::default(),
         }
     }
 
@@ -188,11 +193,7 @@ impl Access {
     }
 
     fn at(&self, row: &str) -> Option<&Grant> {
-        self.grants.iter().find(|g| match self.group {
-            Group::All => super::state::row_id(g) == row,
-            Group::Account => g.member.raw == row,
-            Group::Role => g.role == row,
-        })
+        self.grants.iter().find(|g| key(g, self.group) == row)
     }
 
     fn open(&mut self, row: &str, cx: &mut Context<Self>) {
@@ -236,6 +237,91 @@ impl Access {
         if let Some(g) = self.at(row) {
             ui::copy(if address { g.member.address() } else { &g.role }, cx);
         }
+    }
+
+    /// The address of the account in the selected row, or the name of the role when rows are roles.
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        if let Some(row) = self.listing.read(cx).selected(cx) {
+            self.copy(&row, self.group != Group::Role, cx);
+        }
+    }
+
+    /// Why the list on screen can lack something. `None` only when nothing does.
+    fn lacks(&self, cx: &App) -> Option<String> {
+        let catalog = self.catalog.read(cx);
+        let old = |what: &str, at, e| format!("{what} could not be read again and are from {at}. {}", need(e));
+        let time = |at| at_time(at, ui::local_offset());
+        let (own, above) = (&catalog.own, &catalog.above);
+        let parts = [
+            own.value
+                .error()
+                .map(|e| old("The roles of the project", time(own.at), e)),
+            matches!(above.value, Remote::Loading).then(|| STILL.to_string()),
+            above
+                .value
+                .error()
+                .filter(|_| above.get().is_some())
+                .map(|e| old("The roles from above the project", time(above.at), e)),
+            catalog.gap(),
+            self.look.and_then(|look| unsure(look, &self.grants, self.eye(cx))),
+        ];
+        let parts: Vec<String> = parts.into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| parts.join(" "))
+    }
+
+    fn can_export(&self, cx: &App) -> bool {
+        self.catalog.read(cx).own.get().is_some()
+            && self.listing.read(cx).len(cx) > 0
+            && !matches!(self.saving.value, Remote::Loading)
+    }
+
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_export(cx) {
+            return;
+        }
+        let lacks = self.lacks(cx);
+        let shown = behind(&self.grants, self.group, self.listing.read(cx).ids(cx));
+        let eye = self.eye(cx);
+        let text = file::csv(&shown, eye.roles, eye.known, eye.clock.now, lacks.as_deref());
+        let count = plural(shown.len() as i128, "role", "roles");
+        let whole = lacks.is_none();
+        let end = if whole { "" } else { ", not complete" };
+        let target = disk::whole_path(&disk::downloads(cx)).join(format!("Access to {}{end}.csv", self.project));
+        // A disk that fails says nothing about the connection, so its error is part of the answer.
+        let work = async move { Ok(disk::save(&target, &text)) };
+        let handle = window.window_handle();
+        load::start_with(
+            self,
+            cx,
+            |v| &mut v.saving,
+            work,
+            move |_, saved, cx| {
+                let tell = move |window: &mut Window, cx: &mut App| match saved {
+                    Ok(path) => {
+                        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                        let text = format!("Exported {count} to “{name}”.");
+                        let about = path.display().to_string().into();
+                        let show = move |_: &mut Window, cx: &mut App| cx.reveal_path(&path);
+                        if whole {
+                            notice::done_with(text, "Show in Finder", show, window, cx);
+                        } else {
+                            let text = format!("{text} The list is not complete. The last line of the file says why.");
+                            notice::offer(about, (Tone::Warning, text), ("Show in Finder", show), window, cx);
+                        }
+                    }
+                    Err(e) => {
+                        let text = format!(
+                            "The list could not be exported. {} Nothing was written.",
+                            e.explanation()
+                        );
+                        notice::failed(text, window, cx);
+                    }
+                };
+                cx.defer(move |cx| {
+                    handle.update(cx, |_, window, cx| tell(window, cx)).ok();
+                });
+            },
+        );
     }
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
@@ -387,6 +473,32 @@ impl Access {
             .child(LEFT_OUT)
     }
 
+    fn render_acts(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let copy = match self.group {
+            Group::Role => "Copy the name of the role",
+            _ => "Copy the address of the account",
+        };
+        let selected = self.listing.read(cx).selected(cx).is_some();
+        h_flex()
+            .gap(space::SM)
+            .child(
+                icon_button("copy", IconName::Copy, copy)
+                    .disabled(!selected)
+                    .tooltip_with_action(copy, &CopyAddress, Some("Iam"))
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_selected(cx))),
+            )
+            .child(
+                Button::new("export")
+                    .small()
+                    .outline()
+                    .icon(IconName::Download)
+                    .label("Export")
+                    .disabled(!self.can_export(cx))
+                    .tooltip_with_action("Export the list to a CSV file", &Export, Some("Iam"))
+                    .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+            )
+    }
+
     fn render_count(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let catalog = self.catalog.read(cx);
         catalog.own.get()?;
@@ -443,11 +555,8 @@ impl Render for Access {
                 }
             }))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.focus_handle(cx).focus(window, cx)))
-            .on_action(cx.listener(|this, _: &CopyAddress, _, cx| {
-                if let Some(row) = this.listing.read(cx).selected(cx) {
-                    this.copy(&row, this.group != Group::Role, cx);
-                }
-            }))
+            .on_action(cx.listener(|this, _: &CopyAddress, _, cx| this.copy_selected(cx)))
+            .on_action(cx.listener(|this, _: &Export, window, cx| this.export(window, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| {
                 // First the panel, then the search, then the filter, then what is running.
                 if this.about.is_some() {
@@ -467,7 +576,8 @@ impl Render for Access {
                     .left(div().w(width::TEXT).max_w_full().child(
                         search_field(&self.search, "Find an account, a role or a level", cx).id("search-access"),
                     ))
-                    .right(h_flex().gap(space::MD).children(self.render_count(cx)).child(ways)),
+                    .right(h_flex().gap(space::MD).children(self.render_count(cx)).child(ways))
+                    .right(self.render_acts(cx)),
             )
             .child(div().flex_1().min_h_0().child(list))
     }

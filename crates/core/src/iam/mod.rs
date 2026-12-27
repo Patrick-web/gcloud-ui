@@ -1,6 +1,7 @@
 //! Who has access: roles, the members that have them, and the levels where they were given.
 
 pub mod access;
+pub mod file;
 pub mod member;
 
 use crate::format::parse_time;

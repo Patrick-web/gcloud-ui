@@ -72,7 +72,14 @@ async fn handle(state: Arc<State>, request: Request) -> Response {
     if head.uri.path() == "/__faults" {
         return control(&state, &head.method, &body);
     }
-    state.log.lock().unwrap().push(line.clone());
+    // Whether conditions were asked for can't be seen in an answer without any.
+    let version = match line.ends_with(":getIamPolicy") {
+        true => serde_json::from_slice::<Value>(&body).ok(),
+        false => None,
+    };
+    let version = version.and_then(|b| b["options"]["requestedPolicyVersion"].as_u64());
+    let version = version.map_or(String::new(), |v| format!(" in version {v}"));
+    state.log.lock().unwrap().push(format!("{line}{version}"));
     let mut left = Abandoned {
         state: state.clone(),
         line: Some(line.clone()),

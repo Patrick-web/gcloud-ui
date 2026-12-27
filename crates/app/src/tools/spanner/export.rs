@@ -5,14 +5,15 @@ use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
+use crate::ui::disk::{self, Unfinished};
 use crate::ui::tokens::{TextStyle as _, space, width};
-use crate::ui::{self, disk, notice};
+use crate::ui::{self, notice};
 use cloud_core::format::{count, plural};
 use cloud_core::spanner::cell::{Field, for_export, row_for_export};
 use cloud_core::spanner::export::{Format, Writer};
 use cloud_core::spanner::proto::Types;
 use cloud_core::spanner::value::Type;
-use cloud_core::{CloudError, ErrorKind, Remote};
+use cloud_core::{CloudError, Remote};
 use cloud_gcp::spanner::{Part, Query};
 use cloud_gcp::{SpannerApi, mpsc};
 use gpui_kit::assets::IconName;
@@ -25,8 +26,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, Role, SharedString, TestSupportExt as _, Window, div};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -51,68 +51,6 @@ pub struct Rows {
 
 /// How a column is read, by name. The fields of an answer are only known once it arrives.
 type ReadAs = BTreeMap<String, String>;
-
-fn local(problem: impl std::fmt::Display) -> CloudError {
-    CloudError::new(ErrorKind::Unexpected, problem.to_string())
-}
-
-/// The file while it is written. It gets its real name at the end, so half a file never looks
-/// like a whole one, and a stopped export leaves nothing.
-struct Unfinished {
-    file: std::io::BufWriter<std::fs::File>,
-    path: PathBuf,
-    done: bool,
-}
-
-impl Unfinished {
-    fn new(target: &Path) -> Result<Self, CloudError> {
-        let mut path = target.as_os_str().to_owned();
-        path.push(".part");
-        let path = PathBuf::from(path);
-        let file = std::fs::File::create(&path).map_err(|e| local(format!("{}: {e}", path.display())))?;
-        Ok(Self {
-            file: std::io::BufWriter::new(file),
-            path,
-            done: false,
-        })
-    }
-
-    fn write(&mut self, text: &str) -> Result<(), CloudError> {
-        self.file.write_all(text.as_bytes()).map_err(local)
-    }
-
-    fn finish(mut self, target: &Path) -> Result<PathBuf, CloudError> {
-        self.file.flush().map_err(local)?;
-        let target = free_name(target);
-        std::fs::rename(&self.path, &target).map_err(local)?;
-        self.done = true;
-        Ok(target)
-    }
-}
-
-impl Drop for Unfinished {
-    fn drop(&mut self) {
-        if !self.done {
-            std::fs::remove_file(&self.path).ok();
-        }
-    }
-}
-
-/// `Orders.csv`, or `Orders 2.csv` when that is taken. Nothing is ever written over.
-fn free_name(wanted: &Path) -> PathBuf {
-    if !wanted.exists() {
-        return wanted.to_path_buf();
-    }
-    let stem = wanted.file_stem().unwrap_or_default().to_string_lossy().to_string();
-    let end = wanted
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    (2..)
-        .map(|n| wanted.with_file_name(format!("{stem} {n}{end}")))
-        .find(|p| !p.exists())
-        .expect("some number is free")
-}
 
 async fn write(
     api: Arc<dyn SpannerApi>,
@@ -371,7 +309,7 @@ impl Question {
         let typed = PathBuf::from(self.folder.read(cx).value().trim());
         AppState::edit_settings(cx, |s| s.download_folder = Some(typed.to_string_lossy().into_owned()));
         let format = FORMATS[self.format];
-        let target = free_name(&folder.join(format!("{name}.{}", format.extension())));
+        let target = disk::free_name(&folder.join(format!("{name}.{}", format.extension())));
         let (rows, all, chosen) = (self.rows.clone(), self.all, self.format);
         self.exporter.update(cx, |e, cx| {
             e.format = chosen;
@@ -478,34 +416,5 @@ impl Render for Question {
                     .clone()
                     .map(|w| dialog::says("export-wrong", Tone::Danger, w, cx)),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_that_is_taken_gets_a_number() {
-        let dir = tempfile::tempdir().unwrap();
-        let wanted = dir.path().join("Orders.csv");
-        assert_eq!(free_name(&wanted), wanted);
-        std::fs::write(&wanted, "").unwrap();
-        std::fs::write(dir.path().join("Orders 2.csv"), "").unwrap();
-        assert_eq!(free_name(&wanted), dir.path().join("Orders 3.csv"));
-    }
-
-    #[test]
-    fn half_a_file_is_removed() {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("Orders.csv");
-        let mut f = Unfinished::new(&target).unwrap();
-        f.write("half").unwrap();
-        drop(f);
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-        let mut f = Unfinished::new(&target).unwrap();
-        f.write("whole").unwrap();
-        f.finish(&target).unwrap();
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "whole");
     }
 }

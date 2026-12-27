@@ -10,6 +10,7 @@ use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::App;
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use time::{OffsetDateTime, UtcOffset};
 
 pub const COPY: &str = "copy-address";
@@ -140,9 +141,28 @@ pub fn rows(grants: &[Grant], group: Group, wanted: Wanted, eye: Eye) -> Vec<Row
     };
     match group {
         Group::All => grants.iter().filter(|g| found(g)).map(|g| one(g, &eye)).collect(),
-        Group::Account => gathered(gather(grants, |g| g.member.raw.clone()), account),
-        Group::Role => gathered(gather(grants, |g| g.role.clone()), role),
+        Group::Account => gathered(gather(grants, |g| key(g, group)), account),
+        Group::Role => gathered(gather(grants, |g| key(g, group)), role),
     }
+}
+
+/// What a row of this view stands for.
+pub fn key(g: &Grant, group: Group) -> String {
+    match group {
+        Group::All => row_id(g),
+        Group::Account => g.member.raw.clone(),
+        Group::Role => g.role.clone(),
+    }
+}
+
+/// The roles behind these rows, in the order of the rows.
+pub fn behind<'a>(grants: &'a [Grant], group: Group, ids: impl Iterator<Item = &'a str>) -> Vec<&'a Grant> {
+    let mut by: HashMap<String, Vec<&Grant>> = HashMap::new();
+    for g in grants {
+        by.entry(key(g, group)).or_default().push(g);
+    }
+    // Taken out, so nothing is there twice.
+    ids.filter_map(|id| by.remove(id)).flatten().collect()
 }
 
 /// The same after a refresh, so that the selected row stays selected.

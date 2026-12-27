@@ -34,6 +34,24 @@ fn a_project_answers_with_its_conditions() {
     assert_eq!(conditions[1].title, "Holiday cover");
 }
 
+/// The stand-in has no conditions above the project, so what was asked is looked at.
+#[test]
+fn every_level_is_asked_in_version_three() {
+    let s = setup();
+    s.cloud
+        .runtime
+        .block_on(s.cloud.iam.policy(PROD, &Level::project(PROD)))
+        .unwrap();
+    s.cloud.runtime.block_on(s.cloud.iam.above(PROD)).unwrap();
+    let asked = s.fake.requests();
+    let asked: Vec<_> = asked.iter().filter(|r| r.contains(":getIamPolicy")).collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    for kind in ["/projects/", "/folders/", "/organizations/"] {
+        assert!(asked.iter().any(|r| r.contains(kind)), "{kind}");
+    }
+    assert!(asked.iter().all(|r| r.ends_with(" in version 3")), "{asked:?}");
+}
+
 #[test]
 fn the_levels_above_come_with_their_names_from_near_to_far() {
     let s = setup();

@@ -1,0 +1,10 @@
+# Exporting a list that misses a level: the message and the name of the file say so.
+!project harbour-booking-widget-integration-eu-w1
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+key cmd-shift-s
+wait 700
+!photo iam/export-not-complete

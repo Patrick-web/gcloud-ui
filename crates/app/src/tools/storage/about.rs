@@ -368,4 +368,23 @@ mod tests {
             ("Person", "ada@example.com")
         );
     }
+
+    #[test]
+    fn members_have_the_words_that_iam_uses() {
+        let members = [
+            ("allUsers", "Public"),
+            ("user:ada@example.com", "Person"),
+            ("group:ops@example.com", "Group"),
+            ("serviceAccount:ci@shop-4481.iam.gserviceaccount.com", "Service account"),
+            ("domain:example.com", "Everybody in the domain"),
+            ("deleted:user:ada@example.com?uid=1", "Deleted account"),
+            ("projectOwner:shop-4481", "Owners of the project"),
+        ];
+        for (raw, word) in members {
+            let policy = json!({"bindings": [{"role": "roles/storage.admin", "members": [raw]}]});
+            let all = access(&serde_json::from_value(policy).unwrap());
+            assert_eq!(all[0].1[0].name, word);
+            assert_eq!(Member::read(raw).word(), word);
+        }
+    }
 }

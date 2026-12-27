@@ -1,0 +1,16 @@
+# Copy and Export in the bar, and the messages of a whole file.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+key down
+wait 300
+click id:export
+wait 700
+!photo iam/export
+click label:"By role"
+wait 400
+!photo iam/export-by-role

@@ -185,16 +185,6 @@ pub fn missing(readings: &[Reading]) -> Vec<(&Level, &CloudError)> {
     failed.filter(|(l, _)| l.kind != LevelKind::Project).collect()
 }
 
-/// A cell of a CSV that no spreadsheet runs as a formula, also when the text came from a stranger.
-pub fn cell(text: &str) -> String {
-    let risky = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
-    let text = if risky { format!("'{text}") } else { text.to_string() };
-    match text.contains([',', '"', '\n', '\r']) {
-        true => format!("\"{}\"", text.replace('"', "\"\"")),
-        false => text,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,13 +298,5 @@ mod tests {
             ..Condition::default()
         });
         assert_eq!(who(&all), [3]);
-    }
-
-    #[test]
-    fn a_cell_never_becomes_a_formula() {
-        assert_eq!(cell("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
-        assert_eq!(cell("@sum"), "'@sum");
-        assert_eq!(cell("a, b"), "\"a, b\"");
-        assert_eq!(cell("plain"), "plain");
     }
 }

@@ -3333,8 +3333,10 @@
     {
      "id": "I003",
      "text": "Access is always asked for in version 3, so that conditions are never lost",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_level_is_asked_in_version_three"
+     ]
     },
     {
      "id": "I004",
@@ -3399,8 +3401,12 @@
     {
      "id": "I011",
      "text": "Cloud Storage and IAM use the same words for the same kinds of members, from one shared place",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_words_for_kinds_of_accounts_are_written_once",
+      "test:members_have_the_words_that_iam_uses",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I012",
@@ -3415,8 +3421,11 @@
     {
      "id": "I013",
      "text": "Roles are shown by their title, and the exact name can be seen and copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_row_an_address_and_a_role_name_are_copied",
+      "screen:docs/screens/iam/panel-outside-light-1440.png"
+     ]
     },
     {
      "id": "I014",
@@ -3542,26 +3551,42 @@
     {
      "id": "I027",
      "text": "The table sorts by every column, and columns can be resized",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_table_sorts_by_every_column",
+      "test:a_column_can_be_made_wider_and_stays_so",
+      "screen:docs/screens/iam/access-light-1440.png"
+     ]
     },
     {
      "id": "I028",
      "text": "Rows can be copied as text, and the address of an account by itself",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_row_an_address_and_a_role_name_are_copied",
+      "test:the_bar_copies_what_the_selected_row_is_about",
+      "screen:docs/screens/iam/export-light-1440.png"
+     ]
     },
     {
      "id": "I029",
      "text": "The table can be exported to CSV with what is on screen, and the file says when a part could not be read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_file_has_what_is_on_screen_in_the_same_order",
+      "test:a_file_that_misses_a_level_says_so_in_its_name_and_its_last_line",
+      "screen:docs/screens/iam/export-light-1440.png",
+      "screen:docs/screens/iam/export-not-complete-light-1440.png"
+     ]
     },
     {
      "id": "I030",
      "text": "A cell of the CSV that a spreadsheet would run as a formula is written as text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_cell_never_becomes_a_formula",
+      "test:words_of_strangers_are_text_in_every_column"
+     ]
     },
     {
      "id": "I031",

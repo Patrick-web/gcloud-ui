@@ -624,6 +624,11 @@ impl Listing {
         self.select(Some(next), cx);
     }
 
+    /// The rows as they are sorted now.
+    pub fn ids<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a str> {
+        self.table.read(cx).delegate().rows.iter().map(|r| r.id.as_str())
+    }
+
     pub fn selected(&self, cx: &App) -> Option<String> {
         let t = self.table.read(cx);
         Some(t.delegate().rows.get(t.selected_row()?)?.id.clone())

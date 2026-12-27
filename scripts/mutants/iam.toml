@@ -151,3 +151,41 @@ file = "crates/app/src/tools/iam/state.rs"
 find = '''false => plural(open.len() as i128, "role", "roles"),'''
 replace = '''false => plural(open.len() as i128, "more role", "more roles"),'''
 tests = ["the_panel_names_what_could_not_be_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''let whole = lacks.is_none();'''
+replace = '''let whole = true;'''
+tests = ["a_file_that_misses_a_level_says_so_in_its_name_and_its_last_line"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''matches!(above.value, Remote::Loading).then(|| STILL.to_string()),'''
+replace = '''None,'''
+tests = ["a_file_made_while_the_rest_is_still_loading_is_not_complete"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''self.look.and_then(|look| unsure(look, &self.grants, self.eye(cx))),
+        ];'''
+replace = '''None,
+        ];'''
+tests = ["a_filter_that_could_not_judge_everything_makes_the_file_not_complete"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/state.rs"
+find = '''ids.filter_map(|id| by.remove(id)).flatten().collect()'''
+replace = '''ids.filter_map(|id| by.remove(id)).map(|g| g[0]).collect()'''
+tests = ["a_gathered_row_is_exported_with_each_of_its_roles"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''self.table.read(cx).delegate().rows.iter().map(|r| r.id.as_str())'''
+replace = '''self.table.read(cx).delegate().came.iter().map(|r| r.as_str())'''
+tests = ["the_file_has_what_is_on_screen_in_the_same_order"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''            self.copy(&row, self.group != Group::Role, cx);'''
+replace = '''            self.copy(&row, true, cx);'''
+tests = ["the_bar_copies_what_the_selected_row_is_about"]

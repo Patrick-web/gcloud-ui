@@ -4,7 +4,7 @@ use crate::shell::actions::Shortcut;
 pub use crate::ui::actions::{CursorDown, CursorUp, Find, OpenCursor, Stop};
 use gpui_kit::{App, KeyBinding, actions};
 
-actions!(iam, [CopyAddress, ShowPanel, RowAbove, RowBelow]);
+actions!(iam, [CopyAddress, Export, ShowPanel, RowAbove, RowBelow]);
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {
@@ -21,6 +21,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("alt-down", "The row below, also from the panel"),
     s("alt-up", "The row above, also from the panel"),
     s("cmd-shift-c", "Copy the address of the account"),
+    s("cmd-shift-s", "Export the list to a CSV file"),
     s(
         "escape",
         "Close the panel, clear the search, then the filter, or stop loading",
@@ -32,6 +33,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-f", Find, tool),
         KeyBinding::new("cmd-shift-c", CopyAddress, tool),
+        KeyBinding::new("cmd-shift-s", Export, tool),
         KeyBinding::new("escape", Stop, tool),
         KeyBinding::new("space", ShowPanel, Some("Iam > Listing")),
         KeyBinding::new("alt-down", RowBelow, tool),

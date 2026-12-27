@@ -144,3 +144,30 @@ fn the_check_itself_finds_what_it_should() {
     assert!(!has_size(".min_w_0()") && !has_size(".w(width::TEXT)") && !has_size("space::XXL * 2."));
     assert!(sources().len() > 40, "it reads the whole interface");
 }
+
+/// Cloud Storage and IAM call the same account the same: the words come from `Member::word`.
+#[test]
+fn the_words_for_kinds_of_accounts_are_written_once() {
+    let words = [
+        "\"Person\"",
+        "\"Service account\"",
+        "Google's service account",
+        "Everybody in the domain",
+        "Workload identity",
+        "Deleted account\"",
+    ];
+    let mut own = vec![];
+    for (path, text) in sources().iter().filter(|(path, _)| path.contains("tools/")) {
+        // What a test expects is written out.
+        let code = text.split("#[cfg(test)]").next().unwrap();
+        own.extend(
+            words
+                .iter()
+                .filter(|w| code.contains(**w))
+                .map(|w| format!("{path}: {w}")),
+        );
+    }
+    // The name of a box to write in, and the kind of a new link's signer.
+    own.retain(|o| !o.contains("storage/link.rs"));
+    assert!(own.is_empty(), "use `Member::word`: {own:#?}");
+}

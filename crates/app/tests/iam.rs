@@ -372,15 +372,33 @@ fn every_column_is_in_sight(cx: &mut TestAppContext) {
     }
 }
 
+fn widths(ui: &mut Ui) -> Vec<f32> {
+    ui.with(|w, _| {
+        let all = w.find_all_by_role(Role::ColumnHeader);
+        all.iter().map(|e| e.bounds().size.width.as_f32()).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn a_column_can_be_made_wider_and_stays_so(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let before = widths(&mut ui);
+    ui.with(|w, cx| {
+        // Just inside the column, where the line to its right is taken.
+        let edge = w.find_all_by_role(Role::ColumnHeader)[1].bounds();
+        let from = gpui_kit::point(edge.right() - gpui_kit::px(1.), edge.center().y);
+        w.drag(from, from + gpui_kit::point(gpui_kit::px(60.), gpui_kit::px(0.)), cx);
+    });
+    ui.settle();
+    let after = widths(&mut ui);
+    assert!((after[1] - before[1] - 60.).abs() < 8., "{before:?} {after:?}");
+    find(&mut ui, "northwind.example");
+    assert_eq!(widths(&mut ui), after, "other rows keep the width");
+}
+
 #[gpui_kit::test]
 fn other_columns_do_not_leave_their_widths_behind(cx: &mut TestAppContext) {
     let mut ui = access(PROD, FakeCloud::start(), cx);
-    let widths = |ui: &mut Ui| {
-        ui.with(|w, _| {
-            let all = w.find_all_by_role(Role::ColumnHeader);
-            all.iter().map(|e| e.bounds().size.width).collect::<Vec<_>>()
-        })
-    };
     let before = widths(&mut ui);
     ui.click_label("By role");
     assert_ne!(widths(&mut ui), before);
@@ -837,4 +855,157 @@ fn a_small_window_shows_the_panel_alone_and_a_refresh_keeps_it(cx: &mut TestAppC
     assert!(rows(&mut ui).is_empty(), "the list is covered");
     ui.click("close-panel");
     assert_eq!(rows(&mut ui).len(), 1);
+}
+
+// Copying and the file
+
+fn clipboard(ui: &mut Ui) -> String {
+    ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default()
+}
+
+/// Right-clicks a cell and chooses from its menu.
+fn from_menu(ui: &mut Ui, cell: &str, command: &str) {
+    ui.until("no menu", |w, _| w.find_all_by_role(Role::MenuItem).is_empty());
+    let at = ui.with(|w, _| {
+        let cells = w.find_all_by_role(Role::Cell);
+        let cell = cells.iter().find(|c| c.label() == Some(cell));
+        cell.unwrap_or_else(|| panic!("no cell in {:?}", cells.iter().map(|c| c.label()).collect::<Vec<_>>()))
+            .bounds()
+            .center()
+    });
+    ui.with(|w, cx| {
+        use gpui_kit::test::TestEventExt as _;
+        w.pointer_down(at, gpui_kit::MouseButton::Right, cx);
+        w.pointer_up(at, gpui_kit::MouseButton::Right, cx);
+    });
+    ui.click_role(Role::MenuItem, command);
+}
+
+#[gpui_kit::test]
+fn a_row_an_address_and_a_role_name_are_copied(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    find(&mut ui, "jonas.petit");
+    from_menu(&mut ui, "Person", "Copy the row");
+    let row = clipboard(&mut ui);
+    assert!(
+        row.contains('\t') && row.contains("jonas.petit@northwind.example"),
+        "{row}"
+    );
+    from_menu(&mut ui, "Person", "Copy the address of the account");
+    assert_eq!(clipboard(&mut ui), "jonas.petit@northwind.example");
+    from_menu(&mut ui, "Person", "Copy the name of the role");
+    let role = clipboard(&mut ui);
+    assert!(role.starts_with("roles/") && row.contains(&role), "{role}: {row}");
+}
+
+#[gpui_kit::test]
+fn the_bar_copies_what_the_selected_row_is_about(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "jonas.petit");
+    ui.press("down");
+    ui.click("copy");
+    assert_eq!(clipboard(&mut ui), "jonas.petit@northwind.example");
+    ui.click_label("By role");
+    find(&mut ui, "roles/browser");
+    ui.press("down");
+    ui.click("copy");
+    assert_eq!(clipboard(&mut ui), "roles/browser");
+}
+
+/// Exports, and gives the name of the only file with its lines.
+fn exported(ui: &mut Ui) -> (String, Vec<String>) {
+    ui.press("cmd-shift-s");
+    ui.until_text("Exported");
+    let folder = ui.settings().download_folder.clone().unwrap();
+    let files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    let text = std::fs::read_to_string(&files[0]).unwrap();
+    let name = files[0].file_name().unwrap().to_string_lossy().to_string();
+    (name, text.lines().map(str::to_string).collect())
+}
+
+#[gpui_kit::test]
+fn the_file_has_what_is_on_screen_in_the_same_order(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "northwind.example");
+    ui.click_role(Role::ColumnHeader, "Role");
+    let shown = rows(&mut ui);
+    let (name, lines) = exported(&mut ui);
+    assert_eq!(name, format!("Access to {PROD}.csv"));
+    assert!(
+        lines[0].starts_with("Account,Kind,Role,Exact name of the role,Given on"),
+        "{}",
+        lines[0]
+    );
+    // The table draws only the rows in sight.
+    assert!(shown.len() > 5 && lines.len() > shown.len());
+    for (row, line) in shown.iter().zip(&lines[1..]) {
+        let who = row.split_whitespace().next().unwrap();
+        assert!(line.contains(who), "{row}: {line}");
+    }
+    assert!(!lines.last().unwrap().contains("Not complete"));
+}
+
+#[gpui_kit::test]
+fn a_gathered_row_is_exported_with_each_of_its_roles(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    find(&mut ui, "mara.lindqvist");
+    let given = rows(&mut ui).len();
+    ui.click_label("By account");
+    assert_eq!(rows(&mut ui).len(), 1);
+    let (_, lines) = exported(&mut ui);
+    assert!(given > 1);
+    assert_eq!(lines.len(), given + 1, "{lines:?}");
+}
+
+#[gpui_kit::test]
+fn a_file_that_misses_a_level_says_so_in_its_name_and_its_last_line(cx: &mut TestAppContext) {
+    let mut ui = access(PARTNER, FakeCloud::start(), cx);
+    let (name, lines) = exported(&mut ui);
+    assert_eq!(name, format!("Access to {PARTNER}, not complete.csv"));
+    let last = lines.last().unwrap();
+    assert!(
+        last.contains("Not complete") && last.contains(UNREADABLE_FOLDER),
+        "{last}"
+    );
+    ui.until_text("The list is not complete");
+}
+
+#[gpui_kit::test]
+fn a_file_made_while_the_rest_is_still_loading_is_not_complete(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ABOVE, FaultKind::Slow(5000)));
+    let mut ui = opening(PROD, fake, cx);
+    ui.until("the project's roles", |w, _| w.try_find("access-count").is_some());
+    let (name, lines) = exported(&mut ui);
+    assert!(name.ends_with("not complete.csv"), "{name}");
+    assert!(lines.last().unwrap().contains("still being read"));
+}
+
+#[gpui_kit::test]
+fn a_filter_that_could_not_judge_everything_makes_the_file_not_complete(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("roles/deployHelper", FaultKind::Forbidden));
+    fake.fault(Fault::new(&format!("v1/projects/{PROD}/roles"), FaultKind::Forbidden));
+    let mut ui = looking(&["northwind.example"], fake, cx);
+    ui.click("look-acting");
+    let (name, lines) = exported(&mut ui);
+    assert!(name.ends_with("not complete.csv"), "{name}");
+    let last = lines.last().unwrap();
+    assert!(
+        last.contains("could not be judged") && last.contains("deployHelper"),
+        "{last}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_file_that_can_not_be_written_is_said(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let folder = ui.settings().download_folder.clone().unwrap();
+    let mut rights = std::fs::metadata(&folder).unwrap().permissions();
+    rights.set_readonly(true);
+    std::fs::set_permissions(&folder, rights).unwrap();
+    ui.click("export");
+    ui.until_text("Nothing was written");
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
 }
