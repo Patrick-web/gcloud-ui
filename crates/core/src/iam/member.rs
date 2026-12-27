@@ -55,10 +55,23 @@ impl Member {
         }
     }
 
-    /// The project of a service account, by its name or its number.
+    /// The project that it belongs to, by its name or its number.
     pub fn home(&self) -> Option<&str> {
-        if self.kind != Kind::ServiceAccount {
-            return None;
+        match self.kind {
+            Kind::Holders => return Some(&self.name),
+            Kind::Workload => {
+                return match self.name.split_once(".svc.id.goog[") {
+                    Some((project, _)) => Some(project),
+                    None => pool(&self.raw).map(|(project, _)| project),
+                };
+            }
+            Kind::Google => {
+                let (user, _) = self.name.split_once('@')?;
+                let number = user.strip_prefix("service-").unwrap_or(user);
+                return is_number(number).then_some(number);
+            }
+            Kind::ServiceAccount => {}
+            _ => return None,
         }
         let (user, host) = self.name.split_once('@')?;
         if host == "developer.gserviceaccount.com" {
@@ -70,20 +83,46 @@ impl Member {
         host.strip_suffix(".iam.gserviceaccount.com")
     }
 
-    /// Not of these domains, and for a service account not of these projects (names or numbers).
-    /// `None` when that can't be told.
+    /// Not of these domains, and for what belongs to a project not of these (names or numbers).
+    /// `None` when that can't be told. Public access is not meant here: it has a filter of its own.
     pub fn outside(&self, domains: &[String], projects: Option<&[String]>) -> Option<bool> {
         let own = |domain: &str| domains.iter().any(|d| d.eq_ignore_ascii_case(domain));
         match self.kind {
             Kind::Person | Kind::Group => self.name.rsplit_once('@').map(|(_, domain)| !own(domain)),
             Kind::Domain => Some(!own(&self.name)),
-            Kind::ServiceAccount => match self.home() {
-                Some(home) => projects.map(|all| !all.iter().any(|p| p == home)),
-                None => None,
-            },
-            _ => Some(false),
+            Kind::Deleted => {
+                let gone = self.raw.strip_prefix("deleted:")?;
+                let before = gone.split_once("?uid=").map_or(gone, |(before, _)| before);
+                Self::read(before).outside(domains, projects)
+            }
+            Kind::Public => Some(false),
+            // Google's own, for all of its customers.
+            Kind::Google if self.home().is_none() => Some(false),
+            Kind::Google | Kind::ServiceAccount | Kind::Workload | Kind::Holders => {
+                let home = self.home()?;
+                projects.map(|all| !all.iter().any(|p| is_project(p, home)))
+            }
+            Kind::Other => None,
         }
     }
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// "example.com:shop" is written "shop.example.com" in the address of a service account.
+fn is_project(project: &str, home: &str) -> bool {
+    let turned = || project.split_once(':').map(|(domain, name)| format!("{name}.{domain}"));
+    project == home || turned().is_some_and(|p| p == home)
+}
+
+/// The number of the project that a pool stands in, and the pool with what it lets in.
+fn pool(raw: &str) -> Option<(&str, &str)> {
+    let (_, rest) = raw.split_once("://iam.googleapis.com/projects/")?;
+    let (project, _) = rest.split_once('/')?;
+    let (_, name) = rest.split_once("/workloadIdentityPools/")?;
+    is_number(project).then_some((project, name))
 }
 
 fn parts(raw: &str) -> (Kind, String) {
@@ -103,11 +142,10 @@ fn parts(raw: &str) -> (Kind, String) {
         .strip_prefix("principal://")
         .or_else(|| raw.strip_prefix("principalSet://"))
     {
-        // The pool and what it lets in say who this is. The rest is the same for all of them.
-        let name = rest
-            .split_once("/workloadIdentityPools/")
-            .map_or(rest, |(_, name)| name);
-        return (Kind::Workload, name.to_string());
+        // The pool, what it lets in and the project say who this is. A stranger can give a pool in
+        // another project the same name.
+        let name = pool(raw).map(|(project, name)| format!("{name} (project {project})"));
+        return (Kind::Workload, name.unwrap_or_else(|| rest.to_string()));
     }
     let (kind, name) = raw.split_once(':').unwrap_or(("", raw));
     let kind = match kind {
@@ -144,17 +182,16 @@ fn googles(address: &str) -> bool {
     let Some((user, host)) = address.split_once('@') else {
         return false;
     };
-    let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     if matches!(
         host,
         "cloudservices.gserviceaccount.com" | "cloudbuild.gserviceaccount.com"
     ) {
-        return number(user);
+        return is_number(user);
     }
     let Some(place) = host.strip_suffix(".iam.gserviceaccount.com") else {
         return host == "system.gserviceaccount.com";
     };
-    let numbered = user.strip_prefix("service-").is_some_and(number);
+    let numbered = user.strip_prefix("service-").is_some_and(is_number);
     // Google keeps "google" and names that start with "gcp-sa-" for itself.
     place.ends_with(".google.com") || numbered && (place.starts_with("gcp-sa-") || PLACES.contains(&place))
 }
@@ -195,7 +232,7 @@ mod tests {
             (
                 "principalSet://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/pool/attribute.repository/a/b",
                 "Workload identity",
-                "pool/attribute.repository/a/b",
+                "pool/attribute.repository/a/b (project 1)",
             ),
             ("futureKind:robots/7", "Other", "futureKind:robots/7"),
             ("strange", "Other", "strange"),
@@ -245,6 +282,56 @@ mod tests {
             outside("serviceAccount:18-compute@developer.gserviceaccount.com"),
             Some(true)
         );
+        // Somebody can work as each of these, in a project that may be a stranger's.
+        for (own, strange) in [
+            (
+                "serviceAccount:17@cloudbuild.gserviceaccount.com",
+                "serviceAccount:18@cloudbuild.gserviceaccount.com",
+            ),
+            (
+                "serviceAccount:17@cloudservices.gserviceaccount.com",
+                "serviceAccount:18@cloudservices.gserviceaccount.com",
+            ),
+            (
+                "serviceAccount:service-17@gcp-sa-spanner.iam.gserviceaccount.com",
+                "serviceAccount:service-18@gcp-sa-spanner.iam.gserviceaccount.com",
+            ),
+            (
+                "serviceAccount:p.svc.id.goog[shop/web]",
+                "serviceAccount:q.svc.id.goog[shop/web]",
+            ),
+            (
+                "principal://iam.googleapis.com/projects/17/locations/global/workloadIdentityPools/pool/subject/a",
+                "principal://iam.googleapis.com/projects/18/locations/global/workloadIdentityPools/pool/subject/a",
+            ),
+            ("projectOwner:p", "projectOwner:q"),
+            ("deleted:user:a@example.com?uid=1", "deleted:user:a@other.example?uid=1"),
+        ] {
+            assert_eq!((outside(own), outside(strange)), (Some(false), Some(true)), "{own}");
+            let by_project = !own.starts_with("deleted:");
+            assert_eq!(Member::read(own).outside(&domains, None).is_none(), by_project, "{own}");
+        }
+        // A company of its own can have a name in front of its projects.
+        let named = ["example.com:shop".to_string()];
+        for raw in [
+            "serviceAccount:x@shop.example.com.iam.gserviceaccount.com",
+            "serviceAccount:example.com:shop.svc.id.goog[a/b]",
+        ] {
+            assert_eq!(Member::read(raw).outside(&domains, Some(&named)), Some(false), "{raw}");
+        }
+        // Google's own, with no project behind them.
+        assert_eq!(
+            outside("serviceAccount:cloud-logs@system.gserviceaccount.com"),
+            Some(false)
+        );
+        // What is not understood is not called harmless.
+        for raw in [
+            "futureKind:robots/7",
+            "user:no-address",
+            "principalSet://iam.googleapis.com/locations/global/workforcePools/staff/group/admins",
+        ] {
+            assert_eq!(outside(raw), None, "{raw}");
+        }
         // Without the list of projects nobody can say.
         let sa = Member::read("serviceAccount:x@q.iam.gserviceaccount.com");
         assert_eq!(sa.outside(&domains, None), None);

@@ -54,12 +54,11 @@ pub enum Term {
 }
 
 impl Condition {
-    /// Only what is certain: an "or" or a "not" anywhere makes it `Other`.
+    /// Only what is certain: an end counts when it is one of the parts that all have to be true.
     pub fn term(&self, now: OffsetDateTime) -> Term {
-        if self.expression.contains("||") {
+        let Some(all) = parts(&self.expression) else {
             return Term::Other;
-        }
-        let all: Vec<&str> = self.expression.split("&&").map(str::trim).collect();
+        };
         let ends = all.iter().filter_map(|part| end(part)).min();
         match ends {
             Some(end) if end <= now => Term::Ended(end),
@@ -76,6 +75,38 @@ impl Condition {
             &self.title
         }
     }
+}
+
+/// The parts between the outermost "&&". `None` when the text is anything else than such a row, or
+/// is written in a way that this doesn't follow: access that has not ended must never look ended.
+fn parts(expression: &str) -> Option<Vec<&str>> {
+    if ["\\", "\"\"\"", "'''"].iter().any(|hard| expression.contains(hard)) {
+        return None;
+    }
+    let (mut all, mut start, mut depth, mut quote) = (vec![], 0, 0_usize, None);
+    for (i, c) in expression.char_indices() {
+        let next = |text: &str| expression[i..].starts_with(text);
+        match (quote, c) {
+            (Some(q), _) => {
+                if c == q {
+                    quote = None;
+                }
+            }
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(' | '[' | '{') => depth += 1,
+            (None, ')' | ']' | '}') => depth = depth.checked_sub(1)?,
+            (None, '/') if next("//") => return None,
+            (None, '?') if depth == 0 => return None,
+            (None, '|') if depth == 0 => return None,
+            (None, '&') if depth == 0 && next("&&") => {
+                all.push(expression[start..i].trim());
+                start = i + 2;
+            }
+            _ => {}
+        }
+    }
+    all.push(expression[start..].trim());
+    (depth == 0 && quote.is_none()).then_some(all)
 }
 
 /// The moment in `request.time < timestamp("...")`, written exactly like that.
@@ -208,11 +239,27 @@ mod tests {
             term(&format!("{place} && {past}")),
             Term::Ended(datetime!(2026-12-15 00:00 UTC))
         );
+        // What is inside of brackets or a text is one part, whatever it says.
+        let nested = format!("(a || !b) && resource.name != 'x || y ? z' && {past}");
+        assert_eq!(term(&nested), Term::Ended(datetime!(2026-12-15 00:00 UTC)));
         for other in [
             format!("{place} || {past}"),
             format!("!({past})"),
             format!("!({place} && {past})"),
             format!("{place} && {next}"),
+            // The end stands inside of something, so it does not decide alone.
+            format!("!({place} && {past} && {place})"),
+            format!("({place} && {past} && {place}) == false"),
+            format!("{place} ? {place} : {place} && {past}"),
+            format!("[{place} && {past} && {place}].size() == 1"),
+            // In a text, or in a comment.
+            format!("resource.name != 'a && {past} && b'"),
+            format!("{place} // && {past} && \n"),
+            format!("resource.name != 'it\\'s && {past} && b'"),
+            format!("resource.name != \"\"\"a\" && {past} && \"b\"\"\""),
+            // Never closed.
+            format!("{past} && ({place}"),
+            format!("{past} && 'x"),
             past.replace('<', ">"),
             place.to_string(),
             "request.time < timestamp(\"soon\")".into(),

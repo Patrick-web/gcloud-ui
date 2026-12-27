@@ -109,9 +109,11 @@ impl Known {
     pub fn finds(&self, look: Look, g: &Grant) -> Option<bool> {
         match look {
             Look::Public => Some(g.member.kind == Kind::Public),
-            Look::Basic => {
-                Some(g.member.kind == Kind::ServiceAccount && matches!(g.role.as_str(), "roles/owner" | "roles/editor"))
-            }
+            // Also those that Google makes: whoever starts a build works as one of them.
+            Look::Basic => Some(
+                g.member.raw.starts_with("serviceAccount:")
+                    && matches!(g.role.as_str(), "roles/owner" | "roles/editor"),
+            ),
             Look::Outside => g.member.outside(&self.domains, self.projects.as_deref()),
             Look::Acting => match self.roles.get(&g.role) {
                 Some(Ok(role)) => Some(role.acts()),
@@ -257,9 +259,26 @@ mod tests {
         let found = |found| Count { found, unsure: 0 };
         assert_eq!(count(Look::Public), found(1));
         assert_eq!(count(Look::Basic), found(1));
-        assert_eq!(count(Look::Outside), found(1));
+        assert_eq!(count(Look::Outside), Count { found: 1, unsure: 1 });
         assert_eq!(count(Look::Deleted), found(1));
         assert_eq!(count(Look::Acting), Count { found: 4, unsure: 1 });
+    }
+
+    #[test]
+    fn accounts_that_google_makes_are_service_accounts_too() {
+        for (member, found) in [
+            ("serviceAccount:17@cloudbuild.gserviceaccount.com", true),
+            ("serviceAccount:17@cloudservices.gserviceaccount.com", true),
+            ("serviceAccount:p.svc.id.goog[shop/web]", true),
+            ("deleted:serviceAccount:c@p.iam.gserviceaccount.com?uid=1", false),
+            ("user:a@example.com", false),
+        ] {
+            let all = grants(&[reading(
+                Level::project("p"),
+                json!([{"role": "roles/editor", "members": [member]}]),
+            )]);
+            assert_eq!(known().finds(Look::Basic, &all[0]), Some(found), "{member}");
+        }
     }
 
     #[test]

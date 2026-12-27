@@ -44,7 +44,7 @@ One line of filters above Access and above Service accounts, each with its count
 |---|---|
 | Public | `allUsers` and `allAuthenticatedUsers` |
 | Service accounts with Owner or Editor | the basic roles, given to a service account |
-| Outside your domains | people, groups and domains that are not yours |
+| Outside your domains | people, groups and domains that are not yours, and accounts of projects that you can't open |
 | Can act as service accounts | roles that let somebody use every service account of the project, also custom roles |
 | Deleted accounts | access that still names an account that is gone |
 | Exposed keys | keys that Google itself found in public, or saw misused |
@@ -97,7 +97,7 @@ Names go into a command quoted, so that no name can become a command of its own.
 
 ## Your own domains
 
-A setting. It starts with the domain of the signed-in account, so nothing has to be set up. Others can be added and removed. A service account counts as outside when its project is not one that you can open. Google's own service accounts have a kind of their own, "Google's service account", and are not "outside".
+A setting. It starts with the domain of the signed-in account, so nothing has to be set up. Others can be added and removed. A service account counts as outside when its project is not one that you can open. The same holds for Google's service accounts that work for one project (such as the one for builds), for workload identities and for "Owners of the project". Google's service accounts that belong to no project are not "outside". What can't be judged, such as a kind of member that the app doesn't know, is counted with a "+" and never as harmless.
 
 ## States
 

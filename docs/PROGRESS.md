@@ -123,6 +123,7 @@
 74. Word, Excel and PowerPoint files have no preview, because macOS keeps a picture of their first page. See point 9 of what is next.
 75. IAM opens on the full list with the findings as filters above it, not on a page of findings. Both can be tried in the prototype on Bridge.
 76. `CLOUDSDK_CONFIG` was not set in the session that built IAM, so no gcloud command was run in it. The tests and the photos use the stand-in for gcloud in `scripts/fake-gcloud`.
+77. In IAM, Google's service accounts that work for one project (builds, for example), workload identities and "Owners of the project" count as outside when their project is not one that you can open. A member that the app doesn't know is counted as "can't be judged". Google's service accounts with Owner or Editor are in that filter too, so many projects show at least one.
 
 ## Open problems
 
