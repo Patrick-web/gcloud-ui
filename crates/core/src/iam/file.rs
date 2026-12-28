@@ -78,13 +78,14 @@ fn line(cells: &[impl AsRef<str>]) -> String {
 /// A cell of a CSV that no spreadsheet runs as a formula, also when the text came from a stranger.
 pub fn cell(text: &str) -> String {
     let mut safe = String::with_capacity(text.len());
-    // Where commas are decimal, a spreadsheet splits at semicolons, whatever the quotes say.
+    // Where commas are decimal, a spreadsheet splits at semicolons, whatever the quotes say. It
+    // drops a quote at the start of a cell, so what follows one still counts as the start.
     let mut starts = true;
     for c in text.chars() {
         if starts && matches!(c, '=' | '+' | '-' | '@') {
             safe.push('\'');
         }
-        starts = matches!(c, ';' | '\t' | '\n' | '\r') || (starts && c == ' ');
+        starts = matches!(c, ';' | '\t' | '\n' | '\r') || (starts && (c.is_whitespace() || matches!(c, '"' | '\'')));
         safe.push(c);
     }
     let text = safe;
@@ -115,6 +116,9 @@ mod tests {
         assert_eq!(cell("x\t+1"), "\"x\t'+1\"");
         assert_eq!(cell("x\n-1"), "\"x\n'-1\"");
         assert_eq!(cell(" =1"), " '=1");
+        assert_eq!(cell("x;\"=1+1"), "\"x;\"\"'=1+1\"");
+        assert_eq!(cell("x;\u{a0}'=1"), "\"x;\u{a0}''=1\"");
+        assert_eq!(cell("a \"b-c\" d"), "\"a \"\"b-c\"\" d\"");
         assert_eq!(cell("Mozilla/5.0 (X11; Linux) a=b"), "\"Mozilla/5.0 (X11; Linux) a=b\"");
     }
 

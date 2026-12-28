@@ -832,3 +832,9 @@ file = "crates/core/src/iam/file.rs"
 find = '''starts = matches!(c, ';' |'''
 replace = '''starts = matches!('x', ';' |'''
 tests = ["a_formula_can_not_hide_behind_another_separator"]
+
+[[mutant]]
+file = "crates/core/src/iam/file.rs"
+find = '''(starts && (c.is_whitespace() || matches!(c, '"' | '\'')))'''
+replace = '''(starts && c.is_whitespace())'''
+tests = ["a_formula_can_not_hide_behind_another_separator"]
