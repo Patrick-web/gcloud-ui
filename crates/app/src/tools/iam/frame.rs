@@ -398,7 +398,9 @@ pub fn frame<P: Page>(
     cx: &mut Context<P>,
 ) -> impl IntoElement + use<P> {
     let list = panes(page, window, cx);
-    let below = page.read_at(cx).map(|at| below(page.left_out(), at, cx));
+    // A click only selects, so the line says how to go on.
+    let hint = (!page.is_open() && page.desk().selected(cx).is_some()).then_some(OPENS);
+    let below = page.read_at(cx).map(|at| below(page.left_out(), at, hint, cx));
     v_flex()
         .id(id)
         .key_context("Iam")
@@ -426,9 +428,17 @@ pub fn frame<P: Page>(
         .children(below)
 }
 
+/// Said below a list while a row is selected and its details are not shown.
+const OPENS: &str = "Enter or a double click shows the details";
+
 /// Said below a list, always: what is not in it, and how old it is. One that looks whole or new but
 /// is not would mislead.
-pub fn below((id, text): (&'static str, &'static str), read: OffsetDateTime, cx: &App) -> impl IntoElement + use<> {
+pub fn below(
+    (id, text): (&'static str, &'static str),
+    read: OffsetDateTime,
+    hint: Option<&'static str>,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let age = format!("Read {}", ago(read, clock::now()));
     h_flex()
         .flex_none()
@@ -450,6 +460,15 @@ pub fn below((id, text): (&'static str, &'static str), read: OffsetDateTime, cx:
                 .min_w_0()
                 .child(text),
         )
+        .children(hint.map(|hint| {
+            div()
+                .id("open-hint")
+                .test_support()
+                .role(Role::Note)
+                .aria_label(hint)
+                .flex_none()
+                .child(hint)
+        }))
         .child(
             div()
                 .id("read-at")

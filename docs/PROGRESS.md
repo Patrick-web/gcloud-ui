@@ -55,7 +55,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | parts 1 to 6 of 7 done, every behaviour has proof; round 4 did not pass (States 3), its findings are fixed, no further review |
+| iam | parts 1 to 6 of 7 done, every behaviour has proof; round 5 did not pass (States 3), its five findings are fixed with tests, no independent review saw the fixes |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -198,6 +198,18 @@
 134. The page of an account starts with what Access already read of the open project, with the time of that reading, and reads it again.
 135. In a small window the panel covers the list. Shift+F10 then opens the menu of the row on the panel.
 136. IAM did not pass its fourth and last review round. The three findings were fixed afterwards, but by the rules no fifth round was started. You can ask for one.
+137. Round 5 of IAM did not pass either (States 3, `docs/reviews/iam-5.md`). On your word ("fix all of them here") the reviewer of round 5 fixed its five findings in the same session. So nobody independent has checked these fixes: the tests, the lint and a drive of the real app did. You can ask for a short check by a fresh session.
+138. A search under Changes of several words finds entries that hold every word, in any order. When the words are the title of a role that was read ("Cloud Run Developer"), the log is also asked for the exact name of that role, for at most 100 roles. It can find a little more than wanted, because a word like "logs" stands in every entry, but never less. A role that nobody has now is only found by its exact name, and an empty search says so. The words "Gave" and "Took" are not searched.
+139. The count above Changes and in the message of an export is of lines, not of entries of the log: one entry that gave two roles is two lines.
+140. A click on a row of Changes still only selects. A line below every list now says "Enter or a double click shows the details" while a row is selected and no panel is open.
+141. Only the newest export has a message; the one before it goes away when the next export is done.
+142. On the page of an account, the roles in one project stand together (first the projects where the account itself was given something), and the projects that could not be read come last. The bar above still names them.
+143. When the Changes page is empty and its bar says what is missing, the middle of the page points to the bar instead of saying it again.
+144. Logging: the design (research and a clickable prototype in `docs/prototypes/logging/`) was made before the plan's steps 1 and 2, because the user asked for it first.
+145. Logging: a bare word in the search finds the text anywhere in a line; Google's console searches whole words. A pasted query keeps Google's meaning. Open in `docs/tools/logging-research.md`, section 7.
+146. Logging: the query reader accepts `=` followed by `~` on the next line as `=~`, because one of Google's own samples is written so.
+147. Logging: the research notes are kept in `docs/tools/logging-research/`; the photos of the two real tools show real names and stay in the scratch folder, out of the project.
+148. Logging: the study left 13 test queries in the "Recent" list of the user's Google project (they go after 28 days) and overwrote the clipboard. Nothing was saved or downloaded.
 
 ## Open problems
 

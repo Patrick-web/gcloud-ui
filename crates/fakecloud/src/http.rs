@@ -95,7 +95,7 @@ async fn handle(state: Arc<State>, request: Request) -> Response {
 }
 
 /// What can't be seen in the address, nor in an answer: whether conditions were asked for, and which
-/// log is read, from which page on.
+/// log is read, from which page on, and for which roles by their names.
 fn inside(line: &str, body: &[u8]) -> String {
     let body = || serde_json::from_slice::<Value>(body).unwrap_or_default();
     if line.ends_with(":getIamPolicy") {
@@ -108,7 +108,15 @@ fn inside(line: &str, body: &[u8]) -> String {
         let page = body["pageToken"]
             .as_str()
             .map_or(String::new(), |t| format!(" page {t}"));
-        return format!(" of {log}{page}");
+        let filter = body["filter"].as_str().unwrap_or_default();
+        let named = filter
+            .lines()
+            .filter(|l| l.starts_with("(("))
+            .flat_map(|l| l.split(" OR \"").skip(1));
+        let named: String = named
+            .map(|n| format!(" named {}", n.trim_end_matches([')', '"'])))
+            .collect();
+        return format!(" of {log}{page}{named}");
     }
     String::new()
 }

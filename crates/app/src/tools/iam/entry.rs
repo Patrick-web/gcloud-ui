@@ -21,6 +21,7 @@ pub const SILENT: &str = "The entry does not say what changed";
 
 /// One line for each role that somebody got or lost, and one for anything else.
 pub fn rows(change: &Change, levels: &[Level], eye: &Eye) -> Vec<Row> {
+    // As many as `Change::lines` says.
     let said: Vec<Item> = match (&change.failed, change.deltas.as_slice()) {
         (Some(why), _) => vec![
             Item::text(format!("Failed: {}. {why}", change.deed()))

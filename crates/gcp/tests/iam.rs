@@ -229,6 +229,7 @@ fn the_log_is_read_to_the_end_also_over_answers_without_entries() {
         about: None,
         text: text.into(),
         of: None,
+        roles: vec![],
     };
     let week = searched(&s, Level::project(PROD), &ask(Back::Week, ""));
     assert_eq!(week.changes.len(), 8);

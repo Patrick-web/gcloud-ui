@@ -30,9 +30,9 @@ The approved plan is `iam-plan.md`. This document says how it looks and behaves.
 
 Three pages in one bar: **Access**, **Service accounts**, **Changes**. One of many opens in a panel on the right. An account opens as a page, because it has parts of its own.
 
-- **Access:** a table with account, kind, role, where it was given, and condition. "All", "By account" and "By role" are three ways to see the same access. A row opens the panel: every role this account has here, each condition in full, what to check, and "Open the account".
+- **Access:** a table with account, kind, role, where it was given, and condition. "All", "By account" and "By role" are three ways to see the same access. A row opens the panel with Enter, a double click or a click on its first text (a single click elsewhere only selects, and a line below the list then says how it opens): every role this account has here, each condition in full, what to check, and "Open the account".
 - **Service accounts:** a table with account, on or off, keys, oldest key, last used. The panel shows each key with its age, end, state and last use, the roles of the account, and who can act as it.
-- **Changes:** a timeline, the newest first: when, who, what, on what, from which address. The last 24 hours, 7 days, 30 days, or all 400. The panel shows the whole entry.
+- **Changes:** a timeline, the newest first: when, who, what, on what, from which address. The last 24 hours, 7 days, 30 days, or all 400. The search takes an account, an address or a role; a role is found by its exact name and by the title the list shows ("Cloud Run Developer"), words in any order. The count is of the lines on screen, as is the export. The panel shows the whole entry.
 - **One account** (`IAM / ci-deployer`): its roles in every project you can open, its keys, who can act as it, what it did and what was done to it. It says how many projects were read, and names the ones that were not.
 - **A role** opens in the panel from wherever its name stands: its title, what it is for, its permissions with a search, and who has it here.
 

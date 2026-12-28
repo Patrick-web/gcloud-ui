@@ -20,6 +20,8 @@ use time::{OffsetDateTime, UtcOffset};
 
 /// So many changes are looked for without being asked, more than a screen has.
 const ENOUGH: usize = 40;
+/// So many names of roles go into one question at most. Google takes no question of any length.
+const NAMED: usize = 100;
 /// Google allows sixty questions a minute, so not every letter is one.
 const PAUSE: Duration = Duration::from_millis(450);
 
@@ -101,10 +103,17 @@ impl Timeline {
                     this.advance(cx);
                 }),
                 // What is above the project is found out there.
-                cx.observe(&catalog, |_, _, cx| cx.notify()),
+                // And the titles of roles, by which somebody searches.
+                cx.observe(&catalog, |this, _, cx| {
+                    if this.typing.is_none() {
+                        this.look_for(this.ask.clone(), cx);
+                    }
+                    cx.notify();
+                }),
             ],
             catalog,
         };
+        this.ask.roles = this.named(&this.ask.text, cx);
         this.begin(cx);
         this
     }
@@ -143,8 +152,27 @@ impl Timeline {
         self.begin(cx);
     }
 
-    fn look_for(&mut self, ask: Ask, cx: &mut Context<Self>) {
+    /// The roles whose titles hold every word of this text, the shortest titles first. A role
+    /// whose name holds them as well is found without this.
+    fn named(&self, text: &str, cx: &gpui_kit::App) -> Vec<String> {
+        let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return vec![];
+        }
+        let holds = |text: &str| words.iter().all(|w| text.to_lowercase().contains(w));
+        let roles = self.catalog.read(cx).eye().roles.iter();
+        let mut found: Vec<(usize, &String)> = roles
+            .filter_map(|(name, role)| role.as_ref().ok().map(|role| (name, &role.title)))
+            .filter(|(name, title)| holds(title) && !holds(name))
+            .map(|(name, title)| (title.len(), name))
+            .collect();
+        found.sort();
+        found.into_iter().take(NAMED).map(|(_, name)| name.clone()).collect()
+    }
+
+    fn look_for(&mut self, mut ask: Ask, cx: &mut Context<Self>) {
         self.typing = None;
+        ask.roles = self.named(&ask.text, cx);
         if self.ask != ask {
             self.remember();
             (self.ask, self.old) = (ask, None);
@@ -489,7 +517,7 @@ impl Timeline {
         if let Some(at) = before.iter().map(|(_, at)| *at).min() {
             let all: Vec<String> = before.into_iter().map(|(of, _)| of).collect();
             said.push(format!(
-                "What is shown of the {} was read before, at the latest on {}.",
+                "What is shown of the {} is from {}, and more may match.",
                 logs(&all),
                 at_time(at, zone)
             ));
@@ -520,7 +548,8 @@ impl Timeline {
 
     /// How many there are, and how far that goes.
     pub fn total(&self, zone: UtcOffset, cx: &gpui_kit::App) -> String {
-        let found = self.changes().len();
+        // What the list shows: an entry of the log that gave two roles is two changes.
+        let found: usize = self.changes().iter().map(|c| c.lines()).sum();
         // A search never looks like all there is.
         let (one, more) = match self.ask.narrow() {
             true => ("matching change", "matching changes"),

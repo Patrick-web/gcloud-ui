@@ -27,6 +27,13 @@ use time::OffsetDateTime;
 
 const FIND: &str = "Find an account, an address or a role";
 
+/// Said when words found nothing and no role that is known has them in its title.
+const BY_NAME: &str =
+    "A log knows a role by its exact name, such as roles/run.developer: write that to find a role that nobody has now.";
+
+/// Said in an empty list, when the bar above it has the reasons.
+const SAID_ABOVE: &str = "Not everything could be read: the bar above says what is missing.";
+
 /// Said below the list, always.
 const LEFT_OUT: &str =
     "Not in this list: who only read something, and who joined or left a group. Google keeps this log for 400 days.";
@@ -72,6 +79,7 @@ impl Changes {
                     back,
                     about: changes.look,
                     text: changes.find,
+                    roles: vec![],
                     of: None,
                 }
             }
@@ -156,9 +164,15 @@ impl Changes {
             true => format!("{title} in the last {}", ask.back.label()),
             false => title,
         };
+        let named = !ask.exact() && ask.roles.is_empty();
+        // The bar above the list says the same in full. Said twice, it reads like two problems.
+        let barred = self.render_gap(&self.again(cx), cx).is_some();
         let why: Vec<String> = older.into_iter().chain(timeline.gap(cx)).collect();
         let text = match (!why.is_empty()).then(|| why.join(" ")) {
+            Some(_) if barred => SAID_ABOVE.into(),
             Some(why) => why,
+            // A title finds only the roles that this app has read.
+            None if whole && named => format!("Searched: the logs of {}. {BY_NAME}", timeline.searched()),
             None if whole => format!("Searched: the logs of {}.", timeline.searched()),
             None => "The search was stopped before the end.".into(),
         };
@@ -372,9 +386,6 @@ impl Page for Changes {
             .ids(cx)
             .filter_map(|r| timeline.line(r))
             .collect();
-        let mut changes: Vec<&str> = shown.iter().map(|(c, _)| c.id.as_str()).collect();
-        changes.sort_unstable();
-        changes.dedup();
         let lacks = export::lacks(timeline.open(cx));
         let whose = match &timeline.ask.of {
             Some(of) => format!("of {of}"),
@@ -383,7 +394,7 @@ impl Page for Changes {
         let eye = self.catalog.read(cx).eye();
         Sheet {
             name: format!("Changes {whose}, last {}", timeline.ask.back.label()),
-            count: plural(changes.len() as i128, "change", "changes"),
+            count: plural(shown.len() as i128, "change", "changes"),
             text: sheets::changes(&shown, &timeline.levels(), &eye, lacks.as_deref()),
             whole: lacks.is_none(),
         }

@@ -50,23 +50,27 @@ impl Spot {
     }
 }
 
-/// First what was given to the account itself, then what is not known, then what it has like many
-/// others.
+/// First the projects where the account itself was given something, then those where it only has
+/// what many others have, then what is not known. The roles in one project stand together: its own
+/// first.
 pub fn spots(who: &Who, survey: &Survey) -> Vec<Spot> {
-    let (mut own, mut shared) = (vec![], vec![]);
+    let (mut named, mut only_shared) = (vec![], vec![]);
     for stand in survey.projects() {
+        let (mut own, mut shared) = (vec![], vec![]);
         for (grant, way) in who.reached(&survey.readings(stand)) {
             let project = stand.id.clone();
             let itself = matches!(way, Way::Itself | Way::Deleted);
             let found = Spot::Role(Box::new(Found { project, grant, way }));
             if itself { own.push(found) } else { shared.push(found) }
         }
+        let all = if own.is_empty() { &mut only_shared } else { &mut named };
+        all.extend(own.into_iter().chain(shared));
     }
     let gaps = survey.refused().into_iter().map(|(project, why)| Spot::Gap {
         project: project.into(),
         why,
     });
-    own.into_iter().chain(gaps).chain(shared).collect()
+    named.into_iter().chain(only_shared).chain(gaps).collect()
 }
 
 /// Why the account has a role that names somebody else.

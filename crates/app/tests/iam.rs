@@ -847,6 +847,25 @@ fn the_panel_follows_the_rows_and_escape_closes_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_selected_row_says_how_its_details_open(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    assert!(ui.find("open-hint").is_none(), "nothing is selected");
+    find(&mut ui, "quiet");
+    ui.press("down");
+    assert_eq!(says(&mut ui, "open-hint"), "Enter or a double click shows the details");
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    assert!(ui.find("open-hint").is_none(), "they are open");
+    ui.press("escape");
+    assert!(ui.find("open-hint").is_some());
+    // The same on the other pages.
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    ui.press("down");
+    assert!(ui.find("open-hint").is_some());
+}
+
+#[gpui_kit::test]
 fn escape_closes_the_panel_before_it_clears_the_search_and_the_filter(cx: &mut TestAppContext) {
     let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
     look(&mut ui, "outside");
@@ -957,6 +976,21 @@ fn exported(ui: &mut Ui) -> (String, Vec<String>) {
     let text = std::fs::read_to_string(&files[0]).unwrap();
     let name = files[0].file_name().unwrap().to_string_lossy().to_string();
     (name, text.lines().map(str::to_string).collect())
+}
+
+#[gpui_kit::test]
+fn a_new_export_takes_the_place_of_the_message_of_the_last_one(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let told = |ui: &mut Ui| -> Vec<String> { ui.labels().into_iter().filter(|l| l.contains("Exported ")).collect() };
+    ui.press("cmd-shift-s");
+    ui.until_text("Exported 26 roles");
+    let one = told(&mut ui).len();
+    ui.click_role(Role::Tab, "Changes");
+    searched(&mut ui);
+    ui.press("cmd-shift-s");
+    ui.until_text("Exported 9 changes");
+    assert!(!ui.shows("Exported 26 roles"), "{:?}", told(&mut ui));
+    assert_eq!(told(&mut ui).len(), one);
 }
 
 #[gpui_kit::test]
@@ -1735,7 +1769,9 @@ fn the_time_to_look_back_is_chosen(cx: &mut TestAppContext) {
     ui.click_role(Role::Tab, "24 hours");
     ui.until_label("No changes in the last 24 hours");
     ui.click_role(Role::Tab, "30 days");
-    ui.until_label("13 changes in the last 30 days");
+    ui.until_label("14 changes in the last 30 days");
+    // One entry of the log gave a role and took another: the number is of the lines.
+    assert_eq!(lines_of(&mut ui).len(), 14);
     ui.click_role(Role::Tab, "400 days");
     ui.until_text("searched back to");
     searched(&mut ui);
@@ -1746,7 +1782,7 @@ fn the_time_to_look_back_is_chosen(cx: &mut TestAppContext) {
 fn an_answer_without_entries_is_read_on(cx: &mut TestAppContext) {
     let mut ui = changes(PROD, FakeCloud::start(), cx);
     ui.click_role(Role::Tab, "30 days");
-    ui.until_label("13 changes in the last 30 days");
+    ui.until_label("14 changes in the last 30 days");
     let asked = ui.fake.requests();
     assert!(
         asked
@@ -1790,18 +1826,34 @@ fn older_changes_load_at_the_end_and_a_page_that_fails_keeps_the_lines(cx: &mut 
         }
         ui.click("load-more-changes");
     }
-    ui.until_label("54 changes in the last 400 days");
+    ui.until_label("55 changes in the last 400 days");
+}
+
+#[gpui_kit::test]
+fn an_empty_list_of_changes_does_not_repeat_what_its_bar_says(cx: &mut TestAppContext) {
+    let mut ui = opening("locked-analytics", FakeCloud::start(), cx);
+    ui.until_label("Changes");
+    ui.click_role(Role::Tab, "Changes");
+    ui.until("the bar", |w, _| w.try_find("logs-missing").is_some());
+    searched(&mut ui);
+    let bar = says(&mut ui, "logs-missing");
+    let why = "its logs are missing";
+    assert!(bar.contains(why), "{bar}");
+    let twice: Vec<String> = ui.labels().into_iter().filter(|l| l.contains(why)).collect();
+    assert_eq!(twice.len(), 1, "{twice:#?}");
+    assert!(ui.shows("the bar above says what is missing"));
+    promises_nothing(&mut ui);
 }
 
 #[gpui_kit::test]
 fn older_changes_load_while_one_scrolls(cx: &mut TestAppContext) {
     let mut ui = changes(PROD, FakeCloud::start(), cx);
     ui.click_role(Role::Tab, "400 days");
-    ui.until_text("At least 44 changes");
+    ui.until_text("At least 45 changes");
     searched(&mut ui);
     ui.click_role(Role::Cell, "Switched off a key");
     ui.press("end");
-    ui.until_label("54 changes in the last 400 days");
+    ui.until_label("55 changes in the last 400 days");
 }
 
 #[gpui_kit::test]
@@ -1849,7 +1901,7 @@ fn the_logs_above_are_included_and_one_that_can_not_be_read_is_named(cx: &mut Te
     ui.click("changes-again");
     ui.until_label("9 changes in the last 7 days");
     ui.click_role(Role::Tab, "30 days");
-    ui.until_label("13 changes in the last 30 days");
+    ui.until_label("14 changes in the last 30 days");
     change(&mut ui, &["Gave ", " to tomas.okafor@", "Products"]);
 }
 
@@ -2073,7 +2125,7 @@ fn a_search_shows_the_known_changes_that_match_when_a_log_fails(cx: &mut TestApp
     let bar = says(&mut ui, "logs-missing");
     assert!(bar.contains("The log of this project could not be read."), "{bar}");
     assert!(
-        bar.contains("What is shown of the log of this project was read before"),
+        bar.contains("What is shown of the log of this project is from ") && bar.contains(", and more may match."),
         "{bar}"
     );
     assert!(says(&mut ui, "changes-count").starts_with("At least "));
@@ -2172,6 +2224,54 @@ fn a_search_among_changes_says_that_it_is_one(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_role_is_found_by_the_title_that_the_list_shows(cx: &mut TestAppContext) {
+    const TITLE: &str = "Logs Viewer";
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "30 days");
+    searched(&mut ui);
+    ui.until_text(TITLE);
+    let before = lines_of(&mut ui);
+    // One entry of the log can be two lines: everything of an entry that matches stays.
+    let moment = |r: &String| r.split(" | ").next().unwrap().to_string();
+    let moments: Vec<String> = before.iter().filter(|r| r.contains(TITLE)).map(moment).collect();
+    let named: Vec<String> = before
+        .iter()
+        .filter(|r| moments.contains(&moment(r)))
+        .cloned()
+        .collect();
+    assert!(!named.is_empty() && named.len() < before.len(), "{before:?}");
+    // The log has only "roles/logging.viewer", without the first word.
+    look_for(&mut ui, TITLE);
+    assert!(lines_of(&mut ui).iter().any(|r| r.contains(TITLE)));
+    let asked = ui.fake.requests();
+    assert!(
+        asked.iter().any(|r| r.ends_with(" named roles/logging.viewer")),
+        "{asked:?}"
+    );
+    // Every word has to be there, in any order and in any case.
+    look_for(&mut ui, "viewer  LOGS");
+    assert!(lines_of(&mut ui).iter().any(|r| r.contains(TITLE)));
+    look_for(&mut ui, "Logs nobody-at-all");
+    assert_eq!(
+        says(&mut ui, "changes-count"),
+        "No matching changes in the last 30 days"
+    );
+    ui.until_text("A log knows a role by its exact name");
+    // A word and who did it.
+    let who = named[0]
+        .split(" | ")
+        .nth(1)
+        .unwrap()
+        .split('@')
+        .next()
+        .unwrap()
+        .to_string();
+    let both: Vec<String> = named.iter().filter(|r| r.contains(&who)).cloned().collect();
+    look_for(&mut ui, &format!("{who} logging.viewer"));
+    assert_eq!(lines_of(&mut ui), both);
+}
+
+#[gpui_kit::test]
 fn a_search_that_is_stopped_says_what_was_not_read(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new(COMPANY_LOG, FaultKind::Slow(60_000)));
@@ -2258,6 +2358,27 @@ fn access_for_the_domain_and_for_everybody_is_on_the_page_as_well(cx: &mut TestA
     page_of(&mut ui, "ci-deployer");
     find_role(&mut ui, "browser");
     assert!(ui.shows("No match in what was read"));
+}
+
+#[gpui_kit::test]
+fn the_roles_in_one_project_stand_together_and_what_is_not_known_comes_last(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ines.varga");
+    all_read(&mut ui);
+    // The file has every line in the order of the screen, also those further down.
+    let (_, lines) = exported(&mut ui);
+    let all: Vec<&str> = lines[1..].iter().map(|l| l.split(',').next().unwrap()).collect();
+    let all: Vec<&str> = all.into_iter().filter(|p| !p.is_empty() && !p.contains(' ')).collect();
+    let places: Vec<usize> = (0..all.len()).filter(|i| all[*i] == PROD).collect();
+    assert!(places.len() > 1, "{all:?}");
+    assert!(places.windows(2).all(|two| two[1] == two[0] + 1), "{all:?}");
+    let unknown = ["locked-analytics", "fresh-start-731"];
+    let first = all
+        .iter()
+        .position(|r| unknown.contains(r))
+        .expect("a project that is not known");
+    assert!(all[first..].iter().all(|r| unknown.contains(r)), "{all:?}");
+    assert_eq!(all.len() - first, 2, "{all:?}");
 }
 
 #[gpui_kit::test]

@@ -145,6 +145,9 @@ pub struct Ask {
     pub about: Option<About>,
     /// An address on the internet, or any text of an entry, such as an account.
     pub text: String,
+    /// The exact names of the roles whose titles hold every word of the text. A log knows a role
+    /// only by this name, and people read its title.
+    pub roles: Vec<String>,
     /// Only entries that name this account, on its own page. The search looks among them.
     pub of: Option<String>,
 }
@@ -158,14 +161,23 @@ impl Ask {
         lines.extend(until.map(|t| format!("timestamp<\"{}\"", stamp(t))));
         let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
         lines.extend(self.of.iter().map(|of| format!("\"{}\"", quoted(of))));
-        let text = self.text.trim();
-        let safe = quoted(text);
+        let words: Vec<String> = self.words().map(|w| format!("\"{}\"", quoted(w))).collect();
         if self.address().is_some() {
+            let safe = quoted(self.text.trim());
             lines.push(format!("protoPayload.requestMetadata.callerIp=\"{safe}\""));
-        } else if !text.is_empty() {
-            lines.push(format!("\"{safe}\""));
+        } else if self.roles.is_empty() {
+            // Every word has to be there, anywhere in the entry.
+            lines.extend(words);
+        } else if !words.is_empty() {
+            let roles = self.roles.iter().map(|r| format!(" OR \"{}\"", quoted(r)));
+            lines.push(format!("(({}){})", words.join(" AND "), roles.collect::<String>()));
         }
         lines.join("\n")
+    }
+
+    /// What is written, word by word.
+    pub fn words(&self) -> impl Iterator<Item = &str> {
+        self.text.split_whitespace()
     }
 
     fn address(&self) -> Option<IpAddr> {
@@ -178,7 +190,10 @@ impl Ask {
         self.about.is_none_or(|about| about.finds(change))
             && match self.address() {
                 Some(_) => change.address.eq_ignore_ascii_case(text),
-                None => text.is_empty() || has(&change.whole, &text.to_lowercase()),
+                None => {
+                    let named = |role: &String| has(&change.whole, &role.to_lowercase());
+                    self.words().all(|w| has(&change.whole, &w.to_lowercase())) || self.roles.iter().any(named)
+                }
             }
     }
 
@@ -394,6 +409,15 @@ impl Change {
     pub fn is_access(&self) -> bool {
         let verb = self.verb().to_lowercase();
         verb.contains("setiampolicy") || verb.contains("setiampermissions")
+    }
+
+    /// So many lines it has in a list: one for each role that somebody got or lost, and one for
+    /// anything else. People count these, not the entries of the log.
+    pub fn lines(&self) -> usize {
+        match self.failed {
+            Some(_) => 1,
+            None => self.deltas.len().max(1),
+        }
     }
 
     /// Access was changed, and the entry does not say how.
@@ -626,7 +650,54 @@ mod tests {
             r#"protoPayload.requestMetadata.callerIp="203.0.113.77""#
         );
         assert_eq!(last("a@b.example"), r#""a@b.example""#);
-        assert_eq!(last(r#"x" OR "\"#), r#""x\" OR \"\\""#);
+        // Every word is a text of its own, so what is written stays a text.
+        let lines = text(r#"x" OR "\"#).filter(NOW, None);
+        let lines: Vec<&str> = lines.lines().skip(3).collect();
+        assert_eq!(lines, [r#""x\"""#, r#""OR""#, r#""\"\\""#]);
         assert_eq!(text("  ").filter(NOW, None).lines().count(), 3);
+    }
+
+    #[test]
+    fn a_role_is_asked_for_by_its_name_when_its_title_was_written() {
+        let ask = Ask {
+            text: " Cloud Run  Developer ".into(),
+            roles: vec!["roles/run.developer".into(), r#"projects/p/roles/a"b"#.into()],
+            ..Ask::default()
+        };
+        assert_eq!(
+            ask.filter(NOW, None).lines().last().unwrap(),
+            r#"(("Cloud" AND "Run" AND "Developer") OR "roles/run.developer" OR "projects/p/roles/a\"b")"#
+        );
+        let entry = |role: &str, who: &str| {
+            Change::read(serde_json::json!({"protoPayload": {
+                "authenticationInfo": {"principalEmail": who},
+                "serviceData": {"policyDelta": {"bindingDeltas": [{"action": "ADD", "role": role, "member": "user:x@y.example"}]}},
+            }}))
+        };
+        assert!(
+            ask.finds(&entry("roles/run.developer", "a@b.example")),
+            "by the name of the role"
+        );
+        assert!(!ask.finds(&entry("roles/run.viewer", "a@b.example")));
+        assert!(
+            ask.finds(&entry("roles/viewer", "cloud-run-developer@b.example")),
+            "every word"
+        );
+        let words = Ask {
+            roles: vec![],
+            ..ask.clone()
+        };
+        assert!(
+            !words.finds(&entry("roles/run.developer", "a@b.example")),
+            "one word is missing"
+        );
+        let turned = Ask {
+            text: "developer RUN".into(),
+            ..words
+        };
+        assert!(
+            turned.finds(&entry("roles/run.developer", "a@b.example")),
+            "in any order"
+        );
     }
 }

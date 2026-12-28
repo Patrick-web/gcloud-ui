@@ -30,7 +30,7 @@ fn within(one: &Ask, other: &Ask) -> bool {
     let text = other.text.trim();
     one.of == other.of
         && (other.about.is_none() || one.about == other.about)
-        && (text.is_empty() || one.text.trim() == text)
+        && (text.is_empty() || (one.text.trim() == text && one.roles.iter().all(|r| other.roles.contains(r))))
 }
 
 impl Pasts {

@@ -70,6 +70,9 @@ fn file_name(name: &str, whole: bool) -> String {
     format!("{name}{end}.csv")
 }
 
+/// What every message of an export is about, so the next one takes its place.
+const EXPORTED: &str = "the newest export of a list of IAM";
+
 pub fn save<V: Exports>(view: &mut V, window: &mut Window, cx: &mut Context<V>) {
     if !can(view, cx) {
         return;
@@ -89,14 +92,16 @@ pub fn save<V: Exports>(view: &mut V, window: &mut Window, cx: &mut Context<V>) 
             Ok(path) => {
                 let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
                 let text = format!("Exported {count} to “{name}”.");
-                let about = path.display().to_string().into();
                 let show = move |_: &mut Window, cx: &mut App| cx.reveal_path(&path);
-                if whole {
-                    notice::done_with(text, "Show in Finder", show, window, cx);
-                } else {
-                    let text = format!("{text} The list is not complete. The last line of the file says why.");
-                    notice::offer(about, (Tone::Warning, text), ("Show in Finder", show), window, cx);
-                }
+                let said = match whole {
+                    true => (Tone::Good, text),
+                    false => (
+                        Tone::Warning,
+                        format!("{text} The list is not complete. The last line of the file says why."),
+                    ),
+                };
+                // One message for the newest export: several would cover the end of the list.
+                notice::offer(EXPORTED.into(), said, ("Show in Finder", show), window, cx);
             }
             Err(e) => {
                 let text = format!(
