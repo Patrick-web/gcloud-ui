@@ -16,6 +16,8 @@ The app only reads. A wrong "nothing here" is the worst mistake, as in IAM. Goog
 
 ## 2. The order
 
+**Note, 28 Dec 2026:** the user asked for the research and a clickable prototype first, so a part of step 3 was done before steps 1 and 2: `docs/tools/logging-research.md`, `docs/prototypes/logging/`. Steps 1 and 2 come next; `docs/tools/logging.md` is written after the user chose a layout.
+
 1. **Time the steps.** Measure for one ordinary change how long the build, the linking and the tests take, and how long one fault takes. Write the numbers below. They decide section 5.
 2. **Make the shared page.** Move what is not about IAM out of `tools/iam/frame.rs` to `crates/app/src/ui/`: the search, the list with its panel and keys, the one bar about missing or old data, the "Read 3 minutes ago" line, the count and the export button. Look at `timeline.rs` and `known.rs` too: going on after an empty answer, and keeping what was known, are needed again. IAM uses the shared page from then on, with all its tests unchanged. The new pieces get tests of their own and stand on the Components screen.
 3. **Design.** `docs/tools/logging.md` with the ranked jobs, the states and the layout, and the behaviours in `docs/tools.json`. Show the user the layouts to choose from, as with IAM.
