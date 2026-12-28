@@ -1,6 +1,7 @@
 //! The roles given on every project that can be opened, and on what is above each. Read a few at a
 //! time, once for all accounts. Nothing here draws.
 
+use super::catalog::Catalog;
 use super::older::{Older, keep, older};
 use super::state::need;
 use crate::load::{self, Load};
@@ -8,7 +9,7 @@ use crate::state::AppState;
 use cloud_core::iam::access::Reading;
 use cloud_core::iam::{Level, Policy};
 use cloud_core::{CloudError, Remote};
-use gpui_kit::{App, Context, Subscription};
+use gpui_kit::{App, Context, Entity, Subscription};
 use time::OffsetDateTime;
 
 /// So many are read at the same time. More would use up the quota of everybody in the project.
@@ -110,7 +111,7 @@ impl Survey {
             ],
         };
         this.extend(cx);
-        this.go(cx);
+        cx.notify();
         this
     }
 
@@ -133,6 +134,39 @@ impl Survey {
             p.part.stop();
         }
         true
+    }
+
+    /// Takes over what the page Access read of the open project. It is read here again, and stays
+    /// when that fails.
+    pub fn lend(&mut self, from: &Entity<Catalog>, cx: &mut Context<Self>) {
+        let from = from.read(cx);
+        let Some(policy) = from.own.get() else { return };
+        let above = match (from.above.get(), from.above.value.error()) {
+            (Some(all), _) => Ok(all),
+            (None, Some(e)) => Err(e.clone()),
+            (None, None) => return,
+        };
+        let own = self.projects.iter_mut().find(|p| p.id == self.project);
+        if let Some(own) = own.filter(|p| p.part.load.value.is_idle()) {
+            let known = Own {
+                policy: Ok(policy.clone()),
+                above: above.clone().map(|all| all.iter().map(|r| r.level.clone()).collect()),
+                older: [older(&from.own), older(&from.above)],
+            };
+            own.part.load = Load::known(known, from.own.at.min(from.above.at));
+        }
+        for reading in above.into_iter().flatten().filter(|r| r.policy.is_ok()) {
+            if self.above.iter().any(|a| a.level.same(&reading.level)) {
+                continue;
+            }
+            let load = Load::known(reading.clone(), from.above.at);
+            self.above.push(Above {
+                level: reading.level.clone(),
+                part: Part { load, due: true },
+                older: from.older_level(&reading.level),
+            });
+        }
+        cx.notify();
     }
 
     /// Starts what is next, as long as there is room.
@@ -208,7 +242,7 @@ impl Survey {
         load::start_with(self, cx, place, work, move |s, own: Own, _| {
             let own = own.renewed(&s.projects[i].part.load);
             for level in own.above.iter().flatten() {
-                if !s.above.iter().any(|a| same(&a.level, level)) {
+                if !s.above.iter().any(|a| a.level.same(level)) {
                     s.above.push(Above {
                         level: level.clone(),
                         part: Part::new(),
@@ -290,7 +324,7 @@ impl Survey {
             policy: own.policy.clone(),
         };
         let above = own.above.iter().flatten();
-        let above = above.filter_map(|level| self.above.iter().find(|a| same(&a.level, level))?.part.load.get());
+        let above = above.filter_map(|level| self.above.iter().find(|a| a.level.same(level))?.part.load.get());
         std::iter::once(itself).chain(above.cloned()).collect()
     }
 
@@ -306,7 +340,7 @@ impl Survey {
         let below = |level: &Level| {
             let own = self.projects.iter().filter_map(|p| p.part.load.get());
             let levels = own.filter_map(|own| own.above.as_ref().ok());
-            levels.filter(|all| all.iter().any(|l| same(l, level))).count()
+            levels.filter(|all| all.iter().any(|l| l.same(level))).count()
         };
         let all = self.above.iter().filter_map(|a| {
             let why = unread(&a.part.load)?;
@@ -357,10 +391,6 @@ impl Survey {
 
 fn signed_out<T>(load: &Load<T>) -> bool {
     load.value.error().is_some_and(|e| e.is_login())
-}
-
-fn same(a: &Level, b: &Level) -> bool {
-    (a.kind, &a.id) == (b.kind, &b.id)
 }
 
 /// Why nothing is known of a project, or of what is above it.

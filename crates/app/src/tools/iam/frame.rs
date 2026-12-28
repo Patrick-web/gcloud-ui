@@ -21,11 +21,12 @@ use cloud_core::format::ago;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::menu::ShowContextMenu;
+use gpui_kit::component::menu::{PopupMenu, ShowContextMenu};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Focusable, Role, SharedString, Subscription, TestSupportExt as _, Window, div,
+    AnyElement, App, Context, DismissEvent, Entity, Focusable, Role, SharedString, Subscription, TestSupportExt as _,
+    Window, div,
 };
 use serde::{Deserialize, Serialize};
 use std::rc::Rc;
@@ -79,6 +80,8 @@ pub struct Desk {
     pub panel: Entity<Panel>,
     split: Split,
     saving: Load<()>,
+    /// The menu of a row, opened by a key on the panel that covers the list.
+    menu: Option<(Entity<PopupMenu>, Subscription)>,
 }
 
 impl Desk {
@@ -121,6 +124,7 @@ impl Desk {
             panel,
             split,
             saving: Load::default(),
+            menu: None,
         };
         (desk, subscriptions)
     }
@@ -282,14 +286,37 @@ pub fn keep_to_list<P: Page>(page: &mut P, cx: &mut Context<P>) {
     }
 }
 
-/// The menu of the selected row, for a keyboard that is still in the search.
+/// Without room for both, an open panel covers the list.
+fn covers<P: Page>(page: &P, window: &Window) -> bool {
+    page.is_open() && window.viewport_size().width / window.rem_size() < BOTH
+}
+
+/// The menu of the selected row, for a keyboard that is not in the list.
 fn menu<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
     let list = page.desk().listing.focus_handle(cx);
-    if page.desk().selected(cx).is_none() || !page.focus_handle(cx).is_focused(window) {
+    if page.desk().selected(cx).is_none() {
         return cx.propagate();
+    }
+    if covers(page, window) {
+        return menu_on_panel(page, window, cx);
     }
     list.focus(window, cx);
     window.defer(cx, move |window, cx| list.dispatch_action(&ShowContextMenu, window, cx));
+}
+
+fn menu_on_panel<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
+    let back = window.focused(cx).unwrap_or_else(|| page.desk().panel.focus_handle(cx));
+    let listing = page.desk().listing.clone();
+    let Some(menu) = listing.update(cx, |l, cx| l.menu(&back, window, cx)) else {
+        return;
+    };
+    let closed = cx.subscribe(&menu, |page, _, _: &DismissEvent, cx| {
+        page.desk_mut().menu = None;
+        cx.notify();
+    });
+    menu.focus_handle(cx).focus(window, cx);
+    page.desk_mut().menu = Some((menu, closed));
+    cx.notify();
 }
 
 fn close<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
@@ -327,14 +354,20 @@ fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> Any
         return under_head(page, list, cx);
     }
     let panel = page.desk().panel.clone();
-    // Without room for both the panel covers the list.
-    if window.viewport_size().width / window.rem_size() < BOTH {
+    if covers(page, window) {
         // Keys go nowhere from something that is not on screen.
         if page.desk().listing.focus_handle(cx).is_focused(window) {
             let panel = panel.clone();
             window.defer(cx, move |window, cx| panel.focus_handle(cx).focus(window, cx));
         }
-        return panel.into_any_element();
+        let menu = page.desk().menu.as_ref();
+        let menu = menu.map(|(menu, _)| ui::popup_here(menu.clone()));
+        return div()
+            .relative()
+            .size_full()
+            .child(panel)
+            .children(menu)
+            .into_any_element();
     }
     let list = page.render_list(window, cx);
     let span = Span {

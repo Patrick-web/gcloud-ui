@@ -56,7 +56,7 @@ pub fn news(all: &[(String, Older)], alone: bool, cx: &App) -> Option<String> {
     say(all).filter(|_| !told)
 }
 
-fn and(all: &[&str]) -> String {
+pub fn and(all: &[&str]) -> String {
     match all {
         [before @ .., last] if !before.is_empty() => format!("{} and {last}", before.join(", ")),
         _ => all.join(""),

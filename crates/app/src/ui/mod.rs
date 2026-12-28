@@ -31,7 +31,7 @@ use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
     AnyView, App, AppContext as _, ClickEvent, Context, Empty, Entity, IntoElement, ParentElement as _, Pixels, Point,
-    SharedString, Window, anchored, deferred, px,
+    SharedString, Styled as _, Window, anchored, deferred, div, px,
 };
 use std::rc::Rc;
 
@@ -82,6 +82,13 @@ pub fn tabular() -> gpui_kit::FontFeatures {
 pub fn popup(at: Point<Pixels>, menu: Entity<PopupMenu>) -> impl IntoElement {
     let menu = anchored().position(at).snap_to_window_with_margin(px(8.)).child(menu);
     deferred(menu).with_priority(1)
+}
+
+/// The same, for a menu that a key opened: below the title of the part it is about.
+pub fn popup_here(menu: Entity<PopupMenu>) -> impl IntoElement {
+    let menu = anchored().snap_to_window_with_margin(px(8.)).child(menu);
+    let start = div().absolute().top(tokens::height::TOOLBAR).left(tokens::space::LG);
+    start.child(deferred(menu).with_priority(1))
 }
 
 /// As high as wanted, or as the window leaves room for beside the search field, a note and a help

@@ -227,7 +227,9 @@ impl Changes {
 
     fn render_count(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let timeline = self.timeline.read(cx);
-        let words = timeline.begun().then(|| timeline.total(ui::local_offset(), cx))?;
+        // A search that no log answered still looked at what was read before.
+        let ended = || !timeline.busy() && timeline.error().is_none() && timeline.gap(cx).is_some();
+        let words = (timeline.begun() || ended()).then(|| timeline.total(ui::local_offset(), cx))?;
         Some(tally("changes-count", words, cx))
     }
 
@@ -294,6 +296,10 @@ impl Page for Changes {
                 true => "Searching the log.".to_string(),
                 false => format!("Still being read: {}.", unread.join(", ")),
             };
+            let text = std::iter::once(text)
+                .chain(timeline.meanwhile())
+                .collect::<Vec<_>>()
+                .join(" ");
             strip("changes-searching", Tone::Busy, text)
         });
         let again = self.again(cx);

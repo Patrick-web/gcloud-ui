@@ -200,8 +200,9 @@ fn listed(names: &[&str]) -> String {
     }
 }
 
-/// What could not be read, with the names. `None` when nothing was refused.
-pub fn gap(survey: &Survey) -> Option<String> {
+/// What could not be read, with the names. A reason that stands in the text `before` is not repeated.
+/// `None` when nothing was refused.
+pub fn gap(survey: &Survey, before: &str) -> Option<String> {
     let refused = survey.refused();
     let mut said = vec![];
     if !refused.is_empty() {
@@ -213,13 +214,19 @@ pub fn gap(survey: &Survey) -> Option<String> {
             listed(&names)
         ));
     }
-    said.extend(survey.refused_above().into_iter().map(|(level, below, why)| {
-        let below = plural(below as i128, "project", "projects");
-        format!(
-            "Roles from {} could not be read. {below} below it can have more roles. {why}",
+    let above = survey.refused_above();
+    for (i, (level, below, why)) in above.iter().enumerate() {
+        let below = plural(*below as i128, "project", "projects");
+        said.push(format!(
+            "Roles from {} could not be read. {below} below it can have more roles.",
             level.phrase()
-        )
-    }));
+        ));
+        // One reason is said once: after what it is the reason of.
+        let again = above.get(i + 1).is_some_and(|(_, _, next)| next == why);
+        if !again && !before.contains(why.as_str()) {
+            said.push(why.clone());
+        }
+    }
     (!said.is_empty()).then(|| said.join(" "))
 }
 

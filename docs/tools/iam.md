@@ -113,6 +113,8 @@ A setting. It starts with the domain of the signed-in account, so nothing has to
 | Refresh failed | The old rows stay, with a bar that says how old they are |
 | Several things failed at once, or are old | One bar that names each of them, with one Try again. Never two bars about this on one page |
 | Log: no change in the time | "No changes in the last 7 days", with the next longer time as a button |
+| A search while a log fails, is slow or the login expired | The changes read before that match, with a bar that says from when they are. Without a match: "No match in what was read", never "No changes" |
+| The page of an account while its roles can't be read | What Access already read of the open project, with its time. Only the rest is "Not known" |
 | Log: still searching | "Searched back to 14 December", never "nothing here" while Google has more |
 | Log can't be read | The error, with the permission. Never an empty timeline |
 | Some of the projects failed | "2 of 14 projects could not be read", both named, with Try these again |
@@ -127,7 +129,7 @@ A setting. It starts with the domain of the signed-in account, so nothing has to
 | Cmd+Enter | Open the account as a page |
 | Cmd+[ | Back from that page |
 | Cmd+F | Find |
-| Shift+F10 | The menu of the selected row |
+| Shift+F10 | The menu of the selected row, on the panel when that covers the list |
 | Cmd+Shift+C | Copy the address of the account |
 | Cmd+Shift+S | Export the list to a CSV file |
 | Esc | Close the panel, then clear the search, then the filter |

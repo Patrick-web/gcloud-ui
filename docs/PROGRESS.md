@@ -10,13 +10,13 @@
 4. Done: the page Changes (I054 to I067). `timeline.rs` searches the log of the project, its folders and the organisation, each on its own, and only shows what is certain; `entry.rs` puts a change in words; `changes.rs` is the page. The stand-in reads the filter of a log request for real (`fakecloud/src/iam/filter.rs`).
 5. Done: the page of one account (I068 to I075). `survey.rs` reads the roles of every project, six at a time, and each folder and organisation once; `found.rs` finds the account in them; `reach.rs`, `credentials.rs` and `changes.rs` are the parts Roles, Keys and Changes; `one.rs` holds them together.
 6. Being built. Done: a role in the panel, with what it is for, who has it here and every permission (I076 to I078; `permissions.rs`, `about.rs`, `core/src/iam/role.rs`), and Cmd+K, which finds accounts, service accounts and roles and says what it could not read (I079; `offers.rs`); the keyboard, the memory and late answers (I080 to I082; `Memory` in `state.rs`). Speed with 5,000 roles, long names, the console and only reading (I083 to I086). Part 6 is done.
-7. Next: the review by a fresh agent, `docs/reviews/iam-1.md`.
+7. Four review rounds by fresh agents are done (`docs/reviews/iam-1.md` to `iam-4.md`). The last one did not pass, see below.
 
 **IAM, where it goes on (27 December):**
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Round 2 (`docs/reviews/iam-2.md`) did not pass either: only States got 3. All 8 findings are fixed. Round 3 (`docs/reviews/iam-3.md`) did not pass: States got 3 once more, the rest 4 or 5. Its 5 findings are fixed. Next: review round 4, the last one, by a fresh agent, into `docs/reviews/iam-4.md`.
+- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Round 2 (`docs/reviews/iam-2.md`) did not pass either: only States got 3. All 8 findings are fixed. Round 3 (`docs/reviews/iam-3.md`) did not pass: States got 3 once more, the rest 4 or 5. Its 5 findings are fixed. Round 4 (`docs/reviews/iam-4.md`), the last one that the rules allow, **did not pass**: States got 3, the rest 4 or 5. Its 3 findings are fixed, each with a test that failed first and faults that the tests notice. **No reviewer has seen those last fixes.** Next: Logging, or first another review if the user wants one more round.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -55,7 +55,7 @@
 
 | Tool | Step |
 |---|---|
-| iam | parts 1 to 6 of 7 done, every behaviour has proof; the independent review is open |
+| iam | parts 1 to 6 of 7 done, every behaviour has proof; round 4 did not pass (States 3), its findings are fixed, no further review |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
@@ -194,6 +194,10 @@
 130. Every page of IAM has at most one bar about what is missing or old. It names each thing. With one gap its button reads that part again, with several "Try again" reads everything again.
 131. What stands above a list keeps the full width when the panel opens, so the filters and the table stay where they are.
 132. The panel under Access names a key that Google found in public as the first line of "To check", but only once Service accounts was read. Until then it says nothing about it, because nobody asked. A deleted account with the same address never gets that line.
+133. A search, a kind or another time under Changes first shows what was read before and matches, with a bar that says from when it is. For a kind or an IP address the app can tell for certain what matches. For other text Google can find more than the app, so such a list is never called complete.
+134. The page of an account starts with what Access already read of the open project, with the time of that reading, and reads it again.
+135. In a small window the panel covers the list. Shift+F10 then opens the menu of the row on the panel.
+136. IAM did not pass its fourth and last review round. The three findings were fixed afterwards, but by the rules no fifth round was started. You can ask for one.
 
 ## Open problems
 
@@ -207,3 +211,5 @@ None of them loses data:
 6. On a very busy Mac (load above 20, seen on 27 December) `a_change_does_not_run_by_itself_after_signing_in` can fail, because the stand-in for gcloud needs more than 10 seconds to start, and so can the two tests with a hundred thousand rows. Alone they passed every time (6 of 6 and 3 of 3). The last full run of all tests had only the two speed tests failing. No limit was raised.
 7. Solved on 28 December: `the_palette_offers_sign_in_when_the_session_expired` failed now and then. Signing in did stand first in the palette; the test also counted the lines of the page behind it. It now looks inside the palette only.
 8. The export of query results in Spanner does not yet put an apostrophe before a formula sign that follows a semicolon, a tab or a line break inside a cell, as IAM does now (decision 122). See `cell` in `crates/core/src/iam/file.rs` and `crates/core/src/spanner/export.rs`.
+9. IAM did not pass review round 4 (States 3), so `scripts/check.sh` keeps failing for it. What was found is fixed, but nobody independent has checked that.
+10. When nearly everything fails, the warning on the page of an account takes three lines at 1440x900 and five at 1000x700, because it names each thing.

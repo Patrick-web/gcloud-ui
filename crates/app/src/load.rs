@@ -27,6 +27,15 @@ impl<T> Default for Load<T> {
 }
 
 impl<T> Load<T> {
+    /// Something that was read elsewhere, at that time.
+    pub fn known(value: T, at: OffsetDateTime) -> Self {
+        Self {
+            value: Remote::Ready(value),
+            at,
+            ..Self::default()
+        }
+    }
+
     pub fn get(&self) -> Option<&T> {
         self.value.value()
     }

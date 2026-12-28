@@ -108,6 +108,32 @@ impl About {
     }
 }
 
+impl About {
+    /// The same question as the filter, asked of a change that is here.
+    fn finds(self, change: &Change) -> bool {
+        let method = change.method.to_lowercase();
+        let own = change.service.eq_ignore_ascii_case("iam.googleapis.com");
+        let key = method.contains("serviceaccountkey");
+        match self {
+            Self::Access => method.contains("setiampolicy") || method.contains("setiampermissions"),
+            Self::Accounts => own && method.contains("serviceaccount") && !key,
+            Self::Keys => key,
+            Self::Roles => own && method.contains("role"),
+        }
+    }
+}
+
+/// This text, in small letters, stands somewhere in the entry.
+fn has(value: &Value, text: &str) -> bool {
+    match value {
+        Value::String(s) => s.to_lowercase().contains(text),
+        Value::Array(all) => all.iter().any(|v| has(v, text)),
+        Value::Object(all) => all.values().any(|v| has(v, text)),
+        Value::Number(n) => n.to_string().contains(text),
+        _ => false,
+    }
+}
+
 /// Any case and anywhere in the name: each service writes it in its own way.
 const ACCESS: &str = r#"(protoPayload.methodName:"SetIamPolicy" OR protoPayload.methodName:"setIamPermissions")"#;
 const EVERY: &str = r#"(protoPayload.serviceName="iam.googleapis.com" OR protoPayload.methodName:"SetIamPolicy" OR protoPayload.methodName:"setIamPermissions")"#;
@@ -134,12 +160,31 @@ impl Ask {
         lines.extend(self.of.iter().map(|of| format!("\"{}\"", quoted(of))));
         let text = self.text.trim();
         let safe = quoted(text);
-        if text.parse::<IpAddr>().is_ok() {
+        if self.address().is_some() {
             lines.push(format!("protoPayload.requestMetadata.callerIp=\"{safe}\""));
         } else if !text.is_empty() {
             lines.push(format!("\"{safe}\""));
         }
         lines.join("\n")
+    }
+
+    fn address(&self) -> Option<IpAddr> {
+        self.text.trim().parse().ok()
+    }
+
+    /// This change answers the question, apart from the time and the account of the page.
+    pub fn finds(&self, change: &Change) -> bool {
+        let text = self.text.trim();
+        self.about.is_none_or(|about| about.finds(change))
+            && match self.address() {
+                Some(_) => change.address.eq_ignore_ascii_case(text),
+                None => text.is_empty() || has(&change.whole, &text.to_lowercase()),
+            }
+    }
+
+    /// `finds` answers exactly as Google does. In a text, Google can see more than this app.
+    pub fn exact(&self) -> bool {
+        self.text.trim().is_empty() || self.address().is_some()
     }
 
     /// Something other than the time is asked for.

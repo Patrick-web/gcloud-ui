@@ -1,7 +1,6 @@
 //! What the logs said before. An entry of a log never changes, so what was read once stays true, also
 //! when Google does not answer the next question. Nothing here draws.
 
-use cloud_core::iam::Level;
 use cloud_core::iam::log::{Ask, Change, Track};
 use time::{Duration, OffsetDateTime};
 
@@ -34,16 +33,12 @@ fn within(one: &Ask, other: &Ask) -> bool {
         && (text.is_empty() || one.text.trim() == text)
 }
 
-fn same(a: &Level, b: &Level) -> bool {
-    (a.kind, &a.id) == (b.kind, &b.id)
-}
-
 impl Pasts {
     pub fn note(&mut self, ask: &Ask, began: OffsetDateTime, track: &Track) {
         let Some(reached) = track.reached(ask) else { return };
         // What reaches further back than the new answer is still needed.
         self.0.retain(|p| {
-            let alike = same(&p.track.level, &track.level) && within(&p.ask, ask) && within(ask, &p.ask);
+            let alike = p.track.level.same(&track.level) && within(&p.ask, ask) && within(ask, &p.ask);
             let further = p.track.reached(&p.ask).is_some_and(|t| t < reached);
             let shorter = track.done() && p.ask.back.days() <= ask.back.days();
             !alike || (further && !shorter)
@@ -55,17 +50,24 @@ impl Pasts {
         });
     }
 
+    /// Something was read before.
+    pub fn any(&self) -> bool {
+        !self.0.is_empty()
+    }
+
     /// What earlier answers add to a log that can't be read, or not to its end.
     pub fn of(&self, ask: &Ask, began: OffsetDateTime, track: &Track) -> Option<Known> {
         let start = began - Duration::days(ask.back.days());
-        let useful = |p: &&Past| same(&p.track.level, &track.level) && within(&p.ask, ask);
+        let useful = |p: &&Past| p.track.level.same(&track.level) && p.ask.of == ask.of;
         let mut pasts: Vec<&Past> = self.0.iter().filter(useful).collect();
         pasts.sort_by_key(|p| std::cmp::Reverse(p.began));
 
-        // Only a question that was as wide says that nothing else was there.
+        // Only a question that was as wide says that nothing else was there, and only when it is
+        // certain which of its answers are meant now.
+        let covers = |p: &&&Past| within(ask, &p.ask) && (ask.exact() || within(&p.ask, ask));
         let mut reached = track.reached(ask);
         let mut at: Option<OffsetDateTime> = None;
-        for past in pasts.iter().filter(|p| within(ask, &p.ask)) {
+        for past in pasts.iter().filter(covers) {
             let joins = reached.is_none_or(|t| t <= past.began);
             let far = past.track.reached(&past.ask).filter(|_| joins);
             if let Some(far) = far.filter(|far| reached.is_none_or(|t| *far < t)) {
@@ -74,8 +76,11 @@ impl Pasts {
         }
         let mut changes: Vec<Change> = vec![];
         for past in pasts {
+            let answers = within(&past.ask, ask);
             let new = |c: &&Change| {
-                c.at.is_none_or(|t| t >= start) && !track.changes.iter().chain(&changes).any(|k| k.id == c.id)
+                (answers || ask.finds(c))
+                    && c.at.is_none_or(|t| t >= start)
+                    && !track.changes.iter().chain(&changes).any(|k| k.id == c.id)
             };
             let new: Vec<Change> = past.track.changes.iter().filter(new).cloned().collect();
             if !new.is_empty() {
@@ -95,6 +100,7 @@ impl Pasts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cloud_core::iam::Level;
     use cloud_core::iam::log::{About, Back, Page};
     use time::macros::datetime;
 
@@ -154,10 +160,55 @@ mod tests {
         let known = pasts.of(&ask(Back::Week), NOW, &unread()).unwrap();
         assert_eq!(known.changes.len(), 1);
         assert!(known.reached.is_none() && !known.done);
-        // And a wide answer does not say which of its entries a narrow question finds.
+    }
+
+    #[test]
+    fn a_wide_answer_says_what_a_narrow_question_finds() {
+        let week = ask(Back::Week);
+        let of = |id: &str, method: &str, address: &str| {
+            Change::read(serde_json::json!({
+                "insertId": id,
+                "timestamp": "2026-12-26T12:00:00Z",
+                "protoPayload": {
+                    "serviceName": "iam.googleapis.com",
+                    "methodName": format!("google.iam.admin.v1.{method}"),
+                    "requestMetadata": {"callerIp": address},
+                    "authenticationInfo": {"principalEmail": "Mara@northwind.example"},
+                },
+            }))
+        };
+        let mut track = Track::new(Level::project("p"), NOW);
+        let changes = vec![
+            of("key", "CreateServiceAccountKey", "203.0.113.77"),
+            of("account", "CreateServiceAccount", "203.0.113.7"),
+        ];
+        track.take(&week, Page { changes, next: None });
         let mut pasts = Pasts::default();
-        pasts.note(&ask(Back::Week), NOW, &read(&ask(Back::Week), NOW, &[1]));
-        assert!(pasts.of(&keys, NOW, &unread()).is_none());
+        pasts.note(&week, NOW, &track);
+        let known = |about: Option<About>, text: &str| {
+            let ask = Ask {
+                about,
+                text: text.into(),
+                ..week.clone()
+            };
+            let known = pasts.of(&ask, NOW, &unread())?;
+            let ids = known
+                .changes
+                .iter()
+                .map(|c| c.id.split('|').nth(1).unwrap().to_string());
+            Some((ids.collect::<Vec<_>>(), known.done))
+        };
+        // A kind and an address are certain, so what is not among them is not there.
+        assert_eq!(known(Some(About::Keys), ""), Some((vec!["key".into()], true)));
+        assert_eq!(known(Some(About::Accounts), ""), Some((vec!["account".into()], true)));
+        assert_eq!(known(Some(About::Roles), ""), Some((vec![], true)));
+        assert_eq!(known(None, "203.0.113.7"), Some((vec!["account".into()], true)));
+        // Google can find a text where this app does not look.
+        assert_eq!(
+            known(None, "mara@"),
+            Some((vec!["key".into(), "account".into()], false))
+        );
+        assert_eq!(known(None, "nobody"), None);
     }
 
     #[test]

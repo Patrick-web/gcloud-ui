@@ -1,0 +1,51 @@
+# What was read before, when Google does not answer now.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click id:search-access
+type quiet
+wait 400
+!fault getIamPolicy unavailable
+key down
+key enter
+!until 10 id:iam-panel
+click id:open-account
+!until 20 id:reach-count
+!gone 60 id:reach-reading
+!photo iam/one-known-from-list
+!faults clear
+click id:path-iam-pages
+!until 20 id:access-count
+click label:"Changes"
+!until 20 id:changes-count
+!gone 20 id:changes-searching
+!fault entries:list unavailable
+click id:search-changes
+type quiet
+!gone 20 id:changes-searching
+wait 800
+!photo iam/changes-known-search
+!faults clear
+click role:tab label:"Access" nth=0
+!until 20 id:access-count
+!gone 20 id:above-reading
+click id:search-access
+key cmd-a
+type quiet
+wait 400
+resize 1000 700
+wait 300
+key down
+key enter
+!until 10 id:iam-panel
+key shift-f10
+wait 300
+!snap iam/panel-menu-light-1000
+appearance dark
+!snap iam/panel-menu-dark-1000
+appearance light
+key escape
+resize 1440 900

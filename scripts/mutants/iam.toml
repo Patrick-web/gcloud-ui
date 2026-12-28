@@ -942,14 +942,14 @@ tests = ["a_search_among_changes_says_that_it_is_one"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/known.rs"
-find = '''c.at.is_none_or(|t| t >= start) && '''
+find = '''&& c.at.is_none_or(|t| t >= start)'''
 replace = ''''''
 tests = ["another_time_keeps_the_changes_that_are_known"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/known.rs"
-find = '''.filter(|p| within(ask, &p.ask))'''
-replace = ''''''
+find = '''within(ask, &p.ask) && (ask.exact()'''
+replace = '''(ask.exact()'''
 tests = ["a_narrow_answer_never_says_that_nothing_else_was_there"]
 
 [[mutant]]
@@ -1005,3 +1005,71 @@ file = "crates/app/src/tools/iam/about.rs"
 find = '''g.member.raw.strip_prefix("serviceAccount:")'''
 replace = '''g.member.raw.split("erviceAccount:").nth(1).and_then(|e| e.split('?').next())'''
 tests = ["a_deleted_account_never_gets_the_keys_of_its_namesake"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/known.rs"
+find = '''(answers || ask.finds(c))'''
+replace = '''true'''
+tests = ["a_wide_answer_says_what_a_narrow_question_finds"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/known.rs"
+find = '''(ask.exact() || within(&p.ask, ask))'''
+replace = '''true'''
+tests = ["a_wide_answer_says_what_a_narrow_question_finds"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''(broken || early) &&'''
+replace = '''broken &&'''
+tests = ["known_changes_that_match_are_there_while_google_searches"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''logs.iter().any(|l| l.known.is_some() ||'''
+replace = '''logs.iter().any(|l|'''
+tests = ["known_changes_are_found_when_no_log_answers_or_the_login_ran_out"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''0 if self.gap(cx).is_some() =>'''
+replace = '''0 if false =>'''
+tests = ["known_changes_are_found_when_no_log_answers_or_the_login_ran_out"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''find(|(why, _)| *why == need(e))'''
+replace = '''find(|(_, _)| false)'''
+tests = ["known_changes_are_found_when_no_log_answers_or_the_login_ran_out"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/mod.rs"
+find = '''survey.update(cx, |s, cx| s.lend(&self.catalog, cx));'''
+replace = ''''''
+tests = ["the_page_of_an_account_starts_with_what_the_list_knows"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/survey.rs"
+find = '''Load::known(known, from.own.at.min(from.above.at))'''
+replace = '''Load::known(known, crate::clock::now())'''
+tests = ["the_page_of_an_account_starts_with_what_the_list_knows"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''page.desk_mut().menu = None;'''
+replace = '''_ = page;'''
+tests = ["the_menu_of_the_row_opens_on_the_panel_when_that_covers_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''if covers(page, window) {
+        return menu_on_panel(page, window, cx);
+    }'''
+replace = ''''''
+tests = ["the_menu_of_the_row_opens_on_the_panel_when_that_covers_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/found.rs"
+find = '''if !again && !before.contains(why.as_str())'''
+replace = '''if !again'''
+tests = ["the_page_of_an_account_starts_with_what_the_list_knows"]

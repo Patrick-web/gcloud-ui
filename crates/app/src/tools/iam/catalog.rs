@@ -294,6 +294,12 @@ impl Catalog {
         (!said.is_empty()).then(|| said.join(" "))
     }
 
+    /// Why the roles on this level above are from an earlier time.
+    pub fn older_level(&self, level: &Level) -> Option<Older> {
+        let found = self.older.iter().find(|(l, _)| l.same(level));
+        found.map(|(_, o)| o.clone()).or_else(|| older::older(&self.above))
+    }
+
     /// When the oldest was read of what is here.
     pub fn read_at(&self) -> Option<OffsetDateTime> {
         let roles = self.older_roles.values().map(|o| o.at);

@@ -161,6 +161,11 @@ impl LevelKind {
 }
 
 impl Level {
+    /// Also when the name of one is not known.
+    pub fn same(&self, other: &Self) -> bool {
+        (self.kind, &self.id) == (other.kind, &other.id)
+    }
+
     pub fn project(id: &str) -> Self {
         Self {
             kind: LevelKind::Project,

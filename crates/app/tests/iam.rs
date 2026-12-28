@@ -2021,13 +2021,104 @@ fn an_ended_search_keeps_the_changes_that_are_known_when_a_log_fails(cx: &mut Te
     ui.until("the bar", |w, _| w.try_find("changes-stale").is_some());
     nothing_went(&mut ui, &before);
     assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
-    // Which of them name this account only Google can say.
-    look_for(&mut ui, "mara.lindqvist");
+}
+
+/// The words that would promise that nothing, or nothing more, was there.
+#[track_caller]
+fn promises_nothing(ui: &mut Ui) {
+    for wrong in ["Nothing yet", "No change matches", "in the last 7 days."] {
+        assert!(!ui.shows(wrong), "{wrong}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_search_shows_the_known_changes_that_match_when_a_log_fails(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let before = lines_of(&mut ui);
+    let of = |what: &str| -> Vec<String> { before.iter().filter(|r| r.contains(what)).cloned().collect() };
+    ui.fake.fault(Fault::new(PROJECT_LOG, FaultKind::Unavailable));
+    look_for(&mut ui, LEAKED);
+    assert_eq!(lines_of(&mut ui), of(LEAKED));
+    // An address is certain, so nothing else was there.
+    let bar = says(&mut ui, "changes-stale");
     assert!(
-        ui.find("changes-error").is_some(),
-        "nothing of it is known, and that is said"
+        bar.contains("The changes in the log of this project could not be read again and are from"),
+        "{bar}"
     );
-    assert!(!ui.shows("No change matches") && !ui.shows("No matching changes"));
+    look_for(&mut ui, "MARA.lindqvist");
+    assert_eq!(lines_of(&mut ui), of("mara.lindqvist"));
+    let bar = says(&mut ui, "logs-missing");
+    assert!(bar.contains("The log of this project could not be read."), "{bar}");
+    assert!(
+        bar.contains("What is shown of the log of this project was read before"),
+        "{bar}"
+    );
+    assert!(says(&mut ui, "changes-count").starts_with("At least "));
+    // Nothing known has this text, and only Google could say whether that is all.
+    look_for(&mut ui, "nobody-at-all");
+    assert!(ui.shows("No match in what was read"));
+    assert_eq!(says(&mut ui, "changes-count"), "No matching changes in what was read");
+    assert!(says(&mut ui, "logs-missing").contains("The log of this project could not be read."));
+    promises_nothing(&mut ui);
+}
+
+#[gpui_kit::test]
+fn known_changes_are_found_when_no_log_answers_or_the_login_ran_out(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let before = lines_of(&mut ui);
+    let keys: Vec<String> = before.iter().filter(|r| r.contains(" a key")).cloned().collect();
+    assert!(!keys.is_empty());
+    minutes_pass(&mut ui, 5);
+    for kind in [FaultKind::Unavailable, FaultKind::Expired] {
+        ui.fake.clear_faults();
+        ui.fake.fault(Fault::new(LOG, kind));
+        look_for(&mut ui, LEAKED);
+        assert!(lines_of(&mut ui).iter().all(|r| r.contains(LEAKED)));
+        assert_eq!(says(&mut ui, "changes-count"), "7 matching changes in the last 7 days");
+        assert_eq!(says(&mut ui, "read-at"), "Read 5 minutes ago");
+        // What matches a text is never all there is, and still has its time.
+        look_for(&mut ui, "mara.lindqvist");
+        assert_eq!(says(&mut ui, "read-at"), "Read 5 minutes ago");
+        look_for(&mut ui, "nobody-at-all");
+        assert!(ui.shows("No match in what was read"));
+        let bar = says(&mut ui, "logs-missing");
+        // One reason is said once.
+        assert!(bar.starts_with("The logs of this project"), "{bar}");
+        assert_eq!(bar.matches("could not be read").count(), 1, "{bar}");
+        promises_nothing(&mut ui);
+        look_for(&mut ui, "");
+        ui.click_role(Role::Tab, "Keys");
+        searched(&mut ui);
+        assert_eq!(lines_of(&mut ui), keys);
+        ui.click_role(Role::Tab, "Everything");
+        searched(&mut ui);
+        nothing_went(&mut ui, &before);
+    }
+}
+
+#[gpui_kit::test]
+fn known_changes_that_match_are_there_while_google_searches(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let before = lines_of(&mut ui);
+    ui.fake.fault(Fault::new(LOG, FaultKind::Slow(3000)));
+    look_for_without_waiting(&mut ui, "mara.lindqvist");
+    ui.until("the search", |w, _| w.try_find("changes-searching").is_some());
+    ui.until("only what matches", |w, _| !support::shows(w, LEAKED));
+    let known: Vec<String> = before
+        .iter()
+        .filter(|r| r.contains("mara.lindqvist"))
+        .cloned()
+        .collect();
+    assert_eq!(lines_of(&mut ui), known);
+    assert!(says(&mut ui, "changes-searching").contains("Until then you see what was read before"));
+    assert!(says(&mut ui, "changes-count").starts_with("At least "));
+    assert!(ui.find("logs-missing").is_none(), "nothing failed");
+    // The answer takes its place.
+    searched(&mut ui);
+    let count = says(&mut ui, "changes-count");
+    assert!(count.ends_with("in the last 7 days"), "{count}");
+    assert!(!count.starts_with("At least"));
+    assert!(ui.find("logs-missing").is_none() && ui.find("changes-stale").is_none());
 }
 
 #[gpui_kit::test]
@@ -2321,7 +2412,8 @@ fn an_expired_login_stops_the_reading_of_the_projects(cx: &mut TestAppContext) {
     assert!(tried < 20, "{tried} requests");
     // The login is asked for above the page, which stays.
     assert!(ui.find("trouble").is_some());
-    assert_eq!(says(&mut ui, "reach-count"), "Roles not known");
+    // Only what the list knew is there, and it is not called everything.
+    assert_eq!(says(&mut ui, "reach-count"), "At least 2 roles in 1 of 48 projects");
     ui.fake.clear_faults();
     ui.click("reach-go-on");
     all_read(&mut ui);
@@ -3226,10 +3318,44 @@ fn the_page_of_an_account_keeps_its_roles_when_a_refresh_fails(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn an_account_of_which_nothing_could_be_read_is_not_known(cx: &mut TestAppContext) {
+fn the_page_of_an_account_starts_with_what_the_list_knows(cx: &mut TestAppContext) {
     let mut ui = access(PROD, FakeCloud::start(), cx);
-    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Forbidden));
-    page_of(&mut ui, "ci-deployer");
+    minutes_pass(&mut ui, 5);
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Unavailable));
+    page_of(&mut ui, INTRUDER);
+    all_read(&mut ui);
+    let lines = ui.labels_of(Role::Cell).join(" | ");
+    assert!(lines.contains("Owner"), "{lines}");
+    assert!(!ui.shows("Roles not known"));
+    let bar = says(&mut ui, "reach-gaps");
+    assert!(bar.contains("could not be read again and are from"), "{bar}");
+    // One reason is said once.
+    assert_eq!(bar.matches("Google Cloud had a problem").count(), 1, "{bar}");
+    assert_eq!(says(&mut ui, "read-at"), "Read 5 minutes ago");
+    // Who it is was known as well.
+    assert!(!ui.shows("Person or group"));
+    // The same when only the project can't be read again.
+    ui.fake.clear_faults();
+    ui.fake.fault(Fault::new(
+        &format!("projects/{PROD}:getIamPolicy"),
+        FaultKind::Unavailable,
+    ));
+    ui.click("reach-again");
+    all_read(&mut ui);
+    assert_eq!(says(&mut ui, "read-at"), "Read 5 minutes ago");
+    assert!(ui.labels_of(Role::Cell).join(" | ").contains("Owner"));
+}
+
+#[gpui_kit::test]
+fn an_account_of_which_nothing_could_be_read_is_not_known(cx: &mut TestAppContext) {
+    // From the service accounts, which are there also when no role can be read.
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("getIamPolicy", FaultKind::Forbidden));
+    let mut ui = opening(PROD, fake, cx);
+    ui.click_role(Role::Tab, "Service accounts");
+    account(&mut ui, "ci-deployer");
+    ui.click("open-account");
+    ui.until("the page of the account", |w, _| w.try_find("reach-count").is_some());
     all_read(&mut ui);
     assert_eq!(says(&mut ui, "reach-count"), "Roles not known");
     assert!(!ui.shows("No roles"));
@@ -3323,6 +3449,43 @@ fn a_part_of_the_unique_number_finds_no_account_but_the_whole_number_does(cx: &m
     ui.until_text("No service account matches");
     search(&mut ui, &number);
     ui.until("the account", |w, _| support::shows(w, &email("backup-sync")));
+}
+
+#[gpui_kit::test]
+fn the_menu_of_the_row_opens_on_the_panel_when_that_covers_the_list(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let size = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    for page in ["Access", "Changes"] {
+        ui.click_role(Role::Tab, page);
+        if page == "Access" {
+            find(&mut ui, "quiet");
+        } else {
+            searched(&mut ui);
+            look_for(&mut ui, "quiet");
+        }
+        ui.press("down");
+        ui.press("enter");
+        ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+        // From the search, and from the panel itself.
+        for from in ["search", "panel"] {
+            if from == "panel" {
+                tab_to(&mut ui, "List Everything about this line");
+            }
+            ui.press("shift-f10");
+            ui.until("the menu", |w, _| !w.find_all_by_role(Role::MenuItem).is_empty());
+            // It goes, and the panel stays with the keyboard where it was.
+            ui.press("escape");
+            ui.until("no menu", |w, _| w.find_all_by_role(Role::MenuItem).is_empty());
+            assert!(ui.find("iam-panel").is_some(), "{page}, {from}");
+        }
+        ui.press("shift-f10");
+        ui.click_label("Copy the row");
+        let copied = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+        assert!(copied.contains(INTRUDER), "{page}: {copied}");
+        ui.press("escape");
+        ui.until("the list", |w, _| w.try_find("iam-panel").is_none());
+    }
 }
 
 #[gpui_kit::test]

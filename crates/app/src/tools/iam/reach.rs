@@ -114,7 +114,7 @@ impl Reach {
         let told = self
             .at(row)
             .map(|s| found::tell(s, &self.who, found::older_of(s, self.survey.read(cx)), &catalog.eye()));
-        let gap = found::gap(self.survey.read(cx)).unwrap_or_default();
+        let gap = found::gap(self.survey.read(cx), "").unwrap_or_default();
         self.desk.panel.update(cx, |p, cx| match told {
             Some(told) => p.show(told, cx),
             None => {
@@ -138,7 +138,10 @@ impl Reach {
         });
         let catalog = self.catalog.read(cx);
         let older = [found::older(survey), catalog.roles_older()];
-        let gaps = [found::gap(survey), catalog.roles_gap()];
+        let gaps = [
+            found::gap(survey, older[0].as_deref().unwrap_or_default()),
+            catalog.roles_gap(),
+        ];
         let join = |all: [Option<String>; 2]| all.into_iter().flatten().collect::<Vec<_>>().join(" ");
         let alone = AppState::projects(cx).is_none().then(|| ALONE.to_string());
         let parts = [alone.unwrap_or_default(), join(older), join(gaps)];
@@ -307,7 +310,7 @@ impl Page for Reach {
         let lacks = export::lacks([
             alone.then(|| ALONE.to_string()),
             found::older(survey),
-            found::gap(survey),
+            found::gap(survey, ""),
             survey.busy().then(|| "Some projects are still being read.".into()),
             survey
                 .halted()

@@ -183,6 +183,7 @@ impl Pages {
             .survey
             .get_or_insert_with(|| cx.new(|cx| Survey::new(project.clone(), cx)))
             .clone();
+        survey.update(cx, |s, cx| s.lend(&self.catalog, cx));
         // Stopped for an account that was left, not for this one.
         if survey.read(cx).halted() {
             survey.update(cx, |s, cx| s.go_on(cx));

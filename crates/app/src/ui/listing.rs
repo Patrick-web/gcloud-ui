@@ -758,6 +758,16 @@ impl Listing {
         Some(t.delegate().rows.get(t.selected_row()?)?.id.clone())
     }
 
+    /// The menu of the selected row, to open it elsewhere while the list is not on screen.
+    pub fn menu(&self, back: &FocusHandle, window: &mut Window, cx: &mut App) -> Option<Entity<PopupMenu>> {
+        let table = self.table.clone();
+        let row = table.read(cx).selected_row()?;
+        Some(PopupMenu::build(window, cx, |menu, window, cx| {
+            let menu = menu.action_context(back.clone());
+            table.update(cx, |t, cx| t.delegate_mut().context_menu(row, menu, window, cx))
+        }))
+    }
+
     /// The selected row, with what can be done with it.
     pub fn selected_acts(&self, cx: &App) -> Option<(String, Vec<Act>)> {
         let t = self.table.read(cx);

@@ -4,6 +4,7 @@
 
 - The whole interface has a new look, after the design of Supabase, in four colour themes, light and dark. It is built from shared pieces that are all on one screen of the app: press Cmd+K and type "Components".
 - Everything the app could do before, it still does. The app shell, Spanner and Cloud Storage passed their independent reviews in the old look. In the new look, Cloud Storage passed its last review. The app shell and Spanner each had one score just below the pass mark. The causes are fixed and tested since, but no reviewer has looked again.
+- IAM is new: who has access and where it comes from, service accounts with their keys, and who changed what. It only reads. Its fourth and last review did not pass, by one score of seven. What it found is fixed since, but nobody independent has seen those fixes.
 - Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven.
 - Five ideas from Supabase that the user chose are built: messages that form a deck, Restore after a delete, a path where every name can be opened and switched, a palette with second pages, and a picture of the schema. Nobody has reviewed them yet.
 - Nothing was ever tried against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
@@ -24,15 +25,16 @@ The photos are only on this Mac, not in Git. In a fresh clone, make them with th
 |---|---|---|---|
 | Foundation | New look, findings fixed, not reviewed again | `docs/reviews/foundation-5.md`: Clarity 3 before the fixes, the rest 4 or more | `docs/screens/foundation/production-light-1440.png` |
 | Spanner | New look, findings fixed, not reviewed again | `docs/reviews/spanner-6.md`: Clarity 3 before the fixes, the rest 4 | `docs/screens/spanner/query-result-light-1440.png` |
+| IAM | All parts built, last findings fixed, not reviewed again | `docs/reviews/iam-4.md`: States 3 before the fixes, the rest 4 or 5 | `docs/screens/iam/access-light-1440.png` |
 | Cloud Storage | New look, passed, small findings fixed since | `docs/reviews/storage-5.md`: 4 everywhere | `docs/screens/storage/toolbar-light-1440.png` |
 
-The fixes were made after those reviews. Tests and breaks cover them, and all new photos were looked at, but no reviewer has seen the fixes. The rule was four rounds, so there is no further one, and the full check therefore still ends with "CHECK FAIL" for the two old scores. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
+The fixes were made after those reviews. Tests and breaks cover them, and all new photos were looked at, but no reviewer has seen the fixes. The rule was four rounds, so there is no further one, and the full check therefore still ends with "CHECK FAIL" for the three old scores. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
 
 ## What to build next
 
-IAM, by the approved plan in `docs/tools/iam-plan.md`. After IAM: the independent reviews of the newest parts, by a fresh agent that did not build them; the user postponed them. `docs/PROGRESS.md` says which part belongs to which tool.
+IAM is built, by the approved plan in `docs/tools/iam-plan.md`. Before Logging: the independent reviews of the newest parts, by a fresh agent that did not build them; the user postponed them. `docs/PROGRESS.md` says which part belongs to which tool.
 
-Stages 0 and 1 of the brief are done. The next tool is IAM, then Logging (the user's decision; stage 2 in `docs/BRIEF.md`), with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
+Stages 0 and 1 of the brief are done. IAM is built. The next tool is Logging (the user's decision; stage 2 in `docs/BRIEF.md`), with the same seven steps. Look in `crates/app/src/ui/` before drawing anything new.
 
 ## Known small problems
 
@@ -65,40 +67,8 @@ Nothing open.
 
 Nothing open.
 
-### IAM: 53 of 86 recorded as passing
+### IAM: 86 of 86 recorded as passing
 
-- I054 Changes to access, service accounts, keys and roles are listed, the newest first, with who, what, on what and from which address
-- I055 A change to access says which role was given to whom or taken from whom, one line for each
-- I056 A change that Google does not describe says so, and never shows as nothing
-- I057 Attempts that failed are shown and marked as failed, with the reason
-- I058 The last 7 days show first, and 24 hours, 30 days and 400 days can be chosen
-- I059 An answer without entries but with a next page is read on, and the screen says how far back it has searched
-- I060 More changes load at the end of the list, and a page that fails keeps the rows and offers Try again
-- I061 No changes in the chosen time says which time was searched, and offers a longer one
-- I062 When the log can't be read the error with the permission shows, never an empty timeline
-- I063 Changes on the folder and the organisation above are included, and a log that can't be read is named
-- I064 Changes can be narrowed down to one account, one address or one kind of change
-- I065 A change opens in a panel with the whole entry, which can be copied, and what the program said of itself is marked as such
-- I066 The key that was used for a change is shown when Google tells it, and leads to that key
-- I067 Times are in local time, with the exact time on pointing
-- I068 Opening an account shows its roles in every project that can be opened, with the project and where it was given
-- I069 It says how many projects have been read while it goes on, and can be stopped
-- I070 Projects that could not be read are counted and named, with a button to try only those again
-- I071 Access through a level above several projects is shown for each of those projects
-- I072 Access for everybody, or for the whole domain, that also reaches this account is mentioned on its page
-- I073 The page of a service account shows its keys and who can act as it
-- I074 The page of an account shows what it changed and what was changed about it
-- I075 Any address can be typed or pasted to open its page, also when it has no access in this project
-- I076 A role opens in the panel with its title, what it is for, and every permission, with a search
-- I077 A role that was deleted, is a custom role, or can't be read says so
-- I078 The panel of a role shows who has it here
-- I079 The command palette finds accounts, service accounts and roles, and says when something may be missing
-- I080 The pages can be used with the keyboard alone, and every shortcut is in the list of shortcuts
-- I081 The place in the tool, with page, filter and way of looking, comes back after a restart
-- I082 A slow answer for a project that was left never shows in the next project
-- I083 A project with 5,000 roles given scrolls and searches without the interface waiting
-- I084 Long names and addresses are cut in the middle or shortened, and can be read whole
-- I085 "Open in the web console" leads to the same page there
-- I086 Nothing in the tool sends a request that changes something at Google
+Nothing open.
 
 <!-- /open -->
