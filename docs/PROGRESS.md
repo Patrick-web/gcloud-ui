@@ -210,6 +210,8 @@
 146. Logging: the query reader accepts `=` followed by `~` on the next line as `=~`, because one of Google's own samples is written so.
 147. Logging: the research notes are kept in `docs/tools/logging-research/`; the photos of the two real tools show real names and stay in the scratch folder, out of the project.
 148. Logging: the study left 13 test queries in the "Recent" list of the user's Google project (they go after 28 days) and overwrote the clipboard. Nothing was saved or downloaded.
+149. Logging: the user chose layout C, "Lines first" (28 Dec 2026). The design is `docs/tools/logging.md`, with 75 behaviours in `docs/tools.json`.
+150. Logging, confirmed by the user on 28 Dec 2026 (together with the bare word that finds text anywhere in a line): "Errors" means errors and worse everywhere; Enter runs the search also in query text; rows are 32 high with "Closer lines" at 26.
 
 ## Open problems
 

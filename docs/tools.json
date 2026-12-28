@@ -4121,6 +4121,461 @@
      ]
     }
    ]
+  },
+  "logging": {
+   "title": "Logging",
+   "behaviours": [
+    {
+     "id": "L001",
+     "text": "A bare word in the search field finds lines that hold the text anywhere, in any letter case",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L002",
+     "text": "A query in Google's language pasted into the search field runs unchanged",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L003",
+     "text": "Every sample query from Google's documents that works at Google is read without an error",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L004",
+     "text": "Precedence is NOT, then OR, then AND; a space means AND; a leading minus means NOT; text after two dashes is a comment",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L005",
+     "text": "The comparisons =, !=, <, <=, >, >=, :, =~ and !~ work on text, numbers, times and severities as in Google's language",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L006",
+     "text": "A search is shown as chips with plain labels, and a chip can be removed or changed",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L007",
+     "text": "Query text and chips show the same search, and switching between them loses nothing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L008",
+     "text": "A query that can't be shown as chips stays query text",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L009",
+     "text": "A query that can't be read keeps the old lines, marks the place and says in words what is wrong",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L010",
+     "text": "Enter runs the search, also in query text; Shift+Enter makes a new line; Cmd+Enter runs too",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L011",
+     "text": "A click into the empty search field lists recent and saved searches, examples, filters and field names with values seen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L012",
+     "text": "A search can be saved under a name, used again and removed; saved and recent searches are kept for each project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L013",
+     "text": "The severity buttons All, Info, Warnings and Errors each mean that level and worse, and show their count of the lines read",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L014",
+     "text": "The source menu lists the sources seen with counts, can be searched, and offers Only this and Hide",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L015",
+     "text": "Severity and source write into the search field, so that there is one statement of what is filtered",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L016",
+     "text": "A column of filters with counts for severity, source, resource type and log name can be opened and closed from the View menu",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L017",
+     "text": "The time can be one of six spans, a from and a to, or a typed span such as 2h; the start is the last hour",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L018",
+     "text": "Dragging over the chart chooses that time, and one step goes back to the time before",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L019",
+     "text": "Times are local with thousandths of a second; UTC can be chosen for all of them",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L020",
+     "text": "Pointing at a time shows local, UTC, how long ago and the text as Google sent it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L021",
+     "text": "The chart counts the lines read for each stretch of time, stacked by severity",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L022",
+     "text": "Time that was not read is hatched in the chart and named with its limit",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L023",
+     "text": "Lines are read newest first in pages, and the foot says how many were read and how far back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L024",
+     "text": "A count says \"at least\" until the last page was read",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L025",
+     "text": "Read older lines continues from where the reading stopped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L026",
+     "text": "An empty page from Google that has a token for more is not taken as the end",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L027",
+     "text": "\"No lines\" is only said after the last page, names the time and the filters, and offers a longer time and removing the filters",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L028",
+     "text": "Old lines stay on screen while a new search or a refresh is being read",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L029",
+     "text": "A row shows severity as icon, word and colour, the time, the source and the first line of the message",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L030",
+     "text": "Only warnings and worse are coloured, and text from the logs is never coloured or changed in case",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L031",
+     "text": "A message of several lines shows its first line and the number of further lines",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L032",
+     "text": "Wrap long lines shows up to three lines for each row; Closer lines makes rows 26 high",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L033",
+     "text": "An entry without a message shows its most telling fields: for a request method, status, path and time taken; for an audit entry who did what",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L034",
+     "text": "Words of the search are marked in the rows and in the panel",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L035",
+     "text": "Any field can be added as a column and removed again; columns can be resized; a column empty in all lines read hides itself",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L036",
+     "text": "A hundred thousand lines scroll without waiting",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L037",
+     "text": "The list is walked with the arrow keys or J and K, and the panel follows",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L038",
+     "text": "A right click on a row offers copying the line, the message, the JSON and a link, Only or Hide for its source, and Around it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L039",
+     "text": "A click or Enter opens the entry in a panel at the right; Esc closes it; the list stays usable",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L040",
+     "text": "The Fields tab shows the whole message with stack traces in their lines, then the fields in groups with plain name and Google's path",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L041",
+     "text": "Every field offers Show only, Hide, Add as column and Copy, and the entry stays open after each",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L042",
+     "text": "The JSON tab shows the whole entry as sent; parts fold; very large parts start folded and say their size",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L043",
+     "text": "A click on a value in the JSON offers the same actions as a field",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L044",
+     "text": "This request lists all lines with the same request id in order with the time between them, and the tab shows their number",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L045",
+     "text": "The request id is searched in both forms in which Google writes it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L046",
+     "text": "A lone line in This request says that only it carries the id, and offers Around it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L047",
+     "text": "Around it shows what the same source wrote before and after the entry, or all sources",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L048",
+     "text": "An entry that is gone from the list after a refresh stays in the panel, which says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L049",
+     "text": "A very large entry opens without waiting, because only what is visible is drawn",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L050",
+     "text": "Live adds new lines at the top as they come and the button reads Stop live; filter, chart and page stay",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L051",
+     "text": "While the list is scrolled away from the top, new lines wait behind a button that says how many",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L052",
+     "text": "Lines that Google reports as dropped during Live appear as a line in the list with the number",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L053",
+     "text": "When the stream is refused the tool reads again every few seconds and says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L054",
+     "text": "Stopping Live keeps what is on screen and names the time it covers",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L055",
+     "text": "The line, the message, the entry as JSON, a value, a field's path and the query can each be copied, and a short note confirms it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L056",
+     "text": "Share gives a link to the view with a fixed or a relative time, and a link to one entry; opening the link shows that view",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L057",
+     "text": "Share gives the gcloud logging read command for the same query, to copy only",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L058",
+     "text": "Export writes CSV, JSON Lines or JSON, of the lines read or of everything that matches",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L059",
+     "text": "The export dialog says how many lines it will write, or \"at least\", and how long reading the rest takes",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L060",
+     "text": "An export can be stopped; an incomplete file says so in its name and in the dialog",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L061",
+     "text": "The name of an exported file holds the project and the local time",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L062",
+     "text": "The same line is never listed twice, also when pages or Live overlap",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L063",
+     "text": "A slow answer keeps the old lines and after 2 seconds offers Stop; stopping says that nothing can be said about the rest",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L064",
+     "text": "When only a part could be read, the lines read stay and the bar says from when to when they are complete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L065",
+     "text": "When the limit on reads is reached, the bar says when reading goes on, and it goes on by itself",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L066",
+     "text": "Without permission the list's place shows the error with the missing permission and Try again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L067",
+     "text": "Offline or with an expired login, the lines read before stay with their time, and the bar says what to do",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L068",
+     "text": "A search during a failure shows the lines read before that match and says there may be more; without a match it says \"No match in what was read\"",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L069",
+     "text": "Log kinds that this account can't read, such as Data Access, are named as missing with the permission",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L070",
+     "text": "There is one bar for everything old, missing or failed, with one button, and no sentence twice",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L071",
+     "text": "Every failure is tried on every page, from the start and after everything was read, and the five rules of the plan hold after each step",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L072",
+     "text": "The keys /, E, L, Cmd+R, Cmd+E, Cmd+C and ? do what the list of keys says, and ? shows that list",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L073",
+     "text": "At 1000 wide the toolbar, the list and the panel stay usable, with nothing cut that is needed",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L074",
+     "text": "The screen is right in light and in dark",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "L075",
+     "text": "The tool only reads: nothing in it changes the project or runs a command",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }
