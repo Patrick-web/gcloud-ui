@@ -16,7 +16,7 @@ use cloud_core::format::{count, plural};
 use cloud_core::iam::Member;
 use cloud_core::iam::reach::{Way, Who};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -252,16 +252,15 @@ impl Page for Reach {
         cx.notify();
     }
 
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.render_strips(cx)
+    }
+
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let body = match self.desk.listing.read(cx).len(cx) {
+        match self.desk.listing.read(cx).len(cx) {
             0 => self.render_empty(window, cx),
             _ => self.desk.listing.clone().into_any_element(),
-        };
-        v_flex()
-            .size_full()
-            .children(self.render_strips(cx))
-            .child(div().flex_1().min_h_0().child(body))
-            .into_any_element()
+        }
     }
 
     fn open(&mut self, row: &str, cx: &mut Context<Self>) {

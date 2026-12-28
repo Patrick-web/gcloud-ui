@@ -9,6 +9,7 @@ use cloud_core::format::{date_time, day};
 use cloud_core::iam::access::{Grant, Look, alarming, title};
 use cloud_core::iam::reach::Who;
 use cloud_core::iam::role::{Maker, Standing};
+use cloud_core::iam::service::Alarm;
 use cloud_core::iam::{Condition, Kind, Term, command};
 use gpui_kit::assets::IconName;
 
@@ -118,6 +119,15 @@ pub fn command(name: &str, text: Option<String>, stops: &str) -> FactLine {
     }
 }
 
+/// A key that Google warns about.
+pub fn warning(key: &str, alarm: &Alarm) -> FactLine {
+    FactLine {
+        note: (!alarm.reason.is_empty()).then(|| alarm.reason.clone()),
+        tone: Some(Tone::Danger),
+        ..line(key, alarm.what)
+    }
+}
+
 /// Who is behind an account that stands for many.
 fn many(kind: Kind) -> Option<&'static str> {
     match kind {
@@ -130,7 +140,10 @@ fn many(kind: Kind) -> Option<&'static str> {
 
 /// Facts to look at twice, and what could not be found out. Never that something is fine.
 fn checks(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Vec<FactLine> {
-    let mut all: Vec<FactLine> = vec![];
+    // The account itself, not one with the same address that was deleted.
+    let email = gs.first().and_then(|g| g.member.raw.strip_prefix("serviceAccount:"));
+    let alarms = email.and_then(|e| eye.alarms.get(e)).into_iter().flatten();
+    let mut all: Vec<FactLine> = alarms.map(|(key, a)| warning(key, a)).collect();
     for look in Look::ALL {
         let found: Vec<&Grant> = gs.iter().filter(|g| eye.known.finds(look, g) == Some(true)).collect();
         if let Some(first) = found.first() {
@@ -325,5 +338,49 @@ pub fn role(name: &str, gs: &[Grant], (gap, who_title): (Option<&str>, String), 
         role: Some(name.into()),
         page: None,
         groups,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::iam::state::{Alarms, Clock};
+    use cloud_core::iam::Level;
+    use cloud_core::iam::access::{Known, Roles};
+    use cloud_core::iam::member::Member;
+
+    #[test]
+    fn a_deleted_account_never_gets_the_keys_of_its_namesake() {
+        let email = "ci@shop.iam.gserviceaccount.com";
+        let alarm = Alarm {
+            what: "Found in public",
+            short: "found in public",
+            reason: String::new(),
+        };
+        let alarms = Alarms::from([(email.to_string(), vec![("Key 1a2b…".to_string(), alarm)])]);
+        let (known, roles) = (Known::default(), Roles::new());
+        let warned = |raw: String| {
+            let clock = Clock {
+                now: time::OffsetDateTime::UNIX_EPOCH,
+                zone: time::UtcOffset::UTC,
+            };
+            let eye = Eye {
+                roles: &roles,
+                known: &known,
+                alarms: &alarms,
+                clock,
+            };
+            let grant = Grant {
+                member: Member::read(&raw),
+                role: "roles/viewer".into(),
+                level: Level::project("shop"),
+                condition: None,
+            };
+            checks(&[grant], None, eye).iter().any(|l| l.value == "Found in public")
+        };
+        assert!(warned(format!("serviceAccount:{email}")));
+        assert!(!warned(format!(
+            "deleted:serviceAccount:{email}?uid=118822334455667788990"
+        )));
     }
 }

@@ -300,7 +300,11 @@ fn a_refresh_keeps_what_is_on_screen_also_when_it_fails(cx: &mut TestAppContext)
     ui.until("the old rows with their age", |w, _| {
         w.try_find("access-stale").is_some()
     });
-    assert!(says(&mut ui, "access-stale").contains("Showing what was loaded"));
+    let bar = says(&mut ui, "access-stale");
+    assert!(
+        bar.contains("The roles of this project could not be read again and are from"),
+        "{bar}"
+    );
     assert_eq!(rows(&mut ui), ["mara.lindqvist@northwind.example"; 2]);
     assert_eq!(chosen(&mut ui), before);
 }
@@ -313,6 +317,11 @@ fn a_failed_refresh_of_the_levels_above_says_how_old_they_are(cx: &mut TestAppCo
     ui.until("the old rows with their age", |w, _| {
         w.try_find("above-stale").is_some()
     });
+    let bar = says(&mut ui, "above-stale");
+    assert!(
+        bar.contains("The roles from above this project could not be read again and are from"),
+        "{bar}"
+    );
     assert_eq!(count(&mut ui), "26 roles, 24 accounts");
 }
 
@@ -1282,8 +1291,8 @@ fn last_use_that_is_refused_names_each_permission(cx: &mut TestAppContext) {
     fake.fault(Fault::new(KEY_USE, FaultKind::Forbidden));
     fake.fault(Fault::new(ACCOUNT_USE, FaultKind::Forbidden));
     let mut ui = service(PROD, fake, cx);
-    let keys = says(&mut ui, "use-missing");
-    let own = says(&mut ui, "account-use-missing");
+    let bar = says(&mut ui, "accounts-gaps");
+    let (keys, own) = (bar.clone(), bar);
     assert!(
         keys.contains("policyanalyzer.serviceAccountKeyLastAuthenticationActivities.query"),
         "{keys}"
@@ -1293,11 +1302,133 @@ fn last_use_that_is_refused_names_each_permission(cx: &mut TestAppContext) {
         "{own}"
     );
     ui.fake.clear_faults();
-    ui.click("use-again");
-    ui.until("the use", |w, _| w.try_find("use-missing").is_none());
+    ui.click("accounts-gaps-again");
+    ui.until("the use", |w, _| w.try_find("accounts-gaps").is_none());
     read(&mut ui);
     let known = cells(&mut ui, "report-builder").swap_remove(4);
     cell(&known, "3 days ago", ":");
+}
+
+/// The bars that Service accounts can have. Never more than one stands above the list.
+fn bars(ui: &mut Ui) -> Vec<&'static str> {
+    let all = [
+        "accounts-stale",
+        "accounts-gaps",
+        "keys-stale",
+        "keys-older",
+        "keys-missing",
+        "use-stale",
+        "use-missing",
+        "account-use-stale",
+        "account-use-missing",
+    ];
+    all.into_iter().filter(|id| ui.find(id).is_some()).collect()
+}
+
+#[gpui_kit::test]
+fn all_that_is_older_under_service_accounts_is_named_in_one_bar(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    read(&mut ui);
+    ui.fake.fault(Fault::new(KEY_USE, FaultKind::Unavailable));
+    ui.fake.fault(Fault::new(ACCOUNT_USE, FaultKind::Unavailable));
+    ui.fake
+        .fault(Fault::new("serviceAccounts/ci-deployer", FaultKind::Unavailable));
+    asked_again(&mut ui, "accounts-stale");
+    ui.until("the last answer", |w, _| w.try_find("accounts-reading").is_none());
+    assert_eq!(bars(&mut ui), ["accounts-stale"]);
+    let bar = says(&mut ui, "accounts-stale");
+    for part in [
+        "The keys of 1 service account (",
+        &email("ci-deployer"),
+        "the last uses of the keys",
+        "the last uses of the accounts",
+        "could not be read again and are from",
+    ] {
+        assert!(bar.contains(part), "{part}: {bar}");
+    }
+    // The same with a part that was never there.
+    ui.fake.clear_faults();
+    ui.click("accounts-stale-action");
+    ui.until("the new answer", |w, _| w.try_find("accounts-stale").is_none());
+    read(&mut ui);
+    assert!(bars(&mut ui).is_empty());
+}
+
+#[gpui_kit::test]
+fn older_and_missing_under_service_accounts_stand_in_one_bar(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(KEY_USE, FaultKind::Forbidden));
+    let mut ui = service(PROD, fake, cx);
+    read(&mut ui);
+    assert_eq!(bars(&mut ui), ["use-missing"]);
+    ui.fake.fault(Fault::new(ACCOUNT_USE, FaultKind::Unavailable));
+    asked_again(&mut ui, "accounts-gaps");
+    assert_eq!(bars(&mut ui), ["accounts-gaps"]);
+    let bar = says(&mut ui, "accounts-gaps");
+    assert!(
+        bar.contains("The last uses of the accounts could not be read again"),
+        "{bar}"
+    );
+    assert!(bar.contains("When keys were last used is not known."), "{bar}");
+}
+
+#[gpui_kit::test]
+fn the_page_of_a_service_account_has_one_bar_as_well(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ci-deployer");
+    part(&mut ui, "Keys");
+    ui.until("the keys", |w, _| {
+        w.try_find("fact-0").is_some() && w.try_find("credentials-reading").is_none()
+    });
+    ui.fake.fault(Fault::new("serviceAccounts", FaultKind::Unavailable));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| {
+        w.try_find("credentials-reading").is_none()
+            && (w.try_find("credentials-stale").is_some() || w.try_find("credentials-missing").is_some())
+    });
+    assert!(ui.find("credentials-missing").is_none(), "two bars for one page");
+    let bar = says(&mut ui, "credentials-stale");
+    for part in [
+        "the keys",
+        "the roles on the account",
+        "could not be read again and are from",
+    ] {
+        assert!(bar.contains(part), "{part}: {bar}");
+    }
+}
+
+#[gpui_kit::test]
+fn opening_the_panel_moves_nothing_above_the_list(cx: &mut TestAppContext) {
+    for tab in ["Access", "Service accounts"] {
+        let mut ui = access(PROD, FakeCloud::start(), cx);
+        ui.click_role(Role::Tab, tab);
+        ui.until("the rows", |w, _| w.find_all_by_role(Role::Row).len() > 3);
+        let place = |ui: &mut Ui| {
+            ui.with(|w, _| {
+                let filters = w.find("looks").bounds();
+                (filters, w.find_all_by_role(Role::Row)[0].bounds().origin.y)
+            })
+        };
+        let before = place(&mut ui);
+        ui.press("down");
+        ui.press("enter");
+        ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+        assert_eq!(place(&mut ui), before, "{tab}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_access_panel_names_an_exposed_key_once_it_is_known(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    // Nothing was read about keys, so nothing is said about them but where to look.
+    let lines = opened(&mut ui, "ci-deployer").join("\n");
+    assert!(lines.contains("look at its keys under Service accounts"), "{lines}");
+    assert!(!lines.contains("Found in public"), "{lines}");
+    ui.click_role(Role::Tab, "Service accounts");
+    read(&mut ui);
+    ui.click_role(Role::Tab, "Access");
+    let lines = opened(&mut ui, "ci-deployer").join("\n");
+    assert!(lines.contains("Found in public"), "{lines}");
 }
 
 #[gpui_kit::test]
@@ -1663,7 +1794,7 @@ fn no_changes_says_what_was_searched_and_offers_a_longer_time(cx: &mut TestAppCo
     ui.until_label("No change matches in the last 30 days");
     ui.click("look-longer");
     ui.until_text("Made a key");
-    ui.until_label("1 change in the last 400 days");
+    ui.until_label("1 matching change in the last 400 days");
 }
 
 #[gpui_kit::test]
@@ -1715,10 +1846,10 @@ fn when_what_is_above_is_not_known_its_logs_are_missing(cx: &mut TestAppContext)
 fn changes_are_narrowed_down_by_account_address_and_kind(cx: &mut TestAppContext) {
     let mut ui = changes(PROD, FakeCloud::start(), cx);
     look_for(&mut ui, LEAKED);
-    assert_eq!(says(&mut ui, "changes-count"), "7 changes in the last 7 days");
+    assert_eq!(says(&mut ui, "changes-count"), "7 matching changes in the last 7 days");
     assert!(lines_of(&mut ui).iter().all(|r| r.contains(LEAKED)));
     ui.click_role(Role::Tab, "Keys");
-    ui.until_label("1 change in the last 7 days");
+    ui.until_label("1 matching change in the last 7 days");
     look_for(&mut ui, "mara.lindqvist");
     assert!(
         lines_of(&mut ui)
@@ -1727,7 +1858,7 @@ fn changes_are_narrowed_down_by_account_address_and_kind(cx: &mut TestAppContext
     );
     // The first Escape gives the search back, the next one the kind.
     ui.press("escape");
-    ui.until_label("2 changes in the last 7 days");
+    ui.until_label("2 matching changes in the last 7 days");
     ui.press("escape");
     ui.until_label("9 changes in the last 7 days");
 }
@@ -1736,11 +1867,11 @@ fn changes_are_narrowed_down_by_account_address_and_kind(cx: &mut TestAppContext
 fn the_menu_of_a_change_narrows_down_to_its_account_or_address(cx: &mut TestAppContext) {
     let mut ui = changes(PROD, FakeCloud::start(), cx);
     from_menu(&mut ui, "Switched off a key", "Only this account");
-    ui.until_label("1 change in the last 7 days");
+    ui.until_label("1 matching change in the last 7 days");
     ui.press("escape");
     ui.until_label("9 changes in the last 7 days");
     from_menu(&mut ui, "Made a key", "Only from this address");
-    ui.until_label("7 changes in the last 7 days");
+    ui.until_label("7 matching changes in the last 7 days");
 }
 
 #[gpui_kit::test]
@@ -1801,6 +1932,128 @@ fn a_refresh_that_fails_keeps_the_changes_and_says_so(cx: &mut TestAppContext) {
     ui.press("cmd-r");
     ui.until("the bar to go", |w, _| w.try_find("changes-stale").is_none());
     searched(&mut ui);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+}
+
+/// What stands in the lines, to see later that none of them went away.
+fn nothing_went(ui: &mut Ui, before: &[String]) {
+    let now = lines_of(ui);
+    for line in before {
+        assert!(now.contains(line), "gone: {line}\n{now:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_log_that_can_not_be_read_again_keeps_its_changes(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let before = lines_of(&mut ui);
+    minutes_pass(&mut ui, 5);
+    ui.fake.fault(Fault::new(COMPANY_LOG, FaultKind::Forbidden));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| w.try_find("changes-stale").is_some());
+    searched(&mut ui);
+    nothing_went(&mut ui, &before);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+    let bar = says(&mut ui, "changes-stale");
+    for part in [
+        "The changes in the log of the organisation northwind.example could not be read again and are from ",
+        "logging.logEntries.list",
+    ] {
+        assert!(bar.contains(part), "{bar}");
+    }
+    assert!(ui.find("logs-missing").is_none());
+    assert!(
+        ui.shows("Read 5 minutes ago"),
+        "the oldest part says how old the page is"
+    );
+    // A second failure makes nothing younger.
+    ui.press("cmd-r");
+    searched(&mut ui);
+    nothing_went(&mut ui, &before);
+    assert_eq!(says(&mut ui, "changes-stale"), bar);
+    // The file says it too.
+    ui.fake.clear_faults();
+    ui.click("changes-again");
+    ui.until("the new answer", |w, _| w.try_find("changes-stale").is_none());
+    searched(&mut ui);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+}
+
+#[gpui_kit::test]
+fn another_time_keeps_the_changes_that_are_known_when_a_log_fails(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let before = lines_of(&mut ui);
+    ui.fake.fault(Fault::new(PROJECT_LOG, FaultKind::Unavailable));
+    ui.click_role(Role::Tab, "30 days");
+    ui.until("what is missing", |w, _| w.try_find("logs-missing").is_some());
+    searched(&mut ui);
+    // Seven days of it are known, and no more.
+    nothing_went(&mut ui, &before);
+    let bar = says(&mut ui, "logs-missing");
+    assert!(
+        bar.contains("The changes in the log of this project could not be read again"),
+        "{bar}"
+    );
+    assert!(
+        bar.contains("The log of this project was read no further back than "),
+        "{bar}"
+    );
+    assert!(says(&mut ui, "changes-count").starts_with("At least "));
+    ui.click_role(Role::Tab, "7 days");
+    ui.until("the bar", |w, _| w.try_find("changes-stale").is_some());
+    searched(&mut ui);
+    nothing_went(&mut ui, &before);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+    // What is known of a longer time is not all shown for a shorter one.
+    ui.click_role(Role::Tab, "24 hours");
+    ui.until_label("No changes in what was read");
+    assert!(lines_of(&mut ui).is_empty());
+    assert_eq!(says(&mut ui, "changes-count"), "No changes in what was read");
+}
+
+#[gpui_kit::test]
+fn an_ended_search_keeps_the_changes_that_are_known_when_a_log_fails(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    let before = lines_of(&mut ui);
+    look_for(&mut ui, LEAKED);
+    ui.fake.fault(Fault::new(PROJECT_LOG, FaultKind::Unavailable));
+    look_for(&mut ui, "");
+    ui.until("the bar", |w, _| w.try_find("changes-stale").is_some());
+    nothing_went(&mut ui, &before);
+    assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
+    // Which of them name this account only Google can say.
+    look_for(&mut ui, "mara.lindqvist");
+    assert!(
+        ui.find("changes-error").is_some(),
+        "nothing of it is known, and that is said"
+    );
+    assert!(!ui.shows("No change matches") && !ui.shows("No matching changes"));
+}
+
+#[gpui_kit::test]
+fn a_narrow_search_leaves_what_it_found_when_the_whole_log_fails(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    let mut ui = changes(PROD, fake, cx);
+    ui.click_role(Role::Tab, "Keys");
+    ui.until_label("2 matching changes in the last 7 days");
+    let keys = lines_of(&mut ui);
+    ui.click_role(Role::Tab, "30 days");
+    searched(&mut ui);
+    ui.fake.fault(Fault::new(PROJECT_LOG, FaultKind::Unavailable));
+    ui.click_role(Role::Tab, "Everything");
+    ui.until("what is missing", |w, _| w.try_find("logs-missing").is_some());
+    searched(&mut ui);
+    nothing_went(&mut ui, &keys);
+}
+
+#[gpui_kit::test]
+fn a_search_among_changes_says_that_it_is_one(cx: &mut TestAppContext) {
+    let mut ui = changes(PROD, FakeCloud::start(), cx);
+    look_for(&mut ui, LEAKED);
+    assert_eq!(says(&mut ui, "changes-count"), "7 matching changes in the last 7 days");
+    look_for(&mut ui, "nobody-at-all");
+    assert_eq!(says(&mut ui, "changes-count"), "No matching changes in the last 7 days");
+    look_for(&mut ui, "");
     assert_eq!(says(&mut ui, "changes-count"), "9 changes in the last 7 days");
 }
 

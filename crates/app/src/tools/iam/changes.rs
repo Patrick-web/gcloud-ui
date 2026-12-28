@@ -4,12 +4,14 @@ use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
 use super::export::{self, Sheet};
 use super::frame::{Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally};
+use super::older;
 use super::one::Parts;
 use super::sheets;
 use super::state::{Memory, Narrow};
 use super::timeline::Timeline;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
 use crate::ui::listing::heads;
+use crate::ui::note::Note;
 use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -143,7 +145,8 @@ impl Changes {
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let timeline = self.timeline.read(cx);
         let ask = &timeline.ask;
-        let whole = timeline.whole(cx);
+        let older = older::say(&timeline.older());
+        let whole = timeline.whole(cx) && older.is_none();
         let title = match ask.narrow() {
             true => no_match("No change matches", !whole).to_string(),
             false if whole => "No changes".to_string(),
@@ -153,8 +156,9 @@ impl Changes {
             true => format!("{title} in the last {}", ask.back.label()),
             false => title,
         };
-        let text = match timeline.gap(cx) {
-            Some(gap) => gap,
+        let why: Vec<String> = older.into_iter().chain(timeline.gap(cx)).collect();
+        let text = match (!why.is_empty()).then(|| why.join(" ")) {
+            Some(why) => why,
             None if whole => format!("Searched: the logs of {}.", timeline.searched()),
             None => "The search was stopped before the end.".into(),
         };
@@ -169,31 +173,19 @@ impl Changes {
         states::empty(&title, &text, cx).children(longer).into_any_element()
     }
 
-    fn render_body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let again = ui::handler(cx, |this: &mut Self, _, cx| {
+    fn again(&self, cx: &Context<Self>) -> ui::Handler {
+        ui::handler(cx, |this: &mut Self, _, cx| {
             this.timeline.update(cx, |t, cx| t.again(cx));
-        });
+        })
+    }
+
+    fn render_body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let timeline = self.timeline.read(cx);
         let empty = self.desk.listing.read(cx).len(cx) == 0;
         if let Some(e) = timeline.error().filter(|_| empty) {
-            return states::error("changes-error", e, again, cx).into_any_element();
+            return states::error("changes-error", e, self.again(cx), cx).into_any_element();
         }
-        let stale = timeline.stale();
-        let stale = stale.and_then(|(e, at)| states::stale_bar("changes-stale", e, at, again.clone(), cx));
-        let gap = timeline.gap(cx).map(|text| match stale {
-            // One button to try again is enough.
-            Some(_) => strip("logs-missing", Tone::Warning, text),
-            None => missing("logs-missing", text, ("changes-again", &again), None),
-        });
-        let unread = timeline.unread(cx);
-        let busy = timeline.busy() || !unread.is_empty();
-        let reading = busy.then(|| {
-            let text = match unread.is_empty() {
-                true => "Searching the log.".to_string(),
-                false => format!("Still being read: {}.", unread.join(", ")),
-            };
-            strip("changes-searching", Tone::Busy, text)
-        });
+        let busy = timeline.busy() || !timeline.unread(cx).is_empty();
         let reached = timeline.reached().filter(|_| timeline.can_go_on() && !empty);
         let more = reached.map(|t| {
             let text = format!("Searched back to {}.", at_time(t, ui::local_offset()));
@@ -211,12 +203,18 @@ impl Changes {
         };
         v_flex()
             .size_full()
-            .children(stale)
-            .children(gap)
-            .children(reading)
             .child(div().flex_1().min_h_0().child(body))
             .children(more)
             .into_any_element()
+    }
+
+    /// What is missing or from an earlier time, in one bar with one button.
+    fn render_gap(&self, again: &ui::Handler, cx: &Context<Self>) -> Option<Note> {
+        let timeline = self.timeline.read(cx);
+        let (older, gap) = (timeline.older(), timeline.gap(cx));
+        let id = if gap.is_none() { "changes-stale" } else { "logs-missing" };
+        let text: Vec<String> = older::news(&older, gap.is_none(), cx).into_iter().chain(gap).collect();
+        (!text.is_empty()).then(|| missing(id, text.join(" "), ("changes-again", again), None))
     }
 
     fn render_more(&self, cx: &mut Context<Self>) -> Button {
@@ -283,14 +281,29 @@ impl Page for Changes {
         self.timeline.update(cx, |t, cx| t.write(text, cx));
     }
 
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut all = vec![self.render_ask(cx).into_any_element()];
+        let timeline = self.timeline.read(cx);
+        let empty = self.desk.listing.read(cx).len(cx) == 0;
+        if timeline.error().is_some() && empty {
+            return all;
+        }
+        let unread = timeline.unread(cx);
+        let reading = (timeline.busy() || !unread.is_empty()).then(|| {
+            let text = match unread.is_empty() {
+                true => "Searching the log.".to_string(),
+                false => format!("Still being read: {}.", unread.join(", ")),
+            };
+            strip("changes-searching", Tone::Busy, text)
+        });
+        let again = self.again(cx);
+        let notes = self.render_gap(&again, cx).into_iter().chain(reading);
+        all.extend(notes.map(IntoElement::into_any_element));
+        all
+    }
+
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let ask = self.render_ask(cx);
-        let body = self.render_body(window, cx);
-        v_flex()
-            .size_full()
-            .child(ask)
-            .child(div().flex_1().min_h_0().child(body))
-            .into_any_element()
+        self.render_body(window, cx)
     }
 
     fn open(&mut self, row: &str, cx: &mut Context<Self>) {

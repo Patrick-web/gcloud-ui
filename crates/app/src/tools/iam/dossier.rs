@@ -1,17 +1,17 @@
 //! What stands in the panel about one service account: its keys, its roles, and who can act as it.
 
-use super::about::{SHOW_ROLE, Told, command, given, line};
+use super::about::{SHOW_ROLE, Told, command, given, line, warning};
 use super::catalog::Catalog;
 use super::keys::{NO_RECORD, NOT_KNOWN};
 use super::older;
 use super::roster::{Held, Roster, held};
-use super::state::{Clock, Eye, unsure};
+use super::state::{Alarms, Clock, Eye, unsure};
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::{FactGroup, FactLine};
 use cloud_core::format::{ago, at_time, count, day, parse_time, plural};
 use cloud_core::iam::access::{Grant, Look, Reading, grants, title};
 use cloud_core::iam::command::{account_off, acting_away, key_off};
-use cloud_core::iam::service::{End, Key, LastUse, Period, ServiceAccount};
+use cloud_core::iam::service::{Alarm, End, Key, LastUse, Period, ServiceAccount};
 use cloud_core::iam::{Level, Policy};
 use gpui_kit::assets::IconName;
 
@@ -166,18 +166,24 @@ fn short(key: &Key) -> String {
 
 /// The keys that Google warns about, which come before everything else.
 fn exposed(email: &str, roster: &Roster) -> Vec<FactLine> {
+    alarms_of(email, roster)
+        .iter()
+        .map(|(key, a)| warning(key, a))
+        .collect()
+}
+
+fn alarms_of(email: &str, roster: &Roster) -> Vec<(String, Alarm)> {
     let Held::Here(keys) = roster.keys_of(email) else {
         return vec![];
     };
-    let told = |key: &Key| {
-        let alarm = key.alarm()?;
-        Some(FactLine {
-            note: (!alarm.reason.is_empty()).then_some(alarm.reason),
-            tone: Some(Tone::Danger),
-            ..line(&short(key), alarm.what)
-        })
-    };
-    keys.iter().filter_map(told).collect()
+    keys.iter().filter_map(|k| Some((short(k), k.alarm()?))).collect()
+}
+
+/// The same for every account whose keys are known.
+pub fn alarms(roster: &Roster) -> Alarms {
+    let all = roster.accounts.get().into_iter().flatten();
+    let all = all.map(|a| (a.email.clone(), alarms_of(&a.email, roster)));
+    all.filter(|(_, alarms)| !alarms.is_empty()).collect()
 }
 
 fn moment(name: &str, words: String, at: time::OffsetDateTime, clock: Clock) -> FactLine {

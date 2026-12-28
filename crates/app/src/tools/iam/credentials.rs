@@ -5,7 +5,8 @@ use super::actions::{Export, Stop};
 use super::catalog::Catalog;
 use super::dossier::credentials;
 use super::export::{self, Exports, Sheet};
-use super::frame::{Go, Place, below, missing, strip};
+use super::frame::{Go, Place, below, helps, one_bar, strip};
+use super::older;
 use super::one::Parts;
 use super::panel::{Panel, PanelEvent};
 use super::roster::{Held, Roster};
@@ -157,28 +158,39 @@ impl Credentials {
             Remote::Failed(e, None) => return states::error("credentials-error", e, retry, cx).into_any_element(),
             _ => {}
         }
-        let old = roster.accounts.value.error();
-        let old = old.and_then(|e| states::stale_bar("credentials-stale", e, roster.accounts.at, retry.clone(), cx));
+        let lacks = self.known && roster.lacks(&self.email);
+        let mut earlier = roster.earlier_of(&self.email);
+        earlier.extend(older::older(&roster.policy).map(|o| ("the roles on the account".into(), o)));
+        let old = older::news(&earlier, !lacks, cx);
+        let gap = lacks.then(|| "Not everything could be read. The lines below say what is not known.".to_string());
+        let gaps = [
+            ("credentials-stale", old, "credentials-again", &retry),
+            ("credentials-missing", gap, "credentials-again", &retry),
+        ];
+        let errors = [
+            roster.accounts.value.error(),
+            roster.keys.value.error(),
+            roster.key_uses.value.error(),
+            roster.account_uses.value.error(),
+            roster.policy.value.error(),
+        ];
+        let more = helps("credentials-help", errors, &retry);
+        let bar = one_bar(gaps, ("credentials-missing", "credentials-again", &retry), more);
         if !self.known {
             let text = format!(
                 "The project {} has no service account with this address now. It can have been deleted, or never have been there. Its roles can still stand in the list.",
                 self.home
             );
             let empty = states::empty("Not in its project", &text, cx);
-            return v_flex().size_full().children(old).child(empty).into_any_element();
+            return v_flex().size_full().children(bar).child(empty).into_any_element();
         }
-        let gap = roster.lacks(&self.email).then(|| {
-            let text = "Not everything could be read. The lines below say what is not known.";
-            missing("credentials-missing", text, ("credentials-again", &retry), None)
-        });
         let reading = roster.busy().then(|| {
             let text = "Reading the keys, when they were last used, and who can act as the account.";
             strip("credentials-reading", Tone::Busy, text)
         });
         v_flex()
             .size_full()
-            .children(old)
-            .children(gap)
+            .children(bar)
             .children(reading)
             .child(div().flex_1().min_h_0().child(self.facts.clone()))
             .into_any_element()

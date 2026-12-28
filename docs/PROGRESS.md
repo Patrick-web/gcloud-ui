@@ -16,7 +16,7 @@
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Round 2 (`docs/reviews/iam-2.md`) did not pass either: only States got 3. All 8 findings are fixed. Next: review round 3 by a fresh agent, into `docs/reviews/iam-3.md`.
+- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Round 2 (`docs/reviews/iam-2.md`) did not pass either: only States got 3. All 8 findings are fixed. Round 3 (`docs/reviews/iam-3.md`) did not pass: States got 3 once more, the rest 4 or 5. Its 5 findings are fixed. Next: review round 4, the last one, by a fresh agent, into `docs/reviews/iam-4.md`.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -190,6 +190,10 @@
 126. When the login expires, a page of IAM that has data stays on screen with the message above it.
 127. In the panel, "To check" stands before the roles, with a key that got out as its first line.
 128. When a role could not be read again, what it allowed before stays on screen. Whatever follows from it (who can act as an account, an exported file, a filter that finds nothing) then says that it can have changed, and never "Nobody".
+129. Changes that were read once stay on screen when a log can't be read again, or while another time is searched, with a bar that says so. A count in a narrowed list says "matching changes", and "No changes" is only said about time that was really read.
+130. Every page of IAM has at most one bar about what is missing or old. It names each thing. With one gap its button reads that part again, with several "Try again" reads everything again.
+131. What stands above a list keeps the full width when the panel opens, so the filters and the table stay where they are.
+132. The panel under Access names a key that Google found in public as the first line of "To check", but only once Service accounts was read. Until then it says nothing about it, because nobody asked. A deleted account with the same address never gets that line.
 
 ## Open problems
 

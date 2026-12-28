@@ -247,6 +247,11 @@ pub fn error_with(
         }))
 }
 
+/// The shell tells this once, for every tool. It stops when something else was answered.
+pub fn told(error: &CloudError, cx: &App) -> bool {
+    AppState::trouble(cx).is_some_and(|told| told.kind == error.kind || (told.is_login() && error.is_login()))
+}
+
 /// A failed refresh above data that is still readable.
 pub fn stale_bar(
     id: &'static str,
@@ -255,8 +260,7 @@ pub fn stale_bar(
     retry: Handler,
     cx: &App,
 ) -> Option<Note> {
-    if AppState::trouble(cx).is_some_and(|told| told.kind == error.kind || (told.is_login() && error.is_login())) {
-        // The shell tells this once, for every tool. It stops when something else was answered.
+    if told(error, cx) {
         return None;
     }
     let missing = match &error.kind {

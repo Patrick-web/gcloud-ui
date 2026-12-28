@@ -2,7 +2,7 @@
 
 use super::entry::{SILENT, deed, on};
 use super::keys::{NO_RECORD, NOT_KNOWN};
-use super::older::{self, Older, older};
+use super::older;
 use super::roster::{Held, Roster, held};
 use super::state::Eye;
 use cloud_core::iam::file::{exact, table};
@@ -111,16 +111,13 @@ impl Roster {
 
     /// Why the lines of all accounts can lack something or be from an earlier time.
     pub fn open(&self) -> Vec<Option<String>> {
-        let old = older(&self.keys).map(|o| ("the keys", o));
         let reading = self.reading().then(|| SOME_READING.to_string());
-        let mut all = vec![reading, self.keys_gap(), self.older_gap()];
-        all.extend(self.open_uses(old));
-        all
+        let (keys, accounts) = self.use_gaps();
+        vec![reading, self.keys_gap(), keys, accounts, older::say(&self.earlier())]
     }
 
     /// The same for the lines of one account.
     pub fn open_about(&self, email: &str) -> Vec<Option<String>> {
-        let old = self.older_keys(email).map(|o| ("the keys", o));
         let keys = self.keys_of(email);
         let reading = matches!(keys, Held::Reading)
             || matches!(held(&self.key_uses), Held::Reading)
@@ -129,25 +126,9 @@ impl Roster {
             Held::Gone(why) => Some(format!("The keys could not be read. {why}")),
             _ => None,
         };
-        let mut all = vec![reading.then(|| SOME_READING.to_string()), gone];
-        all.extend(self.open_uses(old));
-        all
-    }
-
-    fn open_uses(&self, keys: Option<(&'static str, Older)>) -> [Option<String>; 3] {
-        let old = [
-            older(&self.accounts).map(|o| ("the service accounts", o)),
-            keys,
-            older(&self.key_uses).map(|o| ("the last uses of the keys", o)),
-            older(&self.account_uses).map(|o| ("the last uses of the accounts", o)),
-        ];
-        let old: Vec<_> = old
-            .into_iter()
-            .flatten()
-            .map(|(name, o)| (name.to_string(), o))
-            .collect();
+        let reading = reading.then(|| SOME_READING.to_string());
         let (keys, accounts) = self.use_gaps();
-        [keys, accounts, older::say(&old)]
+        vec![reading, gone, keys, accounts, older::say(&self.earlier_of(email))]
     }
 }
 

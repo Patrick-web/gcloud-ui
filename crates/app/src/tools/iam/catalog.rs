@@ -2,7 +2,7 @@
 //! role is.
 
 use super::older::{self, Older, keep};
-use super::state::{Clock, Eye, need};
+use super::state::{Alarms, Clock, Eye, need};
 use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -34,6 +34,8 @@ pub struct Catalog {
     /// Every role that was given, as far as it was read.
     pub grants: Vec<Grant>,
     pub known: Known,
+    /// What Google warns about, once the service accounts were read.
+    alarms: Alarms,
     _subscriptions: [Subscription; 2],
 }
 
@@ -50,6 +52,7 @@ impl Catalog {
             wanted: BTreeSet::new(),
             grants: vec![],
             known: Known::default(),
+            alarms: Alarms::new(),
             _subscriptions: [
                 // Before anybody else hears of the change.
                 cx.observe_self(|this, cx| {
@@ -87,7 +90,16 @@ impl Catalog {
         Eye {
             roles: self.roles(),
             known: &self.known,
+            alarms: &self.alarms,
             clock: Clock::here(),
+        }
+    }
+
+    /// The keys under Service accounts were read, or read again.
+    pub fn warn(&mut self, alarms: Alarms, cx: &mut Context<Self>) {
+        if self.alarms != alarms {
+            self.alarms = alarms;
+            cx.notify();
         }
     }
 
@@ -290,9 +302,15 @@ impl Catalog {
         older.chain(self.above.read_at()).chain([own]).min()
     }
 
-    /// Which levels above are from an earlier time.
-    pub fn older_levels(&self) -> Option<String> {
-        older::say(&self.levels())
+    /// Which parts are from an earlier time: the roles of the project, all from above it, those of
+    /// single levels above it, and what the roles allow.
+    pub fn old_parts(&self) -> [bool; 4] {
+        [
+            older::older(&self.own).is_some(),
+            older::older(&self.above).is_some(),
+            !self.older.is_empty(),
+            !self.older_roles.is_empty(),
+        ]
     }
 
     fn levels(&self) -> Vec<(String, Older)> {
@@ -306,9 +324,8 @@ impl Catalog {
     }
 
     /// The same with the roles themselves, for the one bar that says everything.
-    pub fn all_older(&self) -> Option<String> {
-        let all: Vec<_> = self.earlier().into_iter().chain(self.earlier_roles()).collect();
-        older::say(&all)
+    pub fn all_older(&self) -> Vec<(String, Older)> {
+        self.earlier().into_iter().chain(self.earlier_roles()).collect()
     }
 
     fn earlier(&self) -> Vec<(String, Older)> {

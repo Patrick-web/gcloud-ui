@@ -3,9 +3,10 @@
 
 use super::state::need;
 use crate::load::Load;
-use crate::ui::local_offset;
+use crate::ui::{local_offset, states};
 use cloud_core::format::at_time;
 use cloud_core::{CloudError, ErrorKind};
+use gpui_kit::App;
 use time::OffsetDateTime;
 
 /// Why something is from an earlier time, and from when.
@@ -46,6 +47,13 @@ pub fn say(all: &[(String, Older)]) -> Option<String> {
         at_time(oldest, local_offset()),
         others.join(" ")
     ))
+}
+
+/// The same for a bar. The shell tells it once when nothing at all can be read, so when nothing else
+/// has to be said (`alone`), the bar is left out.
+pub fn news(all: &[(String, Older)], alone: bool, cx: &App) -> Option<String> {
+    let told = alone && all.iter().all(|(_, o)| states::told(&o.why, cx));
+    say(all).filter(|_| !told)
 }
 
 fn and(all: &[&str]) -> String {

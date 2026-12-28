@@ -5,8 +5,9 @@ use super::actions::*;
 use super::catalog::Catalog;
 use super::export::{self, Sheet};
 use super::frame::{
-    Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally, visit,
+    Desk, Go, Page, Place, frame, helps, keep_to_list, missing, no_match, one_bar, places, search, strip, tally, visit,
 };
+use super::older;
 use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
 use crate::shell::actions::OpenSettings;
 use crate::state::AppState;
@@ -23,7 +24,7 @@ use cloud_core::iam::file;
 use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -144,14 +145,15 @@ impl Access {
         }
     }
 
+    /// Which roles the filter could not judge, and why.
+    fn unsure(&self, catalog: &Catalog) -> Option<String> {
+        self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye()))
+    }
+
     /// Why the list on screen can lack something. `None` only when nothing does.
     fn lacks(&self, cx: &App) -> Option<String> {
         let catalog = self.catalog.read(cx);
-        let parts = [
-            catalog.open(),
-            catalog.roles_older(),
-            self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye())),
-        ];
+        let parts = [catalog.open(), catalog.roles_older(), self.unsure(catalog)];
         let parts: Vec<String> = parts.into_iter().flatten().collect();
         (!parts.is_empty()).then(|| parts.join(" "))
     }
@@ -174,41 +176,8 @@ impl Access {
             Remote::Failed(e, None) => return states::error("access-error", e, retry, cx).into_any_element(),
             _ => {}
         }
-        let roles_again = self.roles_again(cx);
-        let still = matches!(catalog.above.value, Remote::Loading);
-        let reading = still.then(|| {
-            let text = "Reading the folders and the organisation above this project. More roles may follow.";
-            strip("above-reading", Tone::Busy, text)
-        });
-        let unsure = self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye()));
-        let open = unsure.is_some();
-        let unread = self.look == Some(Look::Acting) && catalog.roles_gap().is_some();
-        let unsure = unsure.map(|text| match unread {
-            true => missing("look-unsure", text, ("roles-again", &roles_again), None),
-            false => strip("look-unsure", Tone::Warning, text),
-        });
-        let own = self.look.filter(|look| *look == Look::Outside);
-        let own = own.and_then(|_| assumed_domains(cx)).map(|text| {
-            let set = Button::new("set-domains")
-                .small()
-                .outline()
-                .label("Open Settings")
-                .tooltip_with_action("Open Settings", &OpenSettings, None)
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
-            strip("own-domains", Tone::Quiet, text).button(set)
-        });
-        let typed = self.typed(cx).map(|raw| {
-            let text =
-                "No role here names this account itself. Its page has its roles in every project that you can open.";
-            let open = Button::new("open-typed")
-                .small()
-                .outline()
-                .label("Open its page")
-                .tooltip_with_action("Open its page", &OpenPage, Some("Iam"))
-                .on_click(cx.listener(move |this, _, window, cx| visit(this, raw.clone(), window, cx)));
-            strip("typed-account", Tone::Quiet, text).button(open)
-        });
-        let body = match self.desk.listing.read(cx).len(cx) {
+        let open = self.unsure(catalog).is_some();
+        match self.desk.listing.read(cx).len(cx) {
             0 => {
                 let (title, hint) = match (self.desk.query(cx).is_empty(), self.look) {
                     (true, None) => (
@@ -227,17 +196,7 @@ impl Access {
                 states::empty(title, text.trim(), cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
-        };
-        v_flex()
-            .size_full()
-            .children(self.render_gaps(cx))
-            .children(reading)
-            .child(self.render_looks(cx))
-            .children(unsure)
-            .children(own)
-            .children(typed)
-            .child(div().flex_1().min_h_0().child(body))
-            .into_any_element()
+        }
     }
 
     fn roles_again(&self, cx: &Context<Self>) -> ui::Handler {
@@ -249,47 +208,36 @@ impl Access {
     /// What is missing or from an earlier time, in one bar with one button.
     fn render_gaps(&self, cx: &Context<Self>) -> Option<Note> {
         let catalog = self.catalog.read(cx);
-        let (own, above) = (&catalog.own, &catalog.above);
         let all = ui::handler(cx, |this: &mut Self, _, cx| this.refresh(cx));
         let levels = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load_above(cx));
         });
         let roles = self.roles_again(cx);
-        let stale = own.value.error();
-        let stale = stale.and_then(|e| states::stale_bar("access-stale", e, own.at, all.clone(), cx));
-        // One reason for everything is said once, and its button reads everything again.
-        let other = !catalog.old_for_one_reason();
-        let old = above.value.error().filter(|_| other && above.get().is_some());
-        let old = old.and_then(|e| states::stale_bar("above-stale", e, above.at, levels.clone(), cx));
         // The filter says it itself, about the roles that it could not judge.
-        let gap = catalog.roles_gap().filter(|_| self.look != Some(Look::Acting));
-        let parts = [
-            (
-                "above-older",
-                catalog.older_levels().filter(|_| other),
-                "above-again",
-                &levels,
-            ),
-            ("above-missing", catalog.gap(), "above-again", &levels),
-            ("roles-older", catalog.roles_older(), "roles-again", &roles),
-            ("roles-missing", gap.clone(), "roles-again", &roles),
+        let unread = catalog.roles_gap().filter(|_| self.look != Some(Look::Acting));
+        let gap = catalog.gap();
+        let old = older::news(&catalog.all_older(), gap.is_none() && unread.is_none(), cx);
+        // One reason for everything is one gap, and its button reads everything again.
+        let (id, button, again) = match catalog.old_parts() {
+            [true, false, false, false] => ("access-stale", "access-stale-action", &all),
+            [true, _, _, false] if catalog.old_for_one_reason() => ("access-stale", "access-stale-action", &all),
+            [false, true, _, false] => ("above-stale", "above-again", &levels),
+            [false, false, true, false] => ("above-older", "above-again", &levels),
+            [false, false, false, true] => ("roles-older", "roles-again", &roles),
+            _ => ("access-gaps", "access-gaps-again", &all),
+        };
+        let gaps = [
+            (id, old, button, again),
+            ("above-missing", gap, "above-again", &levels),
+            ("roles-missing", unread, "roles-again", &roles),
         ];
-        let parts = parts.into_iter();
-        let parts = parts.filter_map(|(id, text, button, again)| Some(missing(id, text?, (button, again), None)));
-        let mut notes: Vec<Note> = stale.into_iter().chain(old).chain(parts).collect();
-        if notes.len() < 2 {
-            return notes.pop();
-        }
-        let text: Vec<String> = [catalog.all_older(), catalog.gap(), gap]
-            .into_iter()
-            .flatten()
-            .collect();
-        Some(missing(
-            "access-gaps",
-            text.join(" "),
-            ("access-gaps-again", &all),
-            None,
-        ))
+        let errors = [
+            catalog.own.value.error(),
+            catalog.above.value.error(),
+            catalog.roles.value.error(),
+        ];
+        let more = helps("access-help", errors, &all);
+        one_bar(gaps, ("access-gaps", "access-gaps-again", &all), more)
     }
 
     fn render_looks(&self, cx: &Context<Self>) -> AnyElement {
@@ -397,6 +345,53 @@ impl Page for Access {
         keep_to_list(self, cx);
         self.fill(cx);
         cx.notify();
+    }
+
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let catalog = self.catalog.read(cx);
+        if catalog.own.get().is_none() {
+            return vec![];
+        }
+        let roles_again = self.roles_again(cx);
+        let still = matches!(catalog.above.value, Remote::Loading);
+        let reading = still.then(|| {
+            let text = "Reading the folders and the organisation above this project. More roles may follow.";
+            strip("above-reading", Tone::Busy, text)
+        });
+        let unsure = self.unsure(catalog);
+        let unread = self.look == Some(Look::Acting) && catalog.roles_gap().is_some();
+        let unsure = unsure.map(|text| match unread {
+            true => missing("look-unsure", text, ("roles-again", &roles_again), None),
+            false => strip("look-unsure", Tone::Warning, text),
+        });
+        let own = self.look.filter(|look| *look == Look::Outside);
+        let own = own.and_then(|_| assumed_domains(cx)).map(|text| {
+            let set = Button::new("set-domains")
+                .small()
+                .outline()
+                .label("Open Settings")
+                .tooltip_with_action("Open Settings", &OpenSettings, None)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
+            strip("own-domains", Tone::Quiet, text).button(set)
+        });
+        let typed = self.typed(cx).map(|raw| {
+            let text =
+                "No role here names this account itself. Its page has its roles in every project that you can open.";
+            let open = Button::new("open-typed")
+                .small()
+                .outline()
+                .label("Open its page")
+                .tooltip_with_action("Open its page", &OpenPage, Some("Iam"))
+                .on_click(cx.listener(move |this, _, window, cx| visit(this, raw.clone(), window, cx)));
+            strip("typed-account", Tone::Quiet, text).button(open)
+        });
+        let mut all: Vec<AnyElement> = vec![];
+        let above = self.render_gaps(cx).into_iter().chain(reading);
+        all.extend(above.map(IntoElement::into_any_element));
+        all.push(self.render_looks(cx));
+        let below = [unsure, own, typed].into_iter().flatten();
+        all.extend(below.map(IntoElement::into_any_element));
+        all
     }
 
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

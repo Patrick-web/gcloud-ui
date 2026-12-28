@@ -8,13 +8,15 @@ use super::panel::{Panel, PanelEvent};
 use super::state::{Memory, OPEN, ROLE};
 use crate::clock;
 use crate::load::Load;
-use crate::ui;
 use crate::ui::controls::{Tone, views};
 use crate::ui::listing::{Head, Listing, ListingEvent};
 use crate::ui::note::Note;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::toolbar::Toolbar;
+use crate::ui::{self, states};
+use cloud_core::CloudError;
+use cloud_core::error::Remedy;
 use cloud_core::format::ago;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -158,6 +160,8 @@ pub trait Page: Render + Focusable {
 
     /// Lists again what the search and the filter ask for.
     fn arrange(&mut self, cx: &mut Context<Self>);
+    /// What stands above the list. It keeps the whole width, so nothing moves when the panel opens.
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement>;
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement;
 
     /// Shows this row in the panel.
@@ -319,7 +323,8 @@ fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> Any
             let search = page.focus_handle(cx);
             window.defer(cx, move |window, cx| search.focus(window, cx));
         }
-        return page.render_list(window, cx);
+        let list = page.render_list(window, cx);
+        return under_head(page, list, cx);
     }
     let panel = page.desk().panel.clone();
     // Without room for both the panel covers the list.
@@ -338,7 +343,16 @@ fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> Any
         share: 0.5,
         rest: 7.,
     };
-    page.desk_mut().split.show(span, panel, list, window, cx)
+    let both = page.desk_mut().split.show(span, panel, list, window, cx);
+    under_head(page, both, cx)
+}
+
+fn under_head<P: Page>(page: &mut P, body: AnyElement, cx: &mut Context<P>) -> AnyElement {
+    v_flex()
+        .size_full()
+        .children(page.render_head(cx))
+        .child(div().flex_1().min_h_0().child(body))
+        .into_any_element()
 }
 
 /// The whole page, with the keys that work in it.
@@ -442,6 +456,39 @@ pub fn missing(
     more: Option<Button>,
 ) -> Note {
     missing_from(id, text, (button, "Try again", again), more)
+}
+
+/// The name of a bar, its words when it has any, and its button with what that does.
+pub type Gap<'a> = (&'static str, Option<String>, &'static str, &'a ui::Handler);
+
+/// All that is missing or older in one bar, because several would push the list away and say the
+/// same twice. One gap keeps its own button. Two or more get `all`, which reads everything again.
+pub fn one_bar<'a>(
+    gaps: impl IntoIterator<Item = Gap<'a>>,
+    (id, button, all): (&'static str, &'static str, &'a ui::Handler),
+    more: Option<Button>,
+) -> Option<Note> {
+    let said = gaps
+        .into_iter()
+        .filter_map(|(id, text, button, again)| Some((id, text?, button, again)));
+    let mut said: Vec<_> = said.collect();
+    if said.len() < 2 {
+        let (id, text, button, again) = said.pop()?;
+        return Some(missing(id, text, (button, again), more));
+    }
+    let text: Vec<String> = said.into_iter().map(|(_, text, ..)| text).collect();
+    Some(missing(id, text.join(" "), (button, all), more))
+}
+
+/// The button that helps against the first of these errors that asking again doesn't solve.
+pub fn helps<const N: usize>(
+    id: &'static str,
+    errors: [Option<&CloudError>; N],
+    again: &ui::Handler,
+) -> Option<Button> {
+    let mut errors = errors.into_iter().flatten();
+    let error = errors.find(|e| !matches!(e.remedy(), Remedy::Retry | Remedy::None))?;
+    states::remedy_button(id, error, again)
 }
 
 /// The same, for a button that says what it tries again.

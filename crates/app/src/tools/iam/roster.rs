@@ -106,7 +106,20 @@ impl Roster {
 
     /// Why the keys of this account are from an earlier time, and from when.
     pub fn older_keys(&self, email: &str) -> Option<Older> {
-        self.older.get(email).cloned().or_else(|| older(&self.keys))
+        self.older.get(email).cloned().or_else(|| self.all_keys_older())
+    }
+
+    /// Why no key was read again. Without the list of accounts, nobody asks for their keys.
+    pub fn all_keys_older(&self) -> Option<Older> {
+        let unasked = || {
+            self.keys.get()?;
+            let at = self.keys.at;
+            Some(Older {
+                at,
+                ..older(&self.accounts)?
+            })
+        };
+        older(&self.keys).or_else(unasked)
     }
 
     /// The accounts whose keys could not be read again, while those of others were.
@@ -172,16 +185,12 @@ impl Roster {
         }
     }
 
-    /// Something about this account could not be read, or not again.
+    /// Something about this account could not be read at all.
     pub fn lacks(&self, email: &str) -> bool {
         matches!(self.keys_of(email), Held::Gone(_))
-            || self.older_keys(email).is_some()
             || matches!(held(&self.key_uses), Held::Gone(_))
-            || self.key_uses.value.error().is_some()
             || matches!(held(&self.account_uses), Held::Gone(_))
-            || self.account_uses.value.error().is_some()
             || matches!(held(&self.policy), Held::Gone(_))
-            || self.policy.value.error().is_some()
     }
 
     pub fn busy(&self) -> bool {

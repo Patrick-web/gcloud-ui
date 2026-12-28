@@ -111,7 +111,7 @@ A setting. It starts with the domain of the signed-in account, so nothing has to
 | Keys of some accounts failed | "Not known" in those rows, and a bar that names them |
 | Last use is switched off | "Not known", and once above the table how to switch it on |
 | Refresh failed | The old rows stay, with a bar that says how old they are |
-| Several things failed at once | One bar that names each of them, with one Try again |
+| Several things failed at once, or are old | One bar that names each of them, with one Try again. Never two bars about this on one page |
 | Log: no change in the time | "No changes in the last 7 days", with the next longer time as a button |
 | Log: still searching | "Searched back to 14 December", never "nothing here" while Google has more |
 | Log can't be read | The error, with the permission. Never an empty timeline |

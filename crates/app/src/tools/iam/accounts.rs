@@ -1,23 +1,27 @@
 //! The page with the service accounts of the project and the keys that people made for them.
 
 use super::catalog::Catalog;
-use super::dossier::dossier;
+use super::dossier::{alarms, dossier};
 use super::export::{self, Sheet};
-use super::frame::{Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally};
+use super::frame::{
+    Desk, Go, Page, Place, frame, helps, keep_to_list, no_match, one_bar, places, search, strip, tally,
+};
+use super::older;
 use super::roster::Roster;
 use super::state::{Clock, Memory, Narrow};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
 use crate::ui::listing::heads_led;
+use crate::ui::note::Note;
 use crate::ui::tokens::width;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
+use cloud_core::Remote;
 use cloud_core::format::plural;
 use cloud_core::iam::Level;
 use cloud_core::iam::access::Reading;
 use cloud_core::iam::service::KeyLook;
-use cloud_core::{CloudError, Remote};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -48,6 +52,9 @@ impl Accounts {
         desk.write(&kept.find, window, cx);
         let roster = cx.new(|cx| Roster::new(project.clone(), cx));
         subscriptions.push(cx.observe(&roster, |this: &mut Self, roster, cx| {
+            // The page with everybody who has access names these keys as well.
+            let alarms = alarms(roster.read(cx));
+            this.catalog.update(cx, |c, cx| c.warn(alarms, cx));
             // The roles on the account need their names as well.
             if let Some(policy) = roster.read(cx).policy.get() {
                 let reading = Reading {
@@ -117,85 +124,8 @@ impl Accounts {
             Remote::Failed(e, None) => return states::error("accounts-error", e, retry, cx).into_any_element(),
             _ => {}
         }
-        let stale = |id, error: Option<&CloudError>, at: OffsetDateTime, again: &ui::Handler| {
-            error.and_then(|e| states::stale_bar(id, e, at, again.clone(), cx))
-        };
-        let keys_again = ui::handler(cx, |this: &mut Self, _, cx| {
-            this.roster.update(cx, |r, cx| r.load_keys_again(cx));
-        });
-        let uses_again = ui::handler(cx, |this: &mut Self, _, cx| {
-            this.roster.update(cx, |r, cx| r.load_uses(cx));
-        });
-        let old = [
-            stale(
-                "accounts-stale",
-                roster.accounts.value.error(),
-                roster.accounts.at,
-                &retry,
-            ),
-            stale(
-                "keys-stale",
-                roster.keys.value.error().filter(|_| roster.keys.get().is_some()),
-                roster.keys.at,
-                &keys_again,
-            ),
-            stale(
-                "use-stale",
-                roster
-                    .key_uses
-                    .value
-                    .error()
-                    .filter(|_| roster.key_uses.get().is_some()),
-                roster.key_uses.at,
-                &uses_again,
-            ),
-            stale(
-                "account-use-stale",
-                roster
-                    .account_uses
-                    .value
-                    .error()
-                    .filter(|_| roster.account_uses.get().is_some()),
-                roster.account_uses.at,
-                &uses_again,
-            ),
-        ];
-        let keys_gap = roster.keys_gap();
-        let unread = keys_gap
-            .clone()
-            .map(|text| missing("keys-missing", text, ("keys-again", &keys_again), None));
-        let again = if keys_gap.is_some() {
-            "keys-older-again"
-        } else {
-            "keys-again"
-        };
-        let older = roster.older_gap().filter(|_| roster.keys.value.error().is_none());
-        let older = older.map(|text| missing("keys-older", text, (again, &keys_again), None));
-        let (keys_use, accounts_use) = roster.use_gaps();
-        // A service that is switched off is switched on in the console.
-        let enable = |id, error: Option<&CloudError>| {
-            let off = error.filter(|e| matches!(e.kind, cloud_core::ErrorKind::ApiDisabled { .. }))?;
-            states::remedy_button(id, off, &uses_again)
-        };
-        let keys_use = keys_use.map(|text| {
-            let more = enable("use-enable", roster.key_uses.value.error());
-            missing("use-missing", text, ("use-again", &uses_again), more)
-        });
-        let accounts_use = accounts_use.map(|text| {
-            let more = enable("account-use-enable", roster.account_uses.value.error());
-            missing("account-use-missing", text, ("account-use-again", &uses_again), more)
-        });
-        let reading = roster.reading().then(|| {
-            strip(
-                "accounts-reading",
-                Tone::Busy,
-                "Reading the keys and when they were last used.",
-            )
-        });
-        let clock = Clock::here();
-        let unsure = self.look.and_then(|look| roster.unsure(look, clock));
-        let open = unsure.clone().map(|text| strip("look-unsure", Tone::Warning, text));
-        let body = match self.desk.listing.read(cx).len(cx) {
+        let unsure = self.look.and_then(|look| roster.unsure(look, Clock::here()));
+        match self.desk.listing.read(cx).len(cx) {
             0 => {
                 let (title, hint) = match (self.desk.query(cx).is_empty(), self.look) {
                     (true, None) => (
@@ -209,6 +139,7 @@ impl Accounts {
                     ),
                     (false, Some(_)) => ("No service account matches", "Only what the filter finds was searched."),
                 };
+                let keys_gap = roster.keys_gap();
                 let still = roster.reading().then(|| "The keys are still being read.".to_string());
                 let narrowed = self.look.is_some() || !self.desk.query(cx).is_empty();
                 let title = no_match(
@@ -220,19 +151,42 @@ impl Accounts {
                 states::empty(title, &text.join(" "), cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
+        }
+    }
+
+    /// What is missing or from an earlier time, in one bar with one button.
+    fn render_gaps(&self, cx: &Context<Self>) -> Option<Note> {
+        let roster = self.roster.read(cx);
+        let all = ui::handler(cx, |this: &mut Self, _, cx| this.refresh(cx));
+        let keys = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.roster.update(cx, |r, cx| r.load_keys_again(cx));
+        });
+        let uses = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.roster.update(cx, |r, cx| r.load_uses(cx));
+        });
+        let gap = roster.keys_gap();
+        let (keys_use, accounts_use) = roster.use_gaps();
+        let alone = gap.is_none() && keys_use.is_none() && accounts_use.is_none();
+        let old = older::news(&roster.earlier(), alone, cx);
+        let (id, button, again) = match roster.only_keys_older() {
+            true => ("keys-older", "keys-again", &keys),
+            false => ("accounts-stale", "accounts-stale-action", &all),
         };
-        v_flex()
-            .size_full()
-            .children(old.into_iter().flatten())
-            .children(older)
-            .children(unread)
-            .children(keys_use)
-            .children(accounts_use)
-            .children(reading)
-            .child(self.render_looks(cx))
-            .children(open)
-            .child(div().flex_1().min_h_0().child(body))
-            .into_any_element()
+        let gaps = [
+            (id, old, button, again),
+            ("keys-missing", gap, "keys-again", &keys),
+            ("use-missing", keys_use, "use-again", &uses),
+            ("account-use-missing", accounts_use, "account-use-again", &uses),
+        ];
+        let errors = [
+            roster.accounts.value.error(),
+            roster.keys.value.error(),
+            roster.key_uses.value.error(),
+            roster.account_uses.value.error(),
+        ];
+        // A service that is switched off is switched on in the console.
+        let more = helps("accounts-help", errors, &all);
+        one_bar(gaps, ("accounts-gaps", "accounts-gaps-again", &all), more)
     }
 
     fn render_looks(&self, cx: &Context<Self>) -> AnyElement {
@@ -289,6 +243,28 @@ impl Page for Accounts {
         keep_to_list(self, cx);
         self.fill(cx);
         cx.notify();
+    }
+
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let roster = self.roster.read(cx);
+        if roster.accounts.get().is_none() {
+            return vec![];
+        }
+        let reading = roster.reading().then(|| {
+            strip(
+                "accounts-reading",
+                Tone::Busy,
+                "Reading the keys and when they were last used.",
+            )
+        });
+        let unsure = self.look.and_then(|look| roster.unsure(look, Clock::here()));
+        let unsure = unsure.map(|text| strip("look-unsure", Tone::Warning, text));
+        let mut all: Vec<AnyElement> = vec![];
+        let above = self.render_gaps(cx).into_iter().chain(reading);
+        all.extend(above.map(IntoElement::into_any_element));
+        all.push(self.render_looks(cx));
+        all.extend(unsure.map(IntoElement::into_any_element));
+        all
     }
 
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

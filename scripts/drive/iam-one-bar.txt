@@ -1,0 +1,38 @@
+# One bar for everything that is old or missing, and a key that Google found in public.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+click label:"Service accounts"
+!until 20 id:accounts-count
+!gone 20 id:accounts-reading
+!gone 20 id:refreshing
+!fault policyanalyzer unavailable
+!fault serviceAccounts/ci-deployer unavailable
+key cmd-r
+!until 20 id:accounts-stale
+!gone 20 id:accounts-reading
+!photo iam/accounts-one-bar
+!faults clear
+key cmd-r
+!gone 20 id:accounts-stale
+!gone 20 id:accounts-reading
+click label:"Access"
+!until 20 id:access-count
+click id:search-access
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+wait 400
+!photo iam/panel-exposed
+key cmd-a
+key backspace
+!fault getAncestry unavailable
+key cmd-r
+!until 20 id:above-stale
+!photo iam/access-above-stale
+!faults clear

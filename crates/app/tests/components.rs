@@ -517,6 +517,7 @@ fn every_shared_piece_is_on_the_screen() {
     const BEHIND: &[&str] = &[
         "Later",         // part of `Confirm`, needs work that runs
         "takes_long",    // no drawing
+        "told",          // no drawing: whether the shell says it already
         "loading",       // `loading_rows` with a Cancel button
         "error_with",    // `error` with other words
         "remedy_button", // the button of `error` and `stale_bar`

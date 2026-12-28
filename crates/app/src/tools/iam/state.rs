@@ -10,13 +10,13 @@ use cloud_core::format::{count, day, plural};
 use cloud_core::iam::access::{Count, Grant, Known, Look, Roles, alarming, gather, title};
 use cloud_core::iam::log::{About, Back};
 use cloud_core::iam::reach::Who;
-use cloud_core::iam::service::KeyLook;
+use cloud_core::iam::service::{Alarm, KeyLook};
 use cloud_core::iam::{Condition, Kind, Member, Term};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::App;
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::{OffsetDateTime, UtcOffset};
 
 pub const COPY: &str = "copy-address";
@@ -130,8 +130,13 @@ impl Wanted<'_> {
 pub struct Eye<'a> {
     pub roles: &'a Roles,
     pub known: &'a Known,
+    pub alarms: &'a Alarms,
     pub clock: Clock,
 }
+
+/// The keys that Google warns about, for each address of a service account. An address that is not
+/// here has none that is known, which is no proof that there is none.
+pub type Alarms = BTreeMap<String, Vec<(String, Alarm)>>;
 
 /// When and where the list is looked at.
 #[derive(Clone, Copy)]
@@ -519,7 +524,13 @@ mod tests {
             now: time::OffsetDateTime::UNIX_EPOCH,
             zone: time::UtcOffset::UTC,
         };
-        Eye { roles, known, clock }
+        static NONE: Alarms = Alarms::new();
+        Eye {
+            roles,
+            known,
+            alarms: &NONE,
+            clock,
+        }
     }
 
     fn marks(grants: &[Grant], group: Group) -> Vec<Vec<usize>> {

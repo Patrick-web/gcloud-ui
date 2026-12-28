@@ -1,6 +1,6 @@
 //! What the rows of the service accounts say, and what is missing to say more. Nothing here draws.
 
-use super::older;
+use super::older::{self, Older, older};
 use super::roster::{Held, Roster, held};
 use super::state::{Clock, copy_address, open_account};
 use crate::ui::controls::Tone;
@@ -191,13 +191,45 @@ impl Roster {
         ))
     }
 
-    /// Which accounts have keys that are from an earlier time.
-    pub fn older_gap(&self) -> Option<String> {
-        let all = self.older_accounts();
-        let oldest = all.values().min_by_key(|o| o.at)?;
-        let of = plural(all.len() as i128, "service account", "service accounts");
-        let names = listed(all.keys().map(String::as_str));
-        older::say(&[(format!("the keys of {of} ({names})"), oldest.clone())])
+    /// Everything that is from an earlier time, each with its name.
+    pub fn earlier(&self) -> Vec<(String, Older)> {
+        let mut single = self.older_accounts().values().min_by_key(|o| o.at).cloned();
+        let keys = match (self.all_keys_older(), single.take()) {
+            // Some of them can be from before that.
+            (Some(all), one) => {
+                let at = one.map_or(all.at, |o| o.at.min(all.at));
+                Some(("the keys".to_string(), Older { at, ..all }))
+            }
+            (None, Some(oldest)) => {
+                let all = self.older_accounts();
+                let of = plural(all.len() as i128, "service account", "service accounts");
+                let names = listed(all.keys().map(String::as_str));
+                Some((format!("the keys of {of} ({names})"), oldest))
+            }
+            (None, None) => None,
+        };
+        self.earlier_with(keys)
+    }
+
+    /// Only the keys of single accounts are from an earlier time.
+    pub fn only_keys_older(&self) -> bool {
+        !self.older_accounts().is_empty() && self.earlier().len() == 1 && self.all_keys_older().is_none()
+    }
+
+    /// The same as `earlier` for one account.
+    pub fn earlier_of(&self, email: &str) -> Vec<(String, Older)> {
+        self.earlier_with(self.older_keys(email).map(|o| ("the keys".into(), o)))
+    }
+
+    fn earlier_with(&self, keys: Option<(String, Older)>) -> Vec<(String, Older)> {
+        let named = |name: &str, o: Option<Older>| o.map(|o| (name.to_string(), o));
+        let all = [
+            named("the service accounts", older(&self.accounts)),
+            keys,
+            named("the last uses of the keys", older(&self.key_uses)),
+            named("the last uses of the accounts", older(&self.account_uses)),
+        ];
+        all.into_iter().flatten().collect()
     }
 
     /// Why last use is not known: for the keys, and for the accounts when that is another reason.

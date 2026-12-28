@@ -63,9 +63,8 @@ tests = ["a_filter_and_a_search_narrow_down_together"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''            .children(unsure)
-'''
-replace = ''''''
+find = '''[unsure, own, typed]'''
+replace = '''[None, own, typed]'''
 tests = ["a_custom_role_that_can_not_be_read"]
 
 [[mutant]]
@@ -158,10 +157,8 @@ tests = ["a_file_made_while_the_rest_is_still_loading_is_not_complete"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye())),
-        ];'''
-replace = '''None,
-        ];'''
+find = '''catalog.roles_older(), self.unsure(catalog)];'''
+replace = '''catalog.roles_older(), None];'''
 tests = ["a_filter_that_could_not_judge_everything_makes_the_file_not_complete"]
 
 [[mutant]]
@@ -275,13 +272,13 @@ tests = ["when_what_is_above_is_not_known_its_logs_are_missing"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/timeline.rs"
-find = '''(self.search, self.stale, self.stopped) = (self.old.take().unwrap(), Some(e), true);'''
-replace = '''(self.stale, self.old) = (Some(e), None);'''
-tests = ["a_refresh_that_fails_keeps_the_changes_and_says_so"]
+find = '''log.known = self.pasts.of(&self.ask, self.search.began, &log.track);'''
+replace = ''''''
+tests = ["a_refresh_that_fails_keeps_the_changes_and_says_so", "a_log_that_can_not_be_read_again_keeps_its_changes", "an_ended_search_keeps_the_changes"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/timeline.rs"
-find = '''(None, None) if !log.load.value.is_busy() => said.push(format!("The log of {of} was not read.")),'''
+find = '''said.push(format!("The log of {of} was not read."));'''
 replace = ''''''
 tests = ["a_search_that_is_stopped_says_what_was_not_read"]
 
@@ -401,8 +398,8 @@ tests = ["the_page_of_a_service_account_has_its_keys_and_who_can_act_as_it"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/credentials.rs"
-find = '''roster.lacks(&self.email).then('''
-replace = '''false.then('''
+find = '''self.known && roster.lacks(&self.email)'''
+replace = '''false'''
 tests = ["keys_on_the_page_of_an_account_that_can_not_be_read_are_said"]
 
 [[mutant]]
@@ -664,8 +661,8 @@ tests = ["a_level_that_can_not_be_read_again_keeps_its_roles"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''catalog.older_levels().filter(|_| other)'''
-replace = '''catalog.older_levels()'''
+find = '''[true, _, _, false] if catalog.old_for_one_reason()'''
+replace = '''[true, _, _, false] if false'''
 tests = ["one_reason_for_everything_is_said_once"]
 
 [[mutant]]
@@ -748,8 +745,8 @@ tests = ["says_which_keys_it_misses", "misses_a_level"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/sheets.rs"
-find = '''vec![reading, self.keys_gap(), self.older_gap()]'''
-replace = '''vec![reading, None, self.older_gap()]'''
+find = '''vec![reading, self.keys_gap(), keys,'''
+replace = '''vec![reading, None, keys,'''
 tests = ["says_which_keys_it_misses"]
 
 [[mutant]]
@@ -778,9 +775,9 @@ tests = ["changes_that_go_on_says"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/timeline.rs"
-find = '''            older::say(stale.as_slice()),
+find = '''            older::say(&self.older()),
             self.gap(cx),'''
-replace = '''            older::say(stale.as_slice()),
+replace = '''            older::say(&self.older()),
             self.gap(cx).and(None),'''
 tests = ["how_far_the_search_came"]
 
@@ -804,8 +801,8 @@ tests = ["every_page_says_when_it_was_read"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/timeline.rs"
-find = '''self.begun().then(|| self.shown().began)'''
-replace = '''self.begun().then(clock::now)'''
+find = '''oldest.filter(|_| self.begun())'''
+replace = '''oldest.filter(|_| self.begun()).map(|_| clock::now())'''
 tests = ["every_page_says_when_it_was_read"]
 
 [[mutant]]
@@ -852,10 +849,10 @@ replace = '''said > self.rows.len()'''
 tests = ["the_account_keeps_the_most_room_when_the_list_is_tight"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/access.rs"
-find = '''if notes.len() < 2 {'''
-replace = '''if notes.len() < 9 {'''
-tests = ["several_things_that_are_missing_stand_in_one_bar"]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''if said.len() < 2 {'''
+replace = '''if said.len() < 9 {'''
+tests = ["older_and_missing_under_service_accounts_stand_in_one_bar"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/mod.rs"
@@ -885,8 +882,8 @@ tests = ["roles_that_can_not_be_read_are_said_once_with_what_is_missing"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''("roles-older", catalog.roles_older(),'''
-replace = '''("roles-older", None::<String>,'''
+find = '''(id, old, button, again),'''
+replace = '''(id, old.filter(|_| id != "roles-older"), button, again),'''
 tests = ["what_a_role_allows_is_not_forgotten_when_a_refresh_fails"]
 
 [[mutant]]
@@ -909,10 +906,8 @@ tests = ["who_changed_something_can_be_read_in_a_small_window"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''            catalog.roles_older(),
-            self.look'''
-replace = '''            None,
-            self.look'''
+find = '''catalog.open(), catalog.roles_older(),'''
+replace = '''catalog.open(), None,'''
 tests = ["what_follows_from_a_role_read_earlier_says_so"]
 
 [[mutant]]
@@ -926,3 +921,87 @@ file = "crates/app/src/tools/iam/dossier.rs"
 find = '''eye), catalog.roles_older()];'''
 replace = '''eye), None];'''
 tests = ["what_follows_from_a_role_read_earlier_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''let known = shown.logs.iter().filter_map(|l| Some(l.known.as_ref()?.at));'''
+replace = '''let known = shown.logs.iter().filter_map(|l| Some(l.known.as_ref()?.at)).take(0);'''
+tests = ["a_log_that_can_not_be_read_again_keeps_its_changes"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''0 if !self.older().is_empty() => format!("No {more} in what was read"),'''
+replace = ''''''
+tests = ["another_time_keeps_the_changes_that_are_known"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/timeline.rs"
+find = '''true => ("matching change", "matching changes"),'''
+replace = '''true => ("change", "changes"),'''
+tests = ["a_search_among_changes_says_that_it_is_one"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/known.rs"
+find = '''c.at.is_none_or(|t| t >= start) && '''
+replace = ''''''
+tests = ["another_time_keeps_the_changes_that_are_known"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/known.rs"
+find = '''.filter(|p| within(ask, &p.ask))'''
+replace = ''''''
+tests = ["a_narrow_answer_never_says_that_nothing_else_was_there"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/known.rs"
+find = '''reached.is_none_or(|t| t <= past.began)'''
+replace = '''true'''
+tests = ["a_time_that_nobody_read_is_never_bridged"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''under_head(page, both, cx)'''
+replace = '''both'''
+tests = ["opening_the_panel_moves_nothing_above_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/accounts.rs"
+find = '''this.catalog.update(cx, |c, cx| c.warn(alarms, cx));'''
+replace = '''let _ = alarms;'''
+tests = ["the_access_panel_names_an_exposed_key_once_it_is_known"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/about.rs"
+find = '''alarms.map(|(key, a)| warning(key, a)).collect()'''
+replace = '''alarms.map(|(key, a)| warning(key, a)).take(0).collect()'''
+tests = ["the_access_panel_names_an_exposed_key_once_it_is_known"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''named("the last uses of the accounts", older(&self.account_uses)),'''
+replace = ''''''
+tests = ["all_that_is_older_under_service_accounts_is_named_in_one_bar"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/accounts.rs"
+find = '''(id, old, button, again),'''
+replace = '''(id, old.filter(|_| alone), button, again),'''
+tests = ["older_and_missing_under_service_accounts_stand_in_one_bar"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/roster.rs"
+find = '''older(&self.keys).or_else(unasked)'''
+replace = '''older(&self.keys).or_else(|| unasked().filter(|_| false))'''
+tests = ["the_page_of_a_service_account_has_one_bar_as_well"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/credentials.rs"
+find = '''older::news(&earlier, !lacks, cx)'''
+replace = '''older::news(&earlier, !lacks, cx).filter(|_| false)'''
+tests = ["the_page_of_a_service_account_has_one_bar_as_well"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/about.rs"
+find = '''g.member.raw.strip_prefix("serviceAccount:")'''
+replace = '''g.member.raw.split("erviceAccount:").nth(1).and_then(|e| e.split('?').next())'''
+tests = ["a_deleted_account_never_gets_the_keys_of_its_namesake"]

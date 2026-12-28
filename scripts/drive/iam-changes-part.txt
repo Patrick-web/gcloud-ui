@@ -18,8 +18,13 @@ wait 700
 !faults clear
 !fault entries:list forbidden
 key cmd-r
-!until 20 id:changes-stale
+!until 20 id:logs-missing
+!gone 20 id:changes-searching
 !photo iam/changes-stale
 click label:"30 days"
+!gone 20 id:changes-searching
+!photo iam/changes-known
+# Nothing was read before, so there is nothing to keep.
+!restart
 !until 20 id:changes-error
 !photo iam/changes-refused

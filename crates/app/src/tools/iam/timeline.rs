@@ -1,6 +1,7 @@
 //! The search in the logs of the project and of what is above it. Nothing here draws.
 
 use super::catalog::Catalog;
+use super::known::{Known, Pasts};
 use super::older::{self, Older};
 use super::state::need;
 use crate::clock;
@@ -25,12 +26,23 @@ const PAUSE: Duration = Duration::from_millis(450);
 struct Log {
     track: Track,
     load: Load<()>,
+    /// What earlier searches found, when this one could not be finished.
+    known: Option<Known>,
 }
 
 impl Log {
     /// How far back is certain. `None` when nothing is.
     fn reached(&self, ask: &Ask) -> Option<OffsetDateTime> {
-        self.track.reached(ask)
+        let known = self.known.as_ref().and_then(|k| k.reached);
+        known.or_else(|| self.track.reached(ask))
+    }
+
+    fn done(&self) -> bool {
+        self.track.done() || self.known.as_ref().is_some_and(|k| k.done)
+    }
+
+    fn earlier(&self) -> &[Change] {
+        self.known.as_ref().map_or(&[], |k| &k.changes)
     }
 }
 
@@ -47,8 +59,8 @@ pub struct Timeline {
     search: Search,
     /// Shown while a refresh has no answer yet.
     old: Option<Search>,
-    /// Why the last refresh failed. What is shown is from before it.
-    stale: Option<CloudError>,
+    /// What was read before, for when it can't be read again.
+    pasts: Pasts,
     /// So many changes are wanted.
     goal: usize,
     stopped: bool,
@@ -66,7 +78,7 @@ impl Timeline {
             },
             project,
             old: None,
-            stale: None,
+            pasts: Pasts::default(),
             ask,
             goal: ENOUGH,
             stopped: false,
@@ -91,14 +103,22 @@ impl Timeline {
             began: clock::now(),
             logs: vec![],
         };
-        (self.goal, self.stopped, self.stale) = (ENOUGH, false, None);
+        (self.goal, self.stopped) = (ENOUGH, false);
         self.advance(cx);
         cx.notify();
     }
 
+    /// Before a search gives way to another one.
+    fn remember(&mut self) {
+        for log in &self.search.logs {
+            self.pasts.note(&self.ask, self.search.began, &log.track);
+        }
+    }
+
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.remember();
         // A search that found nothing out yet is not worth keeping.
-        if self.old.is_none() && self.begun() {
+        if self.old.is_none() && (self.begun() || !self.changes().is_empty()) {
             for log in &mut self.search.logs {
                 log.load.cancel();
             }
@@ -114,6 +134,7 @@ impl Timeline {
     fn look_for(&mut self, ask: Ask, cx: &mut Context<Self>) {
         self.typing = None;
         if self.ask != ask {
+            self.remember();
             (self.ask, self.old) = (ask, None);
             self.begin(cx);
         }
@@ -154,20 +175,17 @@ impl Timeline {
         cx.notify();
     }
 
-    /// Ends a refresh: with the new search, or back to the old one when it failed.
+    /// Ends a refresh, and fills up what could not be read with what is known of it.
     fn settle(&mut self, cx: &mut Context<Self>) {
-        if self.old.is_none() {
-            return;
+        let mut found = false;
+        for log in &mut self.search.logs {
+            let broken = log.load.value.error().is_some() || (self.stopped && log.track.reached(&self.ask).is_none());
+            if broken && log.known.is_none() && !log.load.value.is_busy() {
+                log.known = self.pasts.of(&self.ask, self.search.began, &log.track);
+                found |= log.known.is_some();
+            }
         }
-        let own = self.search.logs.first();
-        let failed = own
-            .filter(|l| l.reached(&self.ask).is_none())
-            .and_then(|l| l.load.value.error());
-        if let Some(e) = failed.cloned() {
-            (self.search, self.stale, self.stopped) = (self.old.take().unwrap(), Some(e), true);
-            cx.notify();
-        } else if !self.busy() {
-            self.old = None;
+        if (self.old.is_some() && !self.busy() && self.old.take().is_some()) || found {
             cx.notify();
         }
     }
@@ -188,6 +206,7 @@ impl Timeline {
                 None => self.search.logs.push(Log {
                     track: Track::new(level, self.search.began),
                     load: Load::default(),
+                    known: None,
                 }),
             }
         }
@@ -223,8 +242,9 @@ impl Timeline {
 
     /// Asks again for what failed or was stopped.
     pub fn again(&mut self, cx: &mut Context<Self>) {
-        if self.stale.is_some() {
-            return self.refresh(cx);
+        // What is known stays on screen until there is an answer.
+        if self.search.logs.iter().any(|l| l.known.is_some()) {
+            self.refresh(cx);
         }
         for log in &mut self.search.logs {
             if log.load.value.error().is_some() {
@@ -250,9 +270,8 @@ impl Timeline {
     /// There is more to read, and nothing stands in the way.
     pub fn can_go_on(&self) -> bool {
         let shown = self.shown();
-        let open = |l: &Log| !l.track.done() && l.reached(&self.ask).is_some();
+        let open = |l: &Log| !l.done() && l.reached(&self.ask).is_some();
         !self.busy()
-            && self.stale.is_none()
             && shown.logs.iter().any(open)
             && !shown.logs.iter().any(|l| open(l) && l.load.value.error().is_some())
     }
@@ -270,6 +289,7 @@ impl Timeline {
             for log in &mut self.search.logs {
                 log.load.cancel();
             }
+            self.remember();
             if let Some(old) = self.old.take() {
                 self.search = old;
             }
@@ -292,9 +312,12 @@ impl Timeline {
         self.old.as_ref().unwrap_or(&self.search)
     }
 
-    /// When the search began that is shown. Later changes are not in it.
+    /// When the oldest part was read of what is shown. Later changes are not in it.
     pub fn read_at(&self) -> Option<OffsetDateTime> {
-        self.begun().then(|| self.shown().began)
+        let shown = self.shown();
+        let known = shown.logs.iter().filter_map(|l| Some(l.known.as_ref()?.at));
+        let oldest = known.chain([shown.began]).min();
+        oldest.filter(|_| self.begun())
     }
 
     /// Something is certain.
@@ -308,7 +331,11 @@ impl Timeline {
     }
 
     pub fn change(&self, id: &str) -> Option<&Change> {
-        let mut all = self.shown().logs.iter().flat_map(|l| &l.track.changes);
+        let mut all = self
+            .shown()
+            .logs
+            .iter()
+            .flat_map(|l| l.track.changes.iter().chain(l.earlier()));
         all.find(|c| c.id == id)
     }
 
@@ -320,15 +347,11 @@ impl Timeline {
 
     /// Every reason why the list can lack something.
     pub fn open(&self, cx: &gpui_kit::App) -> [Option<String>; 4] {
-        let stale = self.stale.clone().map(|why| {
-            let at = self.search.began;
-            ("the changes".to_string(), Older { why, at })
-        });
         let unread = self.unread(cx);
         let unread = (!unread.is_empty()).then(|| format!("Still being read: {}.", unread.join(", ")));
         let far = self.reached().filter(|_| !self.searched_all());
         [
-            older::say(stale.as_slice()),
+            older::say(&self.older()),
             self.gap(cx),
             unread,
             far.map(|t| format!("Searched back to {}.", exact(t))),
@@ -341,8 +364,20 @@ impl Timeline {
         own.load.value.error().filter(|_| own.reached(&self.ask).is_none())
     }
 
-    pub fn stale(&self) -> Option<(&CloudError, OffsetDateTime)> {
-        self.stale.as_ref().map(|e| (e, self.search.began))
+    /// The logs that could not be read again. What is shown of them is from before.
+    pub fn older(&self) -> Vec<(String, Older)> {
+        let logs = &self.shown().logs;
+        let older = |l: &Log| {
+            let known = l.known.as_ref().filter(|k| k.reached.is_some())?;
+            let why = l.load.value.error()?.clone();
+            let name = format!("the changes in the log of {}", self.phrase(&l.track.level));
+            Some((name, Older { why, at: known.at }))
+        };
+        let mut all: Vec<_> = logs.iter().filter_map(older).collect();
+        if all.len() > 1 && all.len() == logs.len() {
+            all.iter_mut().for_each(|(name, _)| *name = "the changes".into());
+        }
+        all
     }
 
     /// Everything in the chosen time was searched, in every log.
@@ -351,7 +386,7 @@ impl Timeline {
     }
 
     fn searched_all(&self) -> bool {
-        self.shown().logs.iter().all(|l| l.track.done())
+        self.shown().logs.iter().all(Log::done)
     }
 
     fn above<'a>(&self, cx: &'a gpui_kit::App) -> &'a Remote<Vec<cloud_core::iam::access::Reading>> {
@@ -377,9 +412,17 @@ impl Timeline {
         for log in &self.shown().logs {
             let of = self.phrase(&log.track.level);
             let error = log.load.value.error();
+            let known = log.known.as_ref();
+            if known.is_some() && log.done() && error.is_some() {
+                // It is only older, and that is said as such.
+                continue;
+            }
             match (log.reached(&self.ask), error) {
                 (None, Some(e)) => said.push(format!("The log of {of} could not be read. {}", need(e))),
-                (None, None) if !log.load.value.is_busy() => said.push(format!("The log of {of} was not read.")),
+                (Some(t), Some(_)) if known.is_some_and(|k| k.reached.is_some()) => said.push(format!(
+                    "The log of {of} was read no further back than {}.",
+                    at_time(t, zone)
+                )),
                 (Some(t), Some(e)) => {
                     let t = at_time(t, zone);
                     said.push(format!(
@@ -387,7 +430,14 @@ impl Timeline {
                         need(e)
                     ));
                 }
+                (_, None) if !log.load.value.is_busy() && (known.is_some() || log.reached(&self.ask).is_none()) => {
+                    said.push(format!("The log of {of} was not read."));
+                }
                 _ => {}
+            }
+            if let Some(known) = known.filter(|k| k.reached.is_none() || error.is_none()) {
+                let at = at_time(known.at, zone);
+                said.push(format!("What is shown of it was read before, at the latest on {at}."));
             }
         }
         match self.above(cx) {
@@ -421,11 +471,17 @@ impl Timeline {
     /// How many there are, and how far that goes.
     pub fn total(&self, zone: UtcOffset, cx: &gpui_kit::App) -> String {
         let found = self.changes().len();
-        let all = plural(found as i128, "change", "changes");
+        // A search never looks like all there is.
+        let (one, more) = match self.ask.narrow() {
+            true => ("matching change", "matching changes"),
+            false => ("change", "changes"),
+        };
+        let all = plural(found as i128, one, more);
         let time = format!("in the last {}", self.ask.back.label());
         if self.whole(cx) {
             return match found {
-                0 => format!("No changes {time}"),
+                0 if !self.older().is_empty() => format!("No {more} in what was read"),
+                0 => format!("No {more} {time}"),
                 _ => format!("{all} {time}"),
             };
         }
@@ -454,7 +510,7 @@ impl Search {
     /// Everything newer than this was found, in all logs that could be read. `None` when they were
     /// read to the end.
     fn horizon(&self, ask: &Ask) -> Option<OffsetDateTime> {
-        let open = self.logs.iter().filter(|l| !l.track.done());
+        let open = self.logs.iter().filter(|l| !l.done());
         open.filter_map(|l| l.reached(ask)).max()
     }
 
@@ -466,7 +522,10 @@ impl Search {
         };
         let mut ids = HashSet::new();
         let all = self.logs.iter().flat_map(|l| &l.track.changes);
-        let mut all: Vec<&Change> = all.filter(certain).filter(|c| ids.insert(&c.id)).collect();
+        // What was on screen before stays, wherever the search is.
+        let known = self.logs.iter().flat_map(Log::earlier);
+        let all = all.filter(certain).chain(known);
+        let mut all: Vec<&Change> = all.filter(|c| ids.insert(&c.id)).collect();
         // One without a time stands first, where it is seen.
         all.sort_by_key(|c| (c.at.is_some(), Reverse(c.at)));
         all
@@ -493,6 +552,7 @@ mod tests {
         Log {
             track,
             load: Load::default(),
+            known: None,
         }
     }
 
