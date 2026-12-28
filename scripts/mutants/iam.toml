@@ -41,7 +41,7 @@ tests = ["other_columns_do_not_leave_their_widths_behind"]
 file = "crates/app/src/tools/iam/access.rs"
 find = '''if titled {'''
 replace = '''if titled && false {'''
-tests = ["other_columns_do_not_leave_their_widths_behind"]
+tests = ["the_long_name_of_a_role_leaves_no_width_behind"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"

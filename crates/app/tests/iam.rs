@@ -408,11 +408,34 @@ fn a_column_can_be_made_wider_and_stays_so(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn other_columns_do_not_leave_their_widths_behind(cx: &mut TestAppContext) {
     let mut ui = access(PROD, FakeCloud::start(), cx);
-    let before = widths(&mut ui);
-    ui.click_label("By role");
-    assert_ne!(widths(&mut ui), before);
-    ui.click_label("All");
-    assert_eq!(widths(&mut ui), before);
+    let first = widths(&mut ui);
+    let mut around = || {
+        ["By role", "By account", "All"].map(|group| {
+            ui.click_label(group);
+            widths(&mut ui)
+        })
+    };
+    // Widths that stay behind add up, so each group has to look the same the second time.
+    let before = around();
+    assert_ne!(before[0], before[2]);
+    assert_eq!(before[2], first);
+    assert_eq!(around(), before);
+}
+
+#[gpui_kit::test]
+fn the_long_name_of_a_role_leaves_no_width_behind(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    // The rows are there first, with "iam.serviceAccountTokenCreator" in the place of its title.
+    fake.fault(Fault::new("/roles", FaultKind::Slow(1500)));
+    let mut ui = opening(PROD, fake, cx);
+    // Wide enough that no column has to give way.
+    let size = gpui_kit::size(gpui_kit::px(3000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    ui.until("the rows", |w, _| w.find_all_by_role(Role::Row).len() > 5);
+    let long = widths(&mut ui)[2];
+    loaded(&mut ui);
+    let title = widths(&mut ui)[2];
+    assert!(title < long, "{title} and {long}");
 }
 
 // What is worth a look
