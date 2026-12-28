@@ -149,6 +149,7 @@ impl Access {
         let catalog = self.catalog.read(cx);
         let parts = [
             catalog.open(),
+            catalog.roles_older(),
             self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye())),
         ];
         let parts: Vec<String> = parts.into_iter().flatten().collect();
@@ -219,7 +220,9 @@ impl Access {
                     (false, Some(_)) => ("No role matches", "Only what the filter finds was searched."),
                 };
                 let narrowed = self.look.is_some() || !self.desk.query(cx).is_empty();
-                let title = no_match(title, narrowed && (catalog.open().is_some() || open));
+                // What a role allows can be more by now.
+                let older = self.look == Some(Look::Acting) && catalog.roles_older().is_some();
+                let title = no_match(title, narrowed && (catalog.open().is_some() || open || older));
                 let text = [hint.to_string(), catalog.open().unwrap_or_default()].join(" ");
                 states::empty(title, text.trim(), cx).into_any_element()
             }

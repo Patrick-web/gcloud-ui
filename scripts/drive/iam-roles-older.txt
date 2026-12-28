@@ -1,0 +1,24 @@
+# Roles that can't be read again: who can act as an account is then not the whole answer.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+!fault /roles unavailable
+key cmd-r
+!until 30 id:roles-older
+!gone 30 id:refreshing
+click label:"Service accounts"
+!until 20 id:search-accounts
+click id:search-accounts
+type ci-deployer
+wait 600
+key down
+key enter
+!until 10 id:iam-panel
+wait 500
+scroll id:iam-panel 0 -9000
+wait 500
+!photo iam/roles-older-panel

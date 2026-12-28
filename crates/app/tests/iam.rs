@@ -3573,3 +3573,30 @@ fn who_changed_something_can_be_read_in_a_small_window(cx: &mut TestAppContext) 
     let all = widths(&mut ui);
     assert!(all[1] > all[3] * 1.4 && all[2] > all[1], "{all:?}");
 }
+
+/// A role can allow more now than when it was read, so what follows from it is not the whole truth.
+#[gpui_kit::test]
+fn what_follows_from_a_role_read_earlier_says_so(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(ROLES, FaultKind::Unavailable));
+    asked_again(&mut ui, "roles-older");
+    // A filter that finds nothing in this search is not an all-clear.
+    ui.click("look-acting");
+    find(&mut ui, "nobody-has-this-name");
+    ui.until_text("No match in what was read");
+    ui.press("cmd-a");
+    ui.press("backspace");
+    ui.click("look-acting");
+    let (name, lines) = exported(&mut ui);
+    let last = lines.last().unwrap();
+    assert!(name.contains("not complete"), "{name}");
+    assert!(last.contains("what they allow could not be read again"), "{last}");
+    ui.click_role(Role::Tab, "Service accounts");
+    ui.until("the service accounts", |w, _| w.find_all_by_role(Role::Row).len() > 3);
+    let lines = account(&mut ui, "ci-deployer");
+    let others = line(&lines, "Others");
+    assert!(
+        others.contains("Not known") && others.contains("could not be read again"),
+        "{others}"
+    );
+}

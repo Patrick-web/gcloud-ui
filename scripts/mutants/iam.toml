@@ -906,3 +906,23 @@ file = "crates/app/src/tools/iam/changes.rs"
 find = '''(columns[1].share, columns[2].share) = (1.5, 2.);'''
 replace = '''columns[2].share = 2.;'''
 tests = ["who_changed_something_can_be_read_in_a_small_window"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''            catalog.roles_older(),
+            self.look'''
+replace = '''            None,
+            self.look'''
+tests = ["what_follows_from_a_role_read_earlier_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''catalog.open().is_some() || open || older'''
+replace = '''catalog.open().is_some() || open || (older && false)'''
+tests = ["what_follows_from_a_role_read_earlier_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/dossier.rs"
+find = '''eye), catalog.roles_older()];'''
+replace = '''eye), None];'''
+tests = ["what_follows_from_a_role_read_earlier_says_so"]

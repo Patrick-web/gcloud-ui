@@ -266,7 +266,9 @@ fn acting(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -> Vec
     let found: Vec<&Grant> = catalog.grants.iter().filter(through).collect();
     all.extend(found.iter().map(|g| holder(g, &g.level.label(), &eye)));
     let gap = catalog.open();
-    let open = unsure(Look::Acting, &catalog.grants, eye);
+    // A role that let nobody act when it was read can do so now.
+    let open = [unsure(Look::Acting, &catalog.grants, eye), catalog.roles_older()];
+    let open = open.into_iter().flatten().reduce(|a, b| format!("{a} {b}"));
     let whole = catalog.own.get().is_some() && gap.is_none() && open.is_none();
     if found.is_empty() && whole {
         all.push(line("On the project and above it", "Nobody"));

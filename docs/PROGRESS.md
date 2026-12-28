@@ -189,6 +189,7 @@
 125. In IAM the menu of a row says "Show details" for the panel, and "Open the account" for the page, because these are two places.
 126. When the login expires, a page of IAM that has data stays on screen with the message above it.
 127. In the panel, "To check" stands before the roles, with a key that got out as its first line.
+128. When a role could not be read again, what it allowed before stays on screen. Whatever follows from it (who can act as an account, an exported file, a filter that finds nothing) then says that it can have changed, and never "Nobody".
 
 ## Open problems
 
