@@ -11,7 +11,8 @@ use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, ro
 use crate::shell::actions::OpenSettings;
 use crate::state::AppState;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
-use crate::ui::listing::heads;
+use crate::ui::listing::heads_led;
+use crate::ui::note::Note;
 use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -54,8 +55,14 @@ impl Access {
         let Memory {
             group, access: kept, ..
         } = Memory::read(&project, cx);
-        let (desk, mut subscriptions) =
-            Desk::new((&project, &catalog), FIND, "Access", heads(group.heads()), window, cx);
+        let (desk, mut subscriptions) = Desk::new(
+            (&project, &catalog),
+            FIND,
+            "Access",
+            heads_led(group.heads()),
+            window,
+            cx,
+        );
         desk.write(&kept.find, window, cx);
         subscriptions.push(cx.observe(&catalog, |this: &mut Self, catalog, cx| {
             let catalog = catalog.read(cx);
@@ -90,7 +97,7 @@ impl Access {
         Memory::edit(&self.project, cx, |m| m.group = group);
         self.desk
             .listing
-            .update(cx, |l, cx| l.set_heads(heads(group.heads()), cx));
+            .update(cx, |l, cx| l.set_heads(heads_led(group.heads()), cx));
         self.arrange(cx);
     }
 
@@ -166,32 +173,19 @@ impl Access {
             Remote::Failed(e, None) => return states::error("access-error", e, retry, cx).into_any_element(),
             _ => {}
         }
-        let own = &catalog.own;
-        let stale = own
-            .value
-            .error()
-            .and_then(|e| states::stale_bar("access-stale", e, own.at, retry));
-        let again = ui::handler(cx, |this: &mut Self, _, cx| {
-            this.catalog.update(cx, |c, cx| c.load_above(cx));
-        });
-        let above = &catalog.above;
-        let old = above.value.error().filter(|_| above.get().is_some());
-        // One reason for everything is said once, and its button reads everything again.
-        let old = old.filter(|_| !catalog.old_for_one_reason());
-        let above_stale = old.and_then(|e| states::stale_bar("above-stale", e, above.at, again.clone()));
-        let older = catalog.older_levels().filter(|_| !catalog.old_for_one_reason());
-        let older = older.map(|text| missing("above-older", text, ("above-again", &again), None));
-        let gap = catalog.gap();
-        let bar = gap
-            .clone()
-            .map(|gap| missing("above-missing", gap, ("above-again", &again), None));
-        let still = matches!(above.value, Remote::Loading);
+        let roles_again = self.roles_again(cx);
+        let still = matches!(catalog.above.value, Remote::Loading);
         let reading = still.then(|| {
             let text = "Reading the folders and the organisation above this project. More roles may follow.";
             strip("above-reading", Tone::Busy, text)
         });
         let unsure = self.look.and_then(|look| unsure(look, &catalog.grants, catalog.eye()));
-        let open = unsure.clone().map(|text| strip("look-unsure", Tone::Warning, text));
+        let open = unsure.is_some();
+        let unread = self.look == Some(Look::Acting) && catalog.roles_gap().is_some();
+        let unsure = unsure.map(|text| match unread {
+            true => missing("look-unsure", text, ("roles-again", &roles_again), None),
+            false => strip("look-unsure", Tone::Warning, text),
+        });
         let own = self.look.filter(|look| *look == Look::Outside);
         let own = own.and_then(|_| assumed_domains(cx)).map(|text| {
             let set = Button::new("set-domains")
@@ -225,28 +219,74 @@ impl Access {
                     (false, Some(_)) => ("No role matches", "Only what the filter finds was searched."),
                 };
                 let narrowed = self.look.is_some() || !self.desk.query(cx).is_empty();
-                let title = no_match(title, narrowed && (catalog.open().is_some() || unsure.is_some()));
-                let text = [Some(hint.to_string()), catalog.open(), unsure]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>();
-                states::empty(title, &text.join(" "), cx).into_any_element()
+                let title = no_match(title, narrowed && (catalog.open().is_some() || open));
+                let text = [hint.to_string(), catalog.open().unwrap_or_default()].join(" ");
+                states::empty(title, text.trim(), cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
         };
         v_flex()
             .size_full()
-            .children(stale)
-            .children(above_stale)
-            .children(older)
-            .children(bar)
+            .children(self.render_gaps(cx))
             .children(reading)
             .child(self.render_looks(cx))
-            .children(open)
+            .children(unsure)
             .children(own)
             .children(typed)
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
+    }
+
+    fn roles_again(&self, cx: &Context<Self>) -> ui::Handler {
+        ui::handler(cx, |this: &mut Self, _, cx| {
+            this.catalog.update(cx, |c, cx| c.roles_again(cx));
+        })
+    }
+
+    /// What is missing or from an earlier time, in one bar with one button.
+    fn render_gaps(&self, cx: &Context<Self>) -> Option<Note> {
+        let catalog = self.catalog.read(cx);
+        let (own, above) = (&catalog.own, &catalog.above);
+        let all = ui::handler(cx, |this: &mut Self, _, cx| this.refresh(cx));
+        let levels = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.catalog.update(cx, |c, cx| c.load_above(cx));
+        });
+        let roles = self.roles_again(cx);
+        let stale = own.value.error();
+        let stale = stale.and_then(|e| states::stale_bar("access-stale", e, own.at, all.clone(), cx));
+        // One reason for everything is said once, and its button reads everything again.
+        let other = !catalog.old_for_one_reason();
+        let old = above.value.error().filter(|_| other && above.get().is_some());
+        let old = old.and_then(|e| states::stale_bar("above-stale", e, above.at, levels.clone(), cx));
+        // The filter says it itself, about the roles that it could not judge.
+        let gap = catalog.roles_gap().filter(|_| self.look != Some(Look::Acting));
+        let parts = [
+            (
+                "above-older",
+                catalog.older_levels().filter(|_| other),
+                "above-again",
+                &levels,
+            ),
+            ("above-missing", catalog.gap(), "above-again", &levels),
+            ("roles-older", catalog.roles_older(), "roles-again", &roles),
+            ("roles-missing", gap.clone(), "roles-again", &roles),
+        ];
+        let parts = parts.into_iter();
+        let parts = parts.filter_map(|(id, text, button, again)| Some(missing(id, text?, (button, again), None)));
+        let mut notes: Vec<Note> = stale.into_iter().chain(old).chain(parts).collect();
+        if notes.len() < 2 {
+            return notes.pop();
+        }
+        let text: Vec<String> = [catalog.all_older(), catalog.gap(), gap]
+            .into_iter()
+            .flatten()
+            .collect();
+        Some(missing(
+            "access-gaps",
+            text.join(" "),
+            ("access-gaps-again", &all),
+            None,
+        ))
     }
 
     fn render_looks(&self, cx: &Context<Self>) -> AnyElement {

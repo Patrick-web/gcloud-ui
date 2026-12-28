@@ -40,6 +40,11 @@ impl Roster {
         all.filter_map(|a| Some((a.email.as_str(), of(a)?))).collect()
     }
 
+    fn no_keys_known(&self) -> bool {
+        let known = |a: &ServiceAccount| matches!(self.keys_of(&a.email), Held::Here(_));
+        !self.all().iter().any(known)
+    }
+
     fn all_keys_known(&self) -> bool {
         let known = |a: &ServiceAccount| matches!(self.keys_of(&a.email), Held::Here(_));
         self.all().iter().all(known)
@@ -224,13 +229,15 @@ impl Roster {
             (0, true) => format!("{accounts}, no keys"),
             (n, true) => format!("{accounts}, {}", plural(n as i128, "key", "keys")),
             (_, false) if self.keys.value.is_busy() => accounts,
+            (0, false) if self.no_keys_known() => format!("{accounts}, keys not known"),
+            (0, false) => format!("{accounts}, not all keys known"),
             (n, false) => format!("{accounts}, at least {}", plural(n as i128, "key", "keys")),
         }
     }
 }
 
 /// The first few names. The others are counted.
-fn listed<'a>(all: impl Iterator<Item = &'a str>) -> String {
+pub fn listed<'a>(all: impl Iterator<Item = &'a str>) -> String {
     let mut names: Vec<&str> = all.collect();
     let more = names.len().saturating_sub(NAMES);
     names.truncate(NAMES);

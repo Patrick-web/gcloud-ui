@@ -2066,8 +2066,11 @@ fn an_expired_login_stops_the_reading_of_the_projects(cx: &mut TestAppContext) {
     let asked = ui.fake.requests();
     let tried = asked.iter().filter(|r| r.contains("-services-")).count();
     assert!(tried < 20, "{tried} requests");
+    // The login is asked for above the page, which stays.
+    assert!(ui.find("trouble").is_some());
+    assert_eq!(says(&mut ui, "reach-count"), "Roles not known");
     ui.fake.clear_faults();
-    ui.click_label("Check again");
+    ui.click("reach-go-on");
     all_read(&mut ui);
     find_role(&mut ui, "editor");
     assert_eq!(rows(&mut ui), [PROD, STAGING]);
@@ -2938,10 +2941,11 @@ fn the_page_of_an_account_keeps_its_roles_when_a_refresh_fails(cx: &mut TestAppC
         let before = says(&mut ui, "reach-count");
         let known = rows(&mut ui);
         ui.fake.fault(Fault::new("getIamPolicy", kind));
-        asked_again(&mut ui, "reach-stale");
+        // Two projects are always refused, and stand in the same bar.
+        asked_again(&mut ui, "reach-gaps");
         assert_eq!(says(&mut ui, "reach-count"), before);
         assert_eq!(rows(&mut ui), known);
-        let bar = says(&mut ui, "reach-stale");
+        let bar = says(&mut ui, "reach-gaps");
         assert!(
             bar.contains("could not be read again") && bar.contains("are from"),
             "{bar}"
@@ -2958,8 +2962,8 @@ fn the_page_of_an_account_keeps_its_roles_when_a_refresh_fails(cx: &mut TestAppC
         );
         // Asked again, only those that failed.
         ui.fake.clear_faults();
-        ui.click("reach-stale-again");
-        ui.until("the new answer", |w, _| w.try_find("reach-stale").is_none());
+        ui.click("reach-again");
+        ui.until("the new answer", |w, _| w.try_find("reach-gaps").is_none());
         all_read(&mut ui);
         ui.click("search-reach");
         ui.press("cmd-a");
@@ -3376,4 +3380,196 @@ fn a_page_is_as_old_as_its_oldest_part(cx: &mut TestAppContext) {
             && (w.try_find("above-stale").is_some() || w.try_find("above-older").is_some())
     });
     assert_eq!(says(&mut ui, "read-at"), "Read 7 minutes ago");
+}
+
+const ROLES: &str = "/roles";
+
+#[gpui_kit::test]
+fn what_a_role_allows_is_not_forgotten_when_a_refresh_fails(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    let (before, found) = (ui.labels_of(Role::Cell), looks(&mut ui));
+    assert!(before.iter().any(|c| c.contains("Owner")), "{before:#?}");
+    ui.fake.fault(Fault::new(ROLES, FaultKind::Unavailable));
+    asked_again(&mut ui, "roles-older");
+    let bar = says(&mut ui, "roles-older");
+    assert!(
+        bar.contains("could not be read again") && bar.contains("are from"),
+        "{bar}"
+    );
+    assert_eq!(looks(&mut ui), found);
+    // The bar takes the room of a line or two.
+    let after = ui.labels_of(Role::Cell);
+    assert!(after.len() > 20 && before.starts_with(&after), "{after:#?}");
+    // A second failure doesn't make them younger or lose them.
+    asked_again(&mut ui, "roles-older");
+    assert_eq!(says(&mut ui, "roles-older"), bar);
+    ui.fake.clear_faults();
+    ui.click("roles-again");
+    ui.until("the new answer", |w, _| w.try_find("roles-older").is_none());
+    assert_eq!(looks(&mut ui), found);
+}
+
+#[gpui_kit::test]
+fn a_login_that_expires_for_one_part_only_is_said(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Expired));
+    ui.press("cmd-r");
+    ui.until("that the refresh failed", |w, _| {
+        w.try_find("refreshing").is_none()
+            && ["trouble", "access-stale", "access-gaps"]
+                .iter()
+                .any(|id| w.try_find(*id).is_some())
+    });
+    assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+}
+
+#[gpui_kit::test]
+fn roles_that_can_not_be_read_are_said_once_with_what_is_missing(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ROLES, FaultKind::Forbidden));
+    let mut ui = Ui::start(company(&["northwind.example"]), None, fake, cx);
+    loaded(&mut ui);
+    let bar = says(&mut ui, "roles-missing");
+    assert_eq!(bar.matches("iam.roles.get").count(), 1, "{bar}");
+    // Owner, Editor and the roles made for it allow this, whether they can be read or not.
+    let acting = says(&mut ui, "look-acting");
+    assert!(acting.contains("at least") && !acting.ends_with(" 0"), "{acting}");
+    let found = look(&mut ui, "acting");
+    assert!(found.contains(&INTRUDER.to_string()), "{found:?}");
+    let strip = says(&mut ui, "look-unsure");
+    assert_eq!(strip.matches("iam.roles.get").count(), 1, "{strip}");
+    assert!(!strip.contains("other reasons"), "{strip}");
+    assert!(ui.find("roles-missing").is_none(), "the same twice");
+    // In a search that finds nothing, the reason stands above and not twice.
+    find(&mut ui, "nobody-here");
+    assert!(ui.shows("No match in what was read"));
+    assert!(!says(&mut ui, "explanation").contains("iam.roles.get"));
+    ui.fake.clear_faults();
+    ui.click("roles-again");
+    ui.until("the roles", |w, _| w.try_find("look-unsure").is_none());
+    assert_eq!(says(&mut ui, "look-acting"), "Can act as service accounts: 9");
+    assert!(ui.find("roles-missing").is_none());
+}
+
+#[gpui_kit::test]
+fn several_things_that_are_missing_stand_in_one_bar(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(OWN, FaultKind::Unavailable));
+    ui.fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    asked_again(&mut ui, "access-gaps");
+    let bar = says(&mut ui, "access-gaps");
+    for part in [
+        "northwind.example",
+        "resourcemanager.organizations.getIamPolicy",
+        "project",
+    ] {
+        assert!(bar.contains(part), "{part}: {bar}");
+    }
+    for id in ["access-stale", "above-stale", "above-older", "above-missing"] {
+        assert!(ui.find(id).is_none(), "{id}");
+    }
+    ui.fake.clear_faults();
+    ui.click("access-gaps-again");
+    ui.until("the new answer", |w, _| w.try_find("access-gaps").is_none());
+    loaded(&mut ui);
+    assert!(ui.find("access-stale").is_none() && ui.find("above-older").is_none());
+}
+
+#[gpui_kit::test]
+fn a_page_that_needs_a_login_leaves_the_others_open(cx: &mut TestAppContext) {
+    for (tab, id) in [("Service accounts", "accounts-error"), ("Changes", "changes-error")] {
+        let mut ui = access(PROD, FakeCloud::start(), cx);
+        ui.fake.fault(Fault::new("", FaultKind::Expired));
+        ui.click_role(Role::Tab, tab);
+        ui.until("the error of this page", |w, _| w.try_find(id).is_some());
+        ui.click_role(Role::Tab, "Access");
+        assert_eq!(count(&mut ui), "26 roles, 24 accounts");
+    }
+}
+
+#[gpui_kit::test]
+fn keys_that_were_never_read_are_not_counted_as_none(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/keys", FaultKind::Forbidden));
+    let mut ui = service(PROD, fake, cx);
+    assert_eq!(says(&mut ui, "accounts-count"), "8 service accounts, keys not known");
+}
+
+#[gpui_kit::test]
+fn an_account_page_has_one_bar_for_all_that_is_missing(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    page_of(&mut ui, "ci-deployer");
+    all_read(&mut ui);
+    ui.fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Unavailable));
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Slow(300)));
+    ui.press("cmd-r");
+    ui.until("the reading", |w, _| w.try_find("reach-stop").is_some());
+    ui.click("reach-stop");
+    ui.until("the end", |w, _| w.try_find("reach-stopped").is_some());
+    let bar = says(&mut ui, "reach-stopped");
+    assert!(bar.contains("Stopped") && bar.contains("locked-analytics"), "{bar}");
+    for id in ["reach-gaps", "reach-stale", "reach-missing"] {
+        assert!(ui.find(id).is_none(), "{id}");
+    }
+    ui.fake.clear_faults();
+    ui.click("reach-go-on");
+    all_read(&mut ui);
+    for id in ["reach-stopped", "reach-gaps", "reach-stale"] {
+        assert!(ui.find(id).is_none(), "{id}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_account_keeps_the_most_room_when_the_list_is_tight(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    let size = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    let narrow = widths(&mut ui);
+    assert!(narrow[1..].iter().all(|w| narrow[0] > w * 1.9), "{narrow:?}");
+    // Hardly any role has a condition, so that column gives way first.
+    assert!(narrow[1..4].iter().all(|w| *w > narrow[4] + 4.), "{narrow:?}");
+    // The same beside an open panel.
+    let size = gpui_kit::size(gpui_kit::px(1440.), gpui_kit::px(900.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    opened(&mut ui, INTRUDER);
+    let beside = widths(&mut ui);
+    assert!(beside[1..].iter().all(|w| beside[0] > w * 1.9), "{beside:?}");
+    // Hardly any role has a condition, so that column gives way first.
+    assert!(beside[1..4].iter().all(|w| *w > beside[4] + 4.), "{beside:?}");
+}
+
+#[gpui_kit::test]
+fn a_key_that_got_out_is_the_first_thing_in_the_panel(cx: &mut TestAppContext) {
+    let mut ui = service(PROD, FakeCloud::start(), cx);
+    let lines = account(&mut ui, "ci-deployer");
+    assert_eq!(says(&mut ui, "facts-0"), "To check");
+    assert!(
+        lines[0].starts_with("Key ") && lines[0].contains("Found in public"),
+        "{}",
+        lines[0]
+    );
+    // Without such a key there is nothing to check here.
+    account(&mut ui, "report-builder");
+    assert_eq!(says(&mut ui, "facts-0"), "The account");
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_row_tells_details_from_the_page_of_the_account(cx: &mut TestAppContext) {
+    let mut ui = looking(&["northwind.example"], FakeCloud::start(), cx);
+    find(&mut ui, "jonas.petit");
+    from_menu(&mut ui, "Person", "Show details");
+    ui.until("the panel", |w, _| w.try_find("iam-panel").is_some());
+    from_menu(&mut ui, "Person", "Open the account");
+    ui.until("the page", |w, _| w.try_find("reach-count").is_some());
+}
+
+#[gpui_kit::test]
+fn who_changed_something_can_be_read_in_a_small_window(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "Changes");
+    ui.until("the changes", |w, _| w.find_all_by_role(Role::Row).len() > 3);
+    let size = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    let all = widths(&mut ui);
+    assert!(all[1] > all[3] * 1.4 && all[2] > all[1], "{all:?}");
 }

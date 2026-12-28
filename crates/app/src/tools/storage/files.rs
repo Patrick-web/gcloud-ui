@@ -1138,7 +1138,7 @@ impl Render for Files {
         let stale = self
             .failure()
             .filter(|_| self.has_data(cx))
-            .and_then(|e| states::stale_bar("files-stale", e, self.load.at, retry));
+            .and_then(|e| states::stale_bar("files-stale", e, self.load.at, retry, cx));
         let nothing = self.render_nothing(window, cx);
         let (bounds, view) = (self.bounds.clone(), cx.entity_id());
         let whole = self.has_data(cx) || self.load.get().is_some();

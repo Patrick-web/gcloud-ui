@@ -16,7 +16,7 @@
 
 - Decided by the user: layout A. The app only reads. Go through the parts of `docs/tools/iam-plan.md` without asking.
 - **Part 2 is done:** copying, Export to CSV, column widths, version 3 on every level, and the same words for kinds of accounts in both tools.
-- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Next: review round 2 by a fresh agent, into `docs/reviews/iam-2.md`.
+- **Now: part 7.** Review round 1 (`docs/reviews/iam-1.md`) did not pass: States, Keyboard and Look got 3. Its 12 findings are being fixed, then a fresh agent reviews again. All 12 are fixed. Round 2 (`docs/reviews/iam-2.md`) did not pass either: only States got 3. All 8 findings are fixed. Next: review round 3 by a fresh agent, into `docs/reviews/iam-3.md`.
 - To save time: `scripts/drive.py` runs can go side by side, each has its own folder and port. `scripts/mutate.py` breaks a copy in the temporary folder, not this one. A fault in `core` runs only the tests of `core`, unless the entry has `package = "gcloud-ui"`. A photo script can't switch the project halfway: use a second script.
 - `echo $CLOUDSDK_CONFIG` was empty (decision 76), so no gcloud command was run.
 - The disk of this Mac is nearly full. `cargo clean -p gcloud-ui --profile dev` gives back about 11 GB of old builds.
@@ -184,6 +184,11 @@
 120. Every page of IAM exports what is on screen, in that order. Service accounts have one line for each key, and an account without keys has a line that says so. A key that could not be read says "Not known" and why. A file that misses something says it in its name, in its last line and on screen.
 121. Every page of IAM says at the bottom right when it was read ("Read 3 minutes ago"), with the age of its oldest part. It does not read again by itself when you come back: a search of the changes and the reading of all projects cost much of the quota that everybody shares. Cmd+R reads again.
 122. In a file, an apostrophe also stands before a formula sign that follows a semicolon, a tab or a line break. In countries with a decimal comma a spreadsheet starts a new cell there.
+123. When several things could not be read, IAM says them in one bar with one Try again, not in a stack of bars. Every cause is still named in it.
+124. In a tight list the account keeps the most room, and a column that is almost empty gives way first. In Changes, "Who" and "What" keep more than the rest.
+125. In IAM the menu of a row says "Show details" for the panel, and "Open the account" for the page, because these are two places.
+126. When the login expires, a page of IAM that has data stays on screen with the message above it.
+127. In the panel, "To check" stands before the roles, with a key that got out as its first line.
 
 ## Open problems
 

@@ -26,8 +26,8 @@ tests = ["accounts_and_roles_can_be_gathered"]
 
 [[mutant]]
 file = "crates/app/src/ui/listing.rs"
-find = '''self.shown = squeeze(&self.fitting, main, self.room);'''
-replace = '''self.shown = main.map_or(self.fitting.clone(), |_| self.fitting.clone());'''
+find = '''self.shown = squeeze(&widths, &shares, self.room);'''
+replace = '''self.shown = { let _ = (&widths, &shares); self.fitting.clone() };'''
 tests = ["every_column_is_in_sight"]
 
 [[mutant]]
@@ -63,7 +63,7 @@ tests = ["a_filter_and_a_search_narrow_down_together"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''            .children(open)
+find = '''            .children(unsure)
 '''
 replace = ''''''
 tests = ["a_custom_role_that_can_not_be_read"]
@@ -664,8 +664,8 @@ tests = ["a_level_that_can_not_be_read_again_keeps_its_roles"]
 
 [[mutant]]
 file = "crates/app/src/tools/iam/access.rs"
-find = '''let older = catalog.older_levels().filter(|_| !catalog.old_for_one_reason());'''
-replace = '''let older = catalog.older_levels();'''
+find = '''catalog.older_levels().filter(|_| other)'''
+replace = '''catalog.older_levels()'''
 tests = ["one_reason_for_everything_is_said_once"]
 
 [[mutant]]
@@ -838,3 +838,71 @@ file = "crates/core/src/iam/file.rs"
 find = '''(starts && (c.is_whitespace() || matches!(c, '"' | '\'')))'''
 replace = '''(starts && c.is_whitespace())'''
 tests = ["a_formula_can_not_hide_behind_another_separator"]
+
+[[mutant]]
+file = "crates/app/src/ui/states.rs"
+find = '''AppState::trouble(cx).is_some_and('''
+replace = '''AppState::trouble(cx).is_none_or('''
+tests = ["a_login_that_expires_for_one_part_only_is_said"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''said * 5 < self.rows.len()'''
+replace = '''said > self.rows.len()'''
+tests = ["the_account_keeps_the_most_room_when_the_list_is_tight"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''if notes.len() < 2 {'''
+replace = '''if notes.len() < 9 {'''
+tests = ["several_things_that_are_missing_stand_in_one_bar"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/mod.rs"
+find = '''        self.catalog.read(cx).own.get().is_some()
+            || accounts'''
+replace = '''        self.catalog.read(cx).own.get().is_none()
+            && accounts'''
+tests = ["a_page_that_needs_a_login_leaves_the_others_open"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/keys.rs"
+find = '''(0, false) if self.no_keys_known()'''
+replace = '''(0, false) if self.all_keys_known()'''
+tests = ["keys_that_were_never_read_are_not_counted_as_none"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/reach.rs"
+find = '''_ if survey.halted() => None,'''
+replace = '''_ if false => None,'''
+tests = ["an_account_page_has_one_bar_for_all_that_is_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''catalog.roles_gap().filter(|_| self.look != Some(Look::Acting))'''
+replace = '''catalog.roles_gap().filter(|_| true)'''
+tests = ["roles_that_can_not_be_read_are_said_once_with_what_is_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/access.rs"
+find = '''("roles-older", catalog.roles_older(),'''
+replace = '''("roles-older", None::<String>,'''
+tests = ["what_a_role_allows_is_not_forgotten_when_a_refresh_fails"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/dossier.rs"
+find = '''let mut groups: Vec<FactGroup> = first.into_iter().collect();'''
+replace = '''let mut groups: Vec<FactGroup> = first.into_iter().skip(1).collect();'''
+tests = ["a_key_that_got_out_is_the_first_thing_in_the_panel"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/frame.rs"
+find = '''.with_details(cx)'''
+replace = ''''''
+tests = ["the_menu_of_a_row_tells_details_from_the_page_of_the_account"]
+
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''(columns[1].share, columns[2].share) = (1.5, 2.);'''
+replace = '''columns[2].share = 2.;'''
+tests = ["who_changed_something_can_be_read_in_a_small_window"]

@@ -853,13 +853,13 @@ impl Components {
             .child(specimen("error", cx).child(stage(
                 states::error("piece-error", &refused, again.clone(), cx).into_any_element(),
             )))
-            .child(specimen("stale_bar", cx).children(states::stale_bar("piece-stale", &refused, loaded, again)))
+            .child(specimen("stale_bar", cx).children(states::stale_bar("piece-stale", &refused, loaded, again, cx)))
     }
 }
 
 fn backup_heads() -> Vec<listing::Head> {
-    let mut heads = listing::heads(&["Backup", "Size", "State"]);
-    (heads[0].main, heads[1].number) = (true, true);
+    let mut heads = listing::heads_led(&["Backup", "Size", "State"]);
+    heads[1].number = true;
     heads
 }
 

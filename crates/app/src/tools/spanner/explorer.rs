@@ -498,7 +498,7 @@ impl Explorer {
         let retry = self.retry(cx);
         let load = self.common.catalog.read(cx).schema(&self.database)?;
         load.get()?;
-        states::stale_bar("schema-stale", load.value.error()?, load.at, retry)
+        states::stale_bar("schema-stale", load.value.error()?, load.at, retry, cx)
     }
 
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {

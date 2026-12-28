@@ -96,6 +96,15 @@ impl Look {
     }
 }
 
+/// Roles of Google that let somebody work as service accounts, also when they can't be read.
+const MADE_FOR_ACTING: [&str; 5] = [
+    "roles/owner",
+    "roles/editor",
+    "roles/iam.serviceAccountUser",
+    "roles/iam.serviceAccountTokenCreator",
+    "roles/iam.serviceAccountKeyAdmin",
+];
+
 /// What is needed to say whether something is worth a look.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known {
@@ -131,7 +140,10 @@ impl Known {
                     && matches!(g.role.as_str(), "roles/owner" | "roles/editor"),
             ),
             Look::Outside => g.member.outside(self.domains.as_deref(), self.projects.as_ref()),
-            Look::Acting => self.acting.get(&g.role).copied(),
+            Look::Acting => {
+                let made_for_it = || MADE_FOR_ACTING.contains(&g.role.as_str()).then_some(true);
+                self.acting.get(&g.role).copied().or_else(made_for_it)
+            }
             Look::Deleted => Some(g.member.kind == Kind::Deleted),
         }
     }

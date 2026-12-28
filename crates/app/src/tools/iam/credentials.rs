@@ -158,7 +158,7 @@ impl Credentials {
             _ => {}
         }
         let old = roster.accounts.value.error();
-        let old = old.and_then(|e| states::stale_bar("credentials-stale", e, roster.accounts.at, retry.clone()));
+        let old = old.and_then(|e| states::stale_bar("credentials-stale", e, roster.accounts.at, retry.clone(), cx));
         if !self.known {
             let text = format!(
                 "The project {} has no service account with this address now. It can have been deleted, or never have been there. Its roles can still stand in the list.",

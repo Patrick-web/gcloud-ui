@@ -937,7 +937,7 @@ impl PlaceDoc {
             value => {
                 let bar = value
                     .error()
-                    .and_then(|e| states::stale_bar("place-stale", e, at, retry));
+                    .and_then(|e| states::stale_bar("place-stale", e, at, retry, cx));
                 v_flex()
                     .size_full()
                     .children(bar)
@@ -1011,7 +1011,7 @@ impl PlaceDoc {
                 if value.value().is_some() && !self.picture.read(cx).is_empty() {
                     let bar = value
                         .error()
-                        .and_then(|e| states::stale_bar("place-stale", e, at, retry));
+                        .and_then(|e| states::stale_bar("place-stale", e, at, retry, cx));
                     return v_flex()
                         .size_full()
                         .children(bar)
@@ -1051,7 +1051,7 @@ impl PlaceDoc {
                 if self.part == Part::Ddl && value.value().is_some() && !self.ddl.read(cx).is_empty() {
                     let bar = value
                         .error()
-                        .and_then(|e| states::stale_bar("place-stale", e, at, retry));
+                        .and_then(|e| states::stale_bar("place-stale", e, at, retry, cx));
                     return v_flex()
                         .size_full()
                         .children(bar)

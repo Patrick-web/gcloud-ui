@@ -3,14 +3,17 @@
 
 use super::older::{self, Older, keep};
 use super::state::{Clock, Eye, need};
+use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
-use cloud_core::Remote;
+use cloud_core::format::count;
+use cloud_core::iam::Role;
 use cloud_core::iam::access::{self, Grant, Known, Reading, Roles};
 use cloud_core::iam::member::Homes;
 use cloud_core::iam::{Level, Policy};
+use cloud_core::{CloudError, ErrorKind, Remote};
 use gpui_kit::{App, Context, Subscription};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 
 const STILL: &str = "The folders and the organisation above are still being read.";
@@ -22,6 +25,10 @@ pub struct Catalog {
     /// The levels above whose roles are from an earlier time.
     older: Vec<(Level, Older)>,
     pub roles: Load<Roles>,
+    /// When each role was read.
+    roles_at: BTreeMap<String, OffsetDateTime>,
+    /// The roles that could not be read again.
+    older_roles: BTreeMap<String, Older>,
     /// Names of roles that still have to be read.
     wanted: BTreeSet<String>,
     /// Every role that was given, as far as it was read.
@@ -38,6 +45,8 @@ impl Catalog {
             above: Load::default(),
             older: vec![],
             roles: Load::default(),
+            roles_at: BTreeMap::new(),
+            older_roles: BTreeMap::new(),
             wanted: BTreeSet::new(),
             grants: vec![],
             known: Known::default(),
@@ -148,9 +157,75 @@ impl Catalog {
         load::start_with(self, cx, place, work, |c, roles, _| {
             c.wanted.retain(|name| !roles.contains_key(name));
             let mut all = c.roles.get().cloned().unwrap_or_default();
-            all.extend(roles);
+            for (name, role) in roles {
+                let role = c.kept(&name, role, all.get(&name));
+                all.insert(name, role);
+            }
             all
         });
+    }
+
+    /// What was known before of a role that is refused now. One that is gone is really gone.
+    fn kept(
+        &mut self,
+        name: &str,
+        new: Result<Role, CloudError>,
+        before: Option<&Result<Role, CloudError>>,
+    ) -> Result<Role, CloudError> {
+        self.older_roles.remove(name);
+        let read = self.roles_at.get(name).copied();
+        let before = before.filter(|_| !matches!(&new, Err(e) if e.kind == ErrorKind::NotFound));
+        let (role, older) = keep(new, before, None, read.unwrap_or_else(clock::now));
+        match older {
+            Some(older) => _ = self.older_roles.insert(name.into(), older),
+            None => _ = self.roles_at.insert(name.into(), clock::now()),
+        }
+        role
+    }
+
+    /// Reads only those roles again which could not be read.
+    pub fn roles_again(&mut self, cx: &mut Context<Self>) {
+        let unread = self.unread_roles().into_iter().map(|(name, _)| name);
+        let names: Vec<String> = unread.chain(self.older_roles.keys()).cloned().collect();
+        self.wanted.extend(names);
+        self.want_roles(vec![], cx);
+    }
+
+    /// The roles of which nothing is known, and why. One that does not exist is not among them.
+    fn unread_roles(&self) -> Vec<(&String, &CloudError)> {
+        let refused = self
+            .roles()
+            .iter()
+            .filter_map(|(name, r)| Some((name, r.as_ref().err()?)));
+        refused.filter(|(_, e)| e.kind != ErrorKind::NotFound).collect()
+    }
+
+    /// Why roles have no name here, and why it is not known what they allow.
+    pub fn roles_gap(&self) -> Option<String> {
+        let unread = self.unread_roles();
+        let what = match unread.as_slice() {
+            [] => return None,
+            [(name, _)] => format!("The name of {name} and what it allows"),
+            all => format!("The names of {} roles and what they allow", count(all.len() as i128)),
+        };
+        let why: BTreeSet<String> = unread.iter().map(|(_, e)| need(e)).collect();
+        Some(format!(
+            "{what} could not be read. {}",
+            why.into_iter().collect::<Vec<_>>().join(" ")
+        ))
+    }
+
+    /// Which roles are described as they were at an earlier time.
+    pub fn roles_older(&self) -> Option<String> {
+        older::say(&self.earlier_roles())
+    }
+
+    fn earlier_roles(&self) -> Vec<(String, Older)> {
+        let name = match self.older_roles.len() {
+            1 => "the name of one role and what it allows".to_string(),
+            n => format!("the names of {} roles and what they allow", count(n as i128)),
+        };
+        self.older_roles.values().map(|o| (name.clone(), o.clone())).collect()
     }
 
     pub fn busy(&self) -> bool {
@@ -207,14 +282,15 @@ impl Catalog {
         (!said.is_empty()).then(|| said.join(" "))
     }
 
-    /// Which levels above are from an earlier time.
     /// When the oldest was read of what is here.
     pub fn read_at(&self) -> Option<OffsetDateTime> {
-        let older = self.older.iter().map(|(_, o)| o.at);
+        let roles = self.older_roles.values().map(|o| o.at);
+        let older = self.older.iter().map(|(_, o)| o.at).chain(roles);
         let own = self.own.read_at()?;
         older.chain(self.above.read_at()).chain([own]).min()
     }
 
+    /// Which levels above are from an earlier time.
     pub fn older_levels(&self) -> Option<String> {
         older::say(&self.levels())
     }
@@ -226,11 +302,21 @@ impl Catalog {
 
     /// Everything that is from an earlier time.
     fn older_gap(&self) -> Option<String> {
+        older::say(&self.earlier())
+    }
+
+    /// The same with the roles themselves, for the one bar that says everything.
+    pub fn all_older(&self) -> Option<String> {
+        let all: Vec<_> = self.earlier().into_iter().chain(self.earlier_roles()).collect();
+        older::say(&all)
+    }
+
+    fn earlier(&self) -> Vec<(String, Older)> {
         let own = older::older(&self.own).map(|o| ("the roles of this project".into(), o));
         let above = older::older(&self.above).map(|o| ("the roles from above this project".into(), o));
         let mut all: Vec<_> = own.into_iter().chain(above).collect();
         all.extend(self.levels());
-        older::say(&all)
+        all
     }
 
     /// The roles of the project and those from above are from before, and for the same reason.

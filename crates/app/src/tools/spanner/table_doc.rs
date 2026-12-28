@@ -661,7 +661,7 @@ impl TableDoc {
                 let bar = value
                     .error()
                     .zip(at)
-                    .and_then(|(e, at)| states::stale_bar("ddl-stale", e, at, again));
+                    .and_then(|(e, at)| states::stale_bar("ddl-stale", e, at, again, cx));
                 v_flex()
                     .size_full()
                     .children(bar)
@@ -930,7 +930,7 @@ impl TableDoc {
             value => {
                 let bar = value
                     .error()
-                    .and_then(|e| states::stale_bar("rows-stale", e, self.first.at, retry));
+                    .and_then(|e| states::stale_bar("rows-stale", e, self.first.at, retry, cx));
                 v_flex()
                     .size_full()
                     .children(bar)

@@ -318,7 +318,7 @@ impl Picker {
         }
         let stale = instances.value.error().cloned().zip(Some(instances.at));
         let stale = stale.or_else(|| self.catalog.read(cx).stale_databases());
-        let stale = stale.and_then(|(e, at)| states::stale_bar("instances-stale", &e, at, retry));
+        let stale = stale.and_then(|(e, at)| states::stale_bar("instances-stale", &e, at, retry, cx));
         let lines = self.arrange(cx);
         let catalog = self.catalog.read(cx);
         let mut title = String::new();

@@ -7,7 +7,7 @@ use super::frame::{Desk, Go, Page, Place, frame, keep_to_list, missing, no_match
 use super::roster::Roster;
 use super::state::{Clock, Memory, Narrow};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
-use crate::ui::listing::heads;
+use crate::ui::listing::heads_led;
 use crate::ui::tokens::width;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -41,7 +41,7 @@ pub struct Accounts {
 
 impl Accounts {
     pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut columns = heads(&["Account", "State", "Keys", "Oldest key", "Last used"]);
+        let mut columns = heads_led(&["Account", "State", "Keys", "Oldest key", "Last used"]);
         columns[2].number = true;
         let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Service accounts", columns, window, cx);
         let kept = Memory::read(&project, cx).accounts;
@@ -118,7 +118,7 @@ impl Accounts {
             _ => {}
         }
         let stale = |id, error: Option<&CloudError>, at: OffsetDateTime, again: &ui::Handler| {
-            error.and_then(|e| states::stale_bar(id, e, at, again.clone()))
+            error.and_then(|e| states::stale_bar(id, e, at, again.clone(), cx))
         };
         let keys_again = ui::handler(cx, |this: &mut Self, _, cx| {
             this.roster.update(cx, |r, cx| r.load_keys_again(cx));

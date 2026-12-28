@@ -1,6 +1,7 @@
 //! How the list of who has access is looked at, and what its rows say. Nothing here draws.
 
 use super::frame::Place;
+use super::keys::listed;
 use super::one::Part;
 use crate::state::AppState;
 use crate::ui::controls::Tone;
@@ -15,7 +16,7 @@ use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::App;
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use time::{OffsetDateTime, UtcOffset};
 
 pub const COPY: &str = "copy-address";
@@ -327,12 +328,25 @@ pub fn unsure(look: Look, grants: &[Grant], eye: Eye) -> Option<String> {
             why.push(text);
         }
     };
-    for g in &open {
+    if look == Look::Acting {
+        let unread = |g: &&Grant| eye.roles.get(&g.role).and_then(|r| r.as_ref().err()).map(need);
+        let reasons: BTreeSet<Option<String>> = open.iter().map(&unread).collect();
+        for reason in reasons {
+            let roles: BTreeSet<&str> = open
+                .iter()
+                .filter(|g| unread(g) == reason)
+                .map(|g| g.role.as_str())
+                .collect();
+            let allow = if roles.len() == 1 { "allows" } else { "allow" };
+            let roles = listed(roles.into_iter());
+            say(match reason {
+                Some(why) => format!("What {roles} {allow} could not be read. {why}"),
+                None => format!("What {roles} {allow} is not known yet."),
+            });
+        }
+    }
+    for g in open.iter().filter(|_| look != Look::Acting) {
         match look {
-            Look::Acting => say(match eye.roles.get(&g.role) {
-                Some(Err(e)) => format!("What {} allows could not be read. {}", g.role, need(e)),
-                _ => format!("What {} allows is not known yet.", g.role),
-            }),
             _ if matches!(g.member.kind, Kind::Person | Kind::Group | Kind::Domain) => {
                 say("Your own domains are not known, set them in Settings.".into());
             }
@@ -569,7 +583,7 @@ mod tests {
             .collect();
         let text = unsure(Look::Acting, &many, eye(&known, &roles)).unwrap();
         assert!(
-            text.ends_with("What roles/r2 allows is not known yet. And 6 other reasons."),
+            text.ends_with(" What roles/r0, roles/r1, roles/r2 and 6 more allow is not known yet."),
             "{text}"
         );
     }

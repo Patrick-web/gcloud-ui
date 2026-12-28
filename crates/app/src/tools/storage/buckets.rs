@@ -151,7 +151,7 @@ impl Buckets {
             _ => {}
         }
         let stale = load.value.error().cloned().zip(Some(load.at));
-        let stale = stale.and_then(|(e, at)| states::stale_bar("buckets-stale", &e, at, retry));
+        let stale = stale.and_then(|(e, at)| states::stale_bar("buckets-stale", &e, at, retry, cx));
         let body = match (load.get().is_some_and(Vec::is_empty), self.listing.read(cx).len(cx)) {
             _ if go_to(&self.query(cx)).is_some() => {
                 states::empty("Press Enter to go there", "This is an address in Cloud Storage.", cx).into_any_element()

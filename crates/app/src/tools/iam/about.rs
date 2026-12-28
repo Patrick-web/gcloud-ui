@@ -144,7 +144,7 @@ fn checks(gs: &[Grant], gap: Option<&str>, eye: Eye) -> Vec<FactLine> {
                 Look::Public => ("Everybody with a Google account has these roles".into(), None),
                 Look::Basic => (
                     format!("A service account with {}", roles.join(" and ")),
-                    Some("Such a role reaches nearly everything in the project. Whoever has a key of this account has it too.".into()),
+                    Some("Such a role reaches nearly everything in the project. Whoever has a key of this account has it too: look at its keys under Service accounts.".into()),
                 ),
                 Look::Outside => {
                     let address = first.member.address();

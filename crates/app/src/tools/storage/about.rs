@@ -303,7 +303,7 @@ impl Render for About {
                 return page.child(states::error(id, &e, again, cx));
             }
             (false, None) => return page.child(states::loading_rows("Loading the bucket", 6)),
-            (true, Some((e, at))) => page.children(states::stale_bar("about-stale", &e, at, again)),
+            (true, Some((e, at))) => page.children(states::stale_bar("about-stale", &e, at, again, cx)),
             (true, None) => page,
         };
         let muted = cx.theme().muted_foreground;

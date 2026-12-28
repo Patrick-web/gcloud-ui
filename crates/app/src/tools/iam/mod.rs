@@ -252,15 +252,13 @@ impl Pages {
         }
     }
 
+    /// On any of the pages: one that needs a login must not hide the way to the others.
     fn has_data(&self, cx: &App) -> bool {
-        if let Some((one, _)) = &self.one {
-            return one.read(cx).has_data(cx);
-        }
-        match (self.shown, &self.accounts, &self.changes) {
-            (Place::Accounts, Some(a), _) => a.read(cx).roster.read(cx).accounts.get().is_some(),
-            (Place::Changes, _, Some(c)) => c.read(cx).timeline.read(cx).begun(),
-            _ => self.catalog.read(cx).own.get().is_some(),
-        }
+        let (accounts, changes) = (self.accounts.as_ref(), self.changes.as_ref());
+        self.catalog.read(cx).own.get().is_some()
+            || accounts.is_some_and(|a| a.read(cx).roster.read(cx).accounts.get().is_some())
+            || changes.is_some_and(|c| c.read(cx).timeline.read(cx).begun())
+            || self.one.as_ref().is_some_and(|(one, _)| one.read(cx).has_data(cx))
     }
 
     fn console_url(&self, cx: &App) -> String {

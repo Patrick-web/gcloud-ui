@@ -55,7 +55,8 @@ impl Changes {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut columns = heads(&["When", "Who", "What", "On what", "From"]);
-        columns[2].main = true;
+        // Who did it, and what: the panel has the rest.
+        (columns[1].share, columns[2].share) = (1.5, 2.);
         let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Changes", columns, window, cx);
         // The page of one account starts with everything about it.
         let ask = match &of {
@@ -178,7 +179,7 @@ impl Changes {
             return states::error("changes-error", e, again, cx).into_any_element();
         }
         let stale = timeline.stale();
-        let stale = stale.and_then(|(e, at)| states::stale_bar("changes-stale", e, at, again.clone()));
+        let stale = stale.and_then(|(e, at)| states::stale_bar("changes-stale", e, at, again.clone(), cx));
         let gap = timeline.gap(cx).map(|text| match stale {
             // One button to try again is enough.
             Some(_) => strip("logs-missing", Tone::Warning, text),

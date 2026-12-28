@@ -3,6 +3,7 @@
 use super::{Handler, on_click};
 use crate::clock;
 use crate::shell::actions::{InstallGcloudHelp, SignIn};
+use crate::state::AppState;
 use crate::ui::controls::Tone;
 use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space};
@@ -247,9 +248,15 @@ pub fn error_with(
 }
 
 /// A failed refresh above data that is still readable.
-pub fn stale_bar(id: &'static str, error: &CloudError, loaded: OffsetDateTime, retry: Handler) -> Option<Note> {
-    if error.is_login() || error.kind == ErrorKind::Offline {
-        // The shell tells this once, for every tool.
+pub fn stale_bar(
+    id: &'static str,
+    error: &CloudError,
+    loaded: OffsetDateTime,
+    retry: Handler,
+    cx: &App,
+) -> Option<Note> {
+    if AppState::trouble(cx).is_some_and(|told| told.kind == error.kind || (told.is_login() && error.is_login())) {
+        // The shell tells this once, for every tool. It stops when something else was answered.
         return None;
     }
     let missing = match &error.kind {

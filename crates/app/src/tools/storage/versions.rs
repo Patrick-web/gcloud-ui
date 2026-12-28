@@ -219,7 +219,7 @@ impl Render for Versions {
             };
         }
         let failed = match &self.load.value {
-            Remote::Failed(e, _) => states::stale_bar("versions-stale", e, self.load.at, again),
+            Remote::Failed(e, _) => states::stale_bar("versions-stale", e, self.load.at, again, cx),
             _ => None,
         };
         let all = self.all().to_vec();

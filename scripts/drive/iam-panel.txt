@@ -17,16 +17,22 @@ key cmd-a
 type dev@harbour
 wait 400
 key down
+key enter
+!until 10 id:iam-panel
 !photo iam/panel-condition
 key cmd-a
 type ci-deployer
 wait 400
 key down
+key enter
+!until 10 id:iam-panel
 !photo iam/panel-service-account
 key cmd-a
 type platform-admins
 wait 400
 key down
+key enter
+!until 10 id:iam-panel
 !photo iam/panel-group
 key escape
 key escape
@@ -44,7 +50,7 @@ click label:"All"
 !fault 480011223344:getIamPolicy forbidden
 !fault projects/northwind-prod-4481/roles forbidden
 !restart
-!until 20 id:above-missing
+!until 20 id:access-gaps
 !gone 20 id:refreshing
 click id:search-access
 type contractors

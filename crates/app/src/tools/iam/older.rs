@@ -19,7 +19,8 @@ pub struct Older {
 /// plural and starts with a small letter. `None` when nothing is older.
 pub fn say(all: &[(String, Older)]) -> Option<String> {
     let oldest = all.iter().map(|(_, o)| o.at).min()?;
-    let names: Vec<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
+    let mut names: Vec<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
+    names.dedup();
     let (mut rights, mut others) = (vec![], vec![]);
     for (_, older) in all {
         let (list, why) = match &older.why.kind {

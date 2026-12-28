@@ -30,10 +30,13 @@ pub fn dossier(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -
 pub fn credentials(project: &str, email: &str, roster: &Roster, catalog: &Catalog) -> Option<Told> {
     let a = roster.find(email)?;
     let eye = catalog.eye();
-    let mut groups = vec![
+    let exposed = exposed(email, roster);
+    let first = (!exposed.is_empty()).then(|| ("To check".to_string(), exposed));
+    let mut groups: Vec<FactGroup> = first.into_iter().collect();
+    groups.extend([
         ("The account".to_string(), about(project, a, roster, eye.clock)),
         ("Keys".to_string(), summary(email, roster)),
-    ];
+    ]);
     if let Held::Here(keys) = roster.keys_of(email) {
         groups.extend(keys.iter().map(|k| one(project, email, k, roster, eye.clock)));
     }
@@ -154,8 +157,27 @@ fn one(project: &str, email: &str, key: &Key, roster: &Roster, clock: Clock) -> 
             "Everything that signs in with this key stops working. A short login that was already made with it can work on until it ends. Switching the account off stops that as well.",
         ));
     }
-    let short: String = key.id().chars().take(8).collect();
-    (format!("Key {short}…"), all)
+    (short(key), all)
+}
+
+fn short(key: &Key) -> String {
+    format!("Key {}…", key.id().chars().take(8).collect::<String>())
+}
+
+/// The keys that Google warns about, which come before everything else.
+fn exposed(email: &str, roster: &Roster) -> Vec<FactLine> {
+    let Held::Here(keys) = roster.keys_of(email) else {
+        return vec![];
+    };
+    let told = |key: &Key| {
+        let alarm = key.alarm()?;
+        Some(FactLine {
+            note: (!alarm.reason.is_empty()).then_some(alarm.reason),
+            tone: Some(Tone::Danger),
+            ..line(&short(key), alarm.what)
+        })
+    };
+    keys.iter().filter_map(told).collect()
 }
 
 fn moment(name: &str, words: String, at: time::OffsetDateTime, clock: Clock) -> FactLine {

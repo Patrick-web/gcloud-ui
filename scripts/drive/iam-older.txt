@@ -7,12 +7,12 @@ key cmd-3
 !gone 20 id:above-reading
 !fault getIamPolicy forbidden
 key cmd-r
-!until 20 id:access-stale
+!until 20 id:access-gaps
 wait 500
 !photo iam/older-access
 !faults clear
 key cmd-r
-!gone 20 id:access-stale
+!gone 20 id:access-gaps
 click id:search-access
 type ci-deployer
 wait 400
@@ -24,7 +24,7 @@ click id:open-account
 !gone 30 id:reach-reading
 !fault getIamPolicy forbidden
 key cmd-r
-!until 30 id:reach-stale
+!until 30 id:reach-gaps
 !gone 30 id:reach-reading
 wait 300
 !photo iam/older-account

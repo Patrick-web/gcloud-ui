@@ -8,7 +8,7 @@ use super::one::Parts;
 use super::survey::Survey;
 use crate::state::AppState;
 use crate::ui::controls::{Tone, search_field};
-use crate::ui::listing::heads;
+use crate::ui::listing::heads_led;
 use crate::ui::tokens::width;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -54,7 +54,7 @@ impl Reach {
             (project, &catalog),
             FIND,
             "Roles of the account",
-            heads(&HEADS),
+            heads_led(&HEADS),
             window,
             cx,
         );
@@ -126,27 +126,51 @@ impl Reach {
 
     fn render_strips(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let survey = self.survey.read(cx);
-        let mut all = vec![];
-        if AppState::projects(cx).is_none() {
-            all.push(strip("reach-alone", Tone::Warning, ALONE).into_any_element());
-        }
-        let again = ui::handler(cx, |this: &mut Self, _, cx| {
-            this.survey.update(cx, |s, cx| s.again(cx));
-        });
-        if let Some(older) = found::older(survey) {
-            let button = ("reach-stale-again", "Try these again", &again);
-            all.push(missing_from("reach-stale", older, button, None).into_any_element());
-        }
-        if let Some(gap) = found::gap(survey) {
-            let note = missing_from("reach-missing", gap, ("reach-again", "Try these again", &again), None);
-            all.push(note.into_any_element());
-        }
         let (read, of) = (survey.read(), survey.projects().len());
         let far = format!(
             "{} of {}",
             count(read as i128),
             plural(of as i128, "project", "projects")
         );
+        let again = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.survey.update(cx, |s, cx| s.again(cx));
+            this.catalog.update(cx, |c, cx| c.roles_again(cx));
+        });
+        let catalog = self.catalog.read(cx);
+        let older = [found::older(survey), catalog.roles_older()];
+        let gaps = [found::gap(survey), catalog.roles_gap()];
+        let join = |all: [Option<String>; 2]| all.into_iter().flatten().collect::<Vec<_>>().join(" ");
+        let alone = AppState::projects(cx).is_none().then(|| ALONE.to_string());
+        let parts = [alone.unwrap_or_default(), join(older), join(gaps)];
+        let said: Vec<&str> = parts.iter().map(String::as_str).filter(|p| !p.is_empty()).collect();
+        let text = said.join(" ");
+        let mut all = vec![];
+        let ask = "Try these again";
+        // One bar for all of it. What was stopped has it as well, and goes on with all of it.
+        let bar = match parts.each_ref().map(|p| !p.is_empty()) {
+            _ if survey.halted() => None,
+            [false, false, false] => None,
+            [true, false, false] => Some(strip("reach-alone", Tone::Warning, text.clone())),
+            [false, true, false] => Some(missing_from(
+                "reach-stale",
+                text.clone(),
+                ("reach-stale-again", ask, &again),
+                None,
+            )),
+            [false, false, true] => Some(missing_from(
+                "reach-missing",
+                text.clone(),
+                ("reach-again", ask, &again),
+                None,
+            )),
+            _ => Some(missing_from(
+                "reach-gaps",
+                text.clone(),
+                ("reach-again", ask, &again),
+                None,
+            )),
+        };
+        all.extend(bar.map(IntoElement::into_any_element));
         let button = |id: &'static str, label: &'static str| Button::new(id).small().outline().label(label);
         if survey.busy() {
             let text = match read == of {
@@ -159,12 +183,10 @@ impl Reach {
             all.push(strip("reach-reading", Tone::Busy, text).button(stop).into_any_element());
         }
         if survey.halted() {
-            let text = format!("Stopped. Read {far}, so roles can be missing here.");
-            let on = button("reach-go-on", "Go on").on_click(cx.listener(|this, _, _, cx| {
-                this.survey.update(cx, |s, cx| s.go_on(cx));
-            }));
+            let text = format!("Stopped. Read {far}, so roles can be missing here. {text}");
+            let on = button("reach-go-on", "Go on").on_click(ui::on_click(&again));
             all.push(
-                strip("reach-stopped", Tone::Warning, text)
+                strip("reach-stopped", Tone::Warning, text.trim().to_string())
                     .button(on)
                     .into_any_element(),
             );

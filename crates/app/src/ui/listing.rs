@@ -158,17 +158,26 @@ impl Row {
 pub struct Head {
     pub name: &'static str,
     pub number: bool,
-    /// What the list is about: it gives less room to the others than they give.
-    pub main: bool,
+    /// How much of a tight list it keeps, beside the others. What the list is about keeps more.
+    pub share: f32,
 }
 
 pub fn heads(names: &[&'static str]) -> Vec<Head> {
     let head = |name: &&'static str| Head {
         name,
         number: false,
-        main: false,
+        share: 1.,
     };
     names.iter().map(head).collect()
+}
+
+/// The heads of a list that is about its first column.
+pub fn heads_led(names: &[&'static str]) -> Vec<Head> {
+    let mut all = heads(names);
+    if let Some(first) = all.first_mut() {
+        first.share = MAIN;
+    }
+    all
 }
 
 pub enum ListingEvent {
@@ -210,6 +219,10 @@ struct Things {
     /// The column under the last right click.
     pointed: Option<usize>,
     out: Out,
+    /// Where most lines say nothing: such a column gives way first.
+    bare: Vec<bool>,
+    /// Following a row shows more about it beside the list.
+    details: bool,
 }
 
 fn compare(a: &Order, b: &Order, descending: bool) -> Ordering {
@@ -228,22 +241,29 @@ fn compare(a: &Order, b: &Order, descending: bool) -> Ordering {
 /// A column that gives room to the others keeps at least this much.
 const LEAST: f32 = 10.;
 
+/// The same beside a main column, which needs the room more.
+const LEAST_BESIDE: f32 = 8.;
+
 /// The main column keeps so much more than the others.
-const MAIN: f32 = 1.6;
+const MAIN: f32 = 2.2;
 
 /// The widest that a column gets by itself.
 const MOST: f32 = 30.;
 
 /// A single column fills the list. Otherwise takes room from the widest columns until all of them
 /// are in sight. Below their least width the table scrolls sideways instead.
-fn squeeze(widths: &[f32], main: Option<usize>, room: f32) -> Vec<f32> {
+fn squeeze(widths: &[f32], shares: &[f32], room: f32) -> Vec<f32> {
     // One alone has nobody to share with, and a line beside it would divide nothing.
     if let [one] = widths {
         return vec![room.max(LEAST.min(*one))];
     }
-    let share = move |i: usize| if main == Some(i) { MAIN } else { 1. };
-    let narrower = |most: f32| widths.iter().enumerate().map(move |(i, w)| w.min(most * share(i)));
-    let (mut low, mut high) = (LEAST, widths.iter().copied().fold(LEAST, f32::max));
+    let narrower = |most: f32| widths.iter().zip(shares).map(move |(w, share)| w.min(most * share));
+    let least = if shares.iter().any(|s| *s > 1.) {
+        LEAST_BESIDE
+    } else {
+        LEAST
+    };
+    let (mut low, mut high) = (least, widths.iter().copied().fold(LEAST, f32::max));
     if widths.iter().sum::<f32>() <= room {
         return widths.to_vec();
     }
@@ -258,6 +278,14 @@ fn squeeze(widths: &[f32], main: Option<usize>, room: f32) -> Vec<f32> {
 }
 
 impl Things {
+    /// What following a row does, in words.
+    fn follow(&self, text: &str, details: String) -> String {
+        match self.details {
+            true => details,
+            false => format!("Open {text}"),
+        }
+    }
+
     fn arrange(&mut self) {
         let place: HashMap<&String, usize> = self.came.iter().enumerate().map(|(i, id)| (id, i)).collect();
         self.rows.sort_by(|a, b| {
@@ -295,10 +323,19 @@ impl Things {
                     let text = if i.code { code(&i.text) } else { plain(&i.text) };
                     text + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
                 });
-                let most = if self.heads[c].main { MOST * MAIN } else { MOST };
+                let most = MOST * self.heads[c].share;
                 widest.fold(least, f32::max).clamp(4., most)
             })
             .collect();
+        let bare = |c: usize| {
+            let said = self.rows.iter().filter(|r| !r.items[c].text.is_empty()).count();
+            said * 5 < self.rows.len()
+        };
+        // Only a main column asks for it.
+        self.bare = match self.heads.iter().any(|h| h.share > 1.) {
+            true => (0..self.heads.len()).map(bare).collect(),
+            false => vec![],
+        };
         self.share();
     }
 
@@ -312,8 +349,13 @@ impl Things {
     }
 
     fn share(&mut self) {
-        let main = self.heads.iter().position(|h| h.main);
-        self.shown = squeeze(&self.fitting, main, self.room);
+        let shares: Vec<f32> = self.heads.iter().map(|h| h.share).collect();
+        let mut widths = self.fitting.clone();
+        if !self.bare.is_empty() && widths.iter().sum::<f32>() > self.room {
+            let bare = widths.iter_mut().zip(&self.bare).filter(|(_, bare)| **bare);
+            bare.for_each(|(width, _)| *width = width.min(LEAST_BESIDE));
+        }
+        self.shown = squeeze(&widths, &shares, self.room);
     }
 
     /// What a cell says when it is pointed at: what is exact, and its text when that is cut.
@@ -451,7 +493,7 @@ impl TableDelegate for Things {
                         .id(ui::id(format!("open-{}-{id}-{col}", self.name)))
                         .test_support()
                         .role(Role::Link)
-                        .aria_label(format!("Open {}", i.text))
+                        .aria_label(self.follow(&i.text, format!("Show details of {}", i.text)))
                         .min_w_0()
                         .truncate()
                         .cursor_pointer()
@@ -507,7 +549,7 @@ impl TableDelegate for Things {
         let menu = menu.when_some(follow, |menu, i| {
             let (out, row) = (out.clone(), line.id.clone());
             menu.item(
-                PopupMenuItem::new(format!("Open {}", i.text))
+                PopupMenuItem::new(self.follow(&i.text, "Show details".into()))
                     .icon(IconName::ArrowRight)
                     .on_click(move |_, _, cx| out(ListingEvent::Open { row: row.clone() }, cx)),
             )
@@ -590,6 +632,8 @@ impl Listing {
             rem: window.rem_size(),
             pointed: None,
             out,
+            bare: vec![],
+            details: false,
         };
         let table = cx.new(|cx| {
             TableState::new(things, window, cx)
@@ -632,6 +676,12 @@ impl Listing {
     }
 
     /// Other columns, for example because nothing has a default value.
+    /// Following a row shows more about it beside the list, instead of leaving the list.
+    pub fn with_details(self, cx: &mut Context<Self>) -> Self {
+        self.table.update(cx, |t, _| t.delegate_mut().details = true);
+        self
+    }
+
     pub fn set_heads(&mut self, heads: Vec<Head>, cx: &mut Context<Self>) {
         self.table.update(cx, |t, _| {
             let d = t.delegate_mut();
@@ -822,20 +872,20 @@ mod tests {
 
     #[test]
     fn the_widest_columns_give_room_to_the_others() {
-        assert_eq!(squeeze(&[30., 14., 26.], None, 80.), [30., 14., 26.]);
-        assert_eq!(squeeze(&[12.], None, 80.), [80.], "one alone fills the list");
-        let tight = squeeze(&[30., 14., 26.], None, 60.);
+        assert_eq!(squeeze(&[30., 14., 26.], &[1.; 3], 80.), [30., 14., 26.]);
+        assert_eq!(squeeze(&[12.], &[1.], 80.), [80.], "one alone fills the list");
+        let tight = squeeze(&[30., 14., 26.], &[1.; 3], 60.);
         assert_eq!(tight[1], 14.);
         assert!(
             tight.iter().sum::<f32>() <= 60. && (tight[0] - 23.).abs() < 0.1,
             "{tight:?}"
         );
         // Not so narrow that nothing can be read.
-        assert_eq!(squeeze(&[30., 6., 26.], None, 12.), [10., 6., 10.]);
+        assert_eq!(squeeze(&[30., 6., 26.], &[1.; 3], 12.), [10., 6., 10.]);
         // The main one keeps more.
-        let tight = squeeze(&[30., 30., 30.], Some(1), 54.);
+        let tight = squeeze(&[30., 30., 30.], &[1., 2.2, 1.], 42.);
         assert!(
-            (tight[0] - 15.).abs() < 0.1 && (tight[1] - 24.).abs() < 0.1,
+            (tight[0] - 10.).abs() < 0.1 && (tight[1] - 22.).abs() < 0.1,
             "{tight:?}"
         );
     }
@@ -863,6 +913,8 @@ mod tests {
             rem: px(16.),
             pointed: None,
             out: Rc::new(|_, _| {}),
+            bare: vec![],
+            details: false,
         }
     }
 

@@ -89,7 +89,7 @@ impl Desk {
         cx: &mut Context<P>,
     ) -> (Self, Vec<Subscription>) {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(find));
-        let listing = cx.new(|cx| Listing::new(name, heads, window, cx));
+        let listing = cx.new(|cx| Listing::new(name, heads, window, cx).with_details(cx));
         let panel = cx.new(|cx| Panel::new(project.into(), catalog.clone(), cx));
         let kept = project.to_string();
         let split =
