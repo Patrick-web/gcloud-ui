@@ -1,13 +1,14 @@
 //! The roles of one account on every project that can be opened.
 
 use super::catalog::Catalog;
-use super::export::{self, Sheet};
 use super::found::{self, HEADS, Spot};
-use super::frame::{Desk, Go, Page, frame, keep_to_list, missing_from, no_match, strip, tally};
+use super::frame::{Desk, Go, Page, frame, new_desk};
 use super::one::Parts;
 use super::survey::Survey;
 use crate::state::AppState;
 use crate::ui::controls::{Tone, search_field};
+use crate::ui::desk::{self, Page as _, keep_to_list, missing_from, no_match, strip, tally};
+use crate::ui::export::{self, Sheet};
 use crate::ui::listing::heads_led;
 use crate::ui::tokens::width;
 use crate::ui::toolbar::Toolbar;
@@ -50,7 +51,7 @@ impl Reach {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (desk, mut subscriptions) = Desk::new(
+        let (desk, mut subscriptions) = new_desk(
             (project, &catalog),
             FIND,
             "Roles of the account",
@@ -226,17 +227,16 @@ impl Reach {
     }
 }
 
-impl Page for Reach {
+impl desk::Page for Reach {
+    type Side = super::panel::Panel;
+    const KEYS: &'static str = super::frame::KEYS;
+
     fn desk(&self) -> &Desk {
         &self.desk
     }
 
     fn desk_mut(&mut self) -> &mut Desk {
         &mut self.desk
-    }
-
-    fn go(&self) -> &Go {
-        &self.go
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -288,19 +288,6 @@ impl Page for Reach {
         self.at(row).is_some() && !self.desk.listing.read(cx).ids(cx).any(|id| id == row)
     }
 
-    fn role_of(&self, row: &str, _: &App) -> Option<String> {
-        match self.at(row)? {
-            Spot::Role(found) => Some(found.grant.role.clone()),
-            _ => None,
-        }
-    }
-
-    fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(spot) = self.at(row) {
-            ui::copy(found::copied(spot, act), cx);
-        }
-    }
-
     fn sheet(&self, cx: &App) -> Sheet {
         let (survey, eye) = (self.survey.read(cx), self.catalog.read(cx).eye());
         let ids = self.desk.listing.read(cx).ids(cx);
@@ -324,10 +311,6 @@ impl Page for Reach {
         }
     }
 
-    fn copy_selected(&self, cx: &mut Context<Self>) {
-        ui::copy(self.who.address().to_string(), cx);
-    }
-
     fn left_out(&self) -> (&'static str, &'static str) {
         ("reach-left-out", LEFT_OUT)
     }
@@ -342,6 +325,33 @@ impl Page for Reach {
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         self.survey.update(cx, |s, cx| s.cancel(cx))
+    }
+
+    fn choose(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        super::frame::choose(self, row, act, window, cx)
+    }
+}
+
+impl Page for Reach {
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn role_of(&self, row: &str, _: &App) -> Option<String> {
+        match self.at(row)? {
+            Spot::Role(found) => Some(found.grant.role.clone()),
+            _ => None,
+        }
+    }
+
+    fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(spot) = self.at(row) {
+            ui::copy(found::copied(spot, act), cx);
+        }
+    }
+
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        ui::copy(self.who.address().to_string(), cx);
     }
 }
 

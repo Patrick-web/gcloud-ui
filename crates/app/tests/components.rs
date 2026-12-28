@@ -510,6 +510,62 @@ fn small_pictures_stand_three_in_a_row_and_the_others_are_counted(cx: &mut TestA
     assert!(list.starts_with("harbour-at-dawn.mp4 3.5 MB") && list.ends_with("and 16 more"));
 }
 
+#[gpui_kit::test]
+fn one_gap_keeps_its_own_button_and_several_stand_in_one_bar(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let one = ui.find("gap-roles").unwrap();
+    assert_eq!(one.role(), Some(Role::Status));
+    assert_eq!(one.label(), Some("The roles could not be read."));
+    assert!(ui.find("gap-all").is_some() && ui.find("gap-keys").is_none());
+    ui.click("gap-roles-again");
+    assert_eq!(said(&mut ui), "Read the roles again");
+    // Two gaps say both sentences once, with one button that reads everything.
+    let all = ui.find("gap-all").unwrap();
+    let words = "The keys are from 14:05. The members of 2 groups could not be read.";
+    assert_eq!((all.role(), all.label()), (Some(Role::Status), Some(words)));
+    assert!(ui.find("gap-keys-again").is_none() && ui.find("gap-groups-again").is_none());
+    ui.click("gap-all-again");
+    assert_eq!(said(&mut ui), "Read everything again");
+    // A bar that only tells has no button.
+    let strip = ui.find("strip-filter").unwrap();
+    assert_eq!(strip.label(), Some("Only what changed since Monday."));
+}
+
+#[gpui_kit::test]
+fn the_line_below_a_list_says_what_it_lacks_and_how_old_it_is(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let lacks = ui.find("below-lacks").unwrap();
+    assert_eq!(lacks.role(), Some(Role::Note));
+    assert_eq!(
+        lacks.label(),
+        Some("Access that comes from a folder above is not in this list.")
+    );
+    let age = ui.find("read-at").unwrap();
+    assert_eq!(
+        (age.role(), age.label()),
+        (Some(Role::Status), Some("Read 3 minutes ago"))
+    );
+    assert_eq!(
+        ui.find("open-hint").unwrap().label(),
+        Some("Enter or a double click shows the details")
+    );
+    // In one line: the age stands right of the words and never below them.
+    let (lacks, age) = (place(&mut ui, "below-lacks"), place(&mut ui, "read-at"));
+    assert!(
+        age.left() >= lacks.right() && age.top() == lacks.top(),
+        "{lacks:?} {age:?}"
+    );
+    let count = ui.find("tally-lines").unwrap();
+    assert_eq!(
+        (count.role(), count.label()),
+        (Some(Role::Status), Some("At least 5,000 lines"))
+    );
+    assert_eq!(
+        ui.find("tally-none").unwrap().label(),
+        Some("No match in what was read")
+    );
+}
+
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
 #[test]
 fn every_shared_piece_is_on_the_screen() {
@@ -529,6 +585,18 @@ fn every_shared_piece_is_on_the_screen() {
         "table",         // what `Listing` is drawn with
         "dimmed",        // makes something else paler
         "layer",         // what Cmd+K and Cmd+O open, which need a whole list
+        "Desk",          // the search, the list and the panel of a page: `frame` draws them
+        "Width",         // what `Desk` remembers
+        "frame",         // the whole page of a tool, with its keys: its parts are here
+        "search",        // no drawing: writes into the search of a page
+        "open_selected", // no drawing: a key of a page
+        "step",          // no drawing: a key of a page
+        "close",         // no drawing: a key of a page
+        "keep_to_list",  // no drawing: closes the panel
+        "Sheet",         // no drawing: what is written into a file
+        "lacks",         // no drawing: the words in a file that is not complete
+        "save",          // what the Export button does: it writes into Downloads
+        "button",        // the Export button, which needs something to export
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
@@ -553,6 +621,8 @@ fn every_shared_piece_is_on_the_screen() {
         "toolbar",
         "listing",
         "search_list",
+        "desk",
+        "export",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {
             let after = |start: &str| line.strip_prefix(start);

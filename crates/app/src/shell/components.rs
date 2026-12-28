@@ -3,9 +3,11 @@
 //! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
 //! that test fails when a public piece of `ui/` is missing here.
 
+use crate::clock;
 use crate::ui::controls::{
     Filter, Tick, Tone, badge, filters, icon_button, line_icon, production, search_field, segments, tight_views, views,
 };
+use crate::ui::desk;
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog;
 use crate::ui::fact_list::{FactLine, FactList, Followed};
@@ -606,6 +608,74 @@ impl Components {
             )
     }
 
+    fn around(&self, cx: &mut Context<Self>) -> Section {
+        let says = |what: &'static str| handler(cx, move |this: &mut Self, _, cx| this.say(what, cx));
+        let (roles, all, log) = (
+            says("Read the roles again"),
+            says("Read everything again"),
+            says("Read the log again"),
+        );
+        let signed_out = CloudError::new(ErrorKind::SignedOut, "no credentials");
+        let one = [(
+            "gap-roles",
+            Some("The roles could not be read.".to_string()),
+            "gap-roles-again",
+            &roles,
+        )];
+        let two = [
+            (
+                "gap-keys",
+                Some("The keys are from 14:05.".to_string()),
+                "gap-keys-again",
+                &all,
+            ),
+            ("gap-whole", None, "gap-whole-again", &all),
+            (
+                "gap-groups",
+                Some("The members of 2 groups could not be read.".to_string()),
+                "gap-groups-again",
+                &all,
+            ),
+        ];
+        let read = clock::now() - Duration::minutes(3);
+        let lacks = (
+            "below-lacks",
+            "Access that comes from a folder above is not in this list.",
+        );
+        Section::new("Around a list")
+            .about("What a list says about itself: what is missing or old in one bar, how much it has, and below it what it never has and when it was read.")
+            .child(
+                specimen("one_bar", cx)
+                    .children(desk::one_bar(one, ("gap-all-of-one", "gap-all-of-one-again", &all), None))
+                    .children(desk::one_bar(two, ("gap-all", "gap-all-again", &all), None)),
+            )
+            .child(specimen("missing_from, helps", cx).child(desk::missing_from(
+                "gap-log",
+                "The log could not be read: nobody is signed in.",
+                ("gap-log-again", "Read the log again", &log),
+                desk::helps("gap-log-help", [Some(&signed_out)], &log),
+            )))
+            .child(specimen("missing", cx).child(desk::missing(
+                "gap-sizes",
+                "The sizes could not be read.",
+                ("gap-sizes-again", &all),
+                None,
+            )))
+            .child(specimen("strip", cx).child(desk::strip(
+                "strip-filter",
+                Tone::Quiet,
+                "Only what changed since Monday.",
+            )))
+            .child(
+                specimen("tally, no_match", cx).child(
+                    line()
+                        .child(desk::tally("tally-lines", "At least 5,000 lines".into(), cx))
+                        .child(desk::tally("tally-none", desk::no_match("No lines", true).into(), cx)),
+                ),
+            )
+            .child(specimen("below", cx).child(desk::below(lacks, read, Some(desk::OPENS), cx)))
+    }
+
     fn tables(&self, cx: &App) -> Section {
         Section::new("Tables")
             .about("Every column sorts and can be made wider. The names lead somewhere, and the arrow keys go through the lines.")
@@ -940,6 +1010,7 @@ impl Render for Components {
                 .child(self.details(cx))
                 .child(self.toolbars(cx))
                 .child(self.notes(cx))
+                .child(self.around(cx))
                 .child(self.tables(cx))
                 .child(self.split(window, cx))
                 .child(self.settings(cx))

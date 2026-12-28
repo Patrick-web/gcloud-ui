@@ -2,6 +2,18 @@
 
 **Now:** the IAM tool, on the branch `supabase-style`, because of a security incident. The plan is `docs/tools/iam-plan.md` (parts 1 to 7), the design is `docs/tools/iam.md`. Before it, the interface was rebuilt in the Supabase style; its notes stand below.
 
+**Logging, where it goes on (28 December, committed on the user's word; features first, one review at the end, decision 162):**
+
+- Step 2 of 9 is being built (search as chips, severity buttons, source menu, saved searches). Written and passing: the severity buttons and the source menu (22 tests in `crates/app/tests/logging.rs`; `Floor`, `Source`, `keep_source` in `logging/state.rs`; `floor`, `with_floor`, `keep` in `core/src/logging/query.rs`). 41 faults in `scripts/mutants/logging.toml`: the 6 of the severity buttons and the one of `keep` are caught; **the 4 of the source menu must be run again** (`python3 scripts/mutate.py scripts/mutants/logging.toml the_source`; the run of 28 December was not valid, the copy held an old file). Not done for both: clippy after the last edits, photos, `behaviours.py pass` for L013, L014, L015 (and L001).
+- Written, with unit tests, not yet on screen: the rules for chips (`chips`, `without`, `whole`, `shown` in `logging/state.rs`). The plan for the screen: the toolkit's text field shows parts of its text as tokens itself (`InputContent::with_token`, `InputState::set_tokens`, `Input::token`, `Input::on_token_click`, in `gpui-base-1.1.0/src/input/base/inline_tokens.rs`), so the field keeps the whole search as one text; `auto_grow` gives several lines, and `shift-enter` is bound by the field itself.
+- Another session works on faster builds and waits for this commit before it changes `Cargo.toml`, `scripts/test.sh` and `crates/app/tests`.
+
+- Done, steps 1, 2 and 4 of `docs/tools/logging-plan.md` section 2: the times are in section 6 of the plan; the shared page is `crates/app/src/ui/desk.rs` and `ui/export.rs`, and IAM uses it with its tests unchanged; the query reader is `crates/core/src/logging/query.rs` with Google's 317 samples as tests; the reading (what is asked, what stays, every sentence) is `core/src/logging/read.rs`; the client is `gcp/src/logging.rs`; the stand-in is `fakecloud/src/logging.rs`.
+- Done: the first page, `crates/app/src/tools/logging/` (`mod`, `actions`, `state`, `panel`, `page`). 20 tests in `crates/app/tests/logging.rs`, 12 of them the failure tests of plan section 3. 30 faults in `scripts/mutants/logging.toml`, all caught. Lint clean. All app tests pass (three speed tests only on a calm machine). Photos: `scripts/drive/logging.txt`, 7 screens, all looked at.
+- Proof recorded for L003, L005, L023 to L027, L029, L033, L068. The other 65 are open: `python3 scripts/behaviours.py open logging`.
+- Seen in the photos and still open: (a) in the panel "Error" has the triangle of the shared fact list, in the list the circle with a cross; (b) after a search that can't be read the foot says "At least 36 lines" for a list that was read to its end; (c) a message of several lines does not show the number of further lines in the row (L031); (d) Stop is offered at once, not after 2 seconds (L063); (e) no photo yet of a refusal from the start (L066), of a line that left the list (L048) and of the slow states.
+- **Next action:** an early review of the first page by a fresh agent (`docs/reviews/README.md`, the brief, `docs/tools/logging.md`, the photos in `docs/screens/logging`). Then (a) to (e), then the next group of `docs/tools/logging-plan.md`. `zsh scripts/check.sh` is green on format, lint, tests and release build (28 Dec). Still to do: run the whole `scripts/mutants/iam.toml` (all 174 still find their line, none was run after the move to the shared page), and fix `scripts/drive/components.txt`: the photo `components/12-more` shows the States section and not the new shared pieces, so those were not looked at on the Components screen.
+
 **IAM, part by part:**
 
 1. Done: the design, 86 behaviours (all open), the invented company with its break-in in `fakecloud`, and the two open facts about Google's API. A clickable prototype of both layouts stands on Bridge (item `iam-tool-of-gcloud-ui`); layout A is being built unless the user picks B.
@@ -55,6 +67,7 @@
 
 | Tool | Step |
 |---|---|
+| logging | the first page is built (search, time, list, foot, panel, export, every failure); 10 of 75 behaviours have proof; no review yet |
 | iam | parts 1 to 6 of 7 done, every behaviour has proof; round 5 did not pass (States 3), its five findings are fixed with tests, no independent review saw the fixes |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
@@ -212,6 +225,18 @@
 148. Logging: the study left 13 test queries in the "Recent" list of the user's Google project (they go after 28 days) and overwrote the clipboard. Nothing was saved or downloaded.
 149. Logging: the user chose layout C, "Lines first" (28 Dec 2026). The design is `docs/tools/logging.md`, with 75 behaviours in `docs/tools.json`.
 150. Logging, confirmed by the user on 28 Dec 2026 (together with the bare word that finds text anywhere in a line): "Errors" means errors and worse everywhere; Enter runs the search also in query text; rows are 32 high with "Closer lines" at 26.
+151. Logging: `CLOUDSDK_CONFIG` was empty in the session of 28 Dec, so no gcloud command was run at all; tests and photos use `scripts/fake-gcloud`.
+152. Logging: the query reader in `core` needs the crate `regex` (for `=~`). It differs from the prototype only where Google's samples showed the prototype wrong.
+153. Logging: export and the actions of a list (find, export, show panel, row above and below) moved out of IAM into `ui/export.rs` and `ui/actions.rs`. The timeline of IAM was not lifted: Logging reads differently (pages on request).
+154. Logging: the stand-in has one log handler that understands Google's query language; `fakecloud/src/iam/filter.rs` is gone and IAM's changes use the same handler. It honours `orderBy`, and has a new fault "not yet" (an empty page with a token).
+155. Logging: "Logs" is in the rail (Cmd+4) before the tool is finished, so that it can be driven and photographed.
+156. Logging: on the first page the search field is the only filter. Enter runs the search, so the Down key moves from the field into the list, and Enter or a double click on a line opens it. Esc stops a reading.
+157. Logging: the page has its own foot ("At least 1,000 lines · read back to 13:52", "Read older lines") and no "Read … ago" line.
+158. Logging: a new search first shows the lines read before that match, also lines that an earlier, narrower search had hidden.
+159. Logging: with a login that ran out before anything was read, the window shows its sign-in screen in the place of the page (as for every tool).
+160. Logging: the icons are from the app's set: a page for the tool, a terminal for Debug, a barred circle for Critical and worse.
+161. Logging: the Message column is as wide as its longest message (the shared list does that), not the rest of the window.
+162. Logging: the user chose on 28 December to build all features first and review once at the end, to save tokens. The early review of `docs/tools/logging-plan.md` step 6 is dropped; a started one was stopped and left no report.
 
 ## Open problems
 

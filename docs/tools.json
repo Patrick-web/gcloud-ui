@@ -4140,8 +4140,11 @@
     {
      "id": "L003",
      "text": "Every sample query from Google's documents that works at Google is read without an error",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_samples_of_google_are_read_run_and_written_back",
+      "test:the_four_samples_that_are_no_queries_say_where_and_why"
+     ]
     },
     {
      "id": "L004",
@@ -4152,8 +4155,10 @@
     {
      "id": "L005",
      "text": "The comparisons =, !=, <, <=, >, >=, :, =~ and !~ work on text, numbers, times and severities as in Google's language",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:fields_are_compared_as_google_does"
+     ]
     },
     {
      "id": "L006",
@@ -4260,32 +4265,52 @@
     {
      "id": "L023",
      "text": "Lines are read newest first in pages, and the foot says how many were read and how far back",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_newest_lines_come_first_and_older_ones_when_asked",
+      "test:the_newest_lines_come_first_in_pages_of_a_thousand",
+      "screen:docs/screens/logging/lines-light-1440.png",
+      "screen:docs/screens/logging/lines-dark-1000.png"
+     ]
     },
     {
      "id": "L024",
      "text": "A count says \"at least\" until the last page was read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_count_says_at_least_until_every_line_was_read",
+      "test:a_list_that_was_read_to_its_end_is_exported_whole",
+      "screen:docs/screens/logging/lines-light-1440.png",
+      "screen:docs/screens/logging/search-dark-1000.png"
+     ]
     },
     {
      "id": "L025",
      "text": "Read older lines continues from where the reading stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_newest_lines_come_first_and_older_ones_when_asked",
+      "screen:docs/screens/logging/older-light-1000.png"
+     ]
     },
     {
      "id": "L026",
      "text": "An empty page from Google that has a token for more is not taken as the end",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:no_lines_is_not_said_while_google_is_still_searching",
+      "test:an_empty_answer_with_more_to_come_is_not_the_end"
+     ]
     },
     {
      "id": "L027",
      "text": "\"No lines\" is only said after the last page, names the time and the filters, and offers a longer time and removing the filters",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:no_lines_is_said_with_the_time_and_the_filters_and_offers_a_longer_time",
+      "screen:docs/screens/logging/no-lines-dark-1440.png",
+      "screen:docs/screens/logging/no-lines-light-1000.png"
+     ]
     },
     {
      "id": "L028",
@@ -4296,8 +4321,13 @@
     {
      "id": "L029",
      "text": "A row shows severity as icon, word and colour, the time, the source and the first line of the message",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_row_has_the_severity_as_icon_word_and_colour_and_the_time_to_the_millisecond",
+      "test:a_line_shows_its_first_line_and_counts_the_rest",
+      "screen:docs/screens/logging/lines-light-1440.png",
+      "screen:docs/screens/logging/search-dark-1000.png"
+     ]
     },
     {
      "id": "L030",
@@ -4320,8 +4350,11 @@
     {
      "id": "L033",
      "text": "An entry without a message shows its most telling fields: for a request method, status, path and time taken; for an audit entry who did what",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_line_without_a_message_shows_its_most_telling_fields",
+      "screen:docs/screens/logging/lines-light-1440.png"
+     ]
     },
     {
      "id": "L034",
@@ -4530,8 +4563,12 @@
     {
      "id": "L068",
      "text": "A search during a failure shows the lines read before that match and says there may be more; without a match it says \"No match in what was read\"",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_what_was_read_stays_and_the_permission_is_named",
+      "test:when_google_has_a_problem_what_was_read_stays",
+      "screen:docs/screens/logging/refused-light-1440.png"
+     ]
     },
     {
      "id": "L069",

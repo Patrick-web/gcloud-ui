@@ -1,12 +1,10 @@
 //! Who has access, service accounts with their keys, roles, last use, and the log of changes.
 
-mod filter;
 pub(crate) mod seed;
 
-use crate::http::{Call, decode, error, forbidden, not_found, ok, page};
+use crate::http::{Call, decode, forbidden, not_found, ok, page};
 use axum::http::Method;
 use axum::response::Response;
-use filter::Filter;
 use serde_json::{Value, json};
 
 pub use seed::{COMPANY, DEV, FOLDER, INTRUDER, LEAKED_KEY, MANY, ORGANIZATION, UNREADABLE_FOLDER};
@@ -163,39 +161,4 @@ pub(crate) fn handle(call: &Call) -> Response {
 pub(crate) fn last_use(call: &Call) -> Response {
     let keys = call.parts.iter().any(|p| p == "serviceAccountKeyLastAuthentication");
     page(call, "activities", seed::last_use(call.project(), keys), 100)
-}
-
-/// The log of changes. It understands only the filters it knows, and refuses the others.
-pub(crate) fn log(call: &Call) -> Response {
-    let body = call.json();
-    let names: Vec<_> = body["resourceNames"].as_array().into_iter().flatten().collect();
-    if names.is_empty() {
-        return error(400, "INVALID_ARGUMENT", "resource_names must not be empty");
-    }
-    let filter = match Filter::read(body["filter"].as_str().unwrap_or_default()) {
-        Ok(filter) => filter,
-        Err(e) => return error(400, "INVALID_ARGUMENT", &format!("Unparseable filter: {e}")),
-    };
-    let from = filter.from().unwrap_or_default();
-    let mut entries: Vec<Value> = names.iter().filter_map(|n| n.as_str()).flat_map(seed::log).collect();
-    entries.retain(|e| filter.wants(e));
-    entries.sort_by(|a, b| b["timestamp"].as_str().cmp(&a["timestamp"].as_str()));
-    let size = body["pageSize"].as_u64().unwrap_or(50).clamp(1, 1000) as usize;
-    let token = body["pageToken"].as_str().unwrap_or_default();
-    // A long search first answers with nothing and "go on", as Google does.
-    if token.is_empty() && !from.is_empty() && from < seed::ago(20.).as_str() {
-        return ok(json!({"nextPageToken": "entry-0"}));
-    }
-    let start: usize = token.trim_start_matches("entry-").parse().unwrap_or(0);
-    let total = entries.len();
-    let chunk: Vec<_> = entries.into_iter().skip(start).take(size).collect();
-    let next = start + chunk.len();
-    let mut answer = json!({});
-    if !chunk.is_empty() {
-        answer["entries"] = json!(chunk);
-    }
-    if next < total {
-        answer["nextPageToken"] = json!(format!("entry-{next}"));
-    }
-    ok(answer)
 }

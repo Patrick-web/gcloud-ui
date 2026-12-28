@@ -1,8 +1,8 @@
 //! What is on screen as a file for a spreadsheet, for every page. A file that lacks something says so
 //! in its name, in its last line and on screen.
 
-use super::actions::Export;
 use crate::load::{self, Load};
+use crate::ui::actions::Export;
 use crate::ui::controls::Tone;
 use crate::ui::{disk, notice};
 use cloud_core::{CloudError, Remote};
@@ -27,6 +27,9 @@ pub struct Sheet {
 }
 
 pub trait Exports: Sized + 'static {
+    /// The name that the keys of the tool are bound to.
+    const KEYS: &'static str;
+
     fn saving(&self) -> &Load<()>;
     fn saving_mut(&mut self) -> &mut Load<()>;
     /// There is something to write.
@@ -51,7 +54,7 @@ pub fn button<V: Exports>(view: &V, cx: &Context<V>) -> Button {
         .icon(IconName::Download)
         .label("Export")
         .disabled(!can(view, cx))
-        .tooltip_with_action(LABEL, &Export, Some("Iam"))
+        .tooltip_with_action(LABEL, &Export, Some(V::KEYS))
         .on_click(cx.listener(|view, _, window, cx| save(view, window, cx)))
 }
 
@@ -71,7 +74,7 @@ fn file_name(name: &str, whole: bool) -> String {
 }
 
 /// What every message of an export is about, so the next one takes its place.
-const EXPORTED: &str = "the newest export of a list of IAM";
+const EXPORTED: &str = "the newest export of a list";
 
 pub fn save<V: Exports>(view: &mut V, window: &mut Window, cx: &mut Context<V>) {
     if !can(view, cx) {

@@ -29,3 +29,5 @@ scroll id:components 0 -700
 !photo components/10-more
 scroll id:components 0 -700
 !photo components/11-more
+scroll id:components 0 -700
+!photo components/12-more

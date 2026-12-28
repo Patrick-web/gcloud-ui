@@ -64,4 +64,26 @@ A fresh agent that has not seen the work reviews the first page as in `docs/revi
 
 ## 6. Measured times
 
-Nothing measured yet.
+Measured on 28 December 2026, on this Mac, build for development, with a load of 3 at the start and 10 at the end. Each number is one run.
+
+| What | Time |
+|---|---|
+| Nothing changed, build the tests again | 0.3 s |
+| One file of the app changed: compile the app's library | 10.7 s |
+| Then link the app itself | 1.1 s |
+| Then build and link all 8 test programs | 6.7 s |
+| Only a test file changed: compile and link it | 1.1 s |
+| A file of `core` changed: build all test programs of the app | 6.9 s (less than the app's library alone took before, so one of the two is off; not looked into) |
+| The tests of `core`, built and run | 5.4 s |
+| Lint after a change to the app | 3.3 s |
+| Run the 180 tests of IAM | 55.5 s |
+| Run all tests of the app, side by side (`scripts/test.sh`) | 86.2 s |
+| One fault, first time (copy, build, one test) | 63.3 s |
+| One fault, again | 36.8 s |
+
+What follows from it:
+
+1. Building and linking are not the wait: about 18 s from a change to tests that can run. The wait is running the tests: 55 s for one tool, 86 s for all.
+2. So during the work, run the tests by name (a few seconds), the tool's own file before photos, and everything once for a group.
+3. A fault costs about 37 s, of which about 18 s is the build. All faults in one build would save that half, but needs every fault rewritten as a switch. Chosen instead: several copies at once for the run at the end of the tool, when the disk has room (30 GB were free). Tests of speed run alone.
+4. A package for each tool would save little: the app's library compiles in 11 s.

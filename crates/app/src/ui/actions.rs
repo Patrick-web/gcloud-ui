@@ -3,7 +3,12 @@
 use super::tokens::height;
 use gpui_kit::{Action, App, KeyBinding, Pixels, ScrollHandle, Window, actions, point};
 
-actions!(lists, [CursorUp, CursorDown, OpenCursor, CopyCell, Stop, Find,]);
+actions!(
+    lists,
+    [
+        CursorUp, CursorDown, OpenCursor, CopyCell, Stop, Find, Export, ShowPanel, RowAbove, RowBelow
+    ]
+);
 
 /// Scrolls something that is only read, by the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Action)]

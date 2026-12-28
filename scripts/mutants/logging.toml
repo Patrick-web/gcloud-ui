@@ -1,0 +1,267 @@
+# Breaks of the Logs tool. The first part is the reader of Google's query language in core.
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''.is_some_and(|n| !n.is_whitespace() && !n.is_ascii_digit())'''
+replace = '''.is_some_and(|n| !n.is_whitespace())'''
+tests = ['what_is_written_back_reads_the_same']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''(Some(op), Some(value)) if after.starts_with(char::is_whitespace) && value.starts_with('"') => {'''
+replace = '''(Some(op), Some(value)) if false && value.starts_with('"') => {'''
+tests = ['the_samples_of_google_are_read_run_and_written_back', 'fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''            while text[j..].starts_with('"') && text[..j].ends_with('.') {'''
+replace = '''            while false && text[..j].ends_with('.') {'''
+tests = ['fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''        while self.is(Kind::Or) {
+            self.after("OR")?;'''
+replace = '''        while self.is(Kind::And) {
+            self.after("OR")?;'''
+tests = ['a_bare_word_finds_text_anywhere_in_any_case']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''            true => mistake("Too many brackets inside each other.", at),'''
+replace = '''            true if false => mistake("Too many brackets inside each other.", at),
+            true => Ok(()),'''
+tests = ['a_mistake_is_named_with_its_place']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''                && !inner.starts_with(|c: char| c.is_ascii_digit() || c == '-');'''
+replace = ''';'''
+tests = ['what_is_written_back_reads_the_same']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''    let inner = value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");'''
+replace = '''    let inner = value.replace('"', "\\\"");'''
+tests = ['what_is_written_back_reads_the_same']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''        Tree::Not(part) => leaf(part),'''
+replace = '''        Tree::Not(_) => false,'''
+tests = ['simple_queries_become_chips_and_others_stay_text']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''            Goals::One(_) if self.op.denies() => values.iter().all(|v| self.field(v, want)),'''
+replace = '''            Goals::One(_) if self.op.denies() => values.iter().any(|v| self.field(v, want)),'''
+tests = ['fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''        if let (Sort::Severity, Some(is), Some(wanted)) = (self.sort, severity(&text), goal.severity) {'''
+replace = '''        if let (Sort::Time, Some(is), Some(wanted)) = (self.sort, severity(&text), goal.severity) {'''
+tests = ['fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''    let at = full.or_else(|| Some(day()?.midnight().assume_utc()))?;'''
+replace = '''    let at = full?;'''
+tests = ['fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''    let cut = |n: u128| n.checked_shr(base.1 - bits).unwrap_or(0);'''
+replace = '''    let cut = |n: u128| n.checked_shr(base.1).unwrap_or(0);'''
+tests = ['fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''                name.split_once("/logs/").is_some_and(|(_, log)| decoded(log) == *id)'''
+replace = '''                name.split_once("/logs/").is_some_and(|(_, log)| log == *id)'''
+tests = ['fields_are_compared_as_google_does']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''            Node::Text(needle) => entry.flat().contains(needle.as_str()),'''
+replace = '''            Node::Text(needle) => entry.value.to_string().contains(needle.as_str()),'''
+tests = ['a_bare_word_finds_text_anywhere_in_any_case']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''    let unit = UNITS.iter().find(|(unit, _)| text.ends_with(unit));'''
+replace = '''    let unit = UNITS.iter().find(|(unit, _)| text.ends_with(unit) && false);'''
+tests = ['fields_are_compared_as_google_does']
+
+# The reading: what is asked, what stays, and when it is the end.
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''        let got = !page.lines.is_empty();'''
+replace = '''        let got = true;'''
+tests = ['an_empty_answer_with_more_to_come_is_not_the_end']
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''        if matches!(self.phase, Phase::Failed(_) | Phase::Stopped) {'''
+replace = '''        if matches!(self.phase, Phase::Failed(_)) {'''
+tests = ['stopping_keeps_the_lines_and_can_go_on']
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''line.time.is_none_or(|t| t >= from) && wanted.matches('''
+replace = '''line.time.is_none_or(|t| t >= from) || wanted.matches('''
+tests = ['a_search_shows_the_old_lines_that_match_until_new_ones_arrive']
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''        if !std::mem::replace(&mut self.old, true) {'''
+replace = '''        if std::mem::replace(&mut self.old, true) {'''
+tests = ['a_search_shows_the_old_lines_that_match_until_new_ones_arrive']
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''            if std::mem::take(&mut self.old) {'''
+replace = '''            if !std::mem::take(&mut self.old) {'''
+package = "gcloud-ui"
+tests = ['the_newest_lines_come_first_and_older_ones_when_asked']
+
+# The client.
+
+[[mutant]]
+file = "crates/gcp/src/logging.rs"
+find = '''            "orderBy": "timestamp desc",'''
+replace = '''            "orderBy": "timestamp asc",'''
+tests = ['the_newest_lines_come_first_in_pages_of_a_thousand']
+
+[[mutant]]
+file = "crates/gcp/src/logging.rs"
+find = '''            body["pageToken"] = json!(token);'''
+replace = '''            body["pageToken"] = json!("");'''
+tests = ['the_newest_lines_come_first_in_pages_of_a_thousand']
+
+# The page.
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        self.reading.older();'''
+replace = '''        self.reading.stop();'''
+tests = ['the_newest_lines_come_first_and_older_ones_when_asked']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        self.reading.again();'''
+replace = '''        self.reading.stop();'''
+tests = ['when_only_a_part_arrives_the_list_says_from_where_on_lines_are_missing']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        } else if !self.load.value.is_busy() {'''
+replace = '''        } else if false {'''
+tests = ['no_lines_is_not_said_while_google_is_still_searching']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        let gone = !listed && !self.reading.asking();'''
+replace = '''        let gone = false;'''
+tests = ['a_line_opens_in_the_panel_and_stays_there_when_the_list_loses_it']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''        .opens()
+        .icon(icon)'''
+replace = '''        .icon(icon)'''
+tests = ['a_line_opens_in_the_panel_and_stays_there_when_the_list_loses_it']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''            whole: lacks.is_none(),'''
+replace = '''            whole: true,'''
+tests = ['when_only_a_part_arrives_the_list_says_from_where_on_lines_are_missing']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/mod.rs"
+find = '''self.0.read(cx).reading.knows()'''
+replace = '''false'''
+tests = ['when_the_login_runs_out_what_was_read_stays']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        let said = self.reading.failure().is_some_and(|e| states::told(e, cx));'''
+replace = '''        let said = false;'''
+tests = ['without_a_connection_what_was_read_stays']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''    let level = parts.iter().find_map(|p| held(p, "severity", Op::AtLeast))?;'''
+replace = '''    let level = parts.iter().find_map(|p| held(p, "severity", Op::Is))?;'''
+tests = ['the_least_severity_is_set_changed_and_taken_away_without_touching_the_rest']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''    rest.retain(|p| held(p, "severity", Op::AtLeast).is_none());'''
+replace = ''''''
+tests = ['the_least_severity_is_set_changed_and_taken_away_without_touching_the_rest']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''        Some(Keep::Hidden) => rest.push(Tree::Not(Box::new(is))),'''
+replace = '''        Some(Keep::Hidden) => rest.push(is),'''
+tests = ['one_value_of_a_field_is_kept_alone_hidden_and_set_free']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''        let fits = Self::ALL.into_iter().rev().find(|f| f.least() <= least);'''
+replace = '''        let fits = Self::ALL.into_iter().find(|f| f.least() <= least);'''
+package = "gcloud-ui"
+tests = ['a_severity_button_is_the_nearest_that_leaves_nothing_of_the_search_out']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''        let found = lines.iter().filter(|l| l.severity >= self.least()).count();'''
+replace = '''        let found = lines.iter().filter(|l| l.severity > self.least()).count();'''
+package = "gcloud-ui"
+tests = ['a_severity_button_is_the_nearest_that_leaves_nothing_of_the_search_out']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''        if !seen.iter().any(|(f, v)| *f == origin.0 && v == origin.1) {'''
+replace = '''        if true {'''
+package = "gcloud-ui"
+tests = ['the_source_menu_counts_keeps_one_alone_and_hides']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''    all.iter().filter(|s| s.name().to_lowercase().contains(&find)).collect()'''
+replace = '''    all.iter().filter(|s| s.name().contains(&find)).collect()'''
+package = "gcloud-ui"
+tests = ['the_source_menu_counts_keeps_one_alone_and_hides']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''    if way == Keep::Only {'''
+replace = '''    if false {'''
+package = "gcloud-ui"
+tests = ['the_source_menu_counts_keeps_one_alone_and_hides']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        state::see(&mut self.seen, self.reading.lines());'''
+replace = '''        self.seen.clear();
+        state::see(&mut self.seen, self.reading.lines());'''
+package = "gcloud-ui"
+tests = ['the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''            self.desk.write(&search, window, cx);'''
+replace = ''''''
+package = "gcloud-ui"
+tests = ['the_severity_buttons_write_the_search_and_count_the_lines_read']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        segments("logs-severity", ways, Floor::of(&self.reading.ask().query), choose)'''
+replace = '''        segments("logs-severity", ways, Floor::All, choose)'''
+package = "gcloud-ui"
+tests = ['the_severity_buttons_write_the_search_and_count_the_lines_read']

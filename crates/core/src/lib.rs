@@ -5,6 +5,7 @@ pub mod error;
 pub mod format;
 pub mod fuzzy;
 pub mod iam;
+pub mod logging;
 pub mod projects;
 pub mod remote;
 pub mod settings;

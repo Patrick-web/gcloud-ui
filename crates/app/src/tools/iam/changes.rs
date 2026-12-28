@@ -2,14 +2,15 @@
 
 use super::catalog::Catalog;
 use super::entry::{self, ACCOUNT, ADDRESS, COPY};
-use super::export::{self, Sheet};
-use super::frame::{Desk, Go, Page, Place, frame, keep_to_list, missing, no_match, places, search, strip, tally};
+use super::frame::{Desk, Go, Page, Place, frame, new_desk, places};
 use super::older;
 use super::one::Parts;
 use super::sheets;
 use super::state::{Memory, Narrow};
 use super::timeline::Timeline;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
+use crate::ui::desk::{self, Page as _, keep_to_list, missing, no_match, search, strip, tally};
+use crate::ui::export::{self, Sheet};
 use crate::ui::listing::heads;
 use crate::ui::note::Note;
 use crate::ui::tokens::{space, width};
@@ -66,7 +67,7 @@ impl Changes {
         let mut columns = heads(&["When", "Who", "What", "On what", "From"]);
         // Who did it, and what: the panel has the rest.
         (columns[1].share, columns[2].share) = (1.5, 2.);
-        let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Changes", columns, window, cx);
+        let (desk, mut subscriptions) = new_desk((&project, &catalog), FIND, "Changes", columns, window, cx);
         // The page of one account starts with everything about it.
         let ask = match &of {
             Some((who, _)) => Ask {
@@ -275,21 +276,16 @@ impl Changes {
     }
 }
 
-impl Page for Changes {
+impl desk::Page for Changes {
+    type Side = super::panel::Panel;
+    const KEYS: &'static str = super::frame::KEYS;
+
     fn desk(&self) -> &Desk {
         &self.desk
     }
 
     fn desk_mut(&mut self) -> &mut Desk {
         &mut self.desk
-    }
-
-    fn go(&self) -> &Go {
-        &self.go
-    }
-
-    fn whose(&self, row: &str, cx: &App) -> Option<String> {
-        Some(Who::typed(&self.change_of(row, cx)?.who)?.member.raw)
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -351,22 +347,6 @@ impl Page for Changes {
         !timeline.busy() && timeline.ask != *ask && !shown.any(|id| id == open)
     }
 
-    fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(change) = self.change_of(row, cx) else { return };
-        match act {
-            COPY => ui::copy(change.who, cx),
-            ACCOUNT => search(self, &change.who, window, cx),
-            ADDRESS => search(self, &change.address, window, cx),
-            _ => {}
-        }
-    }
-
-    /// The panel leads to a key, by its number.
-    fn follow(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let (go, key) = (self.go.clone(), key.to_string());
-        window.defer(cx, move |window, cx| go(Place::Accounts, Some(key), window, cx));
-    }
-
     fn seen(&mut self, rows: &[String], cx: &mut Context<Self>) {
         let all: Vec<&str> = self.desk.listing.read(cx).ids(cx).collect();
         // Sorting looks at every line, and that is no wish for more.
@@ -400,13 +380,6 @@ impl Page for Changes {
         }
     }
 
-    fn copy_selected(&self, cx: &mut Context<Self>) {
-        let row = self.desk.selected(cx);
-        if let Some(change) = row.and_then(|row| self.change_of(&row, cx)) {
-            ui::copy(change.who, cx);
-        }
-    }
-
     fn left_out(&self) -> (&'static str, &'static str) {
         match self.parts {
             Some(_) => ("changes-left-out", LEFT_OUT_ONE),
@@ -429,6 +402,43 @@ impl Page for Changes {
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         let own = self.timeline.update(cx, |t, cx| t.cancel(cx));
         self.catalog.update(cx, |c, cx| c.cancel(cx)) || own
+    }
+
+    fn choose(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        super::frame::choose(self, row, act, window, cx)
+    }
+}
+
+impl Page for Changes {
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn whose(&self, row: &str, cx: &App) -> Option<String> {
+        Some(Who::typed(&self.change_of(row, cx)?.who)?.member.raw)
+    }
+
+    fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(change) = self.change_of(row, cx) else { return };
+        match act {
+            COPY => ui::copy(change.who, cx),
+            ACCOUNT => search(self, &change.who, window, cx),
+            ADDRESS => search(self, &change.address, window, cx),
+            _ => {}
+        }
+    }
+
+    /// The panel leads to a key, by its number.
+    fn follow(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (go, key) = (self.go.clone(), key.to_string());
+        window.defer(cx, move |window, cx| go(Place::Accounts, Some(key), window, cx));
+    }
+
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        let row = self.desk.selected(cx);
+        if let Some(change) = row.and_then(|row| self.change_of(&row, cx)) {
+            ui::copy(change.who, cx);
+        }
     }
 }
 

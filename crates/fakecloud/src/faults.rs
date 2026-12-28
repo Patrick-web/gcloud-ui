@@ -31,6 +31,8 @@ pub enum FaultKind {
     DropAfter,
     /// An empty list.
     Empty,
+    /// A page of a log with nothing in it, and the word that there is more.
+    NotYet,
     /// Another transaction got in the way.
     Aborted,
     /// Every session is forgotten, as after an hour without use.

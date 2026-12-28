@@ -4,8 +4,7 @@ use super::accounts::LEFT_OUT;
 use super::actions::{Export, Stop};
 use super::catalog::Catalog;
 use super::dossier::credentials;
-use super::export::{self, Exports, Sheet};
-use super::frame::{Go, Place, below, helps, one_bar, strip};
+use super::frame::{Go, Place};
 use super::older;
 use super::one::Parts;
 use super::panel::{Panel, PanelEvent};
@@ -13,6 +12,8 @@ use super::roster::{Held, Roster};
 use super::state::Clock;
 use crate::load::Load;
 use crate::ui::controls::Tone;
+use crate::ui::desk::{below, helps, one_bar, strip};
+use crate::ui::export::{self, Exports, Sheet};
 use crate::ui::fact_list::{FactList, Followed};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -198,6 +199,8 @@ impl Credentials {
 }
 
 impl Exports for Credentials {
+    const KEYS: &'static str = super::frame::KEYS;
+
     fn saving(&self) -> &Load<()> {
         &self.saving
     }

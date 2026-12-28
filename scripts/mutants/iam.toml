@@ -56,7 +56,7 @@ replace = '''least: part'''
 tests = ["a_custom_role_that_can_not_be_read"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''} else if !page.widen(cx) && !page.cancel(cx) {'''
 replace = '''} else if !page.cancel(cx) {'''
 tests = ["a_filter_and_a_search_narrow_down_together"]
@@ -138,7 +138,7 @@ replace = '''c.title.clone())'''
 tests = ["a_condition_is_in_full"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''ListingEvent::Moved { .. } if page.is_open()'''
 replace = '''ListingEvent::Moved { .. } if false'''
 tests = ["the_panel_follows_the_rows"]
@@ -241,7 +241,7 @@ package = "gcloud-ui"
 tests = ["a_key_that_got_out_is_marked_with_googles_reason"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''true => "No match in what was read",'''
 replace = '''true => title,'''
 tests = ["keys_whose_use_is_not_known_are_not_called_unused", "a_filter_never_counts_what_was_not_read_as_nothing"]
@@ -678,7 +678,7 @@ replace = '''Some(_) => state,'''
 tests = ["an_exposed_key_is_not_forgotten_when_a_refresh_fails"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = "const BOTH: f32 = 72.;"
 replace = "const BOTH: f32 = 56.;"
 tests = ["a_small_window_shows_the_panel_alone_and_a_refresh_keeps_it"]
@@ -696,7 +696,7 @@ replace = '''a.unique_id.contains(word) ||'''
 tests = ["a_part_of_the_unique_number_finds_no_account_but_the_whole_number_does"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''    window.defer(cx, move |window, cx| list.dispatch_action(&ShowContextMenu, window, cx));'''
 replace = ''''''
 tests = ["the_menu_of_the_row_opens_while_the_keyboard_is_in_the_search"]
@@ -738,7 +738,7 @@ replace = ''''''
 tests = ["the_filter_for_strangers_says_whose_domain_counts_as_the_own_one"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/export.rs"
+file = "crates/app/src/ui/export.rs"
 find = '''if whole { "" } else { ", not complete" }'''
 replace = '''if whole { "" } else { "" }'''
 tests = ["says_which_keys_it_misses", "misses_a_level"]
@@ -849,7 +849,7 @@ replace = '''said > self.rows.len()'''
 tests = ["the_account_keeps_the_most_room_when_the_list_is_tight"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''if said.len() < 2 {'''
 replace = '''if said.len() < 9 {'''
 tests = ["older_and_missing_under_service_accounts_stand_in_one_bar"]
@@ -893,7 +893,7 @@ replace = '''let mut groups: Vec<FactGroup> = first.into_iter().skip(1).collect(
 tests = ["a_key_that_got_out_is_the_first_thing_in_the_panel"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''.with_details(cx)'''
 replace = ''''''
 tests = ["the_menu_of_a_row_tells_details_from_the_page_of_the_account"]
@@ -959,7 +959,7 @@ replace = '''true'''
 tests = ["a_time_that_nobody_read_is_never_bridged"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''under_head(page, both, cx)'''
 replace = '''both'''
 tests = ["opening_the_panel_moves_nothing_above_the_list"]
@@ -1055,13 +1055,13 @@ replace = '''Load::known(known, crate::clock::now())'''
 tests = ["the_page_of_an_account_starts_with_what_the_list_knows"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''page.desk_mut().menu = None;'''
 replace = '''_ = page;'''
 tests = ["the_menu_of_the_row_opens_on_the_panel_when_that_covers_the_list"]
 
 [[mutant]]
-file = "crates/app/src/tools/iam/frame.rs"
+file = "crates/app/src/ui/desk.rs"
 find = '''if covers(page, window) {
         return menu_on_panel(page, window, cx);
     }'''
