@@ -1,5 +1,5 @@
 //! The messages in the corner: their order, the deck they form, and the way there by keyboard.
-mod support;
+use crate::support;
 
 use fakecloud::PROD;
 use gcloud_ui::ui::notice;

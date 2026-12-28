@@ -237,6 +237,9 @@
 160. Logging: the icons are from the app's set: a page for the tool, a terminal for Debug, a barred circle for Critical and worse.
 161. Logging: the Message column is as wide as its longest message (the shared list does that), not the rest of the window.
 162. Logging: the user chose on 28 December to build all features first and review once at the end, to save tokens. The early review of `docs/tools/logging-plan.md` step 6 is dropped; a started one was stopped and left no report.
+163. Builds keep no debug details beside the programs (`split-debuginfo = "off"`, and none at all for outside libraries). The build folder is 4.3 GB instead of 9.2 GB and no longer grows with every change. The price: a crash trace shows function names without file and line for our own code; the "panicked at file:line" message stays.
+164. The interaction tests are one program (`crates/app/tests/all.rs`) with one file per tool, and tests and the app for the photos are built with the same feature. `scripts/test.sh` without arguments now also runs the Logging tests, which it left out before.
+165. The 22 syntax languages stay: the file preview uses them on purpose, and outside libraries are a small part of the build folder.
 
 ## Open problems
 

@@ -33,7 +33,9 @@ for m in tomllib.loads(Path(sys.argv[1]).read_text())["mutant"]:
     package = {"core": "cloud-core", "gcp": "cloud-gcp", "app": "gcloud-ui", "fakecloud": "fakecloud"}[Path(m["file"]).parts[1]]
     package = m.get("package", package)
     for test in m["tests"]:
-        run = subprocess.run(["cargo", "test", "-q", "-p", package, "--", test], cwd=COPY, text=True, capture_output=True)
+        # The same features as scripts/test.sh, so that the app is not built a second time for this.
+        features = ["--features", "driver"] if package == "gcloud-ui" else []
+        run = subprocess.run(["cargo", "test", "-q", "-p", package, *features, "--", test], cwd=COPY, text=True, capture_output=True)
         out = run.stdout + run.stderr
         if "could not compile" in out:
             print(f"INVALID {test}: the change does not compile\n" + "\n".join(l for l in out.splitlines() if l.startswith("error"))[:400])

@@ -1,6 +1,6 @@
 //! The shell as a user meets it: a real window, real key presses, a fake cloud over HTTP.
 
-mod support;
+use crate::support;
 
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind};

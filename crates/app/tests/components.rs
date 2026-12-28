@@ -1,5 +1,5 @@
 //! The shared pieces by themselves, on the screen that shows them all.
-mod support;
+use crate::support;
 
 use fakecloud::PROD;
 use gcloud_ui::shell::components::LONG;

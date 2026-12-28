@@ -48,6 +48,7 @@ A tool then needs an independent review: a fresh agent that has not seen your re
 | The app with its icon, in `target/` | `zsh scripts/bundle.sh` |
 | The gate | `zsh scripts/check.sh` |
 
+- The interaction tests are one program, `all` (`crates/app/tests/all.rs`), with one module per tool. A new test file needs a `mod <tool>;` line there; a test fails when it is missing. `scripts/test.sh --test <tool>` picks that module. Tests and the app for the photos are built with the same feature (`driver`), so the app is compiled once for both: keep that in every new script.
 - Never run two test runs at the same time, and no build during a review or during `mutate.py`.
 - `a_hundred_thousand_rows_scroll_without_waiting` can fail when the machine is very busy. Run it again when it is calm; never raise its limit.
 - The Mac sleeps on battery. A command that seems to hang for an hour is usually that.

@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 default-run = "gcloud-ui"
+# The test programs are named below: every one is a whole copy of the app on disk, and a link of its own.
+autotests = false
 
 [lints]
 workspace = true
@@ -56,3 +58,13 @@ fakecloud.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 log = "0.4"
 tempfile = "3"
+
+# All interaction tests, one file per tool, as one program.
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+# By itself, because it listens to everything that the process logs.
+[[test]]
+name = "quiet"
+path = "tests/quiet.rs"
