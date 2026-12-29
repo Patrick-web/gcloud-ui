@@ -384,3 +384,17 @@ fn a_secret_that_is_copied_is_said_not_to_be_kept(cx: &mut TestAppContext) {
     ui.settle();
     ui.until_text("Copied, but not kept in Copies: it looks like a secret");
 }
+
+#[gpui_kit::test]
+fn a_value_of_a_secret_column_is_not_kept(cx: &mut TestAppContext) {
+    let mut ui = app(cx);
+    // Kept while nothing said what it was.
+    copy(&mut ui, "Text", "hunter22");
+    ui.with(|_, cx| shared::copy_field("Value", "Password", "hunter22", cx));
+    ui.settle();
+    // Nor when another place copies it afterwards.
+    copy(&mut ui, "Text", "hunter22");
+    written(&mut ui);
+    assert_eq!(clipboard(&mut ui), "hunter22");
+    assert!(texts(&mut ui).is_empty());
+}

@@ -123,7 +123,8 @@ impl FactList {
 
     fn copy(&self, index: usize, window: &mut Window, cx: &mut App) {
         if let Some(f) = self.get(index) {
-            ui::copy(f.name.to_string(), f.raw.clone().unwrap_or_else(|| f.value.clone()), cx);
+            let value = f.raw.clone().unwrap_or_else(|| f.value.clone());
+            ui::copy_field(f.name.to_string(), &f.name, value, cx);
             ui::notice::done(format!("Copied: {}", f.name), window, cx);
         }
     }

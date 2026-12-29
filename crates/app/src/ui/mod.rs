@@ -74,13 +74,30 @@ pub fn copy(what: impl Into<String>, text: impl Into<String>, cx: &mut App) {
     cx.defer(move |cx| {
         let from = AppState::whereabouts(cx);
         AppState::keep_copy(&text, Origin { what, ..from }, cx);
-        if cloud_core::copies::is_secret(&text)
-            && let Some(window) = cx.active_window()
-        {
-            let said = "Copied, but not kept in Copies: it looks like a secret";
-            window.update(cx, |_, window, cx| notice::done(said, window, cx)).ok();
+        if cloud_core::copies::is_secret(&text) {
+            say_not_kept(cx);
         }
     });
+}
+
+/// Copies the value of a field or a column. One whose name says that it is secret is not kept.
+pub fn copy_field(what: impl Into<String>, field: &str, text: impl Into<String>, cx: &mut App) {
+    let text = text.into();
+    if !cloud_core::copies::is_secret_name(field) {
+        return copy(what, text, cx);
+    }
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()));
+    cx.defer(move |cx| {
+        AppState::edit_copies(cx, |copies| copies.refuse(&text));
+        say_not_kept(cx);
+    });
+}
+
+fn say_not_kept(cx: &mut App) {
+    if let Some(window) = cx.active_window() {
+        let said = "Copied, but not kept in Copies: it looks like a secret";
+        window.update(cx, |_, window, cx| notice::done(said, window, cx)).ok();
+    }
 }
 
 /// Copies a text again, from where it was first copied.

@@ -920,7 +920,7 @@ fn in_net(address: &str, net: &str) -> bool {
 }
 
 /// `%2F` and the like, as a log name has them.
-fn decoded(text: &str) -> String {
+pub(crate) fn decoded(text: &str) -> String {
     let (bytes, mut out, mut i) = (text.as_bytes(), vec![], 0);
     while i < bytes.len() {
         let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());

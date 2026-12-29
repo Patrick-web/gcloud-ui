@@ -136,6 +136,57 @@ pub fn differing(left: &str, right: &str) -> (Vec<bool>, Vec<bool>) {
 
 /// Whether the text opens a door for whoever reads it. Such a text is never written to disk.
 pub fn is_secret(text: &str) -> bool {
+    if looks_secret(text) || has_a_secret_column(text) {
+        return true;
+    }
+    // A place is saved as a link or as JSON: what it holds is read as it was written.
+    let plain = super::logging::query::decoded(text)
+        .replace("\\\"", "\"")
+        .replace("\\\\", "\\");
+    plain != text && looks_secret(&plain)
+}
+
+/// Whether a field or a column of this name, or one it is inside of, holds a secret.
+pub fn is_secret_name(path: &str) -> bool {
+    const NAMES: [&str; 9] = [
+        "password",
+        "passwd",
+        "pwd",
+        "secret",
+        "secretaccesskey",
+        "apikey",
+        "privatekey",
+        "authorization",
+        "cookie",
+    ];
+    path.split('.').any(|part| {
+        let part = part.to_ascii_lowercase().replace(['_', '-'], "");
+        part.ends_with("token") || NAMES.iter().any(|n| part.ends_with(n))
+    })
+}
+
+/// Rows copied as a table or as SQL, with a column whose name says that it is secret.
+fn has_a_secret_column(text: &str) -> bool {
+    let insert = regex::Regex::new(r"(?is)\binsert\b[^(]{0,200}\(([^)]*)\)\s*values");
+    let listed = insert.ok().and_then(|r| r.captures(text).map(|c| c[1].to_string()));
+    let mut lines = text.lines();
+    let head = match (lines.next(), lines.next()) {
+        (Some(head), Some(_)) => head,
+        _ => "",
+    };
+    let named = |line: &str| {
+        let cells: Vec<&str> = line
+            .split([',', '\t', '|'])
+            .map(|c| c.trim().trim_matches(['"', '`']))
+            .filter(|c| !c.is_empty())
+            .collect();
+        let names = |c: &&str| c.chars().all(|c| c.is_alphanumeric() || "_-.".contains(c));
+        cells.iter().all(names) && cells.iter().any(|c| is_secret_name(c))
+    };
+    named(head) || listed.is_some_and(|l| named(&l))
+}
+
+fn looks_secret(text: &str) -> bool {
     let low = text.to_ascii_lowercase();
     // A link that carries its own permission.
     let signed = [
@@ -182,6 +233,9 @@ pub struct Copies {
     /// The newest first.
     items: Vec<Copy>,
     last: u64,
+    /// Secrets by their field, not by their look. Never saved.
+    #[serde(skip)]
+    refused: Vec<String>,
 }
 
 impl Copies {
@@ -204,7 +258,14 @@ impl Copies {
             .collect();
         let last = items.iter().map(|c| c.id).fold(saved.last, u64::max);
         let whole = items.len() == count;
-        Some((Self { items, last }, whole))
+        let refused = vec![];
+        Some((Self { items, last, refused }, whole))
+    }
+
+    /// Takes the text out, and keeps it out for as long as the app runs.
+    pub fn refuse(&mut self, text: &str) {
+        self.items.retain(|c| c.text != text);
+        self.refused.push(text.to_string());
     }
 
     pub fn all(&self) -> &[Copy] {
@@ -217,7 +278,7 @@ impl Copies {
 
     /// Keeps a copy. Returns its id, or `None` when it may not be kept.
     pub fn add(&mut self, text: &str, from: Origin, now: OffsetDateTime) -> Option<u64> {
-        if text.trim().is_empty() || is_secret(text) {
+        if text.trim().is_empty() || is_secret(text) || self.refused.iter().any(|r| r == text) {
             return None;
         }
         let (text, cut) = start_of(text, LARGEST);
@@ -500,5 +561,38 @@ mod tests {
         assert_eq!(copy("Hello, you").kind(), Kind::Text);
         assert_eq!(laid_out(r#"{"a":1}"#).unwrap(), "{\n  \"a\": 1\n}");
         assert_eq!(laid_out("not json"), None);
+    }
+
+    #[test]
+    fn a_secret_is_found_in_an_encoded_text_and_under_a_column() {
+        // All invented.
+        let secrets = [
+            "https://console.cloud.google.com/logs/query;query=password%3Dhunter22",
+            r#"{"Query":{"sql":"SELECT * FROM t WHERE x = '{\"password\":\"hunter22\"}'"}}"#,
+            "UserId,Password\n1,hunter22",
+            "\"UserId\"\t\"api_key\"\n1\t8f3a9c",
+            "| Id | client_secret |\n| --- | --- |\n| 1 | hunter22 |",
+            "INSERT INTO `Users` (`Id`, `Password`) VALUES (1, 'hunter22');",
+        ];
+        for s in secrets {
+            assert!(is_secret(s), "{s}");
+        }
+        assert!(!is_secret("UserId,Name\n1,Ada"));
+        assert!(!is_secret("Reset your token, then sign in.\nIt is quick."));
+        for name in ["Password", "api_key", "auth.client-secret", "headers.Authorization"] {
+            assert!(is_secret_name(name), "{name}");
+        }
+        for name in ["Name", "secretId.version", "password_changed_at", ""] {
+            assert!(!is_secret_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_refused_text_is_not_kept_whoever_copies_it_next() {
+        let mut c = Copies::default();
+        assert!(c.add("hunter22", from("spanner"), now()).is_some());
+        c.refuse("hunter22");
+        assert!(c.all().is_empty());
+        assert_eq!(c.add("hunter22", from("spanner"), now()), None);
     }
 }

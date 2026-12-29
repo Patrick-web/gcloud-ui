@@ -73,6 +73,8 @@ enum Ask {
 #[derive(Clone)]
 enum CopyAs {
     Text(String),
+    /// The value of the column named first.
+    Value(String, String),
     Rows(Vec<usize>, Format),
 }
 
@@ -363,14 +365,14 @@ impl Cells {
                     self.item(
                         "Copy the value",
                         IconName::Copy,
-                        Ask::Copy(CopyAs::Text(self.text_of(f, v))),
+                        Ask::Copy(CopyAs::Value(f.name.clone(), self.text_of(f, v))),
                     )
                     .action(Box::new(CopyCell)),
                 )
                 .item(self.item(
                     "Copy the value as SQL",
                     IconName::Copy,
-                    Ask::Copy(CopyAs::Text(literal(&f.kind, v))),
+                    Ask::Copy(CopyAs::Value(f.name.clone(), literal(&f.kind, v))),
                 ));
             let (view, on) = (self.header_parts(place), self.ask.clone());
             menu = menu.submenu(format!("Column {}", f.name), window, cx, move |m, _, _| {
@@ -1233,6 +1235,7 @@ impl Grid {
                 self.keep_order(cx);
             }
             Ask::Copy(CopyAs::Text(t)) => ui::copy("Value", t, cx),
+            Ask::Copy(CopyAs::Value(column, t)) => ui::copy_field("Value", &column, t, cx),
             Ask::Copy(CopyAs::Rows(rows, format)) => {
                 let n = rows.len();
                 ui::copy("Rows", self.cells(cx).written(&rows, format), cx);
@@ -1349,7 +1352,8 @@ impl Grid {
         let t = self.table.read(cx);
         if let Some((row, col)) = t.selected_cell() {
             let text = t.delegate().cell_text(row, col, cx);
-            ui::copy("Value", text, cx);
+            let column = t.delegate().value(row, col).map(|(f, _)| f.name.clone());
+            ui::copy_field("Value", &column.unwrap_or_default(), text, cx);
         } else {
             let rows = t.selected_rows(cx);
             if !rows.is_empty() {

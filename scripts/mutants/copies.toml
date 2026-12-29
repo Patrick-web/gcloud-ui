@@ -75,3 +75,9 @@ file = "crates/app/src/ui/mod.rs"
 find = '''if cloud_core::copies::is_secret(&text)'''
 replace = '''if false && cloud_core::copies::is_secret(&text)'''
 tests = ["a_secret_that_is_copied_is_said_not_to_be_kept"]
+
+[[mutant]]
+file = "crates/app/src/ui/mod.rs"
+find = '''AppState::edit_copies(cx, |copies| copies.refuse(&text));'''
+replace = '''let _ = &text;'''
+tests = ["a_value_of_a_secret_column_is_not_kept"]

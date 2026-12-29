@@ -486,7 +486,7 @@ impl Logs {
                 self.column(&path, true, window, cx);
             }
             Act::Copy => {
-                ui::copy("Value", leaf.value.clone(), cx);
+                ui::copy_field("Value", &leaf.path, leaf.value.clone(), cx);
                 ui::notice::done(format!("Copied: {}", leaf.path), window, cx);
             }
             Act::Path => {

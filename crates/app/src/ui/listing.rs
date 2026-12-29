@@ -657,7 +657,7 @@ impl TableDelegate for Things {
                     PopupMenuItem::new(format!("Copy {}", name.to_lowercase()))
                         .icon(IconName::Copy)
                         .on_click(move |_, window, cx| {
-                            ui::copy(name.clone(), text.clone(), cx);
+                            ui::copy_field(name.clone(), &name, text.clone(), cx);
                             ui::notice::done(format!("Copied the {}", name.to_lowercase()), window, cx);
                         }),
                 )
