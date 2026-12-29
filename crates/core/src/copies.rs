@@ -143,7 +143,8 @@ pub fn is_secret(text: &str) -> bool {
     let plain = super::logging::query::decoded(text)
         .replace("\\\"", "\"")
         .replace("\\\\", "\\");
-    plain != text && looks_secret(&plain)
+    // A table doubles the quotes of the JSON inside a cell.
+    (plain != text && looks_secret(&plain)) || (text.contains("\"\"") && looks_secret(&text.replace("\"\"", "\"")))
 }
 
 /// Whether a field or a column of this name, or one it is inside of, holds a secret.
@@ -175,21 +176,31 @@ fn has_a_secret_column(text: &str) -> bool {
     if listed.is_some_and(|l| l.split(',').any(|c| is_secret_name(c.trim()))) {
         return true;
     }
-    // The first two rows. Prose seldom has as many commas in its second line as in its first.
     let first = text.lines().next().unwrap_or_default();
-    let top: Vec<Vec<String>> = match ['\t', '|'].into_iter().find(|s| first.contains(*s)) {
-        Some(sign) => {
-            let cells = |l: &str| l.split(sign).map(str::to_string).collect();
-            text.lines().take(2).map(cells).collect()
+    // A first line of plain names, whatever follows it: rows of uneven length, or a rule under it.
+    let mut cells = first
+        .split([',', '\t', '|'])
+        .map(|c| c.trim().trim_matches(['"', '`']))
+        .filter(|c| !c.is_empty())
+        .peekable();
+    let plain = |c: &str| c.chars().all(|c| c.is_alphanumeric() || "_-.".contains(c));
+    if cells.peek().is_some() && text.lines().nth(1).is_some() {
+        let cells: Vec<&str> = cells.collect();
+        if cells.iter().all(|c| plain(c)) && cells.iter().any(|c| is_secret_name(c)) {
+            return true;
         }
-        None => rows(text, 2),
+    }
+    // A first line with other names in it. Prose seldom has as many commas in its second line.
+    let split = |sign: char| {
+        let cells = |l: &str| l.split(sign).map(str::to_string).collect();
+        text.lines().take(2).map(cells).collect::<Vec<Vec<String>>>()
     };
-    let [head, second] = &top[..] else {
-        return false;
-    };
-    // One column is a header only when it is one word.
-    let one_word = head.len() > 1 || !head.iter().any(|c| c.trim().contains(' '));
-    head.len() == second.len() && one_word && head.iter().any(|c| is_secret_name(c))
+    [rows(text, 2), split('\t'), split('|')].iter().any(|top| {
+        let [head, second] = &top[..] else {
+            return false;
+        };
+        head.len() > 1 && head.len() == second.len() && head.iter().any(|c| is_secret_name(c))
+    })
 }
 
 fn looks_secret(text: &str) -> bool {
@@ -576,6 +587,10 @@ mod tests {
             "https://console.cloud.google.com/logs/query;query=password%3Dhunter22",
             r#"{"Query":{"sql":"SELECT * FROM t WHERE x = '{\"password\":\"hunter22\"}'"}}"#,
             "UserId,Password\n1,hunter22",
+            " Id | Password\n----+----------\n  1 | hunter22",
+            "Id,Password\n1,hunter22,extra",
+            "User Id\tPass word\tpassword\n1\tx\thunter22",
+            "\"Id\",\"Config\"\r\n\"1\",\"{\"\"password\"\":\"\"hunter22\"\"}\"",
             "User Id,email (work),Password\n1,ada@example.com,hunter22",
             "\"UserId\"\t\"api_key\"\n1\t8f3a9c",
             "| Id | client_secret |\n| --- | --- |\n| 1 | hunter22 |",
