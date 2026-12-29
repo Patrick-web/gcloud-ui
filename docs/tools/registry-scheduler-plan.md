@@ -6,14 +6,14 @@
 - The first tool only looks. The second can run, pause and resume things, so its safety checks are built and tested before its buttons.
 - Three details are not confirmed in Google's documents yet. They are checked first and can change a column in the mock-ups.
 - Each tool is finished, including one independent review, before the next one starts.
-- For you: say whether I should commit the unfinished work already in the folder before this starts.
+- Nothing for you to do. The earlier unfinished work is committed, and new work is committed as it goes.
 
 ## 1. Rules for every step
 
 1. Test first, see it fail, write the code, break it once to see the test fail.
 2. After each group, run only the touched tests. At the end of each step, run all tests and the lint.
 3. Drive the app, photograph light and dark at both sizes, and look at every photo.
-4. Only made-up data and the stand-in cloud. No commit unless you ask.
+4. Only made-up data and the stand-in cloud. Commit after each checked group; never push.
 5. One review per tool, at its end.
 
 ## 2. Step 0: check what Google really offers
@@ -50,6 +50,4 @@ Already confirmed: Scheduler keeps only the last attempt and has no list of earl
 
 ## 5. Risks
 
-1. About 170 files and folders have uncommitted changes. New work mixed into them will be hard to separate.
-2. The interface improvements plan still lists steps 10 and 11 as open. This plan assumes they wait.
-3. Nothing is proved against real Google Cloud. Short checks for you go into `docs/VERIFY_WITH_REAL_GCP.md`.
+1. Nothing is proved against real Google Cloud. Short checks for you go into `docs/VERIFY_WITH_REAL_GCP.md`.
