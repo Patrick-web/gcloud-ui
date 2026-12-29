@@ -43,7 +43,7 @@ Below each list: how many, and when it was read. "This tool only reads."
 | Docker | `docker pull HOST/repository/image:tag`, or `@sha256:…` |
 | npm | `npm install @scope/name@version --@scope:registry=https://LOCATION-npm.pkg.dev/PROJECT/REPO/`, or `--registry=` for a name without a scope |
 | Python | `pip install --index-url https://LOCATION-python.pkg.dev/PROJECT/REPO/simple/ name==version` |
-| Go | `GOPROXY=https://LOCATION-go.pkg.dev/PROJECT/REPO,https://proxy.golang.org GONOSUMDB=name go get name@version` |
+| Go | `GOPROXY=https://LOCATION-go.pkg.dev/PROJECT/REPO GONOSUMDB=name go get name@version` |
 | Others | no command is guessed: the full resource name of the version is copied |
 
 ### Two layouts considered

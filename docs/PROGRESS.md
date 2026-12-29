@@ -370,7 +370,7 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 278. (Artifact Registry) For formats without a certain install command (Maven, apt and others) the panel copies the name of the version and guesses no command.
 279. (Scheduler and Tasks) The number of waiting tasks and the oldest one come from Google's preview version of the Tasks API (v2beta3); the stable one does not give them. Everything else uses the stable one.
 280. (Build) `CLOUDSDK_CONFIG` was empty in this session, against `docs/RUN.md`. No gcloud command was run; tests and photos use a made-up token.
-281. (Artifact Registry) Install commands name your repository (`--registry`, `--index-url`, `GOPROXY`), which the mock-up does not. Without that, npm and pip look in the public registry, where anybody can publish a package with the same name. A side effect for pip and for npm packages without a scope: what they depend on must be reachable through the repository too (a virtual repository does that).
+281. (Artifact Registry) Install commands name your repository (`--registry`, `--index-url`, `GOPROXY`), which the mock-up does not. Without that, npm and pip look in the public registry, where anybody can publish a package with the same name. A side effect for pip, Go and npm packages without a scope: what they depend on must be reachable through the repository too (a virtual repository does that).
 
 ## Open problems
 

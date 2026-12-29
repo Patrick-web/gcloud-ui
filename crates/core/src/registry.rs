@@ -230,7 +230,8 @@ pub fn command(repository: &Repository, package: &str, version: &Version, by: By
             format!("pip install --index-url {index} {}", word(&format!("{package}=={id}"))?)
         }
         Format::Go => {
-            let proxy = format!("{},https://proxy.golang.org", source(repository, "go"));
+            // No public proxy behind it: a module that is missing here would come from there, unchecked.
+            let proxy = source(repository, "go");
             format!(
                 "GOPROXY={} GONOSUMDB={} go get {}",
                 word(&proxy)?,
@@ -311,7 +312,7 @@ mod tests {
         assert_eq!(
             of("GO").unwrap(),
             format!(
-                "GOPROXY=https://europe-west1-go.{at},https://proxy.golang.org \
+                "GOPROXY=https://europe-west1-go.{at} \
                  GONOSUMDB=@northwind/ui go get @northwind/ui@3.2.0"
             )
         );
