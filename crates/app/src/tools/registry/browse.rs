@@ -87,7 +87,6 @@ pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> im
         let left_out = ("registry-only-reads", "This tool only reads");
         desk::below(left_out, at, selected.then_some("Enter or a double click opens it"), cx)
     });
-    let count = around.count.1.map(|words| desk::tally(around.count.0, words, cx));
     let bar = Toolbar::new("registry-bar");
     let bar = match around.parts {
         Some(parts) => bar.left(parts),
@@ -127,19 +126,23 @@ pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> im
                 cx.propagate();
             }
         }))
-        .child(
-            h_flex()
-                .flex_none()
-                .px(space::MD)
-                .pt(space::MD)
-                .gap(space::MD)
-                .child(div().text_section().min_w_0().truncate().child(around.title))
-                .children(count),
-        )
+        .child(heading(around.title.clone(), around.count, cx))
         .child(bar)
         .children(around.strips)
         .child(div().flex_1().min_h_0().child(around.body))
         .children(below)
+}
+
+/// The name of a page with how much is on it.
+pub fn heading(title: String, (id, words): (&'static str, Option<String>), cx: &App) -> AnyElement {
+    h_flex()
+        .flex_none()
+        .px(space::MD)
+        .pt(space::MD)
+        .gap(space::MD)
+        .child(div().text_section().min_w_0().truncate().child(title))
+        .children(words.map(|words| desk::tally(id, words, cx)))
+        .into_any_element()
 }
 
 fn step<V: Browse>(page: &mut V, by: isize, cx: &mut Context<V>) {

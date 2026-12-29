@@ -37,6 +37,8 @@ impl Place {
 #[serde(default)]
 pub struct Memory {
     pub place: Place,
+    /// The width of the panel of a version, as it was left.
+    pub panel: Option<f32>,
 }
 
 impl Memory {
@@ -45,7 +47,13 @@ impl Memory {
         kept.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
     }
 
-    pub fn keep(&self, project: &str, cx: &mut App) {
+    pub fn edit(project: &str, cx: &mut App, change: impl FnOnce(&mut Self)) {
+        let mut memory = Self::read(project, cx);
+        change(&mut memory);
+        memory.keep(project, cx);
+    }
+
+    fn keep(&self, project: &str, cx: &mut App) {
         if *self == Self::read(project, cx) {
             return;
         }

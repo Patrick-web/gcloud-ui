@@ -1,6 +1,7 @@
 //! The page of one repository: its packages, and how it is set up.
 
 use super::browse::{self, Around, Browse, Go};
+use super::state::Place;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::controls::views;
@@ -216,7 +217,12 @@ impl Browse for Packages {
         cx.notify();
     }
 
-    fn open(&mut self, _: &str, _: &mut Context<Self>) {}
+    fn open(&mut self, row: &str, cx: &mut Context<Self>) {
+        cx.emit(Go(Place {
+            repository: Some(self.repository.key()),
+            package: Some(row.to_string()),
+        }));
+    }
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         let loading = self.busy();

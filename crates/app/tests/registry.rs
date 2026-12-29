@@ -4,7 +4,7 @@ use crate::support;
 
 use cloud_core::settings::Settings;
 use fakecloud::registry::LONG_IMAGE;
-use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD};
+use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Role, TestAppContext};
 use serde_json::json;
@@ -242,4 +242,177 @@ fn a_long_name_is_listed_whole(cx: &mut TestAppContext) {
     until_id(&mut ui, "package-count");
     assert!(rows(&mut ui).contains(&LONG_IMAGE.to_string()));
     assert!(rows(&mut ui).contains(&"team/tools/migrator".to_string()));
+}
+
+/// Goes to a package of a repository, both by the keyboard.
+fn open_package<'a>(
+    project: &str,
+    repository: &str,
+    package: &str,
+    fake: FakeCloud,
+    cx: &'a mut TestAppContext,
+) -> Ui<'a> {
+    let mut ui = open(project, fake, cx);
+    enter(&mut ui, repository);
+    until_id(&mut ui, "package-count");
+    enter(&mut ui, package);
+    until_id(&mut ui, "version-count");
+    ui
+}
+
+fn checkout<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    open_package(PROD, "services", "checkout-api", FakeCloud::start(), cx)
+}
+
+#[gpui_kit::test]
+fn a_package_opens_to_its_versions_newest_first_with_tags_or_untagged(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    assert_eq!(says(&mut ui, "version-count"), "214 versions, newest first");
+    let rows = rows(&mut ui);
+    assert_eq!(rows[..4], ["latest, v2.41.0", "v2.40.3", "v2.40.2", "untagged"]);
+    for part in ["9f2c41aa7b0e", "88.4 MB", "Pushed"] {
+        assert!(ui.shows(part), "{part}");
+    }
+    assert!(ui.find("path-package").is_some());
+    ui.press("escape");
+    until_id(&mut ui, "package-count");
+}
+
+#[gpui_kit::test]
+fn a_version_is_found_by_part_of_a_tag_or_digest(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.input("hotfix");
+    assert_eq!(rows(&mut ui), ["hotfix-timeout"]);
+    assert_eq!(says(&mut ui, "version-count"), "1 of 214 versions");
+    ui.press("escape");
+    ui.input("1b7de0");
+    assert_eq!(rows(&mut ui), ["v2.40.3"]);
+    ui.press("escape");
+    ui.input("nothing-like-this");
+    assert!(ui.shows("No version matches"));
+}
+
+#[gpui_kit::test]
+fn a_version_opens_a_panel_with_its_facts_and_a_pull_command(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    enter(&mut ui, "latest, v2.41.0");
+    let image = "europe-west1-docker.pkg.dev/northwind-prod-4481/services/checkout-api";
+    assert_eq!(says(&mut ui, "version-command"), format!("docker pull {image}:v2.41.0"));
+    for part in ["latest, v2.41.0", "sha256:9f2c41aa7b0e", "88.4 MB", "Pushed"] {
+        assert!(ui.shows(part), "{part}");
+    }
+    ui.click_label("Copy pull command");
+    assert_eq!(clipboard(&mut ui), format!("docker pull {image}:v2.41.0"));
+    ui.click_role(Role::Tab, "By digest");
+    assert!(says(&mut ui, "version-command").starts_with(&format!("docker pull {image}@sha256:9f2c41")));
+    ui.click_label("Copy pull command");
+    assert!(clipboard(&mut ui).contains("@sha256:9f2c41"));
+}
+
+#[gpui_kit::test]
+fn arrows_move_through_versions_with_the_panel_open_and_escape_closes_then_goes_up(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("enter");
+    let first = says(&mut ui, "version-command");
+    ui.press("down");
+    let second = says(&mut ui, "version-command");
+    assert_ne!(first, second);
+    assert!(second.ends_with(":v2.40.3"), "{second}");
+    ui.press("escape");
+    assert!(ui.find("version-command").is_none());
+    assert!(ui.find("version-count").is_some());
+    ui.press("escape");
+    until_id(&mut ui, "package-count");
+}
+
+#[gpui_kit::test]
+fn a_package_of_another_language_gives_its_install_command(cx: &mut TestAppContext) {
+    let mut ui = open_package(PROD, "libs-npm", "@northwind/ui", FakeCloud::start(), cx);
+    ui.press("down");
+    ui.press("enter");
+    let command = says(&mut ui, "version-command");
+    assert!(command.starts_with("npm install @northwind/ui@"), "{command}");
+    assert!(command.contains("europe-west1-npm.pkg.dev"), "{command}");
+    assert!(ui.find("version-by").is_none(), "there is no digest to pull by");
+    ui.click_label("Copy install command");
+    assert_eq!(clipboard(&mut ui), command);
+}
+
+#[gpui_kit::test]
+fn another_format_copies_the_name_of_the_version_and_guesses_no_command(cx: &mut TestAppContext) {
+    let mut ui = open_package(STAGING, "libs-java", "northwind:ledger", FakeCloud::start(), cx);
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "close-panel");
+    assert!(ui.find("version-command").is_none());
+    ui.click_label("Copy version name");
+    let name = clipboard(&mut ui);
+    assert!(name.ends_with("/packages/northwind:ledger/versions/1.4.0"), "{name}");
+}
+
+#[gpui_kit::test]
+fn refreshing_keeps_the_versions_on_screen_and_says_when_it_fails(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.fake.fault(Fault::new("/versions", FaultKind::Unavailable));
+    ui.press("cmd-r");
+    ui.until("the bar", |w, _| w.try_find("registry-stale").is_some());
+    assert_eq!(says(&mut ui, "version-count"), "214 versions, newest first");
+    assert_eq!(rows(&mut ui)[0], "latest, v2.41.0");
+}
+
+#[gpui_kit::test]
+fn a_slow_read_can_be_stopped(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/versions", FaultKind::Slow(60_000)));
+    let mut ui = open(PROD, fake, cx);
+    enter(&mut ui, "services");
+    until_id(&mut ui, "package-count");
+    enter(&mut ui, "checkout-api");
+    ui.until("grey rows", |w, _| w.try_find("Loading versions").is_some());
+    ui.press("escape");
+    assert!(ui.shows("Loading was cancelled"));
+}
+
+#[gpui_kit::test]
+fn versions_sort_by_size_and_go_into_a_file(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.click_role(Role::ColumnHeader, "Size");
+    ui.settle();
+    let biggest = rows(&mut ui)[0].clone();
+    ui.click_role(Role::ColumnHeader, "Size");
+    ui.settle();
+    assert_ne!(rows(&mut ui)[0], biggest);
+    ui.press("cmd-shift-s");
+    ui.until_text("Exported");
+    let folder = ui.settings().download_folder.clone().unwrap();
+    let file = std::fs::read_dir(folder).unwrap().next().unwrap().unwrap().path();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text.lines().next(), Some("Tags,Digest,Size in bytes,Pushed"));
+    assert_eq!(text.lines().count(), 215);
+}
+
+#[gpui_kit::test]
+fn nothing_in_the_tool_changes_anything(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("enter");
+    ui.press("cmd-r");
+    ui.settle();
+    let requests = ui.fake.requests();
+    let registry: Vec<_> = requests.iter().filter(|r| r.contains("artifactregistry")).collect();
+    assert!(!registry.is_empty());
+    assert!(registry.iter().all(|r| r.starts_with("GET ")), "{registry:?}");
+}
+
+#[gpui_kit::test]
+fn a_search_that_hides_the_open_version_closes_its_panel(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    enter(&mut ui, "latest, v2.41.0");
+    ui.click_role(Role::TextInput, "Find a tag or digest");
+    ui.input("hotfix");
+    assert!(
+        ui.find("version-command").is_none(),
+        "it would be about another version"
+    );
 }

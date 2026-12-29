@@ -3209,8 +3209,9 @@ fn many_tables_do_not_hide_the_rest_of_the_palette(cx: &mut TestAppContext) {
     ui.settle();
     let offered = ui.labels_of(Role::ListBoxOption);
     assert!(offered.iter().any(|o| o.starts_with("New query")), "{offered:?}");
-    // On to the last one, which is a project and not table number 60.
-    for _ in 0..60 {
+    // On to the last one, which is a project and not table number 60. Every tool adds its
+    // own entries before the projects.
+    for _ in 0..80 {
         ui.press("down");
         if ui
             .labels_of(Role::ListBoxOption)

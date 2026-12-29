@@ -401,3 +401,4 @@ None of them loses data:
 8. The export of query results in Spanner does not yet put an apostrophe before a formula sign that follows a semicolon, a tab or a line break inside a cell, as IAM does now (decision 122). See `cell` in `crates/core/src/iam/file.rs` and `crates/core/src/spanner/export.rs`.
 9. IAM did not pass review round 4 (States 3), so `scripts/check.sh` keeps failing for it. What was found is fixed, but nobody independent has checked that.
 10. Solved on 29 December: the warning on the page of an account named each thing and took up to five lines. It is one line with "Details" now.
+282. (Palette) With nothing typed it now shows up to 100 rows, not 60. With Artifact Registry open, 60 cut the last projects off the list.

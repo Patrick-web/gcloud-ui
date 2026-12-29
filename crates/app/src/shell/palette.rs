@@ -23,7 +23,7 @@ use gpui_kit::{
 use std::collections::HashMap;
 
 /// More rows than this are slower to read than another letter is to type.
-const LIMIT: usize = 60;
+const LIMIT: usize = 100;
 
 /// The rows of the tool on screen before anything is typed.
 const AT_FIRST: usize = 12;

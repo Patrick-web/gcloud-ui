@@ -20,8 +20,8 @@ tests = ["without_permission_the_role_to_ask_for_is_named"]
 
 [[mutant]]
 file = "crates/app/src/tools/registry/mod.rs"
-find = '''        memory.keep(&self.project, cx);'''
-replace = '''        let _ = memory;'''
+find = '''        Memory::edit(&self.project, cx, |m| m.place = place);'''
+replace = '''        let _ = place;'''
 tests = ["the_keyboard_opens_the_tool_and_it_comes_back_where_it_was"]
 
 [[mutant]]
@@ -35,3 +35,28 @@ file = "crates/app/src/tools/registry/repository.rs"
 find = '''let sizes = self.images.value.error().map(|e| {'''
 replace = '''let sizes = self.images.value.error().filter(|_| false).map(|e| {'''
 tests = ["sizes_that_can_not_be_read_are_said_to_be_missing"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/versions.rs"
+find = '''v.id.to_lowercase().contains(&query) ||'''
+replace = ''''''
+tests = ["a_version_is_found_by_part_of_a_tag_or_digest"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/version.rs"
+find = '''let by = if tagged { self.by } else { By::Digest };'''
+replace = '''let by = By::Tag;'''
+tests = ["a_version_opens_a_panel_with_its_facts_and_a_pull_command"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/versions.rs"
+find = '''        desk::keep_to_list(self, cx);'''
+replace = ''''''
+tests = ["a_search_that_hides_the_open_version_closes_its_panel"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/versions.rs"
+find = '''        stale.into_iter().map(|n| div().child(n).into_any_element()).collect()'''
+replace = '''        let _ = stale;
+        vec![]'''
+tests = ["refreshing_keeps_the_versions_on_screen_and_says_when_it_fails"]

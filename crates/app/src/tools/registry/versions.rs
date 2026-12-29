@@ -1,0 +1,315 @@
+//! The page of one package: its versions, newest first, and one of them beside the list.
+
+use super::browse;
+use super::state::Memory;
+use super::version::{Asked, Shown, VersionPanel};
+use crate::load::{self, Load};
+use crate::state::AppState;
+use crate::ui::desk::{self, Desk, Width};
+use crate::ui::export::Sheet;
+use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::toolbar::Toolbar;
+use crate::ui::{self, export, states};
+use cloud_core::Remote;
+use cloud_core::console::decode;
+use cloud_core::format::{bytes, count, date_time, plural};
+use cloud_core::iam::file::table;
+use cloud_core::registry::{Format, Repository, Version, short_id};
+use gpui_kit::component::v_flex;
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
+use time::OffsetDateTime;
+
+pub struct Versions {
+    repository: Repository,
+    /// As Google writes it in the name of the package.
+    package: String,
+    versions: Load<Vec<Version>>,
+    open: Option<String>,
+    desk: Desk<VersionPanel>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Versions {
+    pub fn new(
+        project: String,
+        repository: Repository,
+        package: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let docker = repository.format == Format::Docker;
+        let names: &[&'static str] = match docker {
+            true => &["Tags", "Digest", "Size", "Pushed"],
+            false => &["Version", "Tags", "Pushed"],
+        };
+        let mut heads = heads_led(names);
+        if docker {
+            heads[2].number = true;
+        }
+        let panel = cx.new(VersionPanel::new);
+        let (read, kept) = (project.clone(), project);
+        let width = Width {
+            id: "registry-panes",
+            read: Box::new(move |cx| Memory::read(&read, cx).panel),
+            keep: Box::new(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size))),
+        };
+        let (desk, mut subscriptions) = Desk::new(
+            panel.clone(),
+            "Find a tag or digest",
+            "Versions",
+            heads,
+            width,
+            window,
+            cx,
+        );
+        subscriptions.push(cx.subscribe_in(
+            &panel,
+            window,
+            |page: &mut Self, _, asked: &Asked, window, cx| match asked {
+                Asked::Step(by) => desk::step(page, *by, cx),
+                Asked::Close => desk::close(page, window, cx),
+            },
+        ));
+        subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| {
+            desk::Page::arrange(this, cx)
+        }));
+        let mut this = Self {
+            repository,
+            package,
+            versions: Load::default(),
+            open: None,
+            desk,
+            _subscriptions: subscriptions,
+        };
+        this.load(cx);
+        this
+    }
+
+    pub fn is_of(&self, repository: &str, package: &str) -> bool {
+        self.repository.key() == repository && self.package == package
+    }
+
+    pub fn busy(&self) -> bool {
+        self.versions.value.is_busy()
+    }
+
+    pub fn load(&mut self, cx: &mut Context<Self>) {
+        let (cloud, repository, package) = (AppState::cloud(cx), self.repository.clone(), self.package.clone());
+        let work = async move { cloud.registry.versions(&repository, &package).await };
+        let keep = |_: &mut Self, found: Vec<Version>, cx: &mut Context<Self>| {
+            // When the answer is in its place: the rows are made from it.
+            let page = cx.entity();
+            cx.defer(move |cx| page.update(cx, desk::Page::arrange));
+            found
+        };
+        load::start_with(self, cx, load::place(|v: &mut Self| &mut v.versions), work, keep);
+    }
+
+    fn name(&self) -> String {
+        decode(&self.package)
+    }
+
+    fn wanted(&self, cx: &App) -> Vec<&Version> {
+        let query = self.desk.query(cx).to_lowercase();
+        let all = self.versions.get().into_iter().flatten();
+        all.filter(|v| v.id.to_lowercase().contains(&query) || v.tags.iter().any(|t| t.to_lowercase().contains(&query)))
+            .collect()
+    }
+
+    fn row(&self, version: &Version, now: OffsetDateTime) -> Row {
+        let tags = version.tags.join(", ");
+        let pushed = Item::moment(&version.created, now, ui::local_offset());
+        let items = match self.repository.format {
+            Format::Docker => vec![
+                Item::text(if tags.is_empty() { "untagged".to_string() } else { tags }).opens(),
+                Item::code(short_id(&version.id).to_string()),
+                version
+                    .size
+                    .map_or_else(|| Item::text(""), |s| Item::number(s as f64, bytes(s))),
+                pushed,
+            ],
+            _ => vec![Item::text(version.id.clone()).opens(), Item::text(tags), pushed],
+        };
+        Row {
+            id: version.id.clone(),
+            items,
+            acts: vec![],
+        }
+    }
+
+    fn render_heading(&self, cx: &App) -> AnyElement {
+        let all = self.versions.get().map(Vec::len);
+        let shown = self.desk.listing.read(cx).len(cx);
+        let words = all.map(|all| {
+            let whole = plural(all as i128, "version", "versions");
+            match shown == all {
+                true => format!("{whole}, newest first"),
+                false => format!("{} of {whole}", count(shown as i128)),
+            }
+        });
+        browse::heading(self.name(), ("version-count", words), cx)
+    }
+}
+
+impl desk::Page for Versions {
+    type Side = VersionPanel;
+    const KEYS: &'static str = "Registry";
+
+    fn desk(&self) -> &Desk<VersionPanel> {
+        &self.desk
+    }
+
+    fn desk_mut(&mut self) -> &mut Desk<VersionPanel> {
+        &mut self.desk
+    }
+
+    fn arrange(&mut self, cx: &mut Context<Self>) {
+        let now = OffsetDateTime::now_utc();
+        let rows = self.wanted(cx).into_iter().map(|v| self.row(v, now)).collect();
+        self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        desk::keep_to_list(self, cx);
+        // What is open may have new tags.
+        if let Some(open) = self.open.clone() {
+            self.open(&open, cx);
+        }
+        cx.notify();
+    }
+
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
+        let read_at = self.versions.read_at();
+        let stale = self.versions.value.error().cloned().zip(read_at);
+        let stale = stale.and_then(|(e, at)| states::stale_bar("registry-stale", &e, at, retry, cx));
+        stale.into_iter().map(|n| div().child(n).into_any_element()).collect()
+    }
+
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
+        match &self.versions.value {
+            Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
+            Remote::Loading => {
+                let stop = ui::handler(cx, |this: &mut Self, _, cx| {
+                    desk::Page::cancel(this, cx);
+                });
+                return states::loading("Loading versions", 8, stop, window, cx).into_any_element();
+            }
+            Remote::Failed(e, None) => return states::error("registry-error", e, retry, cx).into_any_element(),
+            _ => {}
+        }
+        match self.desk.listing.read(cx).len(cx) {
+            0 if self.versions.get().is_some_and(Vec::is_empty) => {
+                states::empty("No versions", "This package holds nothing now.", cx).into_any_element()
+            }
+            0 => states::empty("No version matches", "Any part of a tag or digest finds it.", cx).into_any_element(),
+            _ => self.desk.listing.clone().into_any_element(),
+        }
+    }
+
+    fn open(&mut self, row: &str, cx: &mut Context<Self>) {
+        let Some(version) = self.versions.get().and_then(|all| all.iter().find(|v| v.id == row)) else {
+            return;
+        };
+        let shown = Shown {
+            repository: self.repository.clone(),
+            package: self.name(),
+            package_id: self.package.clone(),
+            version: version.clone(),
+            pushed: date_time(&version.created, ui::local_offset()).into(),
+        };
+        self.open = Some(row.to_string());
+        self.desk.panel.update(cx, |p, cx| p.show(shown, cx));
+        cx.notify();
+    }
+
+    fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    fn shut(&mut self) {
+        self.open = None;
+    }
+
+    fn hides_open(&self, cx: &App) -> bool {
+        let wanted = self.wanted(cx);
+        self.open
+            .as_ref()
+            .is_some_and(|open| wanted.iter().all(|v| v.id != *open))
+    }
+
+    fn choose(&mut self, _: &str, _: &str, _: &mut Window, _: &mut Context<Self>) {}
+
+    fn sheet(&self, cx: &App) -> Sheet {
+        let docker = self.repository.format == Format::Docker;
+        let rows = self.wanted(cx).into_iter().map(|v| {
+            let tags = v.tags.join(" ");
+            match docker {
+                true => vec![
+                    tags,
+                    v.id.clone(),
+                    v.size.map(|s| s.to_string()).unwrap_or_default(),
+                    v.created.clone(),
+                ],
+                false => vec![v.id.clone(), tags, v.created.clone()],
+            }
+        });
+        let heads: &[&str] = match docker {
+            true => &["Tags", "Digest", "Size in bytes", "Pushed"],
+            false => &["Version", "Tags", "Pushed"],
+        };
+        Sheet {
+            name: format!("Versions of {}", self.name()),
+            count: plural(self.desk.listing.read(cx).len(cx) as i128, "version", "versions"),
+            text: table(heads, rows, None),
+            whole: true,
+        }
+    }
+
+    fn left_out(&self) -> (&'static str, &'static str) {
+        ("registry-only-reads", "This tool only reads")
+    }
+
+    fn read_at(&self, _: &App) -> Option<OffsetDateTime> {
+        self.versions.read_at()
+    }
+
+    fn widen(&mut self, _: &mut Context<Self>) -> bool {
+        false
+    }
+
+    fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
+        let loading = self.busy();
+        if loading {
+            self.versions.cancel();
+            cx.notify();
+        }
+        loading
+    }
+}
+
+impl Focusable for Versions {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.desk.field(cx)
+    }
+}
+
+impl Render for Versions {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let heading = self.render_heading(cx);
+        let field = crate::ui::controls::search_field(&self.desk.search, "Find a tag or digest", cx);
+        let bar = Toolbar::new("registry-bar")
+            .left(
+                div()
+                    .w(crate::ui::tokens::width::TEXT)
+                    .max_w_full()
+                    .child(field.id("search-registry")),
+            )
+            .right(export::button(self, cx));
+        v_flex().size_full().child(heading).child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(desk::frame(self, "versions", "Versions", bar, window, cx)),
+        )
+    }
+}

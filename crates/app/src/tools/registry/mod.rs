@@ -6,6 +6,8 @@ mod catalog;
 mod repositories;
 mod repository;
 mod state;
+mod version;
+mod versions;
 
 use super::{PathPart, Tool, ToolInfo};
 use crate::state::{Leads, PaletteEntry};
@@ -26,6 +28,7 @@ use repository::Packages;
 use state::{Memory, Place};
 use std::rc::Rc;
 use std::time::Duration;
+use versions::Versions;
 
 const ID: &str = "registry";
 
@@ -53,6 +56,8 @@ struct Pages {
     repositories: Entity<Repositories>,
     /// Kept while one is in it or below it.
     packages: Option<(Entity<Packages>, Subscription)>,
+    /// The versions of the package that the place names.
+    versions: Option<(Entity<Versions>, Subscription)>,
     /// For a page with nothing to type into.
     keyboard: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -75,6 +80,7 @@ impl Pages {
             catalog,
             repositories,
             packages: None,
+            versions: None,
             keyboard: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -82,45 +88,70 @@ impl Pages {
 
     fn go(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
         self.place = place;
-        let memory = Memory {
-            place: self.place.clone(),
-        };
-        memory.keep(&self.project, cx);
+        let place = self.place.clone();
+        Memory::edit(&self.project, cx, |m| m.place = place);
         if self.place.repository.is_none() {
             self.packages = None;
+        }
+        if self.place.package.is_none() {
+            self.versions = None;
         }
         self.arrive(window, cx);
         self.focus_inside(window, cx);
         cx.notify();
     }
 
-    /// Makes the page that the place names, when what it needs was read.
+    /// Makes the pages that the place names, when what they need was read.
     fn arrive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        let Some(key) = &self.place.repository else { return };
-        if self
-            .packages
-            .as_ref()
-            .is_some_and(|(p, _)| p.read(cx).repository.key() == *key)
-        {
-            return;
-        }
-        let Some(repository) = self.catalog.read(cx).repository(key).cloned() else {
-            self.packages = None;
+        let Some(key) = self.place.repository.clone() else {
             return;
         };
-        let page = cx.new(|cx| Packages::new(repository, window, cx));
-        let gone = cx.subscribe_in(&page, window, |this, _, go: &Go, window, cx| {
-            this.go(go.0.clone(), window, cx);
-        });
-        self.packages = Some((page, gone));
-        self.focus_inside(window, cx);
+        let Some(repository) = self.catalog.read(cx).repository(&key).cloned() else {
+            (self.packages, self.versions) = (None, None);
+            return;
+        };
+        let mut made = false;
+        if !self
+            .packages
+            .as_ref()
+            .is_some_and(|(p, _)| p.read(cx).repository.key() == key)
+        {
+            let page = cx.new(|cx| Packages::new(repository.clone(), window, cx));
+            let gone = cx.subscribe_in(&page, window, |this, _, go: &Go, window, cx| {
+                this.go(go.0.clone(), window, cx);
+            });
+            self.packages = Some((page, gone));
+            made = true;
+        }
+        if let Some(package) = self.place.package.clone()
+            && !self
+                .versions
+                .as_ref()
+                .is_some_and(|(p, _)| p.read(cx).is_of(&key, &package))
+        {
+            let project = self.project.clone();
+            let page = cx.new(|cx| Versions::new(project, repository, package, window, cx));
+            // Its path and its title change nothing here, only what is drawn.
+            let changed = cx.observe(&page, |_, _, cx| cx.notify());
+            self.versions = Some((page, changed));
+            made = true;
+        }
+        if made {
+            self.focus_inside(window, cx);
+        }
     }
 
     fn page_focus(&self, cx: &App) -> FocusHandle {
-        match (&self.place.repository, &self.packages) {
-            (None, _) => self.repositories.focus_handle(cx),
-            (Some(_), Some((page, _))) => page.focus_handle(cx),
+        match (
+            &self.place.repository,
+            &self.place.package,
+            &self.packages,
+            &self.versions,
+        ) {
+            (None, ..) => self.repositories.focus_handle(cx),
+            (_, Some(_), _, Some((page, _))) => page.focus_handle(cx),
+            (_, None, Some((page, _)), _) => page.focus_handle(cx),
             _ => self.keyboard.clone(),
         }
     }
@@ -134,11 +165,15 @@ impl Pages {
         if let Some((page, _)) = &self.packages {
             page.update(cx, |p, cx| p.load(cx));
         }
+        if let Some((page, _)) = &self.versions {
+            page.update(cx, |p, cx| p.load(cx));
+        }
     }
 
     fn busy(&self, cx: &App) -> bool {
-        let page = self.packages.as_ref().is_some_and(|(p, _)| p.read(cx).busy());
-        self.catalog.read(cx).repositories.value.is_busy() || page
+        let packages = self.packages.as_ref().is_some_and(|(p, _)| p.read(cx).busy());
+        let versions = self.versions.as_ref().is_some_and(|(p, _)| p.read(cx).busy());
+        self.catalog.read(cx).repositories.value.is_busy() || packages || versions
     }
 
     fn palette(&self, pages: &Entity<Self>, cx: &App) -> Vec<PaletteEntry> {
@@ -192,9 +227,15 @@ impl Pages {
 
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = match (&self.place.repository, &self.packages) {
-            (None, _) => self.repositories.clone().into_any_element(),
-            (Some(_), Some((page, _))) => page.clone().into_any_element(),
+        let page = match (
+            &self.place.repository,
+            &self.place.package,
+            &self.packages,
+            &self.versions,
+        ) {
+            (None, ..) => self.repositories.clone().into_any_element(),
+            (_, Some(_), _, Some((page, _))) => page.clone().into_any_element(),
+            (_, None, Some((page, _)), _) => page.clone().into_any_element(),
             _ => div()
                 .track_focus(&self.keyboard)
                 .size_full()
@@ -215,6 +256,25 @@ impl Render for Pages {
     }
 }
 
+impl Registry {
+    /// A step of the path bar, which leads to its page.
+    fn part(&self, id: &'static str, kind: &str, name: String, place: Place) -> PathPart {
+        let to = self.0.downgrade();
+        PathPart {
+            id,
+            spoken: format!("{kind} {name}").into(),
+            name: name.into(),
+            icon: IconName::Package,
+            mark: None,
+            open: Rc::new(move |window, cx| {
+                let place = place.clone();
+                to.update(cx, |p, cx| p.go(place, window, cx)).ok();
+            }),
+            switch: None,
+        }
+    }
+}
+
 impl Tool for Registry {
     fn view(&self) -> AnyView {
         self.0.clone().into()
@@ -226,19 +286,12 @@ impl Tool for Registry {
             return vec![];
         };
         let name = key.rsplit('/').next().unwrap_or(key).to_string();
-        let (to, place) = (self.0.downgrade(), Place::repository(key.clone()));
-        vec![PathPart {
-            id: "path-repository",
-            spoken: format!("Repository {name}").into(),
-            name: name.into(),
-            icon: IconName::Package,
-            mark: None,
-            open: Rc::new(move |window, cx| {
-                let place = place.clone();
-                to.update(cx, |p, cx| p.go(place, window, cx)).ok();
-            }),
-            switch: None,
-        }]
+        let mut path = vec![self.part("path-repository", "Repository", name, Place::repository(key.clone()))];
+        if let Some(package) = &pages.place.package {
+            let name = console::decode(package);
+            path.push(self.part("path-package", "Package", name, pages.place.clone()));
+        }
+        path
     }
 
     fn home(&self, window: &mut Window, cx: &mut App) {

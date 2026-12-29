@@ -118,15 +118,27 @@ fn repos(project: &str) -> Vec<Repo> {
                 vec![pack("northwind-reports", 14, 120.0, 0)],
             ),
         ],
-        STAGING => vec![repo(
-            "services",
-            europe,
-            "DOCKER",
-            "Staging builds",
-            mb(2_048.0),
-            0.5,
-            vec![pack("checkout-api", 12, 0.5, mb(88.0))],
-        )],
+        STAGING => vec![
+            repo(
+                "services",
+                europe,
+                "DOCKER",
+                "Staging builds",
+                mb(2_048.0),
+                0.5,
+                vec![pack("checkout-api", 12, 0.5, mb(88.0))],
+            ),
+            // A format that this app has no install command for.
+            repo(
+                "libs-java",
+                europe,
+                "MAVEN",
+                "Java libraries",
+                mb(64.0),
+                8.0,
+                vec![pack("northwind:ledger", 4, 8.0, 0)],
+            ),
+        ],
         FLOOD => vec![repo(
             "builds",
             europe,
