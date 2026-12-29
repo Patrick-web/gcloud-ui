@@ -14,6 +14,7 @@ pub mod projects;
 pub mod registry;
 pub mod remote;
 pub mod settings;
+pub mod shell;
 pub mod spanner;
 pub mod storage;
 pub mod when;

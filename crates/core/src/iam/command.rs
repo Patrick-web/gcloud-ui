@@ -3,24 +3,7 @@
 use super::access::Grant;
 use super::service::Key;
 use super::{Condition, LevelKind};
-
-/// A word that no shell reads anything into. `None` for one with a character that a terminal
-/// could act on by itself, such as the end of a line.
-fn quoted(text: &str) -> Option<String> {
-    let safe = !text.is_empty() && !text.chars().any(hidden);
-    safe.then(|| format!("'{}'", text.replace('\'', r"'\''")))
-}
-
-/// Not seen, or shown in another order than it is run in.
-fn hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-}
-
-/// The same for a word that stands alone: a dash in front would make it an option.
-fn alone(text: &str) -> Option<String> {
-    (!text.starts_with('-')).then(|| quoted(text)).flatten()
-}
+use crate::shell::{alone, quoted};
 
 pub fn key_off(project: &str, email: &str, key: &Key) -> Option<String> {
     Some(format!(

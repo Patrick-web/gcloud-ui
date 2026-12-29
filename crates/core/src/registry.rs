@@ -1,6 +1,7 @@
 //! Artifact Registry: what repositories, packages and versions are, and the words and commands for them.
 
 use crate::format::{count, plural};
+use crate::shell::word;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,20 +187,57 @@ pub fn short_id(id: &str) -> &str {
     }
 }
 
-/// The command that fetches one version. None where there is no certain one.
+/// Where packages of this kind are fetched from: the repository itself, never the public registry.
+fn source(repository: &Repository, kind: &str) -> String {
+    // A project of a domain is written with a slash here.
+    let project = repository.project.replace(':', "/");
+    format!(
+        "https://{}-{kind}.pkg.dev/{project}/{}",
+        repository.location, repository.id
+    )
+}
+
+/// The command that fetches one version. None where there is no certain one, or where a name could
+/// be read as more than a name.
+///
+/// An install names the repository. Without that, the tool would look in its public registry, where
+/// anybody can have published a package of the same name.
 pub fn command(repository: &Repository, package: &str, version: &Version, by: By) -> Option<String> {
     let id = &version.id;
     Some(match repository.format {
         Format::Docker => {
             let image = format!("{}/{package}", repository.address());
-            match (by, best_tag(&version.tags)) {
-                (By::Tag, Some(tag)) => format!("docker pull {image}:{tag}"),
-                _ => format!("docker pull {image}@{id}"),
-            }
+            let image = match (by, best_tag(&version.tags)) {
+                (By::Tag, Some(tag)) => format!("{image}:{tag}"),
+                _ => format!("{image}@{id}"),
+            };
+            format!("docker pull {}", word(&image)?)
         }
-        Format::Npm => format!("npm install {package}@{id}"),
-        Format::Python => format!("pip install {package}=={id}"),
-        Format::Go => format!("go get {package}@{id}"),
+        Format::Npm => {
+            let registry = format!("{}/", source(repository, "npm"));
+            // Only the scope is redirected, so what the package needs still comes from where it did.
+            let option = match package.split_once('/') {
+                Some((scope, _)) if scope.starts_with('@') => format!("--{scope}:registry={registry}"),
+                _ => format!("--registry={registry}"),
+            };
+            let package = word(&format!("{package}@{id}"))?;
+            // An option starts with dashes of our own.
+            let option = word(option.strip_prefix("--")?)?;
+            format!("npm install {package} --{option}")
+        }
+        Format::Python => {
+            let index = word(&format!("{}/simple/", source(repository, "python")))?;
+            format!("pip install --index-url {index} {}", word(&format!("{package}=={id}"))?)
+        }
+        Format::Go => {
+            let proxy = format!("{},https://proxy.golang.org", source(repository, "go"));
+            format!(
+                "GOPROXY={} GONOSUMDB={} go get {}",
+                word(&proxy)?,
+                word(package)?,
+                word(&format!("{package}@{id}"))?
+            )
+        }
         Format::Other(_) => return None,
     })
 }
@@ -257,10 +295,43 @@ mod tests {
     fn packages_are_installed_by_their_version_and_no_command_is_guessed() {
         let v = version("3.2.0", &["latest"]);
         let of = |format: &str| command(&repository(format), "@northwind/ui", &v, By::Tag);
-        assert_eq!(of("NPM").unwrap(), "npm install @northwind/ui@3.2.0");
-        assert_eq!(of("PYTHON").unwrap(), "pip install @northwind/ui==3.2.0");
-        assert_eq!(of("GO").unwrap(), "go get @northwind/ui@3.2.0");
+        let at = "pkg.dev/northwind-prod-4481/services";
+        assert_eq!(
+            of("NPM").unwrap(),
+            format!("npm install @northwind/ui@3.2.0 --@northwind:registry=https://europe-west1-npm.{at}/")
+        );
+        assert_eq!(
+            command(&repository("NPM"), "money", &v, By::Tag).unwrap(),
+            format!("npm install money@3.2.0 --registry=https://europe-west1-npm.{at}/")
+        );
+        assert_eq!(
+            of("PYTHON").unwrap(),
+            format!("pip install --index-url https://europe-west1-python.{at}/simple/ @northwind/ui==3.2.0")
+        );
+        assert_eq!(
+            of("GO").unwrap(),
+            format!(
+                "GOPROXY=https://europe-west1-go.{at},https://proxy.golang.org \
+                 GONOSUMDB=@northwind/ui go get @northwind/ui@3.2.0"
+            )
+        );
         assert_eq!(of("MAVEN"), None);
+    }
+
+    #[test]
+    fn a_name_can_never_become_a_command() {
+        let v = version("1.0.0", &[]);
+        for format in ["DOCKER", "NPM", "PYTHON", "GO"] {
+            let of = |package: &str| command(&repository(format), package, &v, By::Digest);
+            let said = of("x;rm -rf ~").unwrap();
+            assert!(said.contains("'"), "{said}");
+            assert!(of("x\nrm").is_none(), "{format}");
+        }
+        let option = command(&repository("PYTHON"), "--index-url=https://evil.example", &v, By::Tag);
+        assert_eq!(option, None);
+        let tag = version("sha256:ab", &["$(id)"]);
+        let said = command(&repository("DOCKER"), "api", &tag, By::Tag).unwrap();
+        assert!(said.starts_with("docker pull '") && said.ends_with(":$(id)'"), "{said}");
     }
 
     #[test]
