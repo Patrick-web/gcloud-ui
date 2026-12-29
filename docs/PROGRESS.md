@@ -364,6 +364,12 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 272. (Review fixes) Left open on purpose. Logs, review 5: finding 5 (calendar days by keyboard), 6 (a pasted error message is not searched as text by itself, because that would change how the search reads; "Search for this text" does it), 9, 10, 12 to 15. Storage, review 6: findings 6, 7, 8, 10, and 4 is only partly checked (switching from the list to columns). Copies, review 1: finding 7 in part (text typed in the app's own boxes says "Selected text"), 11 (no count in the side bar), 12 (photos of every state).
 273. (Review fixes) Some older entries in `scripts/mutants/` for undo, frame, components, foundation, Spanner and Logs no longer match the code and need updating.
 274. (Secrets in Copies) Secrets are found by their look and by the names of fields and columns. That is a best effort: a bare password selected as text is still kept. A stricter choice would be never to keep table rows, or to keep nothing until Copies is switched on.
+275. (Artifact Registry) Google does not document asking all locations at once, so the app asks for the list of locations and then each location's repositories, a few at a time. A location that fails is named on the page.
+276. (Artifact Registry) The repository column is called "Updated", not "Last push": Google only says when the repository changed.
+277. (Artifact Registry) Google gives no count or size per image. For Docker they are added up from the list of all images; layers that images share count each time. Other formats show neither.
+278. (Artifact Registry) For formats without a certain install command (Maven, apt and others) the panel copies the name of the version and guesses no command.
+279. (Scheduler and Tasks) The number of waiting tasks and the oldest one come from Google's preview version of the Tasks API (v2beta3); the stable one does not give them. Everything else uses the stable one.
+280. (Build) `CLOUDSDK_CONFIG` was empty in this session, against `docs/RUN.md`. No gcloud command was run; tests and photos use a made-up token.
 
 ## Open problems
 

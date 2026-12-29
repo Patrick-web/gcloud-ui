@@ -5301,6 +5301,155 @@
      ]
     }
    ]
+  },
+  "registry": {
+   "title": "Artifact Registry",
+   "behaviours": [
+    {
+     "id": "A001",
+     "text": "The rail, the command palette and the keyboard open Artifact Registry, and it is there again after a restart, on the same page",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A002",
+     "text": "The repositories of every location are listed with name, description, format, location, size and when they were updated",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A003",
+     "text": "All pages of a list are read, of repositories, packages, images and versions",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A004",
+     "text": "When one location can't be read, the others are shown and a bar names the one that is missing and offers to try again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A005",
+     "text": "A search finds a repository by any part of its name, and says so when nothing matches",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A006",
+     "text": "A project without repositories says what the service is for and gives the command that creates one, to copy",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A007",
+     "text": "Without permission the page names the role to ask for, copies a request for an admin and shows Google's permission name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A008",
+     "text": "A failed read says what went wrong and offers to try again, and never looks like an empty list",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A009",
+     "text": "While loading there are grey bars and a way to stop, and old rows stay visible during a refresh",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A010",
+     "text": "A repository opens to its packages, and the path bar names the project, the repository and the package and leads back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A011",
+     "text": "The packages of a Docker repository show their number of versions, their size and their last push",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A012",
+     "text": "Image sizes that can't be read are said to be missing, and a very large repository says \"at least\"",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A013",
+     "text": "Packages of other formats show name and last push, without made-up sizes or counts",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A014",
+     "text": "The settings of a repository show format, location, size, address, description and the cleanup rules in plain words",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A015",
+     "text": "A package opens to its versions, the newest first, with tags or \"untagged\", a short digest, size and date",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A016",
+     "text": "A search finds a version by part of a tag or of the digest",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A017",
+     "text": "A version opens in a panel with its tags, full digest, size and date",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A018",
+     "text": "The panel gives the Docker pull command by tag or by digest, and copies it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A019",
+     "text": "The panel gives the install command for npm, Python and Go, and for other formats copies the name of the version without guessing a command",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A020",
+     "text": "Arrows move through the versions with the panel open, Enter opens a row, and Escape closes the panel, then goes up one level",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A021",
+     "text": "Refresh reads the page again and says when it was last read",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A022",
+     "text": "Lists sort by every column, numbers are aligned on the right with units, and a list can be exported",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A023",
+     "text": "Nothing in the tool changes anything in Google Cloud: it only reads",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "A024",
+     "text": "Long names and many tags do not push other columns off the screen, at both sizes and in dark",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }
