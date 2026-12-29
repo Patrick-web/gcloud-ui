@@ -5563,6 +5563,197 @@
      ]
     }
    ]
+  },
+  "scheduler": {
+   "title": "Scheduler and Tasks",
+   "behaviours": [
+    {
+     "id": "J001",
+     "text": "The rail, the command palette and the keyboard open Scheduler and Tasks, and it is there again after a restart, on the same page",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J002",
+     "text": "The jobs of every location are listed with name, description, schedule, next run, last run and state, failed ones first",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J003",
+     "text": "A schedule is written in words, with the cron line and the time zone below; one that can't be put into words is shown as it is",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J004",
+     "text": "A paused job says that it has no next run, and a job that never ran says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J005",
+     "text": "All pages of jobs, queues and tasks are read",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J006",
+     "text": "A job is found by any part of its name, description or target",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J007",
+     "text": "A job opens a panel with its last run, its schedule and what it sends",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J008",
+     "text": "The panel leads to Logs, filtered to the runs of that job",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J009",
+     "text": "The queues are listed with waiting tasks, oldest task, rate, tasks at once and state",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J010",
+     "text": "When the queue numbers can't be read, the queues are shown with a bar and the two columns stay empty",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J011",
+     "text": "A queue shows its rate and retries in words, and its tasks, next first, with tries and last answer",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J012",
+     "text": "A task opens a panel with what it sends and its body, which can be copied",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J013",
+     "text": "Without the permission to see bodies, the panel names the permission",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J014",
+     "text": "In read-only mode every action is off and says why",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J015",
+     "text": "In production, running, pausing and resuming ask for the project name, with Cancel focused",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J016",
+     "text": "Outside production each action asks once, naming the job, queue or task and what will happen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J017",
+     "text": "Run now sends the job once and shows the new last run",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J018",
+     "text": "A job is paused and resumed, and its row says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J019",
+     "text": "A queue is paused and resumed, and the page says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J020",
+     "text": "Run now on a task sends it, and a task that succeeded leaves the list",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J021",
+     "text": "A task that is already gone says so and the list is read again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J022",
+     "text": "An answer that is lost is never sent again by itself: the page says it may have happened and reads again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J023",
+     "text": "A refused action names the role to ask for and leaves the page as it was",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J024",
+     "text": "An API that is switched off is offered to be turned on, each of the two on its own",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J025",
+     "text": "No permission, no jobs, no queues and no tasks each have their own page",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J026",
+     "text": "When one location can't be read, the others are shown and a bar names the one that is missing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J027",
+     "text": "A refresh keeps the old rows and says when it fails; what was read says when",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J028",
+     "text": "The arrows, Enter, Escape, Cmd+F, Cmd+R and Cmd+E work on every list and panel",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J029",
+     "text": "Cmd+K finds jobs, queues and tasks that were read, and offers the actions of what is open",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J030",
+     "text": "The lists sort by every column and export to a CSV file",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "J031",
+     "text": "No body of a task and no header of a job is written to the log of the app, or to the Copies list when it names a secret",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }
