@@ -10,11 +10,13 @@ use crate::ui::desk;
 use crate::ui::export::{Exports, Sheet};
 use crate::ui::listing::{Item, Listing, Row, heads_led};
 use crate::ui::{self, access, states};
+use cloud_core::CloudError;
 use cloud_core::Remote;
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::format::{bytes, count, plural};
 use cloud_core::iam::file::table;
 use cloud_core::registry::Repository;
+use gpui_kit::App;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::InputState;
@@ -56,7 +58,7 @@ impl Repositories {
         this
     }
 
-    fn wanted<'a>(&self, cx: &'a gpui_kit::App) -> Vec<&'a Repository> {
+    fn wanted<'a>(&self, cx: &'a App) -> Vec<&'a Repository> {
         let query = browse::query(self, cx);
         let all = self
             .catalog
@@ -71,7 +73,7 @@ impl Repositories {
     }
 
     /// The locations that could not be read, as one line.
-    fn missed(&self, cx: &gpui_kit::App) -> Option<String> {
+    fn missed(&self, cx: &App) -> Option<String> {
         let missed = &self.catalog.read(cx).repositories.get()?.missed;
         let first = missed.first()?;
         let places: Vec<&str> = missed.iter().map(|m| m.location.as_str()).collect();
@@ -96,22 +98,7 @@ impl Repositories {
                 return states::loading("Loading repositories", 8, stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
-                return match access::permission(e) {
-                    Some(permission) => {
-                        let report = access::Report {
-                            what: "the repositories of Artifact Registry",
-                            places: vec![Unread {
-                                sort: Sort::Project,
-                                name: self.project.clone(),
-                                id: format!("projects/{}", self.project),
-                                permission: Some(permission.to_string()),
-                                why: e.explanation(),
-                            }],
-                        };
-                        access::barred("registry-barred", "You can't list repositories", &report, &retry, cx)
-                    }
-                    None => states::error("registry-error", e, retry, cx).into_any_element(),
-                };
+                return failed(&self.project, e, retry, cx);
             }
             _ => {}
         }
@@ -203,11 +190,11 @@ impl Exports for Repositories {
         &mut self.saving
     }
 
-    fn ready(&self, cx: &gpui_kit::App) -> bool {
+    fn ready(&self, cx: &App) -> bool {
         self.listing.read(cx).len(cx) > 0
     }
 
-    fn sheet(&self, cx: &gpui_kit::App) -> Sheet {
+    fn sheet(&self, cx: &App) -> Sheet {
         let rows = self.wanted(cx).into_iter().map(|r| {
             vec![
                 r.id.clone(),
@@ -231,7 +218,7 @@ impl Exports for Repositories {
 }
 
 impl Focusable for Repositories {
-    fn focus_handle(&self, cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
         browse::focus(self, cx)
     }
 }
@@ -274,4 +261,22 @@ impl Render for Repositories {
         };
         browse::frame(self, around, cx)
     }
+}
+
+/// Why the repositories of the project can't be read.
+pub(super) fn failed(project: &str, e: &CloudError, retry: ui::Handler, cx: &App) -> AnyElement {
+    let Some(permission) = access::permission(e) else {
+        return states::error("registry-error", e, retry, cx).into_any_element();
+    };
+    let report = access::Report {
+        what: "the repositories of Artifact Registry",
+        places: vec![Unread {
+            sort: Sort::Project,
+            name: project.to_string(),
+            id: format!("projects/{project}"),
+            permission: Some(permission.to_string()),
+            why: e.explanation(),
+        }],
+    };
+    access::barred("registry-barred", "You can't list repositories", &report, &retry, cx)
 }

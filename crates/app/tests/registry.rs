@@ -596,3 +596,52 @@ fn a_go_module_is_installed_by_its_version_with_a_v(cx: &mut TestAppContext) {
     let command = says(&mut ui, "version-command");
     assert!(command.contains("@v1."), "{command}");
 }
+
+/// The app as it opens again on the versions of an image, while a request fails.
+fn reopened_while<'a>(path: &str, kind: FaultKind, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(path, kind));
+    let mut settings = settings_for(PROD);
+    settings.last_tool = Some("registry".into());
+    let place = json!({"repository": "europe-west1/services", "package": "checkout-api"});
+    settings.set_tool_state(PROD, "registry", json!({ "place": place }));
+    Ui::start(settings, None, fake, cx)
+}
+
+#[gpui_kit::test]
+fn a_remembered_repository_that_cant_be_read_says_why(cx: &mut TestAppContext) {
+    let mut ui = reopened_while("/locations", FaultKind::Unavailable, cx);
+    ui.until("the failure", |w, _| w.try_find("registry-error").is_some());
+    assert!(!ui.shows("This repository could not be found"));
+    ui.fake.clear_faults();
+    ui.click("registry-error-action");
+    until_id(&mut ui, "version-count");
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_finds_a_digest_and_keeps_what_was_read(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("escape");
+    until_id(&mut ui, "package-count");
+    ui.press("cmd-k");
+    ui.input("v2.41");
+    ui.press("enter");
+    until_id(&mut ui, "version-command");
+    ui.press("escape");
+    ui.press("escape");
+    until_id(&mut ui, "package-count");
+    ui.press("cmd-k");
+    ui.input("sha256:9f2c41aa");
+    ui.press("enter");
+    until_id(&mut ui, "version-command");
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_copies_the_command_of_the_selected_row(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("cmd-k");
+    ui.input("copy pull");
+    ui.press("enter");
+    ui.until_text("Copied the pull command");
+}

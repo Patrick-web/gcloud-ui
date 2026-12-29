@@ -27,6 +27,10 @@ wait 500
 type v2.4
 wait 700
 !photo registry/search-tags
+key cmd-a
+type sha256:4ad86f
+wait 700
+!photo registry/search-digest
 key escape
 wait 300
 key cmd-k

@@ -95,6 +95,12 @@ Fixed, each with a test: ⌘E exports; Cmd+K offers this tool's export first, fi
 
 Not changed: finding 8 (the slow message appears after 10 seconds, the reviewer waited 9); finding 9 (did not reproduce: `leaving_a_slow_page_stops_its_read`); finding 10 (offline is said by the top banner and the page: shared by every tool).
 
+### After review 2 (docs/reviews/registry-2.md)
+
+Scores were 4 everywhere but States (3). Fixed, each with a test: a remembered page that can't be read says why, with its usual button, instead of "could not be found"; Cmd+K finds digests, keeps the tags and digests that were read in this session, and copies the command of the selected row.
+
+Open, shared by every tool: offline and an ended sign-in are said by the top bar and again by the page (finding 2); the top bar says "Refreshing" during a first load (finding 5).
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.

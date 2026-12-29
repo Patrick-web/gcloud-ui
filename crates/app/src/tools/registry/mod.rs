@@ -17,6 +17,7 @@ use crate::ui::{export, states};
 use browse::Go;
 use catalog::Catalog;
 use cloud_core::console;
+use cloud_core::remote::Remote;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::v_flex;
@@ -56,6 +57,13 @@ struct Seen {
     packages: Vec<String>,
 }
 
+/// A tag or a digest, and the version it names.
+struct Named {
+    name: String,
+    kind: &'static str,
+    version: String,
+}
+
 struct Pages {
     project: String,
     catalog: Entity<Catalog>,
@@ -67,6 +75,8 @@ struct Pages {
     versions: Option<(Entity<Versions>, Subscription)>,
     /// By the key of their repository: the search everywhere finds what was once on screen.
     seen: BTreeMap<String, Seen>,
+    /// By repository and package: the tags and digests of the versions that were read.
+    named: BTreeMap<(String, String), Vec<Named>>,
     /// For a page with nothing to type into.
     keyboard: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -91,6 +101,7 @@ impl Pages {
             packages: None,
             versions: None,
             seen: BTreeMap::new(),
+            named: BTreeMap::new(),
             keyboard: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -144,7 +155,10 @@ impl Pages {
             let project = self.project.clone();
             let page = cx.new(|cx| Versions::new(project, repository, package, window, cx));
             // Its path and its title change nothing here, only what is drawn.
-            let changed = cx.observe(&page, |_, _, cx| cx.notify());
+            let changed = cx.observe(&page, |this, page, cx| {
+                this.keep_names(&page, cx);
+                cx.notify();
+            });
             self.versions = Some((page, changed));
             made = true;
         }
@@ -195,6 +209,13 @@ impl Pages {
         }
     }
 
+    fn keep_names(&mut self, page: &Entity<Versions>, cx: &mut Context<Self>) {
+        let page = page.read(cx);
+        if let Some(named) = page.named() {
+            self.named.insert(page.of(), named);
+        }
+    }
+
     /// Whether the page on screen is a list.
     fn lists(&self, cx: &App) -> bool {
         match (&self.place.repository, &self.place.package, &self.packages) {
@@ -221,11 +242,27 @@ impl Pages {
 
     fn render_waiting(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let load = &self.catalog.read(cx).repositories;
-        if load.value.is_busy() {
-            let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
-                this.go(Place::default(), window, cx);
-            });
-            return states::loading("Loading the repository", 8, stop, window, cx).into_any_element();
+        let retry = crate::ui::handler(cx, |this: &mut Self, _, cx| {
+            this.catalog.update(cx, |c, cx| c.load(cx));
+        });
+        match &load.value {
+            Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
+            Remote::Loading => {
+                let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
+                    this.go(Place::default(), window, cx);
+                });
+                return states::loading("Loading the repository", 8, stop, window, cx).into_any_element();
+            }
+            Remote::Failed(e, None) => return repositories::failed(&self.project, e, retry, cx),
+            _ => {}
+        }
+        // It may be in the one location that was not answered.
+        let key = self.place.repository.as_deref().unwrap_or_default();
+        let missed = load
+            .get()
+            .and_then(|r| r.missed.iter().find(|m| key.starts_with(&format!("{}/", m.location))));
+        if let Some(missed) = missed {
+            return states::error("registry-error", &missed.error, retry, cx).into_any_element();
         }
         states::empty(
             "This repository could not be found",

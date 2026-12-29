@@ -1,5 +1,6 @@
 //! The page of one package: its versions, newest first, and one of them beside the list.
 
+use super::Named;
 use super::browse;
 use super::state::Memory;
 use super::version::{Asked, Copied, Shown, VersionPanel};
@@ -39,6 +40,8 @@ pub struct Versions {
     package: String,
     versions: Load<Vec<Version>>,
     open: Option<String>,
+    /// A version to open that was asked for before the versions were read.
+    asked: Option<String>,
     desk: Desk<VersionPanel>,
     _subscriptions: Vec<Subscription>,
 }
@@ -86,6 +89,7 @@ impl Versions {
             package,
             versions: Load::default(),
             open: None,
+            asked: None,
             desk,
             _subscriptions: subscriptions,
         };
@@ -128,16 +132,32 @@ impl Versions {
         })
     }
 
-    /// Every tag, with its version.
-    pub fn tags(&self) -> Vec<(String, String)> {
-        let all = self.versions.get().into_iter().flatten();
-        all.flat_map(|v| v.tags.iter().map(|t| (t.clone(), v.id.clone())))
-            .collect()
+    /// The key of its repository, and its package.
+    pub fn of(&self) -> (String, String) {
+        (self.repository.key(), self.package.clone())
+    }
+
+    /// Every tag, and then every digest, once the versions are read.
+    pub fn named(&self) -> Option<Vec<Named>> {
+        let versions = self.versions.get()?;
+        let named = |name: &String, kind, version: &Version| Named {
+            name: name.clone(),
+            kind,
+            version: version.id.clone(),
+        };
+        let tags = versions
+            .iter()
+            .flat_map(|v| v.tags.iter().map(move |t| named(t, "Tag", v)));
+        let docker = self.repository.format == Format::Docker;
+        let digests = versions.iter().filter(|_| docker).map(|v| named(&v.id, "Digest", v));
+        Some(tags.chain(digests).collect())
     }
 
     /// What can be copied of the version in the panel.
     pub fn copies(&self, cx: &App) -> Vec<Copied> {
-        let Some(shown) = self.open.as_deref().and_then(|v| self.shown(v)) else {
+        // The one in the panel, or else the selected row.
+        let at = self.open.clone().or_else(|| self.desk.selected(cx));
+        let Some(shown) = at.and_then(|v| self.shown(&v)) else {
             return vec![];
         };
         let by = self.desk.panel.read(cx).by(&shown);
@@ -150,9 +170,21 @@ impl Versions {
     /// Shows a version that was asked for from elsewhere, whatever the search hid.
     pub fn reveal(&mut self, version: &str, window: &mut Window, cx: &mut Context<Self>) {
         desk::search(self, "", window, cx);
+        self.asked = Some(version.to_string());
+        self.show_asked(cx);
+    }
+
+    /// Opens what was asked for, as soon as the versions are read.
+    fn show_asked(&mut self, cx: &mut Context<Self>) {
+        if self.versions.get().is_none() {
+            return;
+        }
+        let Some(version) = self.asked.take() else {
+            return;
+        };
         let at = self.desk.listing.read(cx).ids(cx).position(|id| id == version);
         self.desk.listing.update(cx, |l, cx| l.select(at, cx));
-        desk::Page::open(self, version, cx);
+        desk::Page::open(self, &version, cx);
     }
 
     fn wanted(&self, cx: &App) -> Vec<&Version> {
@@ -230,6 +262,7 @@ impl desk::Page for Versions {
         let rows = self.wanted(cx).into_iter().map(|v| self.row(v, now)).collect();
         self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
         desk::keep_to_list(self, cx);
+        self.show_asked(cx);
         // What is open may have new tags.
         if let Some(open) = self.open.clone() {
             self.open(&open, cx);

@@ -14,8 +14,8 @@ tests = ["a_repository_is_found_by_any_part_of_its_name"]
 
 [[mutant]]
 file = "crates/app/src/tools/registry/repositories.rs"
-find = '''return match access::permission(e) {'''
-replace = '''return match None::<&str> {'''
+find = '''let Some(permission) = access::permission(e) else {'''
+replace = '''let Some(permission) = None::<&str> else {'''
 tests = ["without_permission_the_role_to_ask_for_is_named"]
 
 [[mutant]]
@@ -90,3 +90,21 @@ file = "crates/app/src/tools/registry/version.rs"
 find = '''ui::notice::done(format!("Copied the {}", self.done), window, cx);'''
 replace = '''let _ = (window, self.done);'''
 tests = ["copying_a_command_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/mod.rs"
+find = '''Remote::Failed(e, None) => return repositories::failed(&self.project, e, retry, cx),'''
+replace = '''Remote::Failed(_, None) => {}'''
+tests = ["a_remembered_repository_that_cant_be_read_says_why"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/versions.rs"
+find = '''.filter(|_| docker)'''
+replace = '''.filter(|_| !docker)'''
+tests = ["the_search_everywhere_finds_a_digest_and_keeps_what_was_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/versions.rs"
+find = '''let at = self.open.clone().or_else(|| self.desk.selected(cx));'''
+replace = '''let at = self.open.clone();'''
+tests = ["the_search_everywhere_copies_the_command_of_the_selected_row"]

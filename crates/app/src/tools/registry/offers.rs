@@ -81,13 +81,26 @@ pub(super) fn entries(pages: &Entity<Pages>, cx: &App) -> Vec<PaletteEntry> {
             );
         }
     }
-    if let Some((page, _)) = now.versions.as_ref().filter(|_| now.place.package.is_some()) {
-        for (tag, id) in page.read(cx).tags() {
-            let detail = format!("Tag · {}", page.read(cx).name());
-            let page = page.downgrade();
-            all.add(tag, detail, IconName::Package, None, move |_, window, cx| {
-                page.update(cx, |v, cx| v.reveal(&id, window, cx)).ok();
-            });
+    // Tags before digests, over all packages.
+    for kind in ["Tag", "Digest"] {
+        for ((key, package), named) in &now.named {
+            for one in named.iter().filter(|n| n.kind == kind) {
+                let detail = format!("{kind} · {}", decode(package));
+                let place = Place::package(key.clone(), package.clone());
+                let version = one.version.clone();
+                all.add(
+                    one.name.clone(),
+                    detail,
+                    IconName::Package,
+                    None,
+                    move |p, window, cx| {
+                        p.go(place.clone(), window, cx);
+                        if let Some((page, _)) = &p.versions {
+                            page.update(cx, |v, cx| v.reveal(&version, window, cx));
+                        }
+                    },
+                );
+            }
         }
     }
     all.list
