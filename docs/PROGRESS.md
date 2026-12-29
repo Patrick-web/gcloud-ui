@@ -363,6 +363,7 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 271. (Review fixes) The view switch of Storage uses two icons. In Copies, Up and Down choose a card and Enter opens it. A change to an opened copy is kept until the app closes.
 272. (Review fixes) Left open on purpose. Logs, review 5: finding 5 (calendar days by keyboard), 6 (a pasted error message is not searched as text by itself, because that would change how the search reads; "Search for this text" does it), 9, 10, 12 to 15. Storage, review 6: findings 6, 7, 8, 10, and 4 is only partly checked (switching from the list to columns). Copies, review 1: finding 7 in part (text typed in the app's own boxes says "Selected text"), 11 (no count in the side bar), 12 (photos of every state).
 273. (Review fixes) Some older entries in `scripts/mutants/` for undo, frame, components, foundation, Spanner and Logs no longer match the code and need updating.
+274. (Secrets in Copies) Secrets are found by their look and by the names of fields and columns. That is a best effort: a bare password selected as text is still kept. A stricter choice would be never to keep table rows, or to keep nothing until Copies is switched on.
 
 ## Open problems
 
