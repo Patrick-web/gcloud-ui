@@ -3,11 +3,12 @@
 use super::Common;
 use super::assist::Assist;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::tokens::space;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Editor, EditorState};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _, Window, div, relative,
@@ -89,7 +90,7 @@ impl Render for DdlView {
                     .gap(space::SM)
                     .child(
                         Button::new("find-ddl")
-                            .small()
+                            .fitted()
                             .outline()
                             .icon(IconName::Search)
                             .label("Find")
@@ -97,12 +98,12 @@ impl Render for DdlView {
                     )
                     .child(
                         Button::new("copy-ddl")
-                            .small()
+                            .fitted()
                             .outline()
                             .icon(IconName::Copy)
                             .label("Copy all")
                             .on_click(move |_, window, cx| {
-                                ui::copy(text.clone(), cx);
+                                ui::copy("Schema", text.clone(), cx);
                                 ui::notice::done("Copied", window, cx);
                             }),
                     )

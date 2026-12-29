@@ -13,6 +13,7 @@ use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
 use crate::state::{AppState, PaletteAction};
 use crate::tools::{PathPart, Switch, Switching};
+use crate::ui::controls::Fitted as _;
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space, width};
@@ -194,6 +195,18 @@ impl SpannerView {
         match self.memory.tabs.active().map(|t| &t.doc) {
             Some(Doc::Instance { instance }) => Some(instance.clone()),
             _ => Some(instance_of(self.memory.database.as_ref()?).to_string()),
+        }
+    }
+
+    /// The tab on screen.
+    pub fn place(&self) -> Option<String> {
+        let tab = self.memory.tabs.active()?;
+        serde_json::to_string(&tab.doc).ok()
+    }
+
+    pub fn return_to(&mut self, place: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Ok(doc) = serde_json::from_str::<Doc>(place) {
+            self.open_page(doc, window, cx);
         }
     }
 
@@ -956,7 +969,7 @@ impl SpannerView {
                         div().px(space::XS).child(
                             Button::new("new-query")
                                 .ghost()
-                                .small()
+                                .fitted()
                                 .icon(IconName::Plus)
                                 .accessibility_label("New query")
                                 .tooltip_with_action("New query", &NewQuery, Some("Spanner"))
@@ -995,7 +1008,7 @@ impl SpannerView {
         )
         .child(
             Button::new("start-query")
-                .small()
+                .fitted()
                 .icon(IconName::SquareTerminal)
                 .label("New query")
                 .tooltip_with_action("New query", &NewQuery, Some("Spanner"))

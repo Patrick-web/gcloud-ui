@@ -138,7 +138,7 @@ pub fn line(common: &Common, query: SavedQuery, at: Place, cx: &mut Context<Expl
         .item(
             PopupMenuItem::new("Copy the SQL")
                 .icon(IconName::Copy)
-                .on_click(move |_, _, cx| ui::copy(sql.clone(), cx)),
+                .on_click(move |_, _, cx| ui::copy("Query", sql.clone(), cx)),
         )
     })
     .into_any_element()

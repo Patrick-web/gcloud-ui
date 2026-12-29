@@ -3,6 +3,8 @@
 use super::actions::*;
 use super::catalog::Catalog;
 use super::state::{Spot, go_to};
+use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, search_field};
 use crate::ui::listing::{Act, Item, Listing, ListingEvent, Row, heads};
 use crate::ui::note::Note;
@@ -16,7 +18,7 @@ use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _,
@@ -45,6 +47,7 @@ impl Buckets {
         let mut this = Self {
             _subscriptions: vec![
                 cx.observe(&catalog, |this, _, cx| this.arrange(cx)),
+                AppState::on_clock_change(cx, |this: &mut Self, cx| this.arrange(cx)),
                 cx.subscribe(&listing, Self::on_listing),
                 cx.subscribe(&search, |this, _, event: &InputEvent, cx| match event {
                     InputEvent::Change => {
@@ -109,7 +112,7 @@ impl Buckets {
     fn on_listing(&mut self, _: Entity<Listing>, event: &ListingEvent, cx: &mut Context<Self>) {
         match event {
             ListingEvent::Open { row } => cx.emit(Spot::bucket(row)),
-            ListingEvent::Act { row, act } if *act == COPY => ui::copy(format!("gs://{row}/"), cx),
+            ListingEvent::Act { row, act } if *act == COPY => ui::copy("Address", format!("gs://{row}/"), cx),
             ListingEvent::Act { row, .. } => cx.open_url(&console::storage_folder(&self.project, row, "")),
             ListingEvent::Seen { rows } => self.catalog.update(cx, |c, cx| c.check(rows, cx)),
             ListingEvent::Moved { .. } | ListingEvent::Clicked { .. } => {}
@@ -195,7 +198,7 @@ impl Buckets {
         )
         .child(
             Button::new("console-buckets")
-                .small()
+                .fitted()
                 .icon(IconName::ExternalLink)
                 .label("Open the web console")
                 .on_click(move |_, _, cx| cx.open_url(&url)),

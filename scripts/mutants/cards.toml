@@ -1,0 +1,17 @@
+[[mutant]]
+file = "crates/app/src/ui/cards.rs"
+find = "s.read_cards.insert(key);"
+replace = "let _ = (s, key);"
+tests = ["cards::a_first_visit"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = "cards::listen(cx)"
+replace = "()"
+tests = ["cards::escape_leaves"]
+
+[[mutant]]
+file = "crates/app/src/ui/details.rs"
+find = ".children(explained);"
+replace = ".children(explained.filter(|_| false));"
+tests = ["cards::every_tab_of_a_log_line"]

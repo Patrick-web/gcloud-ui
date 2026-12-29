@@ -1,5 +1,7 @@
 use super::actions::*;
 use super::components::Components;
+use super::copies::{self, Copies};
+use super::guide::{self, Guide};
 use super::palette::Palette;
 use super::settings_view::Settings;
 use super::state::{Screen, ShellState};
@@ -7,15 +9,19 @@ use super::switcher::Switcher;
 use super::{questions, setup, shortcuts};
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::note::Note;
 use crate::ui::prompt::Confirm;
 use crate::ui::tokens::height;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, notice, states};
+use cloud_core::copies::Origin;
+use cloud_core::explain::Card;
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyView, App, Context, Entity, FocusHandle, Focusable, Role, Subscription, Task, TestSupportExt as _, Window, div,
@@ -138,12 +144,28 @@ impl Shell {
             _subscriptions: subscriptions,
         };
         Self::listen_everywhere(window, cx);
+        Self::keep_what_the_keyboard_copies(cx);
+        cards::listen(cx);
+        let shell = cx.weak_entity();
+        AppState::set_whereabouts(
+            move |cx| shell.upgrade().map(|s| s.read(cx).origin(cx)).unwrap_or_default(),
+            cx,
+        );
         this.check_login(window, cx);
         if let Some(aside) = AppState::take_damaged_settings(cx) {
             // The window's layers exist only after this view does.
             cx.defer_in(window, move |_, window, cx| {
                 let text = format!(
                     "Your settings could not be read, so the app starts fresh. The old file is kept as {}.",
+                    aside.display()
+                );
+                notice::important(text, window, cx);
+            });
+        }
+        if let Some(aside) = AppState::take_damaged_copies(cx) {
+            cx.defer_in(window, move |_, window, cx| {
+                let text = format!(
+                    "Some of your saved copies could not be read. The whole old file is kept as {}.",
                     aside.display()
                 );
                 notice::important(text, window, cx);
@@ -175,6 +197,9 @@ impl Shell {
         on::<OpenPalette>(window, cx, Self::open_palette);
         on::<SwitchProject>(window, cx, Self::open_switcher);
         on::<OpenSettings>(window, cx, Self::open_settings);
+        on::<OpenCopies>(window, cx, Self::open_copies);
+        on::<OpenGuide>(window, cx, Self::open_guide);
+        on::<WhatIsThis>(window, cx, |_, window, cx| cards::ask(!cards::asking(cx), window, cx));
         on::<notice::GoToMessages>(window, cx, |s, window, cx| {
             s.messages.update(cx, |m, cx| m.toggle(window, cx))
         });
@@ -430,9 +455,92 @@ impl Shell {
         self.screen() == Screen::Tool && !self.work_area.contains_focused(window, cx) && !window.has_active_dialog(cx)
     }
 
+    /// What is on screen now: the origin of a copy that is made here.
+    fn origin(&self, cx: &App) -> Origin {
+        let on_tool = self.page.is_none() && self.screen() == Screen::Tool;
+        let tool = self.current().filter(|_| on_tool);
+        Origin {
+            tool: tool.map_or_else(String::new, |_| TOOLS[self.state.tool].id.to_string()),
+            project: self.state.project.clone().unwrap_or_default(),
+            of: tool
+                .and_then(|t| t.path(cx).pop())
+                .map_or_else(String::new, |part| part.name.to_string()),
+            what: String::new(),
+            place: tool.and_then(|t| t.place(cx)).unwrap_or_default(),
+        }
+    }
+
     pub(super) fn open_components(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.new(|cx| Components::new(window, cx));
         self.show_page("components", page, window, cx);
+    }
+
+    /// Text that was selected and copied with the keyboard, in an editor or a field, is kept like
+    /// any other copy.
+    fn keep_what_the_keyboard_copies(cx: &mut Context<Self>) {
+        let held = |cx: &App| cx.read_from_clipboard().and_then(|c| c.text());
+        cx.intercept_keystrokes(move |event, _, cx| {
+            let key = &event.keystroke;
+            if !(key.modifiers.platform && key.key == "c") {
+                return;
+            }
+            // Only what this key press puts there: the clipboard may hold another app's text.
+            let before = held(cx);
+            // Twice, so that a control that copies for itself has recorded it under its own name.
+            cx.defer(move |cx| {
+                cx.defer(move |cx| {
+                    let new = held(cx).filter(|t| before.as_ref() != Some(t));
+                    let known = |t: &String| AppState::copies(cx).all().first().is_some_and(|c| c.text == *t);
+                    if let Some(text) = new.filter(|t| !known(t)) {
+                        let from = AppState::whereabouts(cx);
+                        let what = "Selected text".into();
+                        AppState::keep_copy(&text, Origin { what, ..from }, cx);
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+
+    fn open_copies(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shell = cx.weak_entity();
+        let go: copies::Go = Rc::new(move |from, window, cx| {
+            shell.update(cx, |s, cx| s.go_to_source(from, window, cx)).ok();
+        });
+        let page = cx.new(|cx| Copies::new(go, window, cx));
+        self.show_page("copies", page, window, cx);
+    }
+
+    /// To the project and the tool that a copy was made in.
+    fn go_to_source(&mut self, from: &Origin, window: &mut Window, cx: &mut Context<Self>) {
+        if !from.project.is_empty() && self.state.project.as_ref() != Some(&from.project) {
+            self.open_project(&from.project, window, cx);
+        }
+        if let Some(tool) = TOOLS.iter().position(|t| t.id == from.tool) {
+            self.select_tool(tool, window, cx);
+            if !from.place.is_empty()
+                && let Some(tool) = self.current()
+            {
+                tool.return_to(&from.place, window, cx);
+            }
+        }
+    }
+
+    fn open_guide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shell = cx.weak_entity();
+        let show: guide::Show = Rc::new(move |card, window, cx| {
+            shell.update(cx, |s, cx| s.show_me(card, window, cx)).ok();
+        });
+        let page = cx.new(|cx| Guide::new(show, window, cx));
+        self.show_page("guide", page, window, cx);
+    }
+
+    /// To where the card is about, with its tab shown.
+    fn show_me(&mut self, card: &'static Card, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tool) = TOOLS.iter().position(|t| t.id == card.tool) {
+            self.select_tool(tool, window, cx);
+        }
+        cards::show_me(card, cx);
     }
 
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -647,7 +755,7 @@ impl Shell {
         let button = match self.state.signing_in {
             true => Some(
                 Button::new("trouble-cancel")
-                    .small()
+                    .fitted()
                     .label("Cancel")
                     .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
             ),
@@ -707,7 +815,7 @@ impl Shell {
                         )
                         .child(
                             Button::new("check-again")
-                                .small()
+                                .fitted()
                                 .outline()
                                 .label("Check again")
                                 .on_click(cx.listener(|this, _, window, cx| this.check_login(window, cx))),

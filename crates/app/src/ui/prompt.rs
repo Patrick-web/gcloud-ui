@@ -1,5 +1,6 @@
 //! A small question that is answered with a name.
 
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::facts::{Fact, Facts};
@@ -9,7 +10,7 @@ use crate::ui::roles::roles;
 use crate::ui::tokens::width;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _};
+use gpui_kit::component::{Disableable as _, WindowExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ElementId, Entity, Role, SharedString, Task, TestSupportExt as _, Window, div, rems};
 use std::rc::Rc;
@@ -60,7 +61,7 @@ pub fn name(
         );
         dialog
             .titled(title.clone(), width::PROMPT, window, cx)
-            .child(dialog::body().child(dialog::field(label, Input::new(&field).aria_label(label))))
+            .child(dialog::body().child(dialog::field(label, Input::new(&field).in_form().aria_label(label))))
             .answers(answers, cx)
     });
     input.update(cx, |s, cx| {
@@ -291,7 +292,7 @@ impl Confirm {
                 .clone()
                 .map(|w| Note::new("confirm-warning", Tone::Danger, w));
             let offer = self.offer.clone().map(|(hint, label, run)| {
-                let go = Button::new("confirm-offer").small().outline().label(label);
+                let go = Button::new("confirm-offer").fitted().outline().label(label);
                 Note::new("confirm-hint", Tone::Warning, hint).button(go.on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     let run = run.clone();
@@ -306,7 +307,7 @@ impl Confirm {
             let code = self.code.clone().map(|c| dialog::code("confirm-code", c, rems(14.)));
             let ask_name = self.typed.as_ref().map(|name| {
                 let label = format!("Type {name} to go on");
-                dialog::field(label.clone(), Input::new(&field).aria_label(label))
+                dialog::field(label.clone(), Input::new(&field).in_form().aria_label(label))
             });
             let dialog = dialog.titled(self.title.clone(), width::DIALOG, window, cx);
             let dismissed = self.dismissed.clone();

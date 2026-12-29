@@ -3,8 +3,10 @@
 use super::older::{self, Older, older};
 use super::roster::{Held, Roster, held};
 use super::state::{Clock, copy_address, open_account};
+use crate::ui::access::Report;
 use crate::ui::controls::Tone;
 use crate::ui::listing::{Item, Row};
+use cloud_core::denied::{Sort, Unread};
 use cloud_core::format::{ago, at_time, count, plural};
 use cloud_core::iam::access::Count;
 use cloud_core::iam::service::{Key, KeyLook, LastUse, ServiceAccount, oldest};
@@ -171,6 +173,28 @@ impl Roster {
         Some(format!(
             "The use of {keys} is not known, so this filter leaves them out. {why}"
         ))
+    }
+
+    /// The accounts whose keys could not be read, for the panel and the message for an admin.
+    pub fn report(&self) -> Report {
+        let places = self.all().iter().filter_map(|a| {
+            let Held::Gone(why) = self.keys_of(&a.email) else {
+                return None;
+            };
+            Some(Unread {
+                sort: Sort::Account,
+                name: a.email.clone(),
+                id: format!("serviceAccounts/{}", a.email),
+                permission: why
+                    .strip_prefix("You need ")
+                    .map(|p| p.trim_end_matches('.').to_string()),
+                why,
+            })
+        });
+        Report {
+            what: "the keys of these service accounts",
+            places: places.collect(),
+        }
     }
 
     /// Which accounts have keys that could not be read, and why.

@@ -3,6 +3,7 @@
 
 use super::entry::Line;
 use super::query::{self, Entry, QueryError, Tree};
+use crate::format::{Upto, clock};
 use crate::format::{at_time, plural};
 use crate::{CloudError, ErrorKind};
 use std::collections::HashSet;
@@ -107,7 +108,7 @@ impl Default for Time {
 }
 
 /// The longest typed span: Google keeps lines for thirty days unless told otherwise.
-const LONGEST: i64 = 30 * 86_400;
+pub(crate) const LONGEST: i64 = 30 * 86_400;
 
 impl Time {
     /// The button that is pressed in, when it is one of the six.
@@ -116,23 +117,6 @@ impl Time {
             Self::Span(span) => Some(span),
             _ => None,
         }
-    }
-
-    /// A span as it is typed: `2h`, `90 min`, `3 days`. At most thirty days.
-    pub fn typed(text: &str) -> Option<Self> {
-        let text = text.trim().to_lowercase();
-        let digits = text.chars().take_while(char::is_ascii_digit).count();
-        let n: i64 = text[..digits].parse().ok()?;
-        let unit = match text[digits..].trim() {
-            "s" | "sec" | "secs" | "second" | "seconds" => 1,
-            "m" | "min" | "mins" | "minute" | "minutes" => 60,
-            "h" | "hr" | "hrs" | "hour" | "hours" => 3600,
-            "d" | "day" | "days" => 86_400,
-            "w" | "week" | "weeks" => 7 * 86_400,
-            _ => return None,
-        };
-        let seconds = n.checked_mul(unit)?;
-        (1..=LONGEST).contains(&seconds).then_some(Self::Last(seconds))
     }
 
     /// From when to when it looks, asked now.
@@ -167,7 +151,7 @@ impl Time {
     /// On a button: "Last 2 hours", "13:00 to 13:30".
     pub fn label(self, clock: Clock) -> String {
         match self {
-            Self::Between(from, to) => format!("{} to {}", when(from, clock), when(to, clock)),
+            Self::Between(from, to) => between(from, to, clock),
             _ => {
                 let words = self.words();
                 format!("L{}", &words[1..])
@@ -204,49 +188,6 @@ impl Time {
             Self::Last(seconds) => Span::ALL.into_iter().find(|s| s.length().whole_seconds() > seconds),
             Self::Between(..) => None,
         }
-    }
-}
-
-/// A moment as it is typed: `13:00`, `13:00:30`, `2026-12-29` or `2026-12-29 13:00`. A time alone is of today.
-pub fn moment(text: &str, (now, offset): Clock) -> Option<OffsetDateTime> {
-    let number = |t: &str| t.parse::<u8>().ok();
-    let day = |text: &str| {
-        let mut parts = text.split('-');
-        let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
-        let month = time::Month::try_from(number(m)?).ok()?;
-        let date = time::Date::from_calendar_date(y.parse().ok()?, month, number(d)?).ok();
-        date.filter(|_| parts.next().is_none())
-    };
-    let hour = |text: &str| {
-        let mut parts = text.split(':');
-        let (h, m) = (number(parts.next()?)?, number(parts.next()?)?);
-        let s = parts.next().map_or(Some(0), number)?;
-        let time = time::Time::from_hms(h, m, s).ok();
-        time.filter(|_| parts.next().is_none())
-    };
-    let text = text.trim().replace('T', " ");
-    let mut parts = text.split_whitespace();
-    let (first, second) = (parts.next()?, parts.next());
-    if parts.next().is_some() {
-        return None;
-    }
-    let today = now.to_offset(offset).date();
-    let (date, time) = match (second, first.contains(':')) {
-        (Some(second), _) => (day(first)?, hour(second)?),
-        (None, true) => (today, hour(first)?),
-        (None, false) => (day(first)?, time::Time::MIDNIGHT),
-    };
-    Some(time::PrimitiveDateTime::new(date, time).assume_offset(offset))
-}
-
-/// A moment as `moment` reads it: `2026-12-29 13:00`, with the seconds when it has some.
-pub fn moment_text(t: OffsetDateTime, offset: UtcOffset) -> String {
-    let t = t.to_offset(offset);
-    let (date, h, m) = (t.date(), t.hour(), t.minute());
-    let day = format!("{}-{:02}-{:02}", date.year(), date.month() as u8, date.day());
-    match t.second() {
-        0 => format!("{day} {h:02}:{m:02}"),
-        s => format!("{day} {h:02}:{m:02}:{s:02}"),
     }
 }
 
@@ -347,10 +288,31 @@ pub fn stamp(t: OffsetDateTime) -> String {
 }
 
 /// The time of day, and the day with it when it is not today.
+/// Two moments, as short as they can be said: the day once when it is one day, the year only
+/// when it is not this one.
+fn between(from: OffsetDateTime, to: OffsetDateTime, (now, offset): Clock) -> String {
+    let [a, b] = [from, to].map(|t| t.to_offset(offset));
+    let today = now.to_offset(offset).date();
+    let day = |t: OffsetDateTime| {
+        let month = t.month().to_string();
+        let month = month.get(..3).unwrap_or_default().to_string();
+        match t.year() == today.year() {
+            true => format!("{} {month}", t.day()),
+            false => format!("{} {month} {}", t.day(), t.year()),
+        }
+    };
+    let (start, end) = (clock(a, Upto::Minute), clock(b, Upto::Minute));
+    match () {
+        _ if a.date() == today && b.date() == today => format!("{start} to {end}"),
+        _ if a.date() == b.date() => format!("{}, {start} to {end}", day(a)),
+        _ => format!("{} {start} to {} {end}", day(a), day(b)),
+    }
+}
+
 fn when(t: OffsetDateTime, (now, offset): Clock) -> String {
     let local = t.to_offset(offset);
     match local.date() == now.to_offset(offset).date() {
-        true => format!("{:02}:{:02}", local.hour(), local.minute()),
+        true => clock(local, Upto::Minute),
         false => at_time(t, offset),
     }
 }
@@ -1121,13 +1083,6 @@ mod tests {
     #[test]
     fn a_time_is_a_button_a_typed_span_or_a_from_and_a_to() {
         assert_eq!(Time::default(), Time::Span(Span::Hour1));
-        assert_eq!(Time::typed("2h"), Some(Time::Last(7200)));
-        assert_eq!(Time::typed(" 90 Min "), Some(Time::Last(5400)));
-        assert_eq!(Time::typed("3 days"), Some(Time::Last(259_200)));
-        assert_eq!(Time::typed("30d"), Some(Time::Last(LONGEST)));
-        for wrong in ["", "h", "0h", "2", "2x", "31d", "-2h", "99999999999999999999h"] {
-            assert_eq!(Time::typed(wrong), None, "{wrong}");
-        }
         assert_eq!(Time::Last(7200).words(), "last 2 hours");
         assert_eq!(Time::Last(3600).words(), "last hour");
         assert_eq!(Time::Last(5400).words(), "last 90 minutes");
@@ -1148,41 +1103,24 @@ mod tests {
             between.label(clock),
             format!("{} to {}", when(from, clock), when(to, clock))
         );
+        // The day is said once, and the year only when it is another one.
+        let at = |days, minutes| NOW - Duration::days(days) - Duration::minutes(minutes);
+        let said = |from, to| Time::Between(from, to).label(clock);
+        let one_day = said(at(3, 30), at(3, 10));
+        assert_eq!(one_day.matches(',').count(), 1, "{one_day}");
+        assert!(!one_day.contains(&NOW.year().to_string()), "{one_day}");
+        let two_days = said(at(4, 0), at(3, 0));
+        assert!(
+            !two_days.contains(',') && !two_days.contains(&NOW.year().to_string()),
+            "{two_days}"
+        );
+        assert!(said(at(400, 0), at(399, 0)).contains(&(NOW.year() - 1).to_string()));
         assert_eq!(between.longer(), None);
         for time in [Time::Span(Span::Day7), Time::Last(5400), between] {
             assert_eq!(Time::of(&time.key()), Some(time));
         }
         assert_eq!(Time::of("between:20:10"), None, "an end before its start");
         assert_eq!(Time::of("last:0"), None);
-    }
-
-    #[test]
-    fn a_moment_is_read_as_it_is_typed_in_the_zone_of_the_reader() {
-        let zone = UtcOffset::from_hms(2, 0, 0).unwrap();
-        let clock = (NOW, zone);
-        let today = NOW.to_offset(zone).date();
-        let at =
-            |h, m, s| time::PrimitiveDateTime::new(today, time::Time::from_hms(h, m, s).unwrap()).assume_offset(zone);
-        assert_eq!(moment("13:05", clock), Some(at(13, 5, 0)));
-        assert_eq!(moment(" 13:05:30 ", clock), Some(at(13, 5, 30)));
-        let day = moment("2026-02-03", clock).unwrap();
-        assert_eq!(moment_text(day, zone), "2026-02-03 00:00");
-        let full = moment("2026-02-03 04:05:06", clock).unwrap();
-        assert_eq!(moment_text(full, zone), "2026-02-03 04:05:06");
-        assert_eq!(moment("2026-02-03T04:05:06", clock), Some(full));
-        assert_eq!(full.to_offset(UtcOffset::UTC).hour(), 2, "two hours earlier in UTC");
-        for wrong in [
-            "",
-            "13",
-            "25:00",
-            "13:61",
-            "2026-13-01",
-            "2026-02-30",
-            "13:00 13:00 13:00",
-            "1:2:3:4",
-        ] {
-            assert_eq!(moment(wrong, clock), None, "{wrong}");
-        }
     }
 
     #[test]

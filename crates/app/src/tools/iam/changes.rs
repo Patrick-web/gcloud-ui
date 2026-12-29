@@ -8,6 +8,9 @@ use super::one::Parts;
 use super::sheets;
 use super::state::{Memory, Narrow};
 use super::timeline::Timeline;
+use crate::state::AppState;
+use crate::ui::access::mark;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
 use crate::ui::desk::{self, Page as _, keep_to_list, missing, no_match, search, strip, tally};
 use crate::ui::export::{self, Sheet};
@@ -21,7 +24,7 @@ use cloud_core::iam::log::{About, Ask, Back, Change};
 use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -89,6 +92,7 @@ impl Changes {
         let timeline = cx.new(|cx| Timeline::new(project.clone(), ask, catalog.clone(), cx));
         // It hears of the catalog itself, and tells of it.
         subscriptions.push(cx.observe(&timeline, |this: &mut Self, _, cx| this.list(cx)));
+        subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| this.list(cx)));
         Self {
             project,
             catalog,
@@ -229,12 +233,14 @@ impl Changes {
         let (older, gap) = (timeline.older(), timeline.gap(cx));
         let id = if gap.is_none() { "changes-stale" } else { "logs-missing" };
         let text: Vec<String> = older::news(&older, gap.is_none(), cx).into_iter().chain(gap).collect();
-        (!text.is_empty()).then(|| missing(id, text.join(" "), ("changes-again", again), None))
+        let report = timeline.report();
+        let details = (!report.places.is_empty()).then(|| report.details_button("logs-details"));
+        (!text.is_empty()).then(|| missing(id, text.join(" "), ("changes-again", again), details))
     }
 
     fn render_more(&self, cx: &mut Context<Self>) -> Button {
         Button::new("load-more-changes")
-            .small()
+            .fitted()
             .outline()
             .label("Load more")
             .on_click(cx.listener(|this, _, _, cx| this.timeline.update(cx, |t, cx| t.more(cx))))
@@ -245,7 +251,13 @@ impl Changes {
         // A search that no log answered still looked at what was read before.
         let ended = || !timeline.busy() && timeline.error().is_none() && timeline.gap(cx).is_some();
         let words = (timeline.begun() || ended()).then(|| timeline.total(ui::local_offset(), cx))?;
-        Some(tally("changes-count", words, cx))
+        let lock = (!timeline.report().places.is_empty()).then(|| mark("changes-unknown", "Some changes unknown", cx));
+        Some(
+            h_flex()
+                .gap(space::SM)
+                .children(lock)
+                .child(tally("changes-count", words, cx)),
+        )
     }
 
     fn render_ask(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -421,7 +433,7 @@ impl Page for Changes {
     fn act(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(change) = self.change_of(row, cx) else { return };
         match act {
-            COPY => ui::copy(change.who, cx),
+            COPY => ui::copy("Account", change.who, cx),
             ACCOUNT => search(self, &change.who, window, cx),
             ADDRESS => search(self, &change.address, window, cx),
             _ => {}
@@ -437,7 +449,7 @@ impl Page for Changes {
     fn copy_selected(&self, cx: &mut Context<Self>) {
         let row = self.desk.selected(cx);
         if let Some(change) = row.and_then(|row| self.change_of(&row, cx)) {
-            ui::copy(change.who, cx);
+            ui::copy("Account", change.who, cx);
         }
     }
 }

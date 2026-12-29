@@ -4,6 +4,7 @@ use super::catalog::api;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::tokens::{space, width};
@@ -211,7 +212,7 @@ impl Link {
                         )
                     }),
             )
-            .child(Input::new(&self.account).aria_label("Service account"))
+            .child(Input::new(&self.account).in_form().aria_label("Service account"))
             .children(note.map(|n| div().text_color(muted).child(n)))
     }
 
@@ -257,7 +258,7 @@ impl Link {
                     .primary()
                     .label("Copy the link")
                     .on_click(move |_, window, cx| {
-                        ui::copy(url.to_string(), cx);
+                        ui::copy("Link", url.to_string(), cx);
                         ui::notice::done("Copied the link", window, cx);
                     })
             }

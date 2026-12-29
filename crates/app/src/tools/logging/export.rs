@@ -5,6 +5,7 @@ use super::state;
 use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::disk::{self, Unfinished};
@@ -20,7 +21,7 @@ use futures::FutureExt as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::{Disableable as _, Sizable as _, v_flex};
+use gpui_kit::component::{Disableable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyWindowHandle, App, Context, Role, TestSupportExt as _, WeakEntity, Window, div};
 use std::collections::HashSet;
@@ -434,7 +435,7 @@ impl Logs {
     pub(super) fn render_export(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let busy = self.export.as_ref().is_some_and(|q| q.read(cx).is_busy());
         Button::new("logs-export")
-            .small()
+            .fitted()
             .outline()
             .icon(gpui_kit::assets::IconName::Download)
             .label(if busy { "Exporting…" } else { "Export" })

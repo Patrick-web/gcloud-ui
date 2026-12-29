@@ -29,6 +29,7 @@ use super::{PathPart, Tool, ToolInfo};
 use crate::clock;
 use crate::load::Load;
 use crate::state::PaletteEntry;
+use crate::ui::cards;
 use access::Access;
 use accounts::Accounts;
 use catalog::Catalog;
@@ -141,6 +142,19 @@ impl Pages {
             }
             (m.place, m.account) = (place, account);
         });
+    }
+
+    /// The page, and on the page of one account who it is.
+    fn place(&self, cx: &App) -> String {
+        let who = self.one.as_ref().filter(|_| self.shown == Place::One);
+        let who = who.map(|(one, _)| one.read(cx).who.member.raw.clone());
+        serde_json::to_string(&(self.shown, who)).unwrap_or_default()
+    }
+
+    fn return_to(&mut self, place: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Ok((place, who)) = serde_json::from_str::<(Place, Option<String>)>(place) {
+            self.go(place, who, window, cx);
+        }
     }
 
     fn go(&mut self, place: Place, find: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -291,8 +305,16 @@ impl Focusable for Pages {
 }
 
 impl Render for Pages {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.page()
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // An account has a note of its own.
+        let note = match self.one {
+            Some(_) => None,
+            None => cards::strip("iam-pages", self.shown.name(), cx),
+        };
+        gpui_kit::component::v_flex()
+            .size_full()
+            .children(note)
+            .child(gpui_kit::div().flex_1().min_h_0().child(self.page()))
     }
 }
 
@@ -405,5 +427,13 @@ impl Tool for Iam {
 
     fn console_url(&self, cx: &App) -> String {
         self.0.read(cx).console_url(cx)
+    }
+
+    fn place(&self, cx: &App) -> Option<String> {
+        Some(self.0.read(cx).place(cx))
+    }
+
+    fn return_to(&self, place: &str, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |p, cx| p.return_to(place, window, cx));
     }
 }

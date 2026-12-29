@@ -11,6 +11,7 @@ use super::transaction::{self, Why};
 use super::{Common, DocEvent, read_as};
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::prompt::{self, Confirm, Later};
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
@@ -799,7 +800,7 @@ impl QueryDoc {
         let view = cx.entity();
         let run = match self.is_busy(cx) {
             true => Button::new("stop")
-                .small()
+                .fitted()
                 .outline()
                 .icon(IconName::Square)
                 .label("Stop")
@@ -854,7 +855,7 @@ impl QueryDoc {
             .child(run)
             .child(
                 Button::new("query-database")
-                    .small()
+                    .fitted()
                     .ghost()
                     .icon(IconName::Database)
                     .label(name.clone())
@@ -866,7 +867,7 @@ impl QueryDoc {
             .child(div().flex_1())
             .child(
                 Button::new("format")
-                    .small()
+                    .fitted()
                     .ghost()
                     .icon(IconName::WandSparkles)
                     .when(!narrow, |b| b.label("Format"))
@@ -876,7 +877,7 @@ impl QueryDoc {
             )
             .child(
                 Button::new("save-query")
-                    .small()
+                    .fitted()
                     .ghost()
                     .icon(IconName::Bookmark)
                     .when(!narrow, |b| b.label("Save"))

@@ -1,0 +1,17 @@
+# What a field means, on pointing at its name.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key enter
+!until 5 id:logs-panel
+wait 1500
+move id:fact-1-name
+wait 1500
+!snap logging/explain-field

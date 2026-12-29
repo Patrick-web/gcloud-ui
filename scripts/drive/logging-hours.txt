@@ -1,0 +1,26 @@
+# Hours typed in the time picker: Tab keeps them, "Show this time" uses them, and an hour that is none is said.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:logs-other-time
+!until 5 id:time-type
+type yesterday 14:00 to 16:00
+wait 400
+click id:time-start
+key cmd-a
+type 09:00
+key tab
+wait 500
+!photo logging/hours-after-tab
+type x
+wait 200
+key cmd-a
+type 10:30
+wait 400
+!photo logging/hours-typed
+click id:time-start
+key cmd-a
+type 25:99
+wait 400
+!photo logging/hours-wrong

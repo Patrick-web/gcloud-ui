@@ -10,6 +10,8 @@ use super::{Common, DocEvent};
 use crate::load::{self, Load};
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{search_field, tight_views, views};
 use crate::ui::form::Form;
 use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
@@ -25,7 +27,7 @@ use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Task,
@@ -769,7 +771,7 @@ impl PlaceDoc {
             .children(link.map(|title| {
                 Button::new("go-instance")
                     .link()
-                    .small()
+                    .fitted()
                     .p_0()
                     .label(title)
                     .accessibility_label("Open the instance")
@@ -780,6 +782,16 @@ impl PlaceDoc {
                     }))
             }))
             .child(div().max_w_full().text_body().text_color(muted).child(text))
+    }
+
+    /// The first-visit explanation of the part that is shown.
+    fn note(&self, cx: &App) -> Option<AnyElement> {
+        let parts = self.parts();
+        let name = parts
+            .iter()
+            .find(|(part, _)| *part == self.part)
+            .map_or("", |(_, name)| name);
+        cards::strip("parts", name, cx)
     }
 
     fn render_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -813,7 +825,7 @@ impl PlaceDoc {
         let can = |id: &str| chosen.iter().flat_map(|c| &c.1).any(|a| a.id == id);
         let button = |id: &'static str, label: &'static str, icon| {
             Button::new(crate::ui::id(format!("act-{id}")))
-                .small()
+                .fitted()
                 .outline()
                 .icon(icon)
                 .label(label)
@@ -926,7 +938,7 @@ impl PlaceDoc {
             _ if listing.read(cx).len(cx) == 0 => states::empty("Nothing fits the search", "Try fewer letters.", cx)
                 .child(
                     Button::new("clear-search")
-                        .small()
+                        .fitted()
                         .label("Clear the search")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.search.update(cx, |s, cx| s.set_value("", window, cx));
@@ -1103,6 +1115,7 @@ impl Render for PlaceDoc {
             .size_full()
             .child(self.render_facts(cx))
             .child(self.render_bar(window, cx))
+            .children(self.note(cx))
             .child(div().flex_1().min_h_0().child(self.render_body(window, cx)))
     }
 }

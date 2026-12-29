@@ -4,6 +4,7 @@ use super::view::Shell;
 use crate::state::{Activity, AppState};
 use crate::tools::TOOLS;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, icon_button};
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::{CloudError, ErrorKind};
@@ -129,7 +130,7 @@ impl Shell {
             .flex_none()
             .child(
                 Button::new(("activity-home", a.id))
-                    .small()
+                    .fitted()
                     .ghost()
                     .accessibility_label(format!("Go to: {}", a.title))
                     .tooltip(spoken)

@@ -3,6 +3,7 @@ mod actions;
 mod ask;
 mod buckets;
 mod catalog;
+mod columns;
 mod deeds;
 mod details;
 mod edit;
@@ -126,6 +127,14 @@ impl Tool for Storage {
 
     fn palette_gap(&self, cx: &App) -> Option<String> {
         self.0.read(cx).palette_gap(cx)
+    }
+
+    fn place(&self, cx: &App) -> Option<String> {
+        self.0.read(cx).place(cx)
+    }
+
+    fn return_to(&self, place: &str, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.return_to(place, window, cx));
     }
 
     fn console_url(&self, cx: &App) -> String {

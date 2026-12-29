@@ -120,6 +120,7 @@ fn config(file: &Value, palette: &Palette, dark: bool) -> ThemeConfig {
 pub fn follow_settings(cx: &mut App) {
     let s = AppState::settings(cx);
     let (appearance, accent, size) = (s.appearance, s.accent, s.font_size);
+    crate::ui::tokens::set_extra_height(s.density.extra());
     apply(appearance, accent, size, cx);
 }
 

@@ -21,7 +21,8 @@ fn settings(project: &str, spot: serde_json::Value) -> Settings {
     s.last_tool = Some("storage".into());
     // Never into the real Downloads folder.
     let downloads = tempfile::tempdir().unwrap().keep();
-    s.set_tool_state(project, "storage", json!({"spot": spot}));
+    // The tests of the table are about the list, not about the columns.
+    s.set_tool_state(project, "storage", json!({"spot": spot, "list": true}));
     s.download_folder = Some(downloads.display().to_string());
     s
 }
@@ -38,7 +39,7 @@ fn opening<'a>(bucket: &str, folder: &str, fake: FakeCloud, cx: &'a mut TestAppC
 }
 
 /// The app in a folder, with its files on screen and the keyboard on them.
-fn folder<'a>(bucket: &str, folder: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+pub(crate) fn folder<'a>(bucket: &str, folder: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
     let mut ui = opening(bucket, folder, FakeCloud::start(), cx);
     loaded(&mut ui);
     ui
@@ -60,7 +61,9 @@ fn names(ui: &mut Ui) -> Vec<String> {
 
 fn chosen(ui: &mut Ui) -> Vec<String> {
     ui.with(|w, _| {
-        let rows = w.find_all_by_role(Role::Row);
+        // Rows of the list, or entries of the columns.
+        let mut rows = w.find_all_by_role(Role::Row);
+        rows.extend(w.find_all_by_role(Role::ListItem));
         let on = rows.iter().filter(|r| r.selected() == Some(true));
         on.filter_map(|r| r.label().map(str::to_string)).collect()
     })
@@ -420,7 +423,7 @@ fn an_empty_folder_and_an_empty_search_say_different_things(cx: &mut TestAppCont
 // Details and preview
 
 /// Opens the details of a file.
-fn looking<'a>(bucket: &str, name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+pub(crate) fn looking<'a>(bucket: &str, name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
     let parent = name.rfind('/').map_or("", |i| &name[..=i]);
     let mut ui = folder(bucket, parent, cx);
     select(&mut ui, &name[parent.len()..]);
@@ -473,7 +476,6 @@ fn every_fact_about_a_file_is_listed_and_copied(cx: &mut TestAppContext) {
     ui.click_label("Details");
     ui.until_label("Address: gs://northwind-media-assets/photos/harbour-dawn.png");
     ui.until_label("Caching: public, max-age=3600");
-    ui.until_label("photographer: M. Okafor");
     let all = ui.labels_of(Role::ListItem);
     let size = all.iter().find(|l| l.starts_with("Size: ")).unwrap();
     assert!(size.contains("KB, ") && size.ends_with(" bytes"), "{size}");
@@ -482,6 +484,19 @@ fn every_fact_about_a_file_is_listed_and_copied(cx: &mut TestAppContext) {
         changed.contains(", 2026-") && changed.ends_with("ago"),
         "exact as well: {changed}"
     );
+    // The file's own metadata is at the end of the panel.
+    let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-600.)));
+    ui.with(|w, cx| w.scroll("facts", down, cx));
+    ui.settle();
+    ui.until_label("photographer: M. Okafor");
+    ui.with(|w, cx| {
+        w.scroll(
+            "facts",
+            gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(600.))),
+            cx,
+        )
+    });
+    ui.settle();
     // With the keyboard alone.
     ui.click_label("Address: gs://northwind-media-assets/photos/harbour-dawn.png");
     ui.press("cmd-c");
@@ -880,8 +895,10 @@ fn several_rows_are_chosen_counted_and_copied(cx: &mut TestAppContext) {
     assert!(said.starts_with("3 files, ") && said.ends_with(" selected"), "{said}");
     ui.press("cmd-c");
     let text = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap();
-    assert_eq!(text.lines().count(), 3);
-    assert!(text.starts_with("2026/05/") && text.contains('\t'), "{text}");
+    // A line with the names of the columns, then the rows, for a spreadsheet.
+    assert_eq!(text.lines().count(), 4, "{text}");
+    assert!(text.starts_with("Name,Size,"), "{text}");
+    assert!(text.lines().nth(1).unwrap().starts_with("2026/05/"), "{text}");
     ui.press("cmd-shift-c");
     let text = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap();
     assert!(
@@ -4031,4 +4048,331 @@ fn a_delete_shows_the_picture_that_is_on_the_screen_already(cx: &mut TestAppCont
     ui.press("alt-cmd-c");
     ui.until("the copy question", |w, _| w.try_find("ask-ok").is_some());
     assert!(ui.find("ask-picture").is_none());
+}
+
+#[gpui_kit::test]
+fn the_name_of_a_fact_says_what_it_means_and_your_own_fields_say_they_are_yours(cx: &mut TestAppContext) {
+    let mut ui = looking(MEDIA, "photos/harbour-dawn.png", cx);
+    ui.click_label("Details");
+    ui.until_label("Address: gs://northwind-media-assets/photos/harbour-dawn.png");
+    let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-600.)));
+    let said = |ui: &mut Ui| {
+        (0..40)
+            .filter_map(|i| ui.find(&format!("fact-{i}-name")))
+            .map(|f| {
+                (
+                    f.label().unwrap_or_default().to_string(),
+                    f.description().map(str::to_string),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let top = said(&mut ui);
+    let of = |all: &[(String, Option<String>)], name: &str| {
+        all.iter()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, d)| d.clone())
+            .unwrap_or_default()
+    };
+    assert!(of(&top, "Name").starts_with("The full name"), "{top:#?}");
+    ui.with(|w, cx| w.scroll("facts", down, cx));
+    ui.settle();
+    let below = said(&mut ui);
+    assert_eq!(
+        of(&below, "photographer"),
+        "A field of your own on this file.",
+        "{below:#?}"
+    );
+}
+
+/// The app in a folder, shown as columns: what a new user sees.
+fn columns<'a>(bucket: &str, folder: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let spot = json!({"place": {"bucket": bucket, "folder": folder}});
+    let mut s = settings(PROD, spot.clone());
+    s.set_tool_state(PROD, "storage", json!({"spot": spot}));
+    Ui::start(s, None, FakeCloud::start(), cx)
+}
+
+/// What stands in the column of this level, from the top of the bucket.
+fn column(ui: &mut Ui, level: usize) -> Vec<String> {
+    ui.with(|w, _| {
+        let Some(within) = w.try_find(format!("column-{level}")) else {
+            return vec![];
+        };
+        let within = within.bounds();
+        let mut all = w.find_all_by_role(Role::ListItem);
+        all.retain(|e| within.contains(&e.bounds().center()));
+        all.sort_by(|a, b| a.bounds().top().partial_cmp(&b.bounds().top()).unwrap());
+        all.iter().filter_map(|e| e.label().map(str::to_string)).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn folders_stand_side_by_side(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.until_label("2026");
+    assert_eq!(column(&mut ui, 0), ["2026"]);
+    let inside = column(&mut ui, 1);
+    assert_eq!(&inside[..2], ["01", "02"]);
+    assert!(inside.contains(&"summary.csv".to_string()), "{inside:?}");
+
+    // A folder opens in the next column, and the ones before stay.
+    ui.click("col-1-02");
+    ui.until_label("invoice-002000.pdf");
+    assert_eq!(column(&mut ui, 0), ["2026"]);
+    assert_eq!(column(&mut ui, 1)[1], "02");
+    assert_eq!(column(&mut ui, 2).len(), 24);
+}
+
+#[gpui_kit::test]
+fn a_switch_changes_to_the_list_and_is_remembered(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    assert!(ui.labels_of(Role::Row).iter().all(|r| r.is_empty()));
+    ui.click_label("List");
+    ui.until("the table", |w, _| {
+        w.try_find("files-loaded").is_some() && !w.find_all_by_role(Role::Row).is_empty()
+    });
+    assert!(column(&mut ui, 0).is_empty());
+    let kept = ui.settings().tool_state(PROD, "storage").cloned().unwrap();
+    assert_eq!(kept["list"], json!(true));
+}
+
+#[gpui_kit::test]
+fn the_arrows_move_between_and_inside_columns(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.press("down");
+    assert_eq!(chosen(&mut ui), ["01"]);
+    // The folder under the cursor shows what is in it.
+    ui.until_label("invoice-001000.pdf");
+    ui.press("down");
+    ui.until_label("invoice-002000.pdf");
+    ui.press("right");
+    ui.until("the month", |w, _| {
+        w.try_find("way")
+            .is_some_and(|e| e.label() == Some("gs://northwind-invoices-eu/2026/02/"))
+    });
+    ui.until("its first file", |w, _| {
+        w.find_all_by_role(Role::ListItem)
+            .iter()
+            .any(|e| e.selected() == Some(true))
+    });
+    assert_eq!(chosen(&mut ui), ["invoice-002000.pdf"]);
+    ui.press("shift-down");
+    assert_eq!(chosen(&mut ui), ["invoice-002000.pdf", "invoice-002001.pdf"]);
+    ui.press("left");
+    ui.until("back", |w, _| {
+        w.try_find("way")
+            .is_some_and(|e| e.label() == Some("gs://northwind-invoices-eu/2026/"))
+    });
+    ui.until("the month is marked", |w, _| {
+        w.find_all_by_role(Role::ListItem)
+            .iter()
+            .any(|e| e.selected() == Some(true) && e.label() == Some("02"))
+    });
+}
+
+#[gpui_kit::test]
+fn a_file_in_a_column_opens_on_the_right(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.click_label("export.json");
+    ui.until("the details", |w, _| w.try_find("details").is_some());
+    assert_eq!(chosen(&mut ui), ["export.json"]);
+    // Space puts them away and brings them back.
+    ui.press("space");
+    ui.until("no details", |w, _| w.try_find("details").is_none());
+    ui.press("space");
+    ui.until("the details", |w, _| w.try_find("details").is_some());
+}
+
+#[gpui_kit::test]
+fn cmd_and_shift_select_within_a_column(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/01/", cx);
+    ui.until_label("invoice-001000.pdf");
+    let click = |ui: &mut Ui, name: &str, held: gpui_kit::Modifiers| {
+        let id = SharedString::from(format!("col-2-{name}"));
+        ui.with(|w, cx| w.click_with_modifiers(id, held, cx));
+        ui.settle();
+    };
+    click(&mut ui, "invoice-001001.pdf", Default::default());
+    click(&mut ui, "invoice-001003.pdf", gpui_kit::Modifiers::shift());
+    assert_eq!(
+        chosen(&mut ui),
+        ["invoice-001001.pdf", "invoice-001002.pdf", "invoice-001003.pdf"]
+    );
+    click(&mut ui, "invoice-001002.pdf", gpui_kit::Modifiers::command());
+    assert_eq!(chosen(&mut ui), ["invoice-001001.pdf", "invoice-001003.pdf"]);
+}
+
+#[gpui_kit::test]
+fn long_names_are_cut_in_the_middle_and_columns_can_be_widened(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    let names = [
+        "settlement-report-northwind-marketplace-EUR-2026-12-28-final.csv",
+        "settlement-report-northwind-marketplace-USD-2026-12-28-final.csv",
+    ];
+    for name in names {
+        fake.put(INVOICES, &format!("reports/{name}"), "text/csv", "a,b\n");
+    }
+    let spot = json!({"place": {"bucket": INVOICES, "folder": "reports/"}});
+    let mut s = settings(PROD, spot.clone());
+    s.set_tool_state(PROD, "storage", json!({"spot": spot}));
+    let mut ui = Ui::start(s, None, fake, cx);
+    // The whole name is what is read out, however it is cut.
+    ui.until_label(names[0]);
+    let shown: Vec<String> = ui.labels_of(Role::Label);
+    let cut: Vec<&String> = shown
+        .iter()
+        .filter(|t| t.starts_with("settl") && t.contains('…'))
+        .collect();
+    assert_eq!(cut.len(), 2, "{shown:?}");
+    assert_ne!(cut[0], cut[1], "two files must not look the same");
+
+    let width = |ui: &mut Ui| f32::from(ui.find("column-1").unwrap().bounds().size.width);
+    let before = width(&mut ui);
+    let from = ui.find("column-grip-1").unwrap().bounds().center();
+    ui.with(|w, cx| w.drag(from, from + gpui_kit::point(gpui_kit::px(120.), gpui_kit::px(0.)), cx));
+    ui.settle();
+    let after = width(&mut ui);
+    assert!(after > before + 80., "{before} {after}");
+}
+
+#[gpui_kit::test]
+fn a_folder_without_a_name_is_still_shown_in_a_column(cx: &mut TestAppContext) {
+    let mut ui = columns("northwind-media-assets", "", cx);
+    ui.until_label("photos");
+    assert_eq!(column(&mut ui, 0)[0], "/");
+    ui.click_label("/");
+    ui.until_label("leading slash.txt");
+}
+
+#[gpui_kit::test]
+fn refreshing_reads_every_column_again(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.fake.put(INVOICES, "2027/new.txt", "text/plain", "x");
+    ui.press("cmd-r");
+    ui.until_label("2027");
+}
+
+#[gpui_kit::test]
+fn a_search_and_a_sort_are_shown_in_the_list(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.press("cmd-f");
+    ui.input("summ");
+    ui.until("a table", |w, _| !w.find_all_by_role(Role::Row).is_empty());
+    assert!(column(&mut ui, 0).is_empty());
+    ui.press("escape");
+    ui.until_label("export.json");
+    assert_eq!(column(&mut ui, 0), ["2026"]);
+    // A sort belongs to the list; the columns are by name.
+    ui.click_label("List");
+    ui.until("the size column", |w, _| w.try_find("sort-Size").is_some());
+    ui.click("sort-Size");
+    ui.click("sort-Size");
+    ui.click_label("Columns");
+    ui.until_label("export.json");
+    let names = column(&mut ui, 1);
+    assert_eq!(names[12..], ["broken.json", "export.json", "summary.csv"]);
+}
+
+#[gpui_kit::test]
+fn the_switch_is_also_a_command(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.press("cmd-k");
+    ui.input("files as a list");
+    ui.until_text("Show files as a list");
+    ui.press("enter");
+    ui.until("a table", |w, _| !w.find_all_by_role(Role::Row).is_empty());
+    ui.press("cmd-k");
+    ui.input("in columns");
+    ui.until_text("Show files in columns");
+    ui.press("enter");
+    ui.until("columns", |w, _| w.try_find("column-0").is_some());
+}
+
+/// The row of this name is inside the area of the columns, not off to a side of it.
+fn in_view(ui: &mut Ui, level: usize, name: &str) -> bool {
+    let id = format!("col-{level}-{name}");
+    ui.with(|w, _| {
+        let (Some(area), Some(row)) = (w.try_find("columns"), w.try_find(id)) else {
+            return false;
+        };
+        let (area, row) = (area.bounds(), row.bounds());
+        row.left() >= area.left() && row.right() <= area.right() && row.bottom() <= area.bottom()
+    })
+}
+
+#[gpui_kit::test]
+fn the_details_and_a_small_window_leave_the_chosen_file_in_view(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.put(INVOICES, "a/b/c/d/deep.csv", "text/csv", "a,b\n");
+    let spot = json!({"place": {"bucket": INVOICES, "folder": "a/b/c/d/"}});
+    let mut s = settings(PROD, spot.clone());
+    s.set_tool_state(PROD, "storage", json!({"spot": spot}));
+    let mut ui = Ui::start(s, None, fake, cx);
+    ui.until_label("deep.csv");
+    ui.press("down");
+    ui.press("space");
+    ui.settle();
+    assert!(in_view(&mut ui, 4, "deep.csv"), "beside the details");
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    ui.settle();
+    assert!(in_view(&mut ui, 4, "deep.csv"), "in a small window");
+}
+
+#[gpui_kit::test]
+fn left_in_the_first_column_stays_in_the_bucket(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "", cx);
+    ui.until_label("2026");
+    ui.press("left");
+    ui.settle();
+    assert_eq!(column(&mut ui, 0), ["2026"]);
+}
+
+#[gpui_kit::test]
+fn the_view_buttons_say_what_is_shown(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.press("cmd-f");
+    ui.input("summ");
+    ui.until("a table", |w, _| !w.find_all_by_role(Role::Row).is_empty());
+    let pressed = |ui: &mut Ui, name: &str| {
+        ui.with(|w, _| {
+            let tabs = w.find_all_by_role(Role::Tab);
+            tabs.iter()
+                .any(|t| t.label() == Some(name) && t.selected() == Some(true))
+        })
+    };
+    assert!(pressed(&mut ui, "List"), "a table is on screen");
+    assert!(!pressed(&mut ui, "Columns"));
+    ui.click_label("Columns");
+    ui.until("the columns", |w, _| w.try_find("column-0").is_some());
+    assert!(pressed(&mut ui, "Columns"));
+}
+
+#[gpui_kit::test]
+fn an_address_pasted_into_move_takes_the_place_of_the_old_one(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.press("down");
+    ui.press("cmd-alt-m");
+    let refused = "There are two addresses in one: keep only one gs://";
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.click("confirm-ok");
+    ui.until("the box", |w, _| w.try_find("ask-bucket").is_some());
+    ui.settle();
+    ui.input("gs://northwind-exports/keep/");
+    ui.settle();
+    assert!(!ui.shows("invoices-eu/2026/gs:"), "the old address is gone");
+    ui.press("right");
+    ui.input("gs://northwind-exports/");
+    ui.settle();
+    assert!(ui.shows(refused), "{:?}", ui.labels());
 }

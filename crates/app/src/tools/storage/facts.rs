@@ -54,7 +54,11 @@ pub fn facts(o: &Object, zone: UtcOffset) -> Vec<FactGroup> {
         plain("Encoding", &o.content_encoding),
         plain("Language", &o.content_language),
     ];
-    let own = o.metadata.iter().map(|(k, v)| plain(k, v)).collect();
+    let yours = |k: &str, v: &str| FactLine {
+        help: Some("A field of your own on this file."),
+        ..plain(k, v)
+    };
+    let own = o.metadata.iter().map(|(k, v)| yours(k, v)).collect();
     let mut inside = vec![
         plain("Generation", &o.generation.to_string()),
         plain("Metageneration", &o.metageneration.to_string()),

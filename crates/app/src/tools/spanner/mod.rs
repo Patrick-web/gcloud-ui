@@ -119,6 +119,14 @@ impl Tool for Spanner {
         self.0.read(cx).palette_gap(cx)
     }
 
+    fn place(&self, cx: &App) -> Option<String> {
+        self.0.read(cx).place()
+    }
+
+    fn return_to(&self, place: &str, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |v, cx| v.return_to(place, window, cx));
+    }
+
     fn console_url(&self, cx: &App) -> String {
         self.0.read(cx).console_url(cx)
     }

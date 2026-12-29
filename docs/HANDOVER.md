@@ -11,6 +11,10 @@
 - No agent has tried anything against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
+## Next: the approved plan
+
+`docs/ui-improvements-plan.md`: steps 1 to 11 are built and tested on `main`, not committed. Next is its "Check at the end": the gate, a try of each change in the running app, and an independent review of Logs, Storage and Copies. The mock-ups in `docs/prototypes/` are approved. No commit unless the user asks.
+
 ## How to run it
 
 - See the app with made-up data and no login: `zsh scripts/build-drive.sh`, then `python3 scripts/drive.py --socket`.

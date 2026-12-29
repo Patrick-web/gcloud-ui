@@ -166,6 +166,15 @@ impl Shell {
             IconName::Settings,
             Box::new(OpenSettings),
         );
+        let copies = command("Copies", "", None, IconName::Copy, Box::new(OpenCopies));
+        let guide = command("Guide", "", None, IconName::BookOpen, Box::new(OpenGuide));
+        let what = command(
+            "What is this?",
+            "",
+            Some("shift-/"),
+            IconName::CircleQuestionMark,
+            Box::new(WhatIsThis),
+        );
         let shortcuts = command(
             "Shortcuts",
             "",
@@ -208,6 +217,7 @@ impl Shell {
                 Box::new(Refresh),
             ));
             out.push(settings);
+            out.extend([copies, guide, what]);
             out.push(shortcuts);
             out.push(components);
             out.extend(looks());
@@ -286,7 +296,7 @@ impl Shell {
                 IconName::Copy,
                 None,
                 move |window, cx| {
-                    crate::ui::copy(id.clone(), cx);
+                    crate::ui::copy("Project id", id.clone(), cx);
                     crate::ui::notice::done(format!("Copied {id}"), window, cx);
                 },
             ));
@@ -311,6 +321,7 @@ impl Shell {
             },
         ));
         out.push(settings);
+        out.extend([copies, guide, what]);
         out.push(shortcuts);
         out.push(components);
         out.extend(looks());

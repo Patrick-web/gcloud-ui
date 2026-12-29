@@ -1,12 +1,14 @@
 //! The search in the logs of the project and of what is above it. Nothing here draws.
 
 use super::catalog::Catalog;
+use super::catalog::unread_level;
 use super::known::{Known, Pasts};
 use super::older::{self, Older};
 use super::state::need;
 use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::access::Report;
 use cloud_core::format::{at_time, plural};
 use cloud_core::iam::file::exact;
 use cloud_core::iam::log::{About, Ask, Back, Change, Track};
@@ -458,6 +460,19 @@ impl Timeline {
 
     fn above<'a>(&self, cx: &'a gpui_kit::App) -> &'a Remote<Vec<cloud_core::iam::access::Reading>> {
         &self.catalog.read(cx).above.value
+    }
+
+    /// The logs that no search could open, for the panel and the message for an admin.
+    pub fn report(&self) -> Report {
+        let logs = self.shown().logs.iter();
+        let places = logs.filter_map(|log| {
+            let e = log.load.value.error().filter(|_| log.reached(&self.ask).is_none())?;
+            Some(unread_level(&log.track.level, e))
+        });
+        Report {
+            what: "the changes",
+            places: places.collect(),
+        }
     }
 
     /// What is still being read, in words.

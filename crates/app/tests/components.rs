@@ -11,7 +11,7 @@ use support::{Edge, Ui};
 /// The screen, in a window so high that nothing has to be scrolled to.
 fn components(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(12000.)));
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(14000.)));
     ui.press("cmd-k");
     ui.input("components");
     ui.press("enter");
@@ -135,7 +135,7 @@ fn every_kind_of_control_works_by_keyboard(cx: &mut TestAppContext) {
         ("piece-switch", "Off"),
         ("piece-error-action", "Again"),
     ] {
-        for _ in 0..80 {
+        for _ in 0..140 {
             if ui.find(id).unwrap().focused() == Some(true) {
                 break;
             }
@@ -182,6 +182,16 @@ fn segments_give_the_value_that_was_chosen(cx: &mut TestAppContext) {
         of("DDL").right() - of("Data").left()
     });
     assert!(wide < tabs + px(16.), "as wide as its words: {wide} for {tabs}");
+}
+
+#[gpui_kit::test]
+fn a_segment_with_an_icon_is_still_read_by_its_name(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.with(|w, _| {
+        for name in ["As columns", "As a list"] {
+            assert_eq!(w.find_all_by_label(name).len(), 1, "no {name}");
+        }
+    });
 }
 
 #[gpui_kit::test]
@@ -807,4 +817,194 @@ fn an_offer_says_what_it_is_and_whether_it_was_taken_or_removed(cx: &mut TestApp
         "Remove(1)",
         "the button removes, and does not take the row too"
     );
+}
+
+#[gpui_kit::test]
+fn all_of_a_long_text_is_shown_copied_and_closed(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("ask-whole");
+    ui.settle();
+    assert!(ui.find("whole-text").is_some(), "the box");
+    ui.click("whole-close");
+    ui.settle();
+    assert!(ui.find("whole-text").is_none());
+}
+
+#[gpui_kit::test]
+fn missing_access_is_one_line_with_a_lock_and_the_places_in_the_details(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert_eq!(ui.find("piece-lock").unwrap().label(), Some("Inherited roles unknown"));
+    assert!(ui.find("barred-copy").is_some() && ui.find("barred-again").is_some());
+    ui.click("barred-again");
+    assert_eq!(said(&mut ui), "Again");
+    ui.click("piece-details");
+    ui.until("the details", |w, _| w.try_find("unread-1").is_some());
+    let second = ui.find("unread-1").unwrap().label().unwrap().to_string();
+    assert!(second.starts_with("Organisation northwind.example"), "{second}");
+}
+
+#[gpui_kit::test]
+fn a_card_says_what_when_and_where_and_its_note_is_put_away(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let body = ui
+        .find("card")
+        .and_then(|e| e.label().map(str::to_string))
+        .unwrap_or_default();
+    assert_eq!(
+        body,
+        "Data. The rows of the table, read a page at a time. You want to see what is stored."
+    );
+    ui.click("card-strip-dismiss");
+    assert_eq!(said(&mut ui), "Note put away");
+}
+
+#[gpui_kit::test]
+fn the_mark_of_a_card_opens_it(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("card-looks/Data");
+    ui.until_text("On screen now: 3 rows");
+}
+
+/// A day of the month before this one, so that no day is still to come.
+fn earlier(day: u8) -> time::Date {
+    let first = gcloud_ui::clock::now().date().replace_day(1).unwrap();
+    first.previous_day().unwrap().replace_day(day).unwrap()
+}
+
+fn cell(day: time::Date) -> String {
+    format!("time-day-{day}")
+}
+
+/// `Thu 10 Dec, 09:00 to 17:00`, as the card says it. Whole days are said without their hours.
+fn chosen(from: time::Date, start: (u8, u8), to: time::Date, end: (u8, u8, u8)) -> String {
+    let now = gcloud_ui::clock::now();
+    let name = |day: time::Date| {
+        let (week, month) = (day.weekday().to_string(), day.month().to_string());
+        let year = match day.year() == now.year() {
+            true => String::new(),
+            false => format!(" {}", day.year()),
+        };
+        format!("{} {} {}{year}", &week[..3], day.day(), &month[..3])
+    };
+    let one = from == to;
+    let time = |(h, m): (u8, u8)| format!("{h:02}:{m:02}");
+    match (start == (0, 0) && end.0 == 23, one) {
+        (true, true) => format!("{}, all day", name(from)),
+        (true, false) => format!("{} to {}, all day", name(from), name(to)),
+        (false, true) => format!("{}, {} to {}", name(from), time(start), time((end.0, end.1))),
+        (false, false) => format!(
+            "{} {} to {} {}",
+            name(from),
+            time(start),
+            name(to),
+            time((end.0, end.1))
+        ),
+    }
+}
+
+fn time_says(ui: &mut Ui) -> String {
+    ui.find("time-says").unwrap().label().unwrap().to_string()
+}
+
+#[gpui_kit::test]
+fn days_are_chosen_by_two_clicks_by_dragging_and_by_the_month(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("time-month-before");
+    let (tenth, twelfth) = (earlier(10), earlier(12));
+    ui.click(&cell(tenth));
+    assert_eq!(time_says(&mut ui), chosen(tenth, (0, 0), tenth, (23, 59, 59)));
+    ui.click(&cell(twelfth));
+    assert_eq!(time_says(&mut ui), chosen(tenth, (0, 0), twelfth, (23, 59, 59)));
+    assert_eq!(ui.find("time-length").unwrap().label().unwrap(), "3 days");
+
+    // A drag, from the later day to the earlier one.
+    let from = place(&mut ui, &cell(earlier(20))).center();
+    let to = place(&mut ui, &cell(earlier(17))).center();
+    ui.with(|w, cx| w.drag(from, to, cx));
+    ui.settle();
+    assert_eq!(
+        time_says(&mut ui),
+        chosen(earlier(17), (0, 0), earlier(20), (23, 59, 59))
+    );
+
+    ui.click("time-month");
+    let last = earlier(1)
+        .replace_day(earlier(1).month().length(earlier(1).year()))
+        .unwrap();
+    assert_eq!(time_says(&mut ui), chosen(earlier(1), (0, 0), last, (23, 59, 59)));
+    ui.click("show-time");
+    assert!(said(&mut ui).starts_with("Chose between:"), "{}", said(&mut ui));
+    // Words that no longer say what is chosen are taken away.
+    ui.click("time-type");
+    ui.input("soon");
+    ui.settle();
+    ui.click("time-range-yesterday");
+    assert!(ui.find("time-wrong").is_none());
+    ui.click("time-type");
+    ui.input("today");
+    ui.settle();
+    assert!(
+        ui.find("time-wrong").is_none(),
+        "nothing of the old words is left before the new"
+    );
+    ui.click("time-cancel");
+    assert_eq!(said(&mut ui), "Nothing chosen");
+}
+
+#[gpui_kit::test]
+fn the_hours_are_set_by_name_by_typing_and_by_the_arrows(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("time-month-before");
+    let day = earlier(10);
+    ui.click(&cell(day));
+    ui.click("Working hours");
+    assert_eq!(time_says(&mut ui), chosen(day, (9, 0), day, (17, 0, 0)));
+    assert_eq!(ui.find("time-length").unwrap().label().unwrap(), "8 hours");
+
+    ui.click("time-start");
+    ui.press("up");
+    ui.settle();
+    assert_eq!(time_says(&mut ui), chosen(day, (9, 15), day, (17, 0, 0)));
+    ui.click("time-end");
+    ui.press("down");
+    ui.press("cmd-a");
+    ui.input("2pm");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(time_says(&mut ui), chosen(day, (9, 15), day, (14, 0, 0)));
+    ui.press("cmd-a");
+    ui.input("half past");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(
+        ui.find("time-wrong").unwrap().label().unwrap(),
+        "Type a time such as 14:00 or 2pm."
+    );
+
+    // Back to the whole day, and from it to the working hours.
+    ui.click("time-all-day");
+    assert_eq!(time_says(&mut ui), chosen(day, (0, 0), day, (23, 59, 59)));
+    ui.click("time-all-day");
+    assert_eq!(time_says(&mut ui), chosen(day, (9, 0), day, (17, 0, 0)));
+}
+
+#[gpui_kit::test]
+fn the_arrows_move_over_the_days_and_old_days_are_noted(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert!(ui.find("time-old").is_none());
+    ui.click("time-month-before");
+    ui.click("time-month-before");
+    let day = earlier(1).previous_day().unwrap().replace_day(10).unwrap();
+    ui.click(&cell(day));
+    assert!(ui.find("time-old").is_some(), "lines of that day may be gone");
+    ui.click("time-range-today");
+    assert!(ui.find("time-old").is_none());
+    ui.click("time-month-before");
+    let day = earlier(10);
+    ui.click(&cell(day));
+    ui.press("right");
+    ui.press("down");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(time_says(&mut ui), chosen(day, (0, 0), earlier(18), (23, 59, 59)));
 }

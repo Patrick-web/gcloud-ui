@@ -8,6 +8,7 @@ use super::survey::Survey;
 use crate::ui::controls::Tone;
 use crate::ui::fact_list::FactLine;
 use crate::ui::listing::{Act, Item, Row};
+use cloud_core::denied::{self, Sort, Unread};
 use cloud_core::format::{count, plural};
 use cloud_core::iam::LevelKind;
 use cloud_core::iam::access::{Grant, title};
@@ -232,6 +233,35 @@ pub fn gap(survey: &Survey, before: &str) -> Option<String> {
         }
     }
     (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// The same in one line, for the bar. Which places and permissions is in the details.
+pub fn brief(survey: &Survey, places: &[Unread], before: &str) -> Option<String> {
+    let (projects, above): (Vec<_>, Vec<_>) = places.iter().cloned().partition(|p| p.sort == Sort::Project);
+    let all = plural(survey.projects().len() as i128, "project", "projects");
+    let of = format!("{} of {all}", count(projects.len() as i128));
+    let inherited = match above.as_slice() {
+        [one] => format!("roles inherited from the {} {}", one.sort.word(), one.name),
+        several => format!("roles inherited from {}", denied::counted(several)),
+    };
+    let mut line = match (projects.is_empty(), above.is_empty()) {
+        (true, true) => return None,
+        (false, true) => format!("{of} could not be read."),
+        (true, false) => format!("Roles{} are not shown.", &inherited["roles".len()..]),
+        (false, false) => format!("{of} could not be read, and {inherited} are not shown."),
+    };
+    // One reason for all of it is short enough to say. Several are in the details, place by place.
+    let why = places
+        .first()
+        .filter(|p| p.permission.is_none())
+        .map(|p| p.why.as_str());
+    if let Some(why) = why
+        && places.iter().all(|p| p.why == why)
+        && !before.contains(why)
+    {
+        line = format!("{line} {why}");
+    }
+    Some(line)
 }
 
 /// What is from an earlier time. `None` when nothing is.

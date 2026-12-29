@@ -107,7 +107,7 @@ pub fn file_list(id: &'static str, files: &[FileLine], all: usize, cx: &App) -> 
     let rows = shown.iter().map(|f| {
         h_flex()
             .w_full()
-            .min_h(height::ROW)
+            .min_h(height::row())
             .gap(space::SM)
             .border_t_1()
             .border_color(line)

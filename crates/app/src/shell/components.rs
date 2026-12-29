@@ -4,8 +4,11 @@
 //! that test fails when a public piece of `ui/` is missing here.
 
 use crate::clock;
+use crate::ui::access::{self, Report};
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
-    Filter, Offered, Taken, Tick, Tone, Touch, badge, chip_search, filters, icon_button, line_icon, offer_list,
+    Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, icon_button, line_icon, offer_list,
     open_chip, production, search_buttons, search_field, segments, tight_views, views, write_chips,
 };
 use crate::ui::desk;
@@ -23,9 +26,13 @@ use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading, group_name};
 use crate::ui::search_list::page_head;
 use crate::ui::split::{Span, Split};
+use crate::ui::time_card::{Chose, TimeCard};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, notice, states};
+use cloud_core::denied::{Sort, Unread};
+use cloud_core::explain;
+use cloud_core::logging::read::Time;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -90,6 +97,7 @@ pub struct Components {
     selected: bool,
     on: bool,
     split: Split,
+    time: Entity<TimeCard>,
     listing: Entity<Listing>,
     wrapped: Entity<Listing>,
     known: Entity<FactList>,
@@ -171,6 +179,17 @@ impl Components {
             _ => {}
         })
         .detach();
+        let time = cx.new(|cx| {
+            let mut card = TimeCard::new(window, cx);
+            let clock = (crate::clock::now(), time::UtcOffset::UTC);
+            card.stand_at(Time::default(), clock, window, cx);
+            card
+        });
+        cx.subscribe(&time, |this, _, chose: &Chose, cx| match chose {
+            Chose::Time(time) => this.say(format!("Chose {}", time.key()), cx),
+            Chose::Nothing => this.say("Nothing chosen", cx),
+        })
+        .detach();
         let wrapped = cx.new(|cx| {
             let heads = listing::heads_led(&["Source", "Message"]);
             let mut listing = Listing::new("Lines of a log", heads, window, cx).whole();
@@ -209,6 +228,7 @@ impl Components {
             on: true,
             split: Split::right("piece-split", cx),
             known,
+            time,
             listing,
             said: "Nothing was clicked yet".into(),
         }
@@ -298,10 +318,14 @@ impl Components {
     fn controls(&self, window: &Window, cx: &mut Context<Self>) -> Section {
         let view = cx.weak_entity();
         let narrow = view.clone();
-        let main = self.saying(Button::new("main").small().primary().label("Upload"), "Upload", cx);
-        let plain = self.saying(Button::new("plain").small().outline().label("Download"), "Download", cx);
+        let main = self.saying(Button::new("main").fitted().primary().label("Upload"), "Upload", cx);
+        let plain = self.saying(
+            Button::new("plain").fitted().outline().label("Download"),
+            "Download",
+            cx,
+        );
         let delete = self.saying(
-            Button::new("deleting").small().danger().label("Delete 2 files"),
+            Button::new("deleting").fitted().danger().label("Delete 2 files"),
             "Delete",
             cx,
         );
@@ -317,12 +341,12 @@ impl Components {
                         .child(icon)
                         .child(
                             Button::new("off")
-                                .small()
+                                .fitted()
                                 .outline()
                                 .label("Switched off")
                                 .disabled(true),
                         )
-                        .child(Button::new("works").small().outline().label("Working").loading(true)),
+                        .child(Button::new("works").fitted().outline().label("Working").loading(true)),
                 ),
             )
             .child(specimen("views", cx).child(views(
@@ -358,7 +382,7 @@ impl Components {
                     let field = self.chips.clone();
                     let write =
                         Button::new("write-chips")
-                            .small()
+                            .fitted()
                             .label("Write two chips")
                             .on_click(move |_, window, cx| {
                                 let parts = vec![
@@ -394,6 +418,15 @@ impl Components {
                     .h(height::PICTURE)
                     .child(div().relative().w(width::TEXT).child(list))
             }))
+            .child(specimen("segments with icons", cx).child(segments(
+                "pictured",
+                [
+                    (false, Way::pictured("As columns", IconName::Columns3)),
+                    (true, Way::pictured("As a list", IconName::List)),
+                ],
+                false,
+                |_, _, _| {},
+            )))
             .child(specimen("segments", cx).child(segments(
                 "ways",
                 ["Data", "Schema", "DDL"].into_iter().enumerate(),
@@ -516,7 +549,7 @@ impl Components {
                 .id(("piece-tick", i))
                 .test_support()
                 .group("piece-tick")
-                .size(height::ROW)
+                .size(height::row())
                 .child(
                     Tick::new(
                         i,
@@ -636,11 +669,11 @@ impl Components {
             this.say("Cleared", cx);
         });
         let act =
-            |id, name, cx: &mut Context<Self>| self.saying(Button::new(id).small().outline().label(name), name, cx);
+            |id, name, cx: &mut Context<Self>| self.saying(Button::new(id).fitted().outline().label(name), name, cx);
         let selection = Selection::new("2 files selected", clear)
             .actions([act("piece-copy", "Copy", cx), act("piece-move", "Move", cx)]);
         let select = Button::new("select-two")
-            .small()
+            .fitted()
             .outline()
             .label("Select two")
             .on_click(cx.listener(|this, _, _, cx| {
@@ -661,7 +694,7 @@ impl Components {
     }
 
     fn notes(&self, cx: &mut Context<Self>) -> Section {
-        let help = self.saying(Button::new("note-help").small().label("Try again"), "Try again", cx);
+        let help = self.saying(Button::new("note-help").fitted().label("Try again"), "Try again", cx);
         Section::new("Notes")
             .about("Beside the thing they are about. The words say it too, never the colour alone.")
             .child(
@@ -699,6 +732,41 @@ impl Components {
                         .title("An index could make this faster")
                         .code(),
                     ),
+            )
+    }
+
+    fn access(&self, cx: &mut Context<Self>) -> Section {
+        let again = handler(cx, |this: &mut Self, _, cx| this.say("Again", cx));
+        let place = |sort, name: &str, id: &str| Unread {
+            sort,
+            name: name.into(),
+            id: id.into(),
+            permission: Some("resourcemanager.folders.getIamPolicy".into()),
+            why: "You need resourcemanager.folders.getIamPolicy.".into(),
+        };
+        let report = Report {
+            what: "who has access",
+            places: vec![
+                place(Sort::Folder, "Products", "folders/4188"),
+                place(Sort::Organization, "northwind.example", "organizations/480011223344"),
+            ],
+        };
+        let line = "Roles inherited from 1 folder and 1 organisation are not shown.";
+        Section::new("Missing access")
+            .about("One line says what is missing. Each place and permission is in the details.")
+            .child(
+                specimen("Some of it", cx)
+                    .child(Note::new("piece-gap", Tone::Warning, line).button(report.details_button("piece-details")))
+                    .child(access::mark("piece-lock", "Inherited roles unknown", cx)),
+            )
+            .child(
+                specimen("All of it", cx).child(div().w_full().h(space::XXL * 10.).child(access::barred(
+                    "piece-barred",
+                    "You can't see who has access",
+                    &report,
+                    &again,
+                    cx,
+                ))),
             )
     }
 
@@ -827,7 +895,7 @@ impl Components {
             .child(Setting::new(
                 LONG,
                 "Without room, the control goes below the words.",
-                Button::new("piece-change").small().outline().label("Change…"),
+                Button::new("piece-change").fitted().outline().label("Change…"),
             ))
     }
 
@@ -843,7 +911,7 @@ impl Components {
         let (picture, three) = (after("Deleted the film"), after("Ran all"));
         let (rest, rolled) = (after("Ran the rest"), after("Rolled back"));
         let stills = self.stills.clone();
-        let ask = |id, label| Button::new(id).small().outline().label(label);
+        let ask = |id, label| Button::new(id).fitted().outline().label(label);
         let inside = dialog::body()
             .child(dialog::field(
                 "Name",
@@ -923,6 +991,11 @@ impl Components {
                                 .or("Run all on top", three.clone())
                                 .ask(rest.clone(), window, cx)
                         }))
+                        .child(ask("ask-whole", "Show all of a long text").on_click(|_, window, cx| {
+                            let text = "rpc error: code = DeadlineExceeded while reading the berth forecast. ";
+                            let hide: ui::Handler = std::rc::Rc::new(|window, cx| notice::done("Hidden", window, cx));
+                            ui::whole::show("message", text.repeat(30), vec![("Hide", hide)], window, cx)
+                        }))
                         .child(
                             ask("ask-notice", "Show a message")
                                 .on_click(|_, window, cx| notice::done("Copied the address", window, cx)),
@@ -965,6 +1038,18 @@ impl Components {
                 ),
             )
             .child(self.files(cx))
+    }
+
+    /// The longer explanations: the "?", the card and the first-visit note.
+    fn explanations(&self, cx: &mut Context<Self>) -> Div {
+        let card = explain::card("looks", "Data").expect("the card of Data");
+        let screen = cx.entity();
+        let put_away = move |_: &mut Window, cx: &mut App| screen.update(cx, |this, cx| this.say("Note put away", cx));
+        v_flex()
+            .gap(space::MD)
+            .child(specimen("cards::button", cx).child(cards::button(card, Some("3 rows".into()), cx)))
+            .child(specimen("cards::body", cx).child(div().w(width::PANEL).child(cards::body(card, None, cx))))
+            .child(specimen("cards::note", cx).child(cards::note(card, put_away, cx)))
     }
 
     /// The files that a question is about.
@@ -1131,6 +1216,9 @@ impl Render for Components {
                 .child(self.details(cx))
                 .child(self.toolbars(cx))
                 .child(self.notes(cx))
+                .child(self.explanations(cx))
+                .child(specimen("time_card::TimeCard", cx).child(div().w(width::LAYER).child(self.time.clone())))
+                .child(self.access(cx))
                 .child(self.around(cx))
                 .child(self.tables(cx))
                 .child(self.split(window, cx))

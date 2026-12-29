@@ -1,0 +1,34 @@
+# What could not be read, in one line: the account page, its details, the request, the changes and keys.
+!project northwind-prod-4481
+!fault v3/folders forbidden
+!fault organizations/ forbidden
+!until 10 id:account
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+wait 500
+!photo iam/denied-access
+click id:access-details
+!until 10 id:unread-0
+wait 500
+!photo iam/denied-details
+key escape
+wait 500
+click label:"Changes"
+!until 30 id:changes-count
+!gone 30 id:changes-searching
+wait 500
+!photo iam/denied-changes
+click role:Tab label:"Access" within=changes-bar
+!until 20 id:access-count
+click id:search-access
+type ci-deployer
+wait 400
+key down
+key enter
+!until 10 id:iam-panel
+click id:open-account
+!until 30 id:reach-count
+!gone 60 id:reach-reading
+wait 500
+!photo iam/denied-account

@@ -16,7 +16,9 @@ use super::switcher::Switcher;
 use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
 use crate::tools::{PathPart, Switch};
-use crate::ui::controls::{Tone, icon_button, search_field, views};
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
+use crate::ui::controls::{Tone, Way, icon_button, search_field, segments, views};
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
 use crate::ui::text::{TEXT, measure, middle};
@@ -55,7 +57,7 @@ const ONE_LINE: f32 = 82.;
 /// What stands beside the way: the pages with Back and Forward, and the search with what can be done.
 const RAIL: f32 = 3.;
 const VIEWS: f32 = 18.5;
-const ACTIONS: f32 = 40.;
+const ACTIONS: f32 = 50.;
 
 pub struct StorageView {
     pub(super) project: String,
@@ -92,7 +94,12 @@ impl StorageView {
         };
         let files = {
             let catalog = catalog.clone();
-            cx.new(|cx| Files::new(catalog, window, cx))
+            let columns = !memory.list;
+            cx.new(|cx| {
+                let mut files = Files::new(catalog, window, cx);
+                files.set_columns(columns, cx);
+                files
+            })
         };
         let details = {
             let catalog = catalog.clone();
@@ -343,6 +350,19 @@ impl StorageView {
                 self.fill_details(window, cx);
             }
             FilesEvent::Do(deed) => self.do_it(*deed, window, cx),
+            FilesEvent::Go(spot, first) => {
+                if *first {
+                    self.files.update(cx, |f, _| f.first_next());
+                }
+                self.go(spot.clone(), window, cx);
+                self.focus_files(window, cx);
+            }
+            FilesEvent::Look => {
+                if !self.memory.details {
+                    self.toggle_details(window, cx);
+                    self.focus_files(window, cx);
+                }
+            }
             FilesEvent::ClearSearch => self.clear_search(window, cx),
             FilesEvent::Missing(name) => {
                 let place = &self.spot(cx).place;
@@ -495,7 +515,7 @@ impl StorageView {
                     1 => format!("Copied {}", all[0]),
                     n => format!("Copied {n} addresses"),
                 };
-                ui::copy(all.join("\n"), cx);
+                ui::copy("Address", all.join("\n"), cx);
                 notice::done(text, window, cx);
             }
             Deed::CopyPublic => {
@@ -503,7 +523,7 @@ impl StorageView {
                     notice::warn("Select one file first", window, cx);
                     return;
                 };
-                ui::copy(o.public_address(), cx);
+                ui::copy("Public address", o.public_address(), cx);
                 match self.catalog.read(cx).is_public(&o.bucket) {
                     true => notice::done("Copied the public address", window, cx),
                     false => notice::warn(
@@ -737,6 +757,7 @@ impl StorageView {
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
         let spot = Spot {
             search: String::new(),
+            deep: false,
             ..self.spot(cx).clone()
         };
         self.land(spot, false, window, cx);
@@ -767,7 +788,7 @@ impl StorageView {
                 c.load_access(&bucket, cx);
             }
         });
-        self.files.update(cx, |f, cx| f.reload(cx));
+        self.files.update(cx, |f, cx| f.refresh(cx));
         self.about.update(cx, |a, cx| a.reload(cx));
     }
 
@@ -837,7 +858,7 @@ impl StorageView {
             };
             Button::new(("crumb", i))
                 .ghost()
-                .small()
+                .fitted()
                 .px(space::XS)
                 .max_w(FOLDER)
                 .accessibility_label(label)
@@ -874,7 +895,7 @@ impl StorageView {
             row = row.child(slash()).child(
                 Button::new("crumbs-more")
                     .ghost()
-                    .small()
+                    .fitted()
                     .px(space::XS)
                     .label("…")
                     .accessibility_label("Folders in between")
@@ -925,7 +946,11 @@ impl StorageView {
             true => top.left(self.render_payer(pays_said, cx)),
             false => top,
         };
-        let bars = v_flex().flex_none().w_full();
+        let name = SHEETS.iter().find(|(s, _)| *s == sheet).map_or("", |(_, name)| name);
+        let bars = v_flex()
+            .flex_none()
+            .w_full()
+            .children(cards::strip("bucket-pages", name, cx));
         if !files {
             return bars.child(match sheet {
                 Sheet::Settings => top.right(self.render_change(cx)),
@@ -941,16 +966,42 @@ impl StorageView {
             let find = find
                 .child(search(width::FIELD).child(field))
                 .children(self.render_kinds(cx));
-            let bar = actions.into_iter().fold(top.right(find), Toolbar::right);
+            let top = top.right(find).right(self.render_layout(cx));
+            let bar = actions.into_iter().fold(top, Toolbar::right);
             return bars.child(bar.selection(selection));
         }
         let find = h_flex().key_context("SearchLine").flex_1().flex_wrap().gap(space::SM);
         let find = find
             .child(search(SEARCH.start).child(field))
             .children(self.render_kinds(cx));
-        let bar = Toolbar::new("files-toolbar").left(find);
+        let bar = Toolbar::new("files-toolbar").left(find).right(self.render_layout(cx));
         let bar = actions.into_iter().fold(bar, Toolbar::right);
         bars.child(top).child(bar.selection(selection))
+    }
+
+    pub(super) fn set_list(&mut self, list: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.list = list;
+        self.save(cx);
+        self.files.update(cx, |f, cx| f.set_columns(!list, cx));
+        // What was found and what was deleted are tables: asking for columns leaves them.
+        if !list && !self.files.read(cx).in_columns() {
+            self.clear_search(window, cx);
+            if self.spot(cx).deleted {
+                self.set_deleted(false, window, cx);
+            }
+        }
+        self.focus_files(window, cx);
+        cx.notify();
+    }
+
+    fn render_layout(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let choose = cx.listener(|this, list: &bool, window, cx| this.set_list(*list, window, cx));
+        let ways = [
+            (false, Way::pictured("Columns", IconName::Columns3)),
+            (true, Way::pictured("List", IconName::List)),
+        ];
+        let table = !self.files.read(cx).in_columns();
+        segments("layout", ways, table, choose)
     }
 
     fn render_steps(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1038,7 +1089,7 @@ impl StorageView {
         actions.push(
             Button::new("upload")
                 .outline()
-                .small()
+                .fitted()
                 .icon(IconName::Upload)
                 .label("Upload")
                 .disabled(self.spot(cx).deleted || !self.can_upload(cx))
@@ -1093,7 +1144,7 @@ impl StorageView {
                 let about = DEEDS.iter().find(|d| d.deed == deed && (d.fits)(&picked))?;
                 Some(
                     Button::new(id)
-                        .small()
+                        .fitted()
                         .outline()
                         .icon(about.icon)
                         .label(about.label)
@@ -1169,6 +1220,12 @@ impl Render for StorageView {
             .on_action(cx.listener(|this, _: &Find, window, cx| this.focus_search(None, window, cx)))
             .on_action(cx.listener(|this, _: &FindBelow, window, cx| this.focus_search(Some(true), window, cx)))
             .on_action(cx.listener(|this, _: &FolderAbove, window, cx| this.folder_above(window, cx)))
+            // The first column is the end of the way: the arrow does not leave the bucket.
+            .on_action(cx.listener(|this, _: &FolderBefore, window, cx| {
+                if this.spot(cx).place.up().is_some() {
+                    this.folder_above(window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &Back, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &Forward, window, cx| this.step(false, window, cx)))
             .on_action(cx.listener(|this, _: &ToggleDetails, window, cx| this.toggle_details(window, cx)))
@@ -1192,6 +1249,8 @@ impl Render for StorageView {
             .on_action(
                 cx.listener(|this, _: &CursorDown, window, cx| this.files.update(cx, |f, cx| f.enter(window, cx))),
             )
+            .on_action(cx.listener(|this, _: &ShowColumns, window, cx| this.set_list(false, window, cx)))
+            .on_action(cx.listener(|this, _: &ShowList, window, cx| this.set_list(true, window, cx)))
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
             .children(bars)
             .child(div().flex_1().min_h_0().child(panes))

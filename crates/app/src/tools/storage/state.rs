@@ -124,6 +124,8 @@ pub struct Memory {
     pub recent: Vec<Place>,
     pub details: bool,
     pub details_width: f32,
+    /// The files as a table. Without it they are shown as columns.
+    pub list: bool,
 }
 
 impl Default for Memory {
@@ -132,6 +134,7 @@ impl Default for Memory {
             spot: None,
             recent: vec![],
             details: false,
+            list: false,
             details_width: 26.,
         }
     }

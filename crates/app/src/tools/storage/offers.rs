@@ -102,6 +102,15 @@ impl StorageView {
             out.place(p.gs(), "Recent folder", IconName::Folder, p.clone());
         }
         out.add("All buckets", "", IconName::List, None, Self::all_buckets);
+        let list = self.memory.list;
+        let other = if list {
+            "Show files in columns"
+        } else {
+            "Show files as a list"
+        };
+        out.add(other, "", IconName::Columns3, None, move |this, window, cx| {
+            this.set_list(!list, window, cx)
+        });
         if self.has_place(cx) {
             for (sheet, label, icon, keys) in [
                 (Sheet::Files, "Files of this bucket", IconName::Folder, "alt-cmd-1"),
@@ -258,6 +267,24 @@ impl StorageView {
                 })
             })),
         })
+    }
+
+    /// The folder on screen, or the one file that is selected in it.
+    pub fn place(&self, cx: &App) -> Option<String> {
+        let spot = self.spot(cx);
+        let bucket = &spot.place.bucket;
+        if bucket.is_empty() {
+            return None;
+        }
+        let file = self.picked(cx).one_file().map(cloud_core::storage::Object::gs);
+        Some(file.unwrap_or_else(|| spot.place.gs()))
+    }
+
+    pub fn return_to(&mut self, place: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(to) = go_to(place) {
+            self.go_hunting(to, window, cx);
+            self.focus_files(window, cx);
+        }
     }
 
     pub fn palette_gap(&self, cx: &App) -> Option<String> {

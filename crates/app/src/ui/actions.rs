@@ -22,6 +22,25 @@ pub enum ScrollList {
     End,
 }
 
+/// The keys of a calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Action)]
+#[action(namespace = lists, no_json)]
+pub enum DayKey {
+    Before,
+    After,
+    WeekBefore,
+    WeekAfter,
+    Pick,
+}
+
+/// A time of day, a step later or earlier.
+#[derive(Debug, Clone, Copy, PartialEq, Action)]
+#[action(namespace = lists, no_json)]
+pub enum ClockKey {
+    Later,
+    Earlier,
+}
+
 impl ScrollList {
     const KEYS: [(&'static str, ScrollList); 6] = [
         ("up", ScrollList::LineUp),
@@ -33,7 +52,7 @@ impl ScrollList {
     ];
 
     pub fn run(self, scroll: &ScrollHandle, window: &mut Window) {
-        let line = height::ROW.to_pixels(window.rem_size());
+        let line = height::row().to_pixels(window.rem_size());
         // One line stays in view, to read on from.
         let page = (scroll.bounds().size.height - line).max(line);
         let (now, most) = (-scroll.offset().y, scroll.max_offset().y);
@@ -68,6 +87,23 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", CursorDown, facts),
         KeyBinding::new("enter", OpenCursor, facts),
         KeyBinding::new("cmd-c", CopyCell, facts),
+    ]);
+    let days = Some("TimeDays");
+    cx.bind_keys(
+        [
+            ("left", DayKey::Before),
+            ("right", DayKey::After),
+            ("up", DayKey::WeekBefore),
+            ("down", DayKey::WeekAfter),
+            ("enter", DayKey::Pick),
+            ("space", DayKey::Pick),
+        ]
+        .map(|(key, step)| KeyBinding::new(key, step, days)),
+    );
+    let clock = Some("TimeClock > Input");
+    cx.bind_keys([
+        KeyBinding::new("up", ClockKey::Later, clock),
+        KeyBinding::new("down", ClockKey::Earlier, clock),
     ]);
     // A search field on top of the list hears them first.
     for context in ["Page", "Shortcuts", "Shortcuts > Input", "Code"] {

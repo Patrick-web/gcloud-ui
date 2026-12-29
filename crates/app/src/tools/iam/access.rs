@@ -5,9 +5,11 @@ use super::actions::*;
 use super::catalog::Catalog;
 use super::frame::{Desk, Go, Page, Place, frame, new_desk, places, visit};
 use super::older;
-use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
+use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, need, rows, total, unsure};
 use crate::shell::actions::OpenSettings;
 use crate::state::AppState;
+use crate::ui::access::{Report, barred, mark, permission};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
 use crate::ui::desk::{self, Page as _, helps, keep_to_list, missing, no_match, one_bar, search, strip, tally};
 use crate::ui::export::{self, Sheet};
@@ -16,14 +18,16 @@ use crate::ui::note::Note;
 use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
+use cloud_core::CloudError;
 use cloud_core::Remote;
+use cloud_core::denied::{Sort, Unread};
 use cloud_core::format::plural;
 use cloud_core::iam::access::{Count, Grant, Look};
 use cloud_core::iam::file;
 use cloud_core::iam::reach::Who;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
+use gpui_kit::component::{Disableable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -140,7 +144,7 @@ impl Access {
     fn copy(&self, row: &str, address: bool, cx: &mut Context<Self>) {
         if let Some(g) = self.at(row, cx) {
             let text = if address { g.member.address() } else { &g.role };
-            ui::copy(text.to_string(), cx);
+            ui::copy(if address { "Account" } else { "Role" }, text.to_string(), cx);
         }
     }
 
@@ -172,7 +176,13 @@ impl Access {
                 });
                 return states::loading("Loading who has access", 12, stop, window, cx).into_any_element();
             }
-            Remote::Failed(e, None) => return states::error("access-error", e, retry, cx).into_any_element(),
+            Remote::Failed(e, None) => match permission(e) {
+                Some(needed) => {
+                    let report = own_report(&self.project, needed, e);
+                    return barred("access-error", "You can't see who has access", &report, &retry, cx);
+                }
+                None => return states::error("access-error", e, retry, cx).into_any_element(),
+            },
             _ => {}
         }
         let open = self.unsure(catalog).is_some();
@@ -235,7 +245,9 @@ impl Access {
             catalog.above.value.error(),
             catalog.roles.value.error(),
         ];
-        let more = helps("access-help", errors, &all);
+        let report = catalog.report();
+        let details = (!report.places.is_empty()).then(|| report.details_button("access-details"));
+        let more = details.into_iter().chain(helps("access-help", errors, &all));
         one_bar(gaps, ("access-gaps", "access-gaps-again", &all), more)
     }
 
@@ -278,7 +290,30 @@ impl Access {
         catalog.own.get()?;
         let shown = self.desk.listing.read(cx).len(cx);
         let words = total(&catalog.grants, shown, self.group, self.narrowed(cx), catalog.whole());
-        Some(tally("access-count", words, cx))
+        let lock = catalog
+            .gap()
+            .map(|_| mark("access-unknown", "Inherited roles unknown", cx));
+        Some(
+            h_flex()
+                .gap(space::SM)
+                .children(lock)
+                .child(tally("access-count", words, cx)),
+        )
+    }
+}
+
+/// The project itself, which could not be read.
+fn own_report(project: &str, needed: &str, e: &CloudError) -> Report {
+    let place = Unread {
+        sort: Sort::Project,
+        name: project.to_string(),
+        id: format!("projects/{project}"),
+        permission: Some(needed.to_string()),
+        why: need(e),
+    };
+    Report {
+        what: "who has access",
+        places: vec![place],
     }
 }
 
@@ -350,7 +385,7 @@ impl desk::Page for Access {
         let own = self.look.filter(|look| *look == Look::Outside);
         let own = own.and_then(|_| assumed_domains(cx)).map(|text| {
             let set = Button::new("set-domains")
-                .small()
+                .fitted()
                 .outline()
                 .label("Open Settings")
                 .tooltip_with_action("Open Settings", &OpenSettings, None)
@@ -361,7 +396,7 @@ impl desk::Page for Access {
             let text =
                 "No role here names this account itself. Its page has its roles in every project that you can open.";
             let open = Button::new("open-typed")
-                .small()
+                .fitted()
                 .outline()
                 .label("Open its page")
                 .tooltip_with_action("Open its page", &OpenPage, Some("Iam"))

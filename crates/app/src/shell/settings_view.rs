@@ -2,23 +2,29 @@
 
 use crate::state::AppState;
 use crate::theme::{ACCENTS, accent_colour, follow_settings};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, Way, icon_button, segments};
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, dialog};
 use cloud_core::format::plural;
-use cloud_core::settings::{Accent, Appearance, DEFAULT_FONT_SIZE, domain};
+use cloud_core::settings::{Accent, Appearance, DEFAULT_FONT_SIZE, Density, domain};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ClickEvent, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div};
 
 pub fn set_appearance(appearance: Appearance, cx: &mut App) {
     AppState::edit_settings(cx, |s| s.appearance = appearance);
     follow_settings(cx);
+}
+
+pub fn set_density(density: Density, cx: &mut App) {
+    AppState::edit_settings(cx, |s| s.density = density);
+    crate::theme::follow_settings(cx);
 }
 
 pub fn set_accent(accent: Accent, cx: &mut App) {
@@ -104,13 +110,14 @@ impl Settings {
             div().text_color(cx.theme().muted_foreground).child(text)
         });
         let add = Button::new("add-domain")
-            .small()
+            .fitted()
             .outline()
             .label("Add")
             .on_click(cx.listener(|this, _, window, cx| this.add_domain(window, cx)));
         let field = Input::new(&self.new_domain)
+            .in_form()
             .id("new-domain")
-            .small()
+            .fitted()
             .aria_label("A domain of yours");
         let wrong = self.wrong.clone();
         let control = v_flex()
@@ -141,8 +148,14 @@ impl Settings {
         let dark = cx.theme().mode.is_dark();
         let themes = ACCENTS.map(|(value, label, ..)| (value, Way::marked(label, accent_colour(value, dark, false))));
         let themes = segments("accent", themes, s.accent, |value, _, cx| set_accent(*value, cx));
+        let densities = [
+            (Density::Standard, "Standard"),
+            (Density::Comfortable, "Comfortable"),
+            (Density::Spacious, "Spacious"),
+        ];
+        let density = segments("density", densities, s.density, |value, _, cx| set_density(*value, cx));
         let step = |id: &'static str, label: SharedString, steps: Option<i32>| {
-            let button = Button::new(id).small().outline().label(label);
+            let button = Button::new(id).fitted().outline().label(label);
             button.on_click(move |_: &ClickEvent, _, cx| set_size(steps, cx))
         };
         let percent = format!("{:.0}%", s.font_size / DEFAULT_FONT_SIZE * 100.);
@@ -151,6 +164,15 @@ impl Settings {
             .child(step("smaller", "Smaller".into(), Some(-1)))
             .child(step("size-reset", percent.into(), None))
             .child(step("larger", "Larger".into(), Some(1)));
+        let hours = segments(
+            "hours",
+            [(false, "24 hour"), (true, "12 hour")],
+            s.twelve_hours,
+            |on, _, cx| {
+                let on = *on;
+                AppState::edit_settings(cx, |s| s.twelve_hours = on);
+            },
+        );
         Section::new("Look")
             .child(Setting::new(
                 "Appearance",
@@ -163,6 +185,16 @@ impl Settings {
                 themes,
             ))
             .child(Setting::new("Size", "Everything grows and shrinks together.", size))
+            .child(Setting::new(
+                "Density",
+                "The room around rows and fields. The text keeps its size.",
+                density,
+            ))
+            .child(Setting::new(
+                "Time",
+                "How the time of day is written. Copies and exports are not changed.",
+                hours,
+            ))
     }
 
     fn queries(&self, cx: &App) -> Section {
@@ -183,7 +215,7 @@ impl Settings {
             ))
             .when(kept > 0, |section| {
                 let clear = Button::new("clear-history")
-                    .small()
+                    .fitted()
                     .outline()
                     .label(format!("Clear {}", plural(kept as i64, "query", "queries")))
                     .on_click(|_, _, cx| AppState::edit_settings(cx, |s| s.history.clear()));

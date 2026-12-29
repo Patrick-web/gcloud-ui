@@ -21,7 +21,7 @@ pub(super) type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 /// From here on they lie on each other.
 pub(super) const MANY: usize = 4;
 /// How long one stays that needs no answer.
-const READ: Duration = Duration::from_secs(5);
+pub(super) const READ: Duration = Duration::from_secs(5);
 /// How long a new one lies on top, also of failures.
 const FRESH: Duration = Duration::from_secs(2);
 const TICK: Duration = Duration::from_millis(50);
@@ -35,7 +35,7 @@ pub(super) struct Message {
     pub(super) action: Option<(SharedString, Run)>,
     pub(super) times: usize,
     /// None: it stays until it is closed.
-    left: Option<Duration>,
+    pub(super) left: Option<Duration>,
     /// Closed, and still fading.
     leaving: Option<Duration>,
     pub(super) card: FocusHandle,
@@ -199,6 +199,8 @@ impl Messages {
                 (Some(fade), _) => *fade = fade.saturating_sub(by),
                 (None, Some(left)) if !read => {
                     *left = left.saturating_sub(by);
+                    // The bar of the time left is drawn again.
+                    changed = true;
                     if left.is_zero() {
                         m.leaving = Some(FADE);
                         changed = true;

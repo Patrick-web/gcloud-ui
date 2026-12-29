@@ -1,11 +1,13 @@
 //! The roles given on every project that can be opened, and on what is above each. Read a few at a
 //! time, once for all accounts. Nothing here draws.
 
-use super::catalog::Catalog;
+use super::catalog::{Catalog, unread_level};
 use super::older::{Older, keep, older};
 use super::state::need;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::access::permission;
+use cloud_core::denied::{Sort, Unread};
 use cloud_core::iam::access::Reading;
 use cloud_core::iam::{Level, Policy};
 use cloud_core::{CloudError, Remote};
@@ -349,6 +351,35 @@ impl Survey {
             Some((level.clone(), below(level), why))
         });
         all.collect()
+    }
+
+    /// Every place that could not be read, projects first, for the panel and the message.
+    pub fn places(&self) -> Vec<Unread> {
+        let projects = self.projects.iter().filter_map(|p| {
+            let why = refused(&p.part.load)?;
+            let e = match &p.part.load.value {
+                Remote::Failed(e, None) => Some(e),
+                value => value
+                    .value()
+                    .and_then(|own| own.policy.as_ref().err().or(own.above.as_ref().err())),
+            };
+            Some(Unread {
+                sort: Sort::Project,
+                name: p.id.clone(),
+                id: format!("projects/{}", p.id),
+                permission: e.and_then(permission).map(str::to_string),
+                why,
+            })
+        });
+        let above = self.above.iter().filter_map(|a| {
+            let e = match &a.part.load.value {
+                Remote::Failed(e, None) => e,
+                value => value.value()?.policy.as_ref().err()?,
+            };
+            let level = a.part.load.get().map_or(&a.level, |r| &r.level);
+            Some(unread_level(level, e))
+        });
+        projects.chain(above).collect()
     }
 
     /// When the oldest was read of what is here.

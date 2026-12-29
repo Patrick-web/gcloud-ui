@@ -48,3 +48,4 @@ Everything here only reads. These points come from Google's documents and could 
 3. **Conditions.** A role with a condition shows its real name, not one with `_withcond_` in it.
 4. **Last use.** The last use of a few service accounts and keys agrees with the console. The app asks at the place `global`, which the documents don't confirm. Keys that are off have no last use there.
 5. **Changes.** Give and take away a harmless role in a test project; both appear within a few minutes. Google doesn't say under which names newer versions log this, so the app looks for every name that contains `SetIamPolicy`. If a change is missing, this is the first place to look.
+6. **Roles named for an admin.** "Security Reviewer" (`roles/iam.securityReviewer`) is offered for missing `getIamPolicy` and `iam.` permissions, and "Logs Viewer" (`roles/logging.viewer`) for `logging.logEntries.list`. Check that each role holds them.

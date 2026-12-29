@@ -77,12 +77,14 @@ pub fn line(cells: &[impl AsRef<str>]) -> String {
 
 /// A cell of a CSV that no spreadsheet runs as a formula, also when the text came from a stranger.
 pub fn cell(text: &str) -> String {
+    // A number stays one, also below zero.
+    let number = text.parse::<f64>().is_ok();
     let mut safe = String::with_capacity(text.len());
     // Where commas are decimal, a spreadsheet splits at semicolons, whatever the quotes say. It
     // drops a quote at the start of a cell, so what follows one still counts as the start.
     let mut starts = true;
     for c in text.chars() {
-        if starts && matches!(c, '=' | '+' | '-' | '@') {
+        if !number && starts && matches!(c, '=' | '+' | '-' | '@') {
             safe.push('\'');
         }
         starts = matches!(c, ';' | '\t' | '\n' | '\r') || (starts && (c.is_whitespace() || matches!(c, '"' | '\'')));
@@ -104,6 +106,7 @@ mod tests {
     fn a_cell_never_becomes_a_formula() {
         assert_eq!(cell("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
         assert_eq!(cell("@sum"), "'@sum");
+        assert_eq!(cell("-12.5"), "-12.5");
         assert_eq!(cell("a, b"), "\"a, b\"");
         assert_eq!(cell("plain"), "plain");
     }

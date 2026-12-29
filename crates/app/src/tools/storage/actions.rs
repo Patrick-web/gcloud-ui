@@ -8,6 +8,7 @@ actions!(
     storage,
     [
         FolderAbove,
+        FolderBefore,
         Back,
         Forward,
         FindBelow,
@@ -37,6 +38,11 @@ actions!(
         PlayOrPause,
         EarlierPart,
         LaterPart,
+        ExtendUp,
+        ExtendDown,
+        StepIn,
+        ShowColumns,
+        ShowList,
     ]
 );
 
@@ -54,6 +60,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("cmd-shift-f", "Search in subfolders too"),
     s("enter", "Open the folder, or the details of the file"),
     s("cmd-up", "The folder above, or all buckets"),
+    s("left", "In columns: to the folder above"),
+    s("right", "In columns: into the folder"),
     s("cmd-[", "Back"),
     s("cmd-]", "Forward"),
     s("space", "Show or hide the details"),
@@ -135,6 +143,13 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", CursorUp, Some("Versions")),
         KeyBinding::new("down", CursorDown, Some("Versions")),
         KeyBinding::new("enter", OpenCursor, Some("Versions")),
+        KeyBinding::new("up", CursorUp, Some("Columns")),
+        KeyBinding::new("down", CursorDown, Some("Columns")),
+        KeyBinding::new("shift-up", ExtendUp, Some("Columns")),
+        KeyBinding::new("shift-down", ExtendDown, Some("Columns")),
+        KeyBinding::new("left", FolderBefore, Some("Columns")),
+        KeyBinding::new("right", StepIn, Some("Columns")),
+        KeyBinding::new("cmd-a", SelectLoaded, Some("Columns")),
         // From the search box into what it found.
         KeyBinding::new("down", CursorDown, Some("SearchLine > Input")),
     ]);

@@ -1232,10 +1232,10 @@ impl Grid {
                 });
                 self.keep_order(cx);
             }
-            Ask::Copy(CopyAs::Text(t)) => ui::copy(t, cx),
+            Ask::Copy(CopyAs::Text(t)) => ui::copy("Value", t, cx),
             Ask::Copy(CopyAs::Rows(rows, format)) => {
                 let n = rows.len();
-                ui::copy(self.cells(cx).written(&rows, format), cx);
+                ui::copy("Rows", self.cells(cx).written(&rows, format), cx);
                 let text = format!("Copied {} as {}", plural(n as i128, "row", "rows"), format.label());
                 notice::done(text, window, cx);
             }
@@ -1349,11 +1349,11 @@ impl Grid {
         let t = self.table.read(cx);
         if let Some((row, col)) = t.selected_cell() {
             let text = t.delegate().cell_text(row, col, cx);
-            ui::copy(text, cx);
+            ui::copy("Value", text, cx);
         } else {
             let rows = t.selected_rows(cx);
             if !rows.is_empty() {
-                self.on_ask(Ask::Copy(CopyAs::Rows(rows, Format::Text)), window, cx);
+                self.on_ask(Ask::Copy(CopyAs::Rows(rows, Format::Csv)), window, cx);
             }
         }
     }
@@ -1369,7 +1369,7 @@ impl Grid {
             let pretty = object
                 .and_then(|o| serde_json::to_string_pretty(&o).ok())
                 .unwrap_or(text);
-            ui::copy(pretty, cx);
+            ui::copy("Row as JSON", pretty, cx);
             notice::done("Copied the row as JSON", window, cx);
         } else {
             self.on_ask(Ask::Copy(CopyAs::Rows(rows, Format::Json)), window, cx);

@@ -1,0 +1,52 @@
+# Explanation cards: the first-visit note, a card from its "?", "What is this?" and the guide.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key down
+key enter
+!until 5 id:logs-panel
+wait 1500
+!photo cards/note-logs
+click id:card-entry-tabs/Fields
+wait 500
+!photo cards/card-fields
+key escape
+wait 300
+click id:card-field/Severity
+wait 500
+!photo cards/card-severity
+key escape
+wait 300
+key cmd-k
+type what is this
+key enter
+wait 500
+!photo cards/what-mode
+key escape
+key cmd-k
+type guide
+key enter
+!until 10 id:guide-find
+wait 500
+!photo cards/guide
+click id:guide-find
+type exact definition
+wait 300
+click id:show-looks/DDL
+wait 1500
+!photo cards/show-me
+key cmd-2
+!until 20 label:"42 buckets"
+wait 500
+!photo cards/note-storage
+key cmd-3
+!until 20 id:access-count
+wait 800
+!photo cards/note-iam

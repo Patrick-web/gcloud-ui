@@ -3,12 +3,13 @@
 
 use crate::load::{self, Load};
 use crate::ui::actions::Export;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::{disk, notice};
 use cloud_core::{CloudError, Remote};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{App, Context, Window};
 use std::path::PathBuf;
 
@@ -49,7 +50,7 @@ fn can<V: Exports>(view: &V, cx: &App) -> bool {
 
 pub fn button<V: Exports>(view: &V, cx: &Context<V>) -> Button {
     Button::new("export")
-        .small()
+        .fitted()
         .outline()
         .icon(IconName::Download)
         .label("Export")

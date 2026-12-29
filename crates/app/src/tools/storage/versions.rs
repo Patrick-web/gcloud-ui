@@ -5,6 +5,7 @@ use super::catalog::{Catalog, api};
 use super::deeds::Deed;
 use super::reads;
 use crate::load::{self, Load};
+use crate::ui::controls::Fitted as _;
 use crate::ui::row::Row;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
@@ -155,7 +156,7 @@ impl Versions {
         let old = o.is_some_and(|o| !o.is_live());
         let deed = |id: &'static str, label: &'static str, on: bool, deed: Deed, cx: &mut Context<Self>| {
             Button::new(id)
-                .small()
+                .fitted()
                 .outline()
                 .label(label)
                 .disabled(!on)
@@ -174,7 +175,7 @@ impl Versions {
             .border_color(cx.theme().border)
             .child(
                 Button::new("version-look")
-                    .small()
+                    .fitted()
                     .outline()
                     .label("Preview")
                     .accessibility_label("Preview this version")

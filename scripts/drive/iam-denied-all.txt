@@ -1,0 +1,8 @@
+# Nothing can be read: one message saying what is needed.
+!project northwind-prod-4481
+!fault v3/projects/northwind-prod-4481:getIamPolicy forbidden
+!until 10 id:account
+key cmd-3
+!until 30 id:access-error
+wait 500
+!photo iam/denied-nothing

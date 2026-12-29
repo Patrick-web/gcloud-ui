@@ -25,6 +25,8 @@ pub struct FactLine {
     pub raw: Option<String>,
     /// What it means, below it.
     pub note: Option<String>,
+    /// What the name means, on pointing at it. Without one, the app's own sentence for the name.
+    pub help: Option<&'static str>,
     /// Something to look at twice.
     pub tone: Option<Tone>,
     /// The sign of that, when this thing has another one elsewhere than the tone's own.
@@ -121,7 +123,7 @@ impl FactList {
 
     fn copy(&self, index: usize, window: &mut Window, cx: &mut App) {
         if let Some(f) = self.get(index) {
-            ui::copy(f.raw.clone().unwrap_or_else(|| f.value.clone()), cx);
+            ui::copy(f.name.to_string(), f.raw.clone().unwrap_or_else(|| f.value.clone()), cx);
             ui::notice::done(format!("Copied: {}", f.name), window, cx);
         }
     }
@@ -169,6 +171,7 @@ impl FactList {
         let mut field = Field::new(format!("fact-{index}"), f.name.clone(), value)
             .spoken(format!("{}: {}{more}", f.name, f.value))
             .chosen(at_cursor)
+            .stops(at_cursor)
             .keyboard(at_cursor && self.focus.is_focused(window))
             .wide(f.wide)
             .marks(self.marks.clone())
@@ -186,6 +189,9 @@ impl FactList {
         }
         if let Some(sign) = &f.sign {
             field = field.sign(*sign);
+        }
+        if let Some(help) = f.help.or_else(|| cloud_core::explain::of(&f.name)) {
+            field = field.help(help);
         }
         if let Some(exact) = &f.exact {
             field = field.tip(exact.clone());

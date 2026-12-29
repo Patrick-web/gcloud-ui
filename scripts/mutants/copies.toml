@@ -1,0 +1,77 @@
+[[mutant]]
+file = "crates/app/src/ui/mod.rs"
+find = "AppState::keep_copy(&text, Origin { what, ..from }, cx);"
+replace = "let _ = (what, from);"
+tests = ["copies::a_copy_is_kept"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = "held(cx).filter(|t| before.as_ref() != Some(t));"
+replace = "held(cx);"
+tests = ["copies::selected_text"]
+
+[[mutant]]
+file = "crates/core/src/copies.rs"
+find = "if a[i] == b[j] {\n            (left[i], right[j]) = (false, false);"
+replace = "if a[i] == b[j] {\n            (left[i], right[j]) = (true, true);"
+tests = ["copies::tests::a_line_that_was_put_in"]
+
+[[mutant]]
+file = "crates/app/src/shell/rail.rs"
+find = "(!AppState::copies(cx).all().is_empty()).then_some(copies)"
+replace = "Some(copies)"
+tests = ["copies::the_side_bar"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''tool.return_to(&from.place, window, cx);'''
+replace = '''let _ = tool;'''
+tests = ["open_goes_back_to_the_place_of_the_copy"]
+
+[[mutant]]
+file = "crates/app/src/shell/copies.rs"
+find = '''if !pinned {'''
+replace = '''if !pinned || pinned {'''
+tests = ["a_pinned_copy_is_deleted_only_after_a_question"]
+
+[[mutant]]
+file = "crates/app/src/shell/copies.rs"
+find = '''false => format!("Open {tool} in {}", from.project),'''
+replace = '''false => format!("Open {tool}"),'''
+tests = ["a_card_says_that_it_is_from_production_and_when_open_changes_the_project"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''if let Some(aside) = AppState::take_damaged_copies(cx) {'''
+replace = '''if let Some(aside) = AppState::take_damaged_copies(cx).filter(|_| false) {'''
+tests = ["saved_copies_that_cannot_all_be_read_are_told_and_kept"]
+
+[[mutant]]
+file = "crates/app/src/shell/copies.rs"
+find = '''self.drafts.get(&id).unwrap_or(&copy.text).clone(),'''
+replace = '''copy.text.clone(),'''
+tests = ["a_changed_copy_keeps_the_change_until_the_page_is_left"]
+
+[[mutant]]
+file = "crates/app/src/shell/copies.rs"
+find = '''.map(|c| (c.id, offered(c)))'''
+replace = '''.map(|c| (c.id, name_of(&c.from)))'''
+tests = ["what_is_offered_to_compare_can_be_told_apart"]
+
+[[mutant]]
+file = "crates/app/src/shell/copies.rs"
+find = '''search.focus_handle(cx).focus(window, cx));'''
+replace = '''drop((search, window, cx)));'''
+tests = ["copies_opens_with_the_keyboard_in_its_search"]
+
+[[mutant]]
+file = "crates/app/src/shell/copies.rs"
+find = '''(Some(at), true) => (at + 1).min(last),'''
+replace = '''(Some(at), true) => at.min(last),'''
+tests = ["the_arrows_choose_a_card_and_enter_opens_it"]
+
+[[mutant]]
+file = "crates/app/src/ui/mod.rs"
+find = '''if cloud_core::copies::is_secret(&text)'''
+replace = '''if false && cloud_core::copies::is_secret(&text)'''
+tests = ["a_secret_that_is_copied_is_said_not_to_be_kept"]

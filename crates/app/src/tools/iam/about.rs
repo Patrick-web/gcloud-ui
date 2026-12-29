@@ -124,6 +124,7 @@ pub fn warning(key: &str, alarm: &Alarm) -> FactLine {
     FactLine {
         note: (!alarm.reason.is_empty()).then(|| alarm.reason.clone()),
         tone: Some(Tone::Danger),
+        help: Some("A key of this account that Google says is in the wrong hands."),
         ..line(key, alarm.what)
     }
 }

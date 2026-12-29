@@ -9,6 +9,9 @@ actions!(
         OpenPalette,
         SwitchProject,
         OpenSettings,
+        OpenCopies,
+        OpenGuide,
+        WhatIsThis,
         ShowShortcuts,
         Refresh,
         ToggleEditing,
@@ -21,6 +24,8 @@ actions!(
         InstallGcloudHelp,
         OpenInConsole,
         ClosePage,
+        CardNext,
+        CardPrevious,
         Quit,
     ]
 );
@@ -55,6 +60,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-shift-e", "Switch editing on or off"),
     s("Everywhere", "cmd-shift-o", "Open this in the web console"),
     s("Everywhere", "cmd-,", "Settings"),
+    s("Everywhere", "shift-/", "What is this? Then click a tab or a ?"),
     s("Everywhere", "cmd-/", "Shortcuts"),
     s("Everywhere", "alt-t", "Go to the messages, and back"),
     s("Everywhere", "cmd-=", "Larger"),
@@ -85,6 +91,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-0", ZoomReset, None),
         KeyBinding::new("cmd-d", ToggleFavourite, Some("ProjectSwitcher")),
         KeyBinding::new("escape", ClosePage, Some("Page")),
+        KeyBinding::new("down", CardNext, Some("Cards > Input")),
+        KeyBinding::new("up", CardPrevious, Some("Cards > Input")),
+        KeyBinding::new("down", CardNext, Some("Cards")),
+        KeyBinding::new("up", CardPrevious, Some("Cards")),
+        KeyBinding::new("shift-/", WhatIsThis, Some("!Input")),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
     const DIGITS: [&str; 9] = [

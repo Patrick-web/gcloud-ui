@@ -3,6 +3,7 @@
 use super::catalog::api;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::disk::{self, Unfinished};
@@ -383,9 +384,12 @@ impl Render for Question {
                         h_flex()
                             .gap(space::SM)
                             .child(
-                                div()
-                                    .flex_1()
-                                    .child(Input::new(&self.name).id("export-name").aria_label("Name of the file")),
+                                div().flex_1().child(
+                                    Input::new(&self.name)
+                                        .in_form()
+                                        .id("export-name")
+                                        .aria_label("Name of the file"),
+                                ),
                             )
                             .child(
                                 div()
@@ -398,10 +402,12 @@ impl Render for Question {
                         h_flex()
                             .gap(space::SM)
                             .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(Input::new(&self.folder).id("export-folder").aria_label("Folder")),
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&self.folder)
+                                        .in_form()
+                                        .id("export-folder")
+                                        .aria_label("Folder"),
+                                ),
                             )
                             .child(
                                 Button::new("export-choose")

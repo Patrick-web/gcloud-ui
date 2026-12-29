@@ -420,6 +420,19 @@ fn a_damaged_settings_file_is_told_and_kept(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn saved_copies_that_cannot_all_be_read_are_told_and_kept(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = r#"{"items":[{"id":1,"text":"good one","at":9999999999,"pinned":true},{"id":2}],"last":2}"#;
+    std::fs::write(dir.path().join("copies.json"), file).unwrap();
+    let mut ui = Ui::start_in(dir, None, FakeCloud::start(), cx);
+    ui.until_text("saved copies could not be read");
+    let kept = std::fs::read_to_string(ui.dir.path().join("copies.damaged.json")).unwrap();
+    assert_eq!(kept, file);
+    let now = std::fs::read_to_string(ui.dir.path().join("copies.json")).unwrap();
+    assert!(now.contains("good one"), "{now}");
+}
+
+#[gpui_kit::test]
 fn the_console_link_opens_the_same_thing(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.until_text("Commerce main, instance");
@@ -762,7 +775,10 @@ fn a_slow_first_load_says_so_and_can_be_cancelled(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
     ui.until_label("Loading instances");
     assert!(ui.find("cancel-loading").is_none());
-    ui.cx.executor().advance_clock(std::time::Duration::from_secs(5));
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(9));
+    ui.cx.run_until_parked();
+    assert!(!ui.shows("taking longer than usual"), "ten seconds are not up");
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(2));
     ui.until_text("taking longer than usual");
     ui.click("cancel-loading");
     ui.until_text("Loading was cancelled");
@@ -1652,4 +1668,35 @@ fn copying_the_project_id_says_so(cx: &mut TestAppContext) {
     ui.until_text(&format!("Copied {PROD}"));
     let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
     assert_eq!(copied.as_deref(), Some(PROD));
+}
+
+#[gpui_kit::test]
+fn a_roomier_density_makes_rows_and_controls_higher_and_leaves_the_text(cx: &mut TestAppContext) {
+    use cloud_core::settings::Density;
+    use gpui_kit::px;
+    let mut ui = Ui::open(PROD, cx);
+    let heights = |ui: &mut Ui| {
+        ui.press("cmd-,");
+        let button = ui.find("smaller").unwrap().bounds().size.height;
+        let choice = ui.find("density").unwrap().bounds().size.height;
+        ui.press("cmd-2");
+        ui.until_label("42 buckets");
+        let row = ui.with(|w, _| {
+            let rows = w.find_all_by_role(Role::Row);
+            rows.iter().rfind(|r| r.visible()).unwrap().bounds().size.height
+        });
+        (button, row, ui.with(|w, _| w.rem_size()), choice)
+    };
+    let standard = heights(&mut ui);
+    ui.press("cmd-,");
+    ui.click_role(Role::Tab, "Spacious");
+    assert_eq!(ui.settings().density, Density::Spacious);
+    let spacious = heights(&mut ui);
+    assert_eq!(spacious.0 - standard.0, px(8.));
+    assert_eq!(spacious.1 - standard.1, px(8.));
+    assert_eq!(spacious.2, standard.2);
+    assert_eq!(standard.3, px(32.), "a choice has room above and below its word");
+    assert_eq!(spacious.3 - standard.3, px(4.), "a choice of a few values grows too");
+    ui.with(|_, cx| AppState::save_now(cx));
+    assert_eq!(gcloud_ui::store::load(ui.dir.path()).0.density, Density::Spacious);
 }

@@ -125,7 +125,10 @@ impl Tick<'_> {
             all.push(line);
         } else if self.down && path == "/cart" {
             let mut line = self.line("w", 40, "WARNING", service());
-            line["textPayload"] = json!("Retrying the payment provider, attempt 2 of 3");
+            line["textPayload"] = json!(concat!(
+                "Retrying the payment provider, attempt 2 of 3: ",
+                r#"{"provider":"northpay","status":504,"reply":"{\"retry\":true,\"wait_seconds\":2}"}"#
+            ));
             all.push(line);
         }
         if self.n % 8 == 3 {

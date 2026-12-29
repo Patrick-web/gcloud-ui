@@ -1,0 +1,11 @@
+[[mutant]]
+file = "crates/app/src/ui/tokens.rs"
+find = "EXTRA.set(pixels);"
+replace = "let _ = pixels;"
+tests = ["shell::a_roomier"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = "height::roomier(line).to_pixels(self.rem)"
+replace = "line.to_pixels(self.rem)"
+tests = ["shell::a_roomier"]

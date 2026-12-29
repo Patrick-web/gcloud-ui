@@ -4,6 +4,7 @@
 use super::catalog::api;
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::note::Note;
@@ -17,7 +18,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Div, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, relative, rems,
@@ -573,16 +574,18 @@ impl Edit {
             h_flex()
                 .gap(space::SM)
                 .child(
-                    div()
-                        .w(relative(0.34))
-                        .flex_none()
-                        .child(Input::new(&o.name).aria_label(format!("Name of field {}", i + 1))),
+                    div().w(relative(0.34)).flex_none().child(
+                        Input::new(&o.name)
+                            .in_form()
+                            .aria_label(format!("Name of field {}", i + 1)),
+                    ),
                 )
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Input::new(&o.value).aria_label(format!("Value of field {}", i + 1))),
+                    div().flex_1().min_w_0().child(
+                        Input::new(&o.value)
+                            .in_form()
+                            .aria_label(format!("Value of field {}", i + 1)),
+                    ),
                 )
                 .child(
                     Button::new(ui::id(format!("remove-field-{i}")))
@@ -600,7 +603,7 @@ impl Edit {
             h_flex().child(
                 Button::new("add-field")
                     .ghost()
-                    .small()
+                    .fitted()
                     .icon(IconName::Plus)
                     .label(self.subject.parts().2)
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -689,7 +692,7 @@ impl Render for Edit {
         let mut fixed = vec![];
         for (i, (f, control)) in self.subject.fields().into_iter().zip(&self.fixed).enumerate() {
             let filled = match control {
-                Control::Text(input) => Input::new(input).aria_label(f.label).into_any_element(),
+                Control::Text(input) => Input::new(input).in_form().aria_label(f.label).into_any_element(),
                 Control::Choice(value) => self.render_choice(i, f, value.clone(), cx).into_any_element(),
             };
             fixed.push((self.subject.fields()[i].label, filled));
@@ -757,7 +760,7 @@ impl Render for Edit {
             })
             .children(to_type.map(|name| {
                 let label = SharedString::from(format!("Type {name} to go on"));
-                dialog::field(label.clone(), Input::new(&self.typed).aria_label(label))
+                dialog::field(label.clone(), Input::new(&self.typed).in_form().aria_label(label))
             }))
     }
 }

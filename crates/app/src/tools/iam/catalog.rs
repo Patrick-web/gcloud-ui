@@ -6,11 +6,13 @@ use super::state::{Alarms, Clock, Eye, need};
 use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::access::{Report, permission};
+use cloud_core::denied::{self, Sort, Unread};
 use cloud_core::format::count;
 use cloud_core::iam::Role;
 use cloud_core::iam::access::{self, Grant, Known, Reading, Roles};
 use cloud_core::iam::member::Homes;
-use cloud_core::iam::{Level, Policy};
+use cloud_core::iam::{Level, LevelKind, Policy};
 use cloud_core::{CloudError, ErrorKind, Remote};
 use gpui_kit::{App, Context, Subscription};
 use std::collections::{BTreeMap, BTreeSet};
@@ -352,6 +354,20 @@ impl Catalog {
         above.peek().is_some() && above.all(|o| o.why.kind == own.why.kind)
     }
 
+    /// The folders and the organisation above that could not be read.
+    fn unread(&self) -> Vec<(&Level, &CloudError)> {
+        self.above.value.value().map(|v| access::missing(v)).unwrap_or_default()
+    }
+
+    /// The same, for the panel about it and the message for an admin.
+    pub fn report(&self) -> Report {
+        let places = self.unread().into_iter().map(|(level, e)| unread_level(level, e));
+        Report {
+            what: "who has access",
+            places: places.collect(),
+        }
+    }
+
     /// What the list does not have, in words. `None` when it is whole, or still being read.
     pub fn gap(&self) -> Option<String> {
         match &self.above.value {
@@ -364,15 +380,40 @@ impl Catalog {
                 "What is above this project could not be found out. Roles that are given there are missing here. {}",
                 need(e)
             )),
-            value => {
-                let missing = access::missing(value.value()?);
-                let said = missing.iter().map(|(level, e)| {
-                    let level = level.phrase();
-                    format!("Roles from {level} could not be read. {}", need(e))
-                });
-                let said: Vec<String> = said.collect();
-                (!said.is_empty()).then(|| said.join(" "))
+            _ => {
+                let unread = self.unread();
+                let which = match unread.as_slice() {
+                    [] => return None,
+                    [one] => format!("the {}", one.0.phrase().trim_start_matches("the ")),
+                    _ => denied::counted(&self.report().places),
+                };
+                let mut reasons: Vec<String> = unread.iter().map(|(_, e)| need(e)).collect();
+                reasons.dedup();
+                // Permissions of several places are in the details.
+                let named = match reasons.as_slice() {
+                    [why] if unread.len() == 1 || unread.iter().all(|(_, e)| permission(e).is_none()) => {
+                        format!(" {why}")
+                    }
+                    _ => String::new(),
+                };
+                Some(format!("Roles inherited from {which} are not shown.{named}"))
             }
         }
+    }
+}
+
+/// A level above a project that could not be read, as the shared pieces take it.
+pub(super) fn unread_level(level: &Level, e: &CloudError) -> Unread {
+    let sort = match level.kind {
+        LevelKind::Project => Sort::Project,
+        LevelKind::Folder => Sort::Folder,
+        LevelKind::Organization => Sort::Organization,
+    };
+    Unread {
+        sort,
+        name: level.name.clone().unwrap_or_else(|| level.id.clone()),
+        id: format!("{}/{}", level.kind.path(), level.id),
+        permission: permission(e).map(str::to_string),
+        why: need(e),
     }
 }

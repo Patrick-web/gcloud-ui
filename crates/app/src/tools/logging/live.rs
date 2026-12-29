@@ -3,6 +3,7 @@
 use super::page::Logs;
 use crate::clock;
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::desk::strip;
 use crate::ui::tokens::height;
@@ -12,7 +13,7 @@ use cloud_core::logging::read::{Page, Step, Time};
 use cloud_gcp::mpsc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, div};
 
@@ -174,7 +175,7 @@ impl Logs {
         let on = self.live.is_some();
         let wrong = !on && self.reading.mistake().is_some();
         let button = Button::new("live")
-            .small()
+            .fitted()
             .outline()
             .selected(on)
             .disabled(wrong)
@@ -196,7 +197,7 @@ impl Logs {
     pub(super) fn render_new_lines(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let offer = self.live.as_ref().and_then(Live::offer)?;
         let button = Button::new("new-lines")
-            .small()
+            .fitted()
             .outline()
             .icon(IconName::ArrowUp)
             .label(offer)
@@ -204,7 +205,7 @@ impl Logs {
             .on_click(cx.listener(|this, _, _, cx| this.bring(true, cx)));
         // The button is see-through by itself: the lines below it must not show in it.
         let back = div().occlude().bg(cx.theme().background).rounded(cx.theme().radius);
-        let over = h_flex().absolute().w_full().justify_center().top(height::TOOLBAR);
+        let over = h_flex().absolute().w_full().justify_center().top(height::toolbar());
         Some(over.child(back.child(button)).into_any_element())
     }
 

@@ -10,6 +10,7 @@ use super::state::{Memory, icon};
 use super::survey::Survey;
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::cards;
 use crate::ui::controls::{icon_button, views};
 use crate::ui::details::Head;
 use crate::ui::tokens::{TextStyle as _, space};
@@ -32,6 +33,16 @@ pub enum Part {
     Roles,
     Keys,
     Changes,
+}
+
+impl Part {
+    fn name(self) -> &'static str {
+        match self {
+            Part::Roles => "Roles",
+            Part::Keys => "Keys",
+            Part::Changes => "Changes",
+        }
+    }
 }
 
 type To = Rc<dyn Fn(Part, &mut Window, &mut App)>;
@@ -220,7 +231,7 @@ impl One {
             .button(
                 icon_button("copy-account", IconName::Copy, copy)
                     .tooltip_with_action(copy, &CopyAddress, Some("Iam"))
-                    .on_click(cx.listener(|this, _, _, cx| ui::copy(this.who.address().to_string(), cx))),
+                    .on_click(cx.listener(|this, _, _, cx| ui::copy("Account", this.who.address().to_string(), cx))),
             )
             .into_any_element()
     }
@@ -259,13 +270,16 @@ impl Render for One {
                 window.defer(cx, move |window, cx| back(window, cx));
             }))
             // The parts that are no lists leave these to the page.
-            .on_action(cx.listener(|this, _: &CopyAddress, _, cx| ui::copy(this.who.address().to_string(), cx)))
+            .on_action(
+                cx.listener(|this, _: &CopyAddress, _, cx| ui::copy("Account", this.who.address().to_string(), cx)),
+            )
             .on_action(cx.listener(|this, _: &Stop, _, cx| {
                 if !this.cancel(cx) {
                     cx.propagate();
                 }
             }))
             .child(self.render_head(cx))
+            .children(cards::strip("account-parts", self.part.name(), cx))
             .child(div().flex_1().min_h_0().child(self.page()))
     }
 }

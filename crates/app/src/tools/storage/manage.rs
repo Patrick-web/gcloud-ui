@@ -5,6 +5,7 @@ use super::edit::{Edit, Subject};
 use super::reads;
 use super::view::StorageView;
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::form::Form;
 use crate::ui::notice;
 use crate::ui::prompt::Confirm;
@@ -12,9 +13,9 @@ use cloud_core::ErrorKind;
 use cloud_core::format::parse_time;
 use cloud_core::storage::{Bucket, Object, words};
 use cloud_gcp::storage::{At, Listing, Show};
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Window};
 use serde_json::{Value, json};
@@ -335,7 +336,7 @@ impl StorageView {
         let bucket = self.shown_bucket(cx);
         let view = cx.entity();
         Button::new("change-bucket")
-            .small()
+            .fitted()
             .outline()
             .label("Change")
             .accessibility_label("Change this bucket")

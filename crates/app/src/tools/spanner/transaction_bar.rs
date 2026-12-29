@@ -7,6 +7,7 @@ use super::query_doc::QueryDoc;
 use super::transaction::{Ended, Open, TOO_LONG, Why};
 use crate::state::AppState;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{self, Tone};
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::ErrorKind;
@@ -157,14 +158,14 @@ impl QueryDoc {
             mark,
             buttons: vec![
                 Button::new("roll-back")
-                    .small()
+                    .fitted()
                     .outline()
                     .label("Roll back")
                     .disabled(open.committing)
                     .tooltip_with_action("Undo every change of this transaction", &RollBack, Some("Query"))
                     .on_click(cx.listener(|this, _, window, cx| this.roll_back(window, cx))),
                 Button::new("commit")
-                    .small()
+                    .fitted()
                     .primary()
                     .label("Commit")
                     .loading(open.committing)
@@ -178,7 +179,7 @@ impl QueryDoc {
 
     fn render_ended(&self, ended: &Ended, window: &Window, cx: &Context<Self>) -> AnyElement {
         let close = Button::new("close-ended")
-            .small()
+            .fitted()
             .ghost()
             .icon(IconName::X)
             .accessibility_label("Hide this message")
@@ -233,7 +234,7 @@ impl QueryDoc {
                 }],
                 vec![
                     Button::new("run-lost")
-                        .small()
+                        .fitted()
                         .outline()
                         .icon(IconName::RotateCw)
                         .label("Run it again")
@@ -251,7 +252,7 @@ impl QueryDoc {
                 )],
                 vec![
                     Button::new("check-rows")
-                        .small()
+                        .fitted()
                         .outline()
                         .icon(IconName::Search)
                         .label("Look at the rows")

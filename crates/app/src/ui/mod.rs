@@ -1,6 +1,9 @@
 //! Pieces that more than one screen uses.
 
+pub mod access;
 pub mod actions;
+pub mod cards;
+pub mod columns;
 pub mod controls;
 mod deck;
 pub mod desk;
@@ -26,9 +29,13 @@ pub mod split;
 pub mod states;
 pub mod table;
 pub mod text;
+pub mod time_card;
 pub mod tokens;
 pub mod toolbar;
+pub mod whole;
 
+use crate::state::AppState;
+use cloud_core::copies::Origin;
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
@@ -58,8 +65,41 @@ pub fn local_offset() -> time::UtcOffset {
     *OFFSET.get_or_init(|| time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC))
 }
 
-pub fn copy(text: impl Into<String>, cx: &mut App) {
-    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.into()));
+/// Puts the text on the clipboard and keeps it for the Copies page. `what` names what it is, such as
+/// "File path".
+pub fn copy(what: impl Into<String>, text: impl Into<String>, cx: &mut App) {
+    let (what, text) = (what.into(), text.into());
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()));
+    // Afterwards: whoever copies may be in the middle of an update, and where it was is read from there.
+    cx.defer(move |cx| {
+        let from = AppState::whereabouts(cx);
+        AppState::keep_copy(&text, Origin { what, ..from }, cx);
+        if cloud_core::copies::is_secret(&text)
+            && let Some(window) = cx.active_window()
+        {
+            let said = "Copied, but not kept in Copies: it looks like a secret";
+            window.update(cx, |_, window, cx| notice::done(said, window, cx)).ok();
+        }
+    });
+}
+
+/// Copies a text again, from where it was first copied.
+pub fn copy_from(from: Origin, text: &str, cx: &mut App) {
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.to_string()));
+    AppState::keep_copy(text, from, cx);
+}
+
+/// "Copied the line as JSON" and "Copy the path" name what they copy.
+pub fn copied_part(label: &str) -> String {
+    let part = label
+        .strip_prefix("Copied ")
+        .or_else(|| label.strip_prefix("Copy "))
+        .unwrap_or(label);
+    let part = part
+        .strip_prefix("a ")
+        .or_else(|| part.strip_prefix("the "))
+        .unwrap_or(part);
+    cloud_core::format::sentence(part)
 }
 
 /// What a cell says in full. Nothing while a menu is open: the tip would lie over its first line.
@@ -89,7 +129,7 @@ pub fn popup(at: Point<Pixels>, menu: Entity<PopupMenu>) -> impl IntoElement {
 /// The same, for a menu that a key opened: below the title of the part it is about.
 pub fn popup_here(menu: Entity<PopupMenu>) -> impl IntoElement {
     let menu = anchored().snap_to_window_with_margin(px(8.)).child(menu);
-    let start = div().absolute().top(tokens::height::TOOLBAR).left(tokens::space::LG);
+    let start = div().absolute().top(tokens::height::toolbar()).left(tokens::space::LG);
     start.child(deferred(menu).with_priority(1))
 }
 
@@ -103,6 +143,5 @@ pub fn list_height(wanted: f32, note: bool, window: &Window) -> gpui_kit::Rems {
 
 /// The time of day, for "read at".
 pub fn clock(at: time::OffsetDateTime, offset: time::UtcOffset) -> String {
-    let t = at.to_offset(offset);
-    format!("{:02}:{:02}", t.hour(), t.minute())
+    cloud_core::format::clock(at.to_offset(offset), cloud_core::format::Upto::Minute)
 }

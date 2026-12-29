@@ -1,7 +1,9 @@
 //! How the messages lie: each by itself, or on each other like a deck of cards.
 
-use super::notice::{CloseMessage, FADE, MANY, Message, MessageAbove, MessageBelow, Messages};
+use super::notice::{CloseMessage, FADE, MANY, Message, MessageAbove, MessageBelow, Messages, READ};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, badge};
+use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
@@ -10,7 +12,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, Pixels, Role, TestSupportExt as _, Window, deferred, div, point, px,
+    AnyElement, App, Context, ElementId, Pixels, Role, TestSupportExt as _, Window, deferred, div, point, px, relative,
 };
 use std::time::Duration;
 
@@ -193,7 +195,7 @@ impl Messages {
             None => text.clone(),
         };
         let button = Button::new("notice-more")
-            .small()
+            .fitted()
             .outline()
             .track_focus(&self.more)
             .accessibility_label(spoken)
@@ -295,7 +297,7 @@ fn render_content(m: &Message, reachable: bool, cx: &mut Context<Messages>) -> g
     let action = action.map(|(label, run)| {
         h_flex().pt(space::XS).child(
             Button::new("notice-action")
-                .small()
+                .fitted()
                 .outline()
                 .label(label)
                 .track_focus(&m.button)
@@ -324,14 +326,26 @@ fn render_content(m: &Message, reachable: bool, cx: &mut Context<Messages>) -> g
         .child(h_flex().h(height::LINE).flex_none().children(icon))
         .child(text)
         .child(h_flex().h(height::LINE).flex_none().child(close));
-    div().when(!reachable, |c| c.invisible()).child(match reachable {
-        true => row
+    // How long it stays. What stays until it is closed has no bar.
+    let bar = m.left.filter(|_| reachable).map(|left| {
+        div()
+            .id(crate::ui::id(format!("notice-left-{id}")))
             .test_support()
-            .role(Role::Alert)
-            .aria_label(m.spoken())
-            .into_any_element(),
-        false => row.into_any_element(),
-    })
+            .h(space::XXS)
+            .w(relative(left.as_secs_f32() / READ.as_secs_f32()))
+            .bg(roles(cx).quiet)
+    });
+    div()
+        .when(!reachable, |c| c.invisible())
+        .child(match reachable {
+            true => row
+                .test_support()
+                .role(Role::Alert)
+                .aria_label(m.spoken())
+                .into_any_element(),
+            false => row.into_any_element(),
+        })
+        .children(bar)
 }
 
 #[cfg(test)]

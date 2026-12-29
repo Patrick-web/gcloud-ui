@@ -3,6 +3,7 @@
 use super::Common;
 use super::actions::*;
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{icon_button, search_field};
 use crate::ui::prompt::Confirm;
 use crate::ui::row::Row;
@@ -225,7 +226,7 @@ impl History {
                 .item(
                     PopupMenuItem::new("Copy the SQL")
                         .icon(IconName::Copy)
-                        .on_click(move |_, _, cx| ui::copy(sql.clone(), cx)),
+                        .on_click(move |_, _, cx| ui::copy("Query", sql.clone(), cx)),
                 )
             })
     }
@@ -288,7 +289,7 @@ impl Render for History {
                         row.child(
                             Button::new("clear-history")
                                 .ghost()
-                                .small()
+                                .fitted()
                                 .icon(IconName::Trash)
                                 .accessibility_label("Delete the whole history")
                                 .tooltip("Delete the whole history")

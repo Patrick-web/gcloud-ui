@@ -3,6 +3,7 @@
 
 use super::state::{sign, time_of_day};
 use crate::ui::fact_list::{FactGroup, FactLine};
+use cloud_core::embedded;
 use cloud_core::format::{bytes, count, exact_time, plural};
 use cloud_core::logging::entry::Line;
 use cloud_core::logging::query::quote;
@@ -183,6 +184,7 @@ impl Walk {
             name: name.clone(),
             value,
             note: Some(at.to_string()),
+            help: Some(cloud_core::explain::log(at)),
             code: true,
             ..FactLine::default()
         };
@@ -286,6 +288,10 @@ pub struct JsonLine {
     pub leaf: Option<Leaf>,
     /// Where it stands, to fold it and to find it.
     pub at: String,
+    /// For a text with JSON in it: whether it is shown as it was written.
+    pub original: Option<bool>,
+    /// It was read out of a text, so a search can't ask for it.
+    pub inside: bool,
 }
 
 impl JsonLine {
@@ -317,18 +323,52 @@ fn json_part(lines: &mut Vec<JsonLine>, turned: &BTreeSet<String>, part: (&str, 
             ("[", "]", each.collect())
         }
         leaf => {
+            let found = leaf.as_str().and_then(embedded::find);
+            let original = turned.contains(&format!("{at}#original"));
             let leaf_of = (!path.is_empty()).then(|| Leaf {
                 path: path.to_string(),
                 value: written(leaf),
             });
-            return lines.push(JsonLine {
+            let text = match &found {
+                Some(found) if !original => match found.before {
+                    "" => "JSON in a text".to_string(),
+                    before => Value::from(before).to_string(),
+                },
+                _ => leaf.to_string(),
+            };
+            lines.push(JsonLine {
                 depth,
                 key,
-                text: leaf.to_string(),
+                text,
                 open: None,
                 leaf: leaf_of,
                 at: at.to_string(),
+                original: found.is_some().then_some(original),
+                inside: false,
             });
+            if let Some(found) = found.filter(|_| !original) {
+                let start = lines.len();
+                let at = format!("{at}/json");
+                json_part(lines, turned, (&at, path, None), &found.value);
+                if !found.after.is_empty() {
+                    let after = Value::from(found.after);
+                    lines.push(JsonLine {
+                        depth: depth + 1,
+                        key: None,
+                        text: after.to_string(),
+                        open: None,
+                        leaf: Some(Leaf {
+                            path: path.to_string(),
+                            value: found.after.to_string(),
+                        }),
+                        at: format!("{at}/after"),
+                        original: None,
+                        inside: true,
+                    });
+                }
+                lines[start..].iter_mut().for_each(|l| l.inside = true);
+            }
+            return;
         }
     };
     // The whole entry is never folded: there would be nothing to see.
@@ -344,6 +384,8 @@ fn json_part(lines: &mut Vec<JsonLine>, turned: &BTreeSet<String>, part: (&str, 
         open: Some(open),
         leaf: None,
         at: at.to_string(),
+        original: None,
+        inside: false,
     });
     if open {
         for (at, path, key, v) in &inner {
@@ -356,6 +398,8 @@ fn json_part(lines: &mut Vec<JsonLine>, turned: &BTreeSet<String>, part: (&str, 
             open: None,
             leaf: None,
             at: format!("{at}/end"),
+            original: None,
+            inside: false,
         });
     }
 }

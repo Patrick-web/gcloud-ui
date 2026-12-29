@@ -708,6 +708,66 @@
       "test:a_page_says_only_what_is_missing_on_it",
       "screen:docs/screens/foundation/palette-page-empty-light-1440.png"
      ]
+    },
+    {
+     "id": "F077",
+     "text": "A first load says it is taking longer than usual only after ten seconds, with Cancel beside it",
+     "passes": true,
+     "evidence": [
+      "test:a_slow_first_load_says_so_and_can_be_cancelled"
+     ]
+    },
+    {
+     "id": "F078",
+     "text": "A message that leaves by itself shows a bar of the time it has left, which waits while it is read; a failure has none",
+     "passes": true,
+     "evidence": [
+      "test:a_message_that_goes_by_itself_shows_the_time_it_has_left",
+      "test:a_failure_has_no_time_bar",
+      "screen:docs/screens/messages/1-three-light-1440.png"
+     ]
+    },
+    {
+     "id": "F079",
+     "text": "In a details panel field names are quiet, values are in full colour, and each section heading has room above it",
+     "passes": true,
+     "evidence": [
+      "screen:docs/screens/logging/panel-fields-light-1440.png",
+      "screen:docs/screens/logging/panel-fields-dark-1000.png"
+     ]
+    },
+    {
+     "id": "F080",
+     "text": "Under Settings, Look, the time of day can be written in 12 or 24 hours; every list, panel and chart follows at once, and copies and exports do not change",
+     "passes": true,
+     "evidence": [
+      "test:the_12_hour_clock_is_chosen_in_settings_and_shown_at_once",
+      "test:a_time_of_day_is_written_in_12_or_24_hours",
+      "screen:docs/screens/logging/hours-12-light-1000.png",
+      "screen:docs/screens/logging/hours-setting-dark-1440.png"
+     ]
+    },
+    {
+     "id": "F081",
+     "text": "Pointing at a field name or a section heading in a details panel says what it means in a sentence, also to a screen reader; your own fields are said to be yours",
+     "passes": true,
+     "evidence": [
+      "test:every_field_of_a_line_says_what_it_means",
+      "test:the_name_of_a_fact_says_what_it_means_and_your_own_fields_say_they_are_yours",
+      "test:every_label_the_app_names_itself_has_an_explanation",
+      "screen:docs/screens/logging/explain-field.png"
+     ]
+    },
+    {
+     "id": "F082",
+     "text": "Cmd+C or Copy the row on rows of Storage, Spanner, IAM or Logs gives CSV with a first line of column names; a single value stays plain text",
+     "passes": true,
+     "evidence": [
+      "test:a_line_of_the_list_is_copied_for_a_spreadsheet",
+      "test:cells_and_rows_are_copied_in_every_form",
+      "test:several_rows_are_chosen_counted_and_copied",
+      "test:a_row_an_address_and_a_role_name_are_copied"
+     ]
     }
    ]
   },
@@ -3306,6 +3366,96 @@
       "screen:docs/screens/storage/preview-half-sent-light-1440.png",
       "screen:docs/screens/storage/preview-half-sent-dark-1000.png"
      ]
+    },
+    {
+     "id": "C147",
+     "text": "Files can be browsed as columns, one for each folder of the way, and columns are the default",
+     "passes": true,
+     "evidence": [
+      "test:folders_stand_side_by_side",
+      "screen:docs/screens/storage/columns-light-1440.png"
+     ]
+    },
+    {
+     "id": "C148",
+     "text": "A Columns or List switch changes the view and is remembered",
+     "passes": true,
+     "evidence": [
+      "test:a_switch_changes_to_the_list_and_is_remembered",
+      "screen:docs/screens/storage/columns-as-list-light-1440.png"
+     ]
+    },
+    {
+     "id": "C149",
+     "text": "The switch between columns and list is also a command in Cmd+K",
+     "passes": true,
+     "evidence": [
+      "test:the_switch_is_also_a_command",
+      "screen:docs/screens/storage/columns-command-light-1440.png"
+     ]
+    },
+    {
+     "id": "C150",
+     "text": "In columns the arrows move within and between folders, and Shift with an arrow selects more",
+     "passes": true,
+     "evidence": [
+      "test:the_arrows_move_between_and_inside_columns",
+      "screen:docs/screens/storage/columns-selected-light-1440.png"
+     ]
+    },
+    {
+     "id": "C151",
+     "text": "A file clicked in a column opens its preview on the right, and Space hides and shows it",
+     "passes": true,
+     "evidence": [
+      "test:a_file_in_a_column_opens_on_the_right",
+      "screen:docs/screens/storage/columns-file-light-1440.png"
+     ]
+    },
+    {
+     "id": "C152",
+     "text": "Cmd-click and Shift-click select within a column",
+     "passes": true,
+     "evidence": [
+      "test:cmd_and_shift_select_within_a_column",
+      "screen:docs/screens/storage/columns-selected-dark-1000.png"
+     ]
+    },
+    {
+     "id": "C153",
+     "text": "Long names in a column are cut in the middle so that two files do not look the same, and columns can be widened",
+     "passes": true,
+     "evidence": [
+      "test:long_names_are_cut_in_the_middle_and_columns_can_be_widened",
+      "screen:docs/screens/storage/columns-light-1000.png"
+     ]
+    },
+    {
+     "id": "C154",
+     "text": "A folder made by a leading slash is shown as / in a column",
+     "passes": true,
+     "evidence": [
+      "test:a_folder_without_a_name_is_still_shown_in_a_column",
+      "screen:docs/screens/storage/columns-start-light-1440.png"
+     ]
+    },
+    {
+     "id": "C155",
+     "text": "Refresh reads every column again",
+     "passes": true,
+     "evidence": [
+      "test:refreshing_reads_every_column_again",
+      "screen:docs/screens/storage/columns-dark-1440.png"
+     ]
+    },
+    {
+     "id": "C156",
+     "text": "A search and a sort are shown in the list, and columns stay ordered by name",
+     "passes": true,
+     "evidence": [
+      "test:a_search_and_a_sort_are_shown_in_the_list",
+      "screen:docs/screens/storage/columns-dark-1000.png"
+     ]
     }
    ]
   },
@@ -4119,6 +4269,41 @@
      "evidence": [
       "test:the_tool_only_asks_and_never_changes_anything"
      ]
+    },
+    {
+     "id": "M087",
+     "text": "Several levels that can't be read are one line, and Details names every place and each missing permission once, with a message for an admin",
+     "passes": true,
+     "evidence": [
+      "test:many_places_that_can_not_be_read_are_one_line_with_the_rest_in_details",
+      "screen:docs/screens/iam/denied-details-light-1440.png"
+     ]
+    },
+    {
+     "id": "M088",
+     "text": "A project that can't be read at all says which role is needed, and offers the request for an admin and Try again",
+     "passes": true,
+     "evidence": [
+      "test:a_project_that_can_not_be_read_says_what_you_need_and_offers_the_request",
+      "screen:docs/screens/iam/denied-nothing-light-1440.png"
+     ]
+    },
+    {
+     "id": "M089",
+     "text": "Keys that can't be read put a lock beside the count of accounts, and Details lists the accounts",
+     "passes": true,
+     "evidence": [
+      "test:keys_that_can_not_be_read_offer_the_request_and_lock_the_count"
+     ]
+    },
+    {
+     "id": "M090",
+     "text": "A log that can't be read puts a lock beside the count of changes, and Details offers the request for an admin",
+     "passes": true,
+     "evidence": [
+      "test:a_log_that_can_not_be_read_offers_the_request_and_locks_the_count",
+      "screen:docs/screens/iam/denied-changes-light-1440.png"
+     ]
     }
    ]
   },
@@ -4842,6 +5027,277 @@
       "test:the_tool_only_reads",
       "screen:docs/screens/logging/fail-again-light-1440.png",
       "screen:docs/screens/logging/fail-again-dark-1440.png"
+     ]
+    },
+    {
+     "id": "L076",
+     "text": "In the JSON tab, pressing a cut value opens a box with all of its text, wrapped, with Copy and Close",
+     "passes": true,
+     "evidence": [
+      "test:a_cut_value_in_the_json_opens_with_all_of_its_text",
+      "test:all_of_a_long_text_is_shown_copied_and_closed",
+      "screen:docs/screens/logging/whole-text-light-1440.png",
+      "screen:docs/screens/logging/whole-text-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L077",
+     "text": "JSON inside a text of a log line is shown opened out under the words before it, also JSON inside that, with a button for the original text; the box with all of a text lays it out",
+     "passes": true,
+     "evidence": [
+      "test:json_inside_a_text_is_shown_opened_out_and_as_it_was_written",
+      "test:the_first_complete_object_or_list_is_found_with_the_words_around_it",
+      "screen:docs/screens/logging/json-inside-light-1440.png",
+      "screen:docs/screens/logging/json-inside-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L078",
+     "text": "Days are chosen in a calendar by two clicks, by dragging, and month by month",
+     "passes": true,
+     "evidence": [
+      "test:days_are_chosen_by_two_clicks_by_dragging_and_by_the_month",
+      "screen:docs/screens/logging/time-dragged-light-1440.png"
+     ]
+    },
+    {
+     "id": "L079",
+     "text": "The hours of a chosen time are set by name, by typing and by the arrows",
+     "passes": true,
+     "evidence": [
+      "test:the_hours_are_set_by_name_by_typing_and_by_the_arrows",
+      "screen:docs/screens/logging/time-menu-light-1440.png"
+     ]
+    },
+    {
+     "id": "L080",
+     "text": "The arrows move over the days of the calendar, and days too old to have logs are noted",
+     "passes": true,
+     "evidence": [
+      "test:the_arrows_move_over_the_days_and_old_days_are_noted",
+      "screen:docs/screens/logging/time-old-month-light-1440.png"
+     ]
+    },
+    {
+     "id": "L081",
+     "text": "A time can be typed in plain English, and words that are not understood are said and nothing is asked",
+     "passes": true,
+     "evidence": [
+      "test:another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back",
+      "screen:docs/screens/logging/time-typed-light-1440.png"
+     ]
+    },
+    {
+     "id": "L082",
+     "text": "The 12 hour clock is chosen in Settings and shown at once",
+     "passes": true,
+     "evidence": [
+      "test:the_12_hour_clock_is_chosen_in_settings_and_shown_at_once",
+      "screen:docs/screens/logging/hours-12-light-1440.png"
+     ]
+    },
+    {
+     "id": "L083",
+     "text": "A cut value in the JSON opens with all of its text and offers what a short value offers",
+     "passes": true,
+     "evidence": [
+      "test:a_cut_value_in_the_json_opens_with_all_of_its_text",
+      "screen:docs/screens/logging/whole-text-light-1440.png"
+     ]
+    },
+    {
+     "id": "L084",
+     "text": "What can be copied from an open line is in one menu at the end of the row of tabs",
+     "passes": true,
+     "evidence": [
+      "test:the_line_the_message_the_json_a_value_a_path_and_the_search_are_copied_with_a_note",
+      "screen:docs/screens/logging/entry-menu-light-1440.png"
+     ]
+    }
+   ]
+  },
+  "copies": {
+   "title": "Copies",
+   "behaviours": [
+    {
+     "id": "C001",
+     "text": "Every copy the app makes is kept with its time, tool, project and what it is, in a file only you can read",
+     "passes": true,
+     "evidence": [
+      "test:a_copy_is_kept_with_where_it_was_made_and_only_you_can_read_it",
+      "screen:docs/screens/copies/list-light-1440.png"
+     ]
+    },
+    {
+     "id": "C002",
+     "text": "Signed links and secrets are put on the clipboard but never kept",
+     "passes": true,
+     "evidence": [
+      "test:a_signed_link_is_copied_but_never_written"
+     ]
+    },
+    {
+     "id": "C003",
+     "text": "Text selected and copied with Cmd+C is kept once, and an older clipboard is not taken",
+     "passes": true,
+     "evidence": [
+      "test:selected_text_copied_with_the_keyboard_is_kept_and_an_old_clipboard_is_not",
+      "test:cells_and_rows_are_copied_in_every_form"
+     ]
+    },
+    {
+     "id": "C004",
+     "text": "The side bar leads to Copies only when there are copies, and Cmd+K always",
+     "passes": true,
+     "evidence": [
+      "test:the_side_bar_leads_to_copies_only_when_there_are_some",
+      "screen:docs/screens/copies/rail-light-1440.png"
+     ]
+    },
+    {
+     "id": "C005",
+     "text": "Copies are still there after a restart, and older than 7 days they go unless pinned",
+     "passes": true,
+     "evidence": [
+      "test:copies_are_still_there_after_a_restart",
+      "test:a_pinned_copy_comes_first_and_outlives_the_seven_days"
+     ]
+    },
+    {
+     "id": "C006",
+     "text": "Each card shows its source, and the list can be searched and narrowed to one tool",
+     "passes": true,
+     "evidence": [
+      "test:the_cards_say_where_each_copy_is_from_and_can_be_searched_and_narrowed",
+      "screen:docs/screens/copies/list-dark-1000.png"
+     ]
+    },
+    {
+     "id": "C007",
+     "text": "One copy can be deleted, and clearing all asks first with Cancel focused",
+     "passes": true,
+     "evidence": [
+      "test:one_copy_can_be_deleted_and_clearing_all_asks_first",
+      "screen:docs/screens/copies/clear-light-1440.png"
+     ]
+    },
+    {
+     "id": "C008",
+     "text": "An opened copy lays out JSON, and a changed text that is copied becomes a new copy",
+     "passes": true,
+     "evidence": [
+      "test:a_card_opens_where_json_is_laid_out_and_a_changed_text_is_kept_as_a_new_copy",
+      "screen:docs/screens/copies/one-light-1440.png"
+     ]
+    },
+    {
+     "id": "C009",
+     "text": "Two copies stand side by side with the differing lines marked",
+     "passes": true,
+     "evidence": [
+      "test:two_copies_stand_side_by_side_with_the_differing_lines_marked",
+      "screen:docs/screens/copies/compare-light-1000.png"
+     ]
+    },
+    {
+     "id": "C010",
+     "text": "A card and an opened copy lead to the tool they are from",
+     "passes": true,
+     "evidence": [
+      "test:a_card_leads_to_the_tool_it_is_from"
+     ]
+    }
+   ]
+  },
+  "cards": {
+   "title": "Cards",
+   "behaviours": [
+    {
+     "id": "C001",
+     "text": "The \"?\" after a row of tabs opens the card of the shown tab, also with only the keyboard, and Escape returns to the \"?\"",
+     "passes": true,
+     "evidence": [
+      "test:cards::the_shown_tab_has_a_card_that_opens_by_keyboard",
+      "screen:docs/screens/cards/card-fields-light-1440.png"
+     ]
+    },
+    {
+     "id": "C002",
+     "text": "On a first visit the first sentence of a card stands below the tabs, and \"Got it\" puts it away for good",
+     "passes": true,
+     "evidence": [
+      "test:cards::a_first_visit_says_what_a_tab_is_until_it_is_put_away",
+      "screen:docs/screens/cards/note-logs-light-1440.png"
+     ]
+    },
+    {
+     "id": "C003",
+     "text": "\"What is this?\" makes a click on a tab open its card instead of showing the tab",
+     "passes": true,
+     "evidence": [
+      "test:cards::what_is_this_explains_a_tab_instead_of_showing_it",
+      "screen:docs/screens/cards/what-mode-light-1440.png"
+     ]
+    },
+    {
+     "id": "C004",
+     "text": "Escape leaves \"What is this?\" and takes its message away",
+     "passes": true,
+     "evidence": [
+      "test:cards::escape_leaves_what_is_this"
+     ]
+    },
+    {
+     "id": "C005",
+     "text": "Every tab of a table, a bucket, a file, IAM and a log line has a card",
+     "passes": true,
+     "evidence": [
+      "test:cards::every_tab_of_a_table_has_a_card",
+      "test:cards::every_tab_of_a_bucket_and_of_a_file_has_a_card",
+      "test:cards::every_page_of_iam_has_a_card",
+      "test:cards::every_tab_of_a_log_line_has_a_card"
+     ]
+    },
+    {
+     "id": "C006",
+     "text": "\"Severity\" has a \"?\" of its own on an open log line",
+     "passes": true,
+     "evidence": [
+      "test:cards::every_tab_of_a_log_line_has_a_card",
+      "screen:docs/screens/cards/card-severity-light-1440.png"
+     ]
+    },
+    {
+     "id": "C007",
+     "text": "The Guide is found in Cmd+K, is searched, and \"Show me\" goes to what a card is about",
+     "passes": true,
+     "evidence": [
+      "test:cards::the_guide_is_searched_and_shows_where_a_card_is_about",
+      "screen:docs/screens/cards/guide-light-1440.png"
+     ]
+    },
+    {
+     "id": "C008",
+     "text": "A card says what it is, when to use it, where it is, a small picture and what is on screen now",
+     "passes": true,
+     "evidence": [
+      "test:components::a_card_says_what_when_and_where_and_its_note_is_put_away",
+      "test:components::the_mark_of_a_card_opens_it",
+      "screen:docs/screens/cards/card-severity-light-1440.png"
+     ]
+    }
+   ]
+  },
+  "shell": {
+   "title": "Shell",
+   "behaviours": [
+    {
+     "id": "S001",
+     "text": "Settings, \"Look\" has \"Density\" (Standard, Comfortable, Spacious), which makes rows and fields higher, leaves the text as it is and is remembered",
+     "passes": true,
+     "evidence": [
+      "test:shell::a_roomier_density_makes_rows_and_controls_higher_and_leaves_the_text",
+      "screen:docs/screens/density/settings-light-1000.png"
      ]
     }
    ]

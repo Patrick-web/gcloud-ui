@@ -1,7 +1,7 @@
 //! What the app remembers between runs. Never tokens, query results or secret values.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_RECENTS: usize = 8;
 const MAX_HISTORY: usize = 500;
@@ -24,6 +24,27 @@ pub enum Accent {
     Blue,
     Violet,
     Grey,
+}
+
+/// How much room rows and fields take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+    #[default]
+    Standard,
+    Comfortable,
+    Spacious,
+}
+
+impl Density {
+    /// The pixels that a row or a field is higher than the standard one, at the normal size.
+    pub fn extra(self) -> u8 {
+        match self {
+            Density::Standard => 0,
+            Density::Comfortable => 4,
+            Density::Spacious => 8,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -66,6 +87,7 @@ pub struct SavedQuery {
 pub struct Settings {
     pub appearance: Appearance,
     pub accent: Accent,
+    pub density: Density,
     pub font_size: f32,
     pub favourites: Vec<String>,
     pub recents: Vec<String>,
@@ -79,6 +101,10 @@ pub struct Settings {
     pub download_folder: Option<String>,
     /// The domains of the own people. `None` is the one of whoever is signed in.
     pub domains: Option<Vec<String>>,
+    /// The time of day with am and pm. Copies and exports are not touched by it.
+    pub twelve_hours: bool,
+    /// The first-visit explanations that have been read and put away, by the key of their card.
+    pub read_cards: BTreeSet<String>,
 }
 
 /// Anybody can have an address there, so it says nothing about who somebody works for.
@@ -151,7 +177,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             appearance: Appearance::System,
+            twelve_hours: false,
+            read_cards: BTreeSet::new(),
             accent: Accent::default(),
+            density: Density::default(),
             font_size: DEFAULT_FONT_SIZE,
             favourites: vec![],
             recents: vec![],

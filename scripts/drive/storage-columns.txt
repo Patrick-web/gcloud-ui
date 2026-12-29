@@ -1,0 +1,43 @@
+# Files as columns: folders side by side, a preview on the right, and the switch to the list.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-o
+type media
+key enter
+!until 10 label:"docs"
+wait 500
+key down
+wait 1000
+!photo storage/columns-start
+key cmd-f
+type gs://northwind-invoices-eu/2026/
+key enter
+!until 10 label:"export.json"
+wait 800
+key down
+key down
+wait 1000
+!photo storage/columns
+key right
+wait 1000
+key shift-down
+key shift-down
+!photo storage/columns-selected
+click label:"export.json"
+wait 500
+click id:col-1-summary.csv
+wait 1500
+!photo storage/columns-file
+key space
+wait 400
+click label:"List"
+wait 800
+!photo storage/columns-as-list
+click label:"Columns"
+wait 500
+key cmd-k
+type list
+wait 500
+!photo storage/columns-command

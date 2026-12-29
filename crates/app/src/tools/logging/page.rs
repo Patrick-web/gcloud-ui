@@ -1,6 +1,6 @@
 //! The page of the Logs tool: a search, the lines newest first, and one line in the panel.
 
-use super::actions::{IntoList, Run};
+use super::actions::{IntoList, Run, SourceNext, SourcePrevious};
 use super::entry::{self, Act, Leaf};
 use super::offers::{self, Offer};
 use super::panel::{Panel, PanelEvent};
@@ -9,17 +9,18 @@ use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::actions::{CursorUp, Stop};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
     Offered, Taken, Tone, Touch, chip_search, icon_button, offer_list, open_chip, search_buttons, search_field,
     segments, write_chips,
 };
 use crate::ui::desk::{self, Desk, Width, frame, keep_to_list, missing, strip};
-use crate::ui::dialog::{field, says};
 use crate::ui::export::Sheet;
 use crate::ui::listing::ListingEvent;
 use crate::ui::prompt;
 use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading};
+use crate::ui::time_card::{Chose, TimeCard};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
@@ -27,11 +28,11 @@ use cloud_core::logging::entry::Line;
 use cloud_core::logging::live::Live;
 use cloud_core::logging::query::{self, Keep};
 use cloud_core::logging::read::DATA_ACCESS;
-use cloud_core::logging::read::{Ask, Nothing, Phase, Reading, Span, Time, moment, moment_text};
+use cloud_core::logging::read::{Ask, Nothing, Phase, Reading, Span, Time};
 use cloud_core::logging::share::View;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, Toggle, ToggleVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex};
@@ -48,10 +49,6 @@ const FIND: &str = "Search the log, like severity>=ERROR or \"timeout\"";
 
 /// So many times before this one are kept, to go back to.
 const BACK: usize = 20;
-
-const WRONG_SPAN: &str = "Write a number and a unit, such as 2h, 90 min or 3 days. At most 30 days.";
-const WRONG_MOMENT: &str = "Write a day and a time, such as 2026-12-29 13:00. A time alone is of today.";
-const WRONG_ORDER: &str = "The end must be after the start.";
 
 /// After this long an answer is slow.
 const SLOW: Duration = Duration::from_secs(2);
@@ -97,11 +94,9 @@ pub struct Logs {
     back: Vec<Time>,
     /// The stretches of the chart that the pointer is dragged over: where it began and where it is.
     pub(super) drag: Option<(usize, usize)>,
-    /// A typed span, a from and a to.
-    typed: [Entity<InputState>; 3],
-    /// Why what was typed is no time.
-    wrong_time: Option<&'static str>,
-    /// The menu with the typed times is open.
+    /// Where another time is chosen, and whether it is open.
+    time_card: Entity<TimeCard>,
+    source_menu: FocusHandle,
     typing_time: bool,
     choosing_source: bool,
     /// The user wants the search as text, not as chips.
@@ -158,14 +153,24 @@ impl Logs {
                 cx.notify();
             }
         }));
-        let today = moment_text(clock::now(), ui::local_offset());
-        let example = format!("Such as {} 13:00", today.split(' ').next().unwrap_or_default());
-        let typed = ["Such as 2h, 90 min or 3 days", example.as_str(), "Now, when left empty"].map(|hint| {
-            let hint = hint.to_string();
-            cx.new(|cx| InputState::new(window, cx).placeholder(hint))
-        });
+        let time_card = cx.new(|cx| TimeCard::new(window, cx));
+        subscriptions.push(
+            cx.subscribe_in(&time_card, window, |this, _, chose: &Chose, window, cx| {
+                this.typing_time = false;
+                this.to_list(window, cx);
+                match chose {
+                    Chose::Time(time) => this.look(*time, cx),
+                    Chose::Nothing => cx.notify(),
+                }
+            }),
+        );
         // An answer that is empty and not the end, and one that failed, are followed up here.
         subscriptions.push(cx.observe_self(|this, cx| this.follow(cx)));
+        subscriptions.push(AppState::on_clock_change(cx, |this, cx| {
+            this.list(cx);
+            this.fill(cx);
+            cx.notify();
+        }));
         let ask = Ask {
             query: String::new(),
             time: Memory::read(&project, cx).time(),
@@ -193,8 +198,8 @@ impl Logs {
             find_source,
             back: vec![],
             drag: None,
-            typed,
-            wrong_time: None,
+            time_card,
+            source_menu: cx.focus_handle(),
             typing_time: false,
             choosing_source: false,
             as_text: false,
@@ -229,35 +234,6 @@ impl Logs {
     fn look_back(&mut self, cx: &mut Context<Self>) {
         if let Some(time) = self.back.pop() {
             self.search(time, cx);
-        }
-    }
-
-    /// Looks at what was typed: a span, or a from and a to. What can't be read is said and changes nothing.
-    fn look_typed(&mut self, span: bool, cx: &mut Context<Self>) {
-        let [last, from, to] = self.typed.each_ref().map(|field| field.read(cx).value().to_string());
-        let clock = self.zones(cx).clock();
-        let time = match span {
-            true => Time::typed(&last).ok_or(WRONG_SPAN),
-            false => {
-                // An empty end is now.
-                let to = match to.trim().is_empty() {
-                    true => Some(clock.0),
-                    false => moment(&to, clock),
-                };
-                match (moment(&from, clock), to) {
-                    (Some(from), Some(to)) if from < to => Ok(Time::Between(from, to)),
-                    (Some(_), Some(_)) => Err(WRONG_ORDER),
-                    _ => Err(WRONG_MOMENT),
-                }
-            }
-        };
-        self.wrong_time = time.err();
-        match time {
-            Ok(time) => {
-                self.typing_time = false;
-                self.look(time, cx);
-            }
-            Err(_) => cx.notify(),
         }
     }
 
@@ -435,16 +411,20 @@ impl Logs {
         };
         match act {
             "copy-message" => {
-                ui::copy(line.whole(), cx);
+                ui::copy("Message", line.whole(), cx);
                 ui::notice::done("Copied the message", window, cx);
             }
             "copy-json" => {
-                ui::copy(serde_json::to_string_pretty(&line.raw).unwrap_or_default(), cx);
+                ui::copy(
+                    "Line as JSON",
+                    serde_json::to_string_pretty(&line.raw).unwrap_or_default(),
+                    cx,
+                );
                 ui::notice::done("Copied the line as JSON", window, cx);
             }
             "copy-link" => {
                 if let Some(view) = View::of_line(&self.project, &line) {
-                    ui::copy(view.link(), cx);
+                    ui::copy("Link", view.link(), cx);
                     ui::notice::done("Copied a link to this line", window, cx);
                 }
             }
@@ -506,11 +486,11 @@ impl Logs {
                 self.column(&path, true, window, cx);
             }
             Act::Copy => {
-                ui::copy(leaf.value.clone(), cx);
+                ui::copy("Value", leaf.value.clone(), cx);
                 ui::notice::done(format!("Copied: {}", leaf.path), window, cx);
             }
             Act::Path => {
-                ui::copy(leaf.path.clone(), cx);
+                ui::copy("Field path", leaf.path.clone(), cx);
                 ui::notice::done(format!("Copied the path {}", leaf.path), window, cx);
             }
         }
@@ -543,10 +523,9 @@ impl Logs {
             }
             return;
         }
-        // Enter in a field of the time menu looks at the time that was typed there.
-        let typed = |field: &Entity<InputState>| field.focus_handle(cx).is_focused(window);
-        if let Some(field) = self.typed.iter().position(typed) {
-            return self.look_typed(field == 0, cx);
+        // Enter in the time card is the card's.
+        if self.time_card.update(cx, |card, cx| card.entered(window, cx)) {
+            return;
         }
         let search = self.desk.query(cx);
         // A link that was pasted is followed, not searched for.
@@ -857,7 +836,7 @@ impl Logs {
             .id(ui::id(format!("source-{name}")))
             .test_support()
             .aria_label(source.said())
-            .h(height::ROW)
+            .h(height::row())
             .gap(space::SM)
             .child(div().flex_1().min_w_0().truncate().child(name.clone()))
             .child(
@@ -902,7 +881,34 @@ impl Logs {
             .children(rows)
             .children(none);
         let field = search_field(&find, "Search the sources", cx).id("find-source");
+        let field_focus = find.focus_handle(cx);
+        // A row has two buttons, so from one row to the next is two steps.
+        let steps = move |window: &Window| match field_focus.is_focused(window) {
+            true => 1,
+            false => 2,
+        };
+        let (back, within, back_within) = (steps.clone(), self.source_menu.clone(), self.source_menu.clone());
+        let (to_field, back_field) = (find.focus_handle(cx), find.focus_handle(cx));
         let menu = v_flex()
+            .key_context("SourceMenu")
+            .track_focus(&self.source_menu)
+            .on_action(move |_: &SourceNext, window, cx| {
+                for _ in 0..steps(window) {
+                    window.focus_next(cx);
+                }
+                // Past the last row, or before the first, is the search field again.
+                if !within.contains_focused(window, cx) {
+                    to_field.focus(window, cx);
+                }
+            })
+            .on_action(move |_: &SourcePrevious, window, cx| {
+                for _ in 0..back(window) {
+                    window.focus_prev(cx);
+                }
+                if !back_within.contains_focused(window, cx) {
+                    back_field.focus(window, cx);
+                }
+            })
             .w(width::TEXT)
             .gap(space::SM)
             .text_body()
@@ -911,7 +917,7 @@ impl Logs {
         // The menu is drawn anew with the page, so it is built once for each drawing.
         let menu = std::cell::RefCell::new(Some(menu.into_any_element()));
         let button = Button::new("logs-source")
-            .small()
+            .fitted()
             .outline()
             .label(state::source_word(&self.sources))
             .dropdown_caret(true);
@@ -969,37 +975,17 @@ impl Logs {
             .child(self.render_view(cx))
     }
 
-    /// A typed span, or a from and a to. Its button names the time when it is none of the six.
+    /// The time card. Its button names the time when it is none of the six.
     fn render_other_time(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let time = self.reading.ask().time;
         let label = match time.span() {
             Some(_) => "Other time".to_string(),
             None => time.label(self.zones(cx).clock()),
         };
-        let [last, from, to] = self.typed.each_ref();
-        let input = |id: &'static str, name: &'static str, state: &Entity<InputState>| {
-            let input = Input::new(state).small().aria_label(name).id(id);
-            field(name, input)
-        };
-        let wrong = self.wrong_time.map(|wrong| says("time-wrong", Tone::Danger, wrong, cx));
-        let show = Button::new("show-time")
-            .small()
-            .outline()
-            .label("Show this time")
-            .on_click(cx.listener(|this, _, _, cx| this.look_typed(false, cx)));
-        let menu = v_flex()
-            .w(width::PANEL)
-            .gap(space::SM)
-            .text_body()
-            .child(input("time-last", "The last", last))
-            .child(input("time-from", "From", from))
-            .child(input("time-to", "To", to))
-            .children(wrong)
-            .child(h_flex().child(show));
-        // The menu is drawn anew with the page, so it is built once for each drawing.
-        let menu = std::cell::RefCell::new(Some(menu.into_any_element()));
+        let card = self.time_card.clone();
+        let focus = card.focus_handle(cx);
         let button = Button::new("logs-other-time")
-            .small()
+            .fitted()
             .outline()
             .selected(time.span().is_none())
             .label(label)
@@ -1007,23 +993,32 @@ impl Logs {
         let page = cx.weak_entity();
         Popover::new("other-time-menu")
             .open(self.typing_time)
-            .on_open_change(move |open, _, cx| {
+            .on_open_change(move |open, window, cx| {
                 page.update(cx, |this, cx| {
                     this.typing_time = *open;
+                    if !*open {
+                        // After the popover has given the keyboard back to where it was.
+                        cx.defer_in(window, |this, window, cx| this.to_list(window, cx));
+                    }
+                    if *open {
+                        let (time, clock) = (this.reading.ask().time, this.zones(cx).clock());
+                        this.time_card
+                            .update(cx, |card, cx| card.begin(time, clock, window, cx));
+                    }
                     cx.notify();
                 })
                 .ok();
             })
             .trigger(button)
-            .track_focus(&last.focus_handle(cx))
-            .content(move |_, _, _| menu.borrow_mut().take().unwrap_or_else(|| div().into_any_element()))
+            .track_focus(&focus)
+            .content(move |_, _, _| card.clone())
     }
 
     /// What the page shows beside the lines.
     fn render_view(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let page = cx.weak_entity();
         Button::new("logs-view")
-            .small()
+            .fitted()
             .outline()
             .label("View")
             .dropdown_caret(true)
@@ -1151,7 +1146,7 @@ impl Logs {
             .reading
             .foot(self.zones(cx).clock(), self.slow)
             .filter(|_| !self.reading.lines().is_empty())?;
-        let button = |id: &'static str, label: &'static str| Button::new(id).small().outline().label(label);
+        let button = |id: &'static str, label: &'static str| Button::new(id).fitted().outline().label(label);
         let foot = match self.reading.phase() {
             Phase::Asking => {
                 let stop = button("stop-reading", "Stop").on_click(cx.listener(|this, _, _, cx| {
@@ -1257,7 +1252,7 @@ impl desk::Page for Logs {
         let mistake = self.reading.mistake().map(|m| {
             let text = state::mistake_said(&self.reading.ask().query, &m.message, m.at);
             strip("query-mistake", Tone::Warning, text)
-                .button(self.search_as_text(cx).small())
+                .button(self.search_as_text(cx).fitted())
                 .into_any_element()
         });
         all.extend(mistake);

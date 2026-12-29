@@ -3,6 +3,12 @@
 !until 10 id:account
 key cmd-2
 !until 10 label:"42 buckets"
+# This script works on the list, not on the columns.
+key cmd-k
+type files as a list
+wait 400
+key enter
+wait 400
 wait 500
 !photo storage/start
 type northwind-w

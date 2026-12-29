@@ -160,7 +160,7 @@ fn place(id: &SharedString, address: SharedString, window: &mut Window, cx: &mut
     row.child(
         icon_button(ui::id(format!("{id}-copy")), IconName::Copy, "Copy the address")
             .xsmall()
-            .on_click(move |_, _, cx| ui::copy(address.to_string(), cx)),
+            .on_click(move |_, _, cx| ui::copy("Address", address.to_string(), cx)),
     )
 }
 

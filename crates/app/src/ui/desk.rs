@@ -4,6 +4,7 @@
 use crate::clock;
 use crate::load::Load;
 use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbove, RowBelow, ShowPanel, Stop};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::export::{self, Exports, Sheet};
 use crate::ui::listing::{Head, Listing, ListingEvent};
@@ -19,7 +20,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::menu::{PopupMenu, ShowContextMenu};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, DismissEvent, Entity, FocusHandle, Focusable, Role, SharedString, Subscription,
@@ -490,7 +491,7 @@ pub fn missing(
     id: &'static str,
     text: impl Into<SharedString>,
     (button, again): (&'static str, &ui::Handler),
-    more: Option<Button>,
+    more: impl IntoIterator<Item = Button>,
 ) -> Note {
     missing_from(id, text, (button, "Try again", again), more)
 }
@@ -503,7 +504,7 @@ pub type Gap<'a> = (&'static str, Option<String>, &'static str, &'a ui::Handler)
 pub fn one_bar<'a>(
     gaps: impl IntoIterator<Item = Gap<'a>>,
     (id, button, all): (&'static str, &'static str, &'a ui::Handler),
-    more: Option<Button>,
+    more: impl IntoIterator<Item = Button>,
 ) -> Option<Note> {
     let said = gaps
         .into_iter()
@@ -533,10 +534,10 @@ pub fn missing_from(
     id: &'static str,
     text: impl Into<SharedString>,
     (button, label, again): (&'static str, &'static str, &ui::Handler),
-    more: Option<Button>,
+    more: impl IntoIterator<Item = Button>,
 ) -> Note {
     let again = Button::new(button)
-        .small()
+        .fitted()
         .outline()
         .icon(IconName::RotateCw)
         .label(label)

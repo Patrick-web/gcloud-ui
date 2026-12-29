@@ -6,12 +6,13 @@ use super::frame::{Desk, Go, Page, Place, frame, new_desk, places};
 use super::older;
 use super::roster::Roster;
 use super::state::{Clock, Memory, Narrow};
+use crate::ui::access::mark;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
 use crate::ui::desk::{self, Page as _, helps, keep_to_list, no_match, one_bar, search, strip, tally};
 use crate::ui::export::{self, Sheet};
 use crate::ui::listing::heads_led;
 use crate::ui::note::Note;
-use crate::ui::tokens::width;
+use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::Remote;
@@ -184,7 +185,9 @@ impl Accounts {
             roster.account_uses.value.error(),
         ];
         // A service that is switched off is switched on in the console.
-        let more = helps("accounts-help", errors, &all);
+        let report = roster.report();
+        let details = (!report.places.is_empty()).then(|| report.details_button("accounts-details"));
+        let more = helps("accounts-help", errors, &all).into_iter().chain(details);
         one_bar(gaps, ("accounts-gaps", "accounts-gaps-again", &all), more)
     }
 
@@ -209,7 +212,13 @@ impl Accounts {
         roster.accounts.get()?;
         let narrowed = self.look.is_some() || !self.desk.query(cx).is_empty();
         let words = roster.total(self.desk.listing.read(cx).len(cx), narrowed);
-        Some(tally("accounts-count", words, cx))
+        let lock = (!roster.report().places.is_empty()).then(|| mark("accounts-unknown", "Some keys unknown", cx));
+        Some(
+            h_flex()
+                .gap(space::SM)
+                .children(lock)
+                .child(tally("accounts-count", words, cx)),
+        )
     }
 }
 
@@ -335,12 +344,12 @@ impl Page for Accounts {
     }
 
     fn act(&mut self, row: &str, _: &str, _: &mut Window, cx: &mut Context<Self>) {
-        ui::copy(row, cx);
+        ui::copy("Account", row, cx);
     }
 
     fn copy_selected(&self, cx: &mut Context<Self>) {
         if let Some(row) = self.desk.selected(cx) {
-            ui::copy(row, cx);
+            ui::copy("Account", row, cx);
         }
     }
 }

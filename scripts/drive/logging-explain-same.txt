@@ -1,0 +1,17 @@
+# What the "Same time" tab is for, on pointing at it.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key enter
+!until 5 id:logs-panel
+wait 1500
+click label:"Same time"
+wait 2000
+!photo logging/explain-same

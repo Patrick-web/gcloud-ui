@@ -1,0 +1,75 @@
+# Copies: made by the app's own buttons and by the keyboard, then the page, one opened and two compared.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+!expect id:rail-settings
+key cmd-o
+!until 10 label:"Search databases"
+type orders
+wait 200
+key enter
+!until 10 id:table-Orders
+click id:table-Orders
+!until 10 role:GridCell label:"ORD-1000001"
+click role:GridCell label:"ORD-1000001"
+key shift-space
+key shift-down
+key cmd-c
+wait 300
+key cmd-4
+!until 20 id:logs-read
+wait 800
+click id:logs-share
+wait 400
+click label:"Copy gcloud command"
+wait 400
+click id:logs-share
+wait 400
+click label:"Copy search"
+wait 400
+key cmd-k
+type ci-deployer@northwind-prod-4481.iam.gserviceaccount.com
+key cmd-a
+key cmd-c
+key cmd-a
+type {"severity":"ERROR","service":"checkout-api","code":"DeadlineExceeded","attempt":3}
+key cmd-a
+key cmd-c
+key cmd-a
+type {"severity":"ERROR","service":"billing","code":"DeadlineExceeded","attempt":5}
+key cmd-a
+key cmd-c
+key escape
+wait 300
+key escape
+wait 600
+!photo copies/rail
+click id:rail-copies
+!until 10 id:copies-find
+wait 500
+!photo copies/list
+click id:copy-4
+wait 400
+click id:copy-lay
+wait 500
+!photo copies/one
+click id:copy-compare
+wait 400
+!snap copies/compare-menu
+key down
+key enter
+!until 5 id:copy-left
+wait 500
+!photo copies/compare
+click id:copy-compare-end
+click id:copy-back
+click id:copies-clear
+wait 500
+!photo copies/clear
+key escape
+click id:delete-1
+click id:delete-2
+click id:delete-3
+click id:delete-4
+wait 500
+!photo copies/empty

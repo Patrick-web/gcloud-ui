@@ -3,8 +3,8 @@
 use crate::support;
 
 use cloud_core::logging::query;
-use cloud_core::logging::read::{Time, moment, moment_text};
 use cloud_core::settings::Settings;
+use cloud_core::when;
 use fakecloud::logging::{CHECKOUT, DEADLINE, ERRORS, FRONT};
 use fakecloud::{EMPTY, FLOOD, FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
@@ -42,7 +42,7 @@ fn says(ui: &mut Ui, id: &str) -> String {
 }
 
 /// Waits until the line below the list has these words.
-fn until_foot(ui: &mut Ui, part: &str) {
+pub(crate) fn until_foot(ui: &mut Ui, part: &str) {
     ui.until(&format!("the foot to say {part}"), |w, _| {
         let foot = w.try_find("logs-read");
         foot.is_some_and(|e| e.label().is_some_and(|l| l.contains(part)))
@@ -50,7 +50,7 @@ fn until_foot(ui: &mut Ui, part: &str) {
 }
 
 /// The first thousand lines of the last hour.
-fn logs<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+pub(crate) fn logs<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
     let mut ui = opening(project, fake, cx);
     until_foot(&mut ui, FIRST);
     ui
@@ -100,7 +100,7 @@ fn into_search(ui: &mut Ui) {
 }
 
 /// Writes a search and runs it.
-fn search(ui: &mut Ui, text: &str) {
+pub(crate) fn search(ui: &mut Ui, text: &str) {
     into_search(ui);
     ui.press("cmd-a");
     match text.is_empty() {
@@ -1486,17 +1486,32 @@ fn view_entry(ui: &mut Ui, name: &str) -> bool {
 }
 
 /// Writes into a field of the menu with the typed times, in place of what stands there.
-fn type_time(ui: &mut Ui, field: &str, text: &str) {
-    if ui.find(field).is_none() {
+/// The one button of an open line, at the end of its tabs.
+fn entry_menu(ui: &mut Ui, item: &str) {
+    ui.click("entry-menu");
+    ui.settle();
+    ui.click_role(Role::MenuItem, item);
+    ui.settle();
+}
+
+fn entry_menu_offers(ui: &mut Ui) -> Vec<String> {
+    ui.click("entry-menu");
+    ui.settle();
+    let offered = ui.labels_of(Role::MenuItem);
+    ui.press("escape");
+    ui.settle();
+    offered
+}
+
+fn type_time(ui: &mut Ui, text: &str) {
+    if ui.find("time-type").is_none() {
         ui.click("logs-other-time");
         ui.settle();
     }
-    ui.click(field);
+    ui.click("time-type");
     ui.press("cmd-a");
-    match text.is_empty() {
-        true => ui.press("backspace"),
-        false => ui.input(text),
-    }
+    ui.input(text);
+    ui.settle();
 }
 
 /// What every stretch of the chart says, from the oldest on.
@@ -1547,56 +1562,75 @@ fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &m
     ui.click("logs-other-time");
     ui.settle();
     assert!(
-        ui.has_keyboard("time-last"),
+        ui.has_keyboard("time-type"),
         "one can write at once: {:?}",
         ui.keyboard_on()
     );
 
-    // What is no span is said, and nothing is asked.
+    // Escape closes the card and changes nothing.
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("time-type").is_none());
+    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    ui.click("logs-other-time");
+    ui.settle();
+
+    // What can't be read is said, and nothing is asked.
     let asked = ui.fake.count(LOG);
     ui.input("soon");
     ui.press("enter");
     ui.settle();
-    assert!(says(&mut ui, "time-wrong").starts_with("Write a number and a unit"));
+    assert_eq!(says(&mut ui, "time-wrong"), when::NOT_UNDERSTOOD);
     assert_eq!(ui.fake.count(LOG), asked);
     assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
 
-    type_time(&mut ui, "time-last", "90 min");
+    // What is understood is shown before it is taken.
+    type_time(&mut ui, "90 min");
+    assert_eq!(says(&mut ui, "time-says"), "Last 90 minutes");
+    assert_eq!(says(&mut ui, "time-length"), "1.5 hours");
     ui.press("enter");
+    ui.settle();
     ui.until_label("Last 90 minutes");
     until_foot(&mut ui, FIRST);
     assert_eq!(says(&mut ui, "logs-other-time"), "Last 90 minutes");
     assert_eq!(says(&mut ui, "chart-said"), "Lines read for each 1 min 30 s");
     assert!(pressed(&mut ui).is_empty(), "none of the six is pressed in");
     assert!(
-        ui.find("time-last").is_none(),
-        "the menu closes when the time is chosen"
+        ui.find("time-type").is_none(),
+        "the card closes when the time is chosen"
     );
-    assert!(said(&mut ui, "time-wrong").is_none());
 
     // A from and a to, written in UTC so that the zone of this machine doesn't matter.
     assert!(!view_entry(&mut ui, "UTC"));
     let now = gcloud_ui::clock::now();
     let clock = (now, time::UtcOffset::UTC);
-    let text = |minutes: i64| moment_text(now - time::Duration::minutes(minutes), time::UtcOffset::UTC);
+    let text = |minutes: i64| {
+        let at = now - time::Duration::minutes(minutes);
+        format!("{} {:02}:{:02}", at.date(), at.hour(), at.minute())
+    };
     let (from, to) = (text(30), text(10));
-    type_time(&mut ui, "time-from", &to);
-    type_time(&mut ui, "time-to", &from);
     let asked = ui.fake.count(LOG);
+    type_time(&mut ui, &format!("{to} to {from}"));
+    assert_eq!(says(&mut ui, "time-wrong"), when::WRONG_ORDER);
     ui.click("show-time");
-    ui.settle();
-    assert_eq!(says(&mut ui, "time-wrong"), "The end must be after the start.");
-    type_time(&mut ui, "time-from", "half past");
     ui.press("enter");
     ui.settle();
-    assert!(says(&mut ui, "time-wrong").starts_with("Write a day and a time"));
     assert_eq!(ui.fake.count(LOG), asked, "a time that can't be read asks nothing");
 
-    type_time(&mut ui, "time-from", &from);
-    type_time(&mut ui, "time-to", &to);
+    // The same in the two fields.
+    type_time(&mut ui, "yesterday 14:00 to 16:00");
+    ui.click("time-end");
+    ui.press("cmd-a");
+    ui.input("13:00");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(says(&mut ui, "time-wrong"), when::WRONG_ORDER);
+
+    let said = format!("{from} to {to}");
+    type_time(&mut ui, &said);
     ui.press("enter");
     until_foot(&mut ui, " in the chosen time");
-    let between = Time::Between(moment(&from, clock).unwrap(), moment(&to, clock).unwrap());
+    let between = when::read(&said, clock).unwrap();
     assert_eq!(says(&mut ui, "logs-other-time"), between.label(clock));
     let bars = bars(&mut ui);
     // The chart is of that time, from its first second to its last.
@@ -1767,14 +1801,44 @@ fn open_first(ui: &mut Ui, wanted: &str) -> String {
     says(ui, "logs-panel")
 }
 
+#[gpui_kit::test]
+fn the_12_hour_clock_is_chosen_in_settings_and_shown_at_once(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    until_foot(&mut ui, " in the last hour");
+    // A cell says what it shows, and then what pointing at it shows.
+    let times = |ui: &mut Ui| {
+        let shown = |c: &String| c.split(", ").next().unwrap_or_default().to_string();
+        let cells = ui.labels_of(Role::Cell);
+        let of_day = |t: &String| t.starts_with(|c: char| c.is_ascii_digit()) && t.matches(':').count() == 2;
+        cells.iter().map(shown).filter(of_day).collect::<Vec<_>>()
+    };
+    let of_day = times(&mut ui);
+    assert!(!of_day.is_empty() && !of_day[0].ends_with('m'), "{of_day:?}");
+    ui.press("cmd-,");
+    ui.click_role(Role::Tab, "12 hour");
+    assert!(ui.settings().twelve_hours);
+    ui.press("cmd-4");
+    ui.settle();
+    let of_day = times(&mut ui);
+    assert!(
+        !of_day.is_empty() && of_day.iter().all(|t| t.ends_with(" am") || t.ends_with(" pm")),
+        "{of_day:?}"
+    );
+}
+
 /// Takes an entry from the menu of a field of the open line.
 fn field_entry(ui: &mut Ui, field: &str, entry: &str) {
     let menu = format!("More for: {field}");
     assert!(in_panel(ui, field), "no field {field}");
     // The menu of a field shows when the field is pointed at or chosen.
-    // The notice of the entry before may lie over the lower part of the panel until its time is up.
+    // The notice of the entry before may lie over the lower part of the panel: close it and let it fade.
     while ui.labels_of(Role::Button).iter().any(|l| l == "Close the message") {
         ui.click_label("Close the message");
+        ui.settle();
+    }
+    for _ in 0..10 {
+        ui.cx.executor().advance_clock(std::time::Duration::from_millis(50));
         ui.settle();
     }
     ui.click_role(Role::Label, field);
@@ -1827,7 +1891,7 @@ fn a_click_opens_a_line_esc_closes_it_and_the_list_goes_on(cx: &mut TestAppConte
     // And on every tab of it.
     ui.press("enter");
     ui.settle();
-    for name in ["JSON", "Around it", "Fields"] {
+    for name in ["JSON", "Same time", "Fields"] {
         tab(&mut ui, name);
         assert!(ui.find("logs-panel").is_some(), "{name}");
         ui.press("escape");
@@ -1922,7 +1986,12 @@ fn a_field_is_shown_alone_hidden_made_a_column_or_copied_and_the_line_stays_open
 fn the_json_folds_starts_with_a_very_large_part_folded_and_draws_only_what_is_seen(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
     open_first(&mut ui, "resource.type=cloud_run_job");
-    assert!(ui.find("request-link").is_none(), "a line of a job has no request");
+    let offered = entry_menu_offers(&mut ui);
+    assert!(offered.iter().any(|o| o == "Copy message"), "{offered:?}");
+    assert!(
+        !offered.iter().any(|o| o.starts_with("This request")),
+        "a line of a job has no request"
+    );
     assert!(!ui.labels_of(Role::Tab).iter().any(|t| t.starts_with("This request")));
     // The entry is whole, as it was sent, with the large part folded.
     tab(&mut ui, "JSON");
@@ -2010,7 +2079,8 @@ fn the_request_of_a_line_is_found_by_both_forms_of_its_id_and_listed_in_order(cx
             ui.settle();
             // The tab has the number before it is opened, and so has the link.
             tab(&mut ui, "This request, 2 lines");
-            assert_eq!(says(&mut ui, "request-link"), "This request: 2 lines");
+            let offered = entry_menu_offers(&mut ui);
+            assert!(offered.iter().any(|o| o == "This request: 2 lines"), "{offered:?}");
             tab(&mut ui, "JSON");
             let lines = listed(&mut ui, "json-lines");
             let trace = lines.iter().find(|l| l.starts_with("trace: ")).unwrap();
@@ -2064,7 +2134,7 @@ fn around_a_line_is_what_its_source_wrote_before_and_after_or_all_sources(cx: &m
     ui.press("enter");
     ui.settle();
     let asked = ui.fake.count(LOG);
-    tab(&mut ui, "Around it");
+    tab(&mut ui, "Same time");
     ui.until("the lines around it", |w, _| w.try_find("near").is_some());
     assert_eq!(ui.fake.count(LOG), asked + 2, "one search before and one after");
     let own = |lines: &[String]| lines.iter().position(|l| l.ends_with(", the open line"));
@@ -2358,11 +2428,11 @@ fn the_line_the_message_the_json_a_value_a_path_and_the_search_are_copied_with_a
     ui.until_text("Copied the row");
     let line = copied(&mut ui).unwrap();
     assert!(line.contains(CHECKOUT) && line.contains(DEADLINE), "{line}");
-    ui.click("copy-message");
+    entry_menu(&mut ui, "Copy message");
     ui.until_text("Copied the message");
     let message = copied(&mut ui).unwrap();
     assert!(message.contains(DEADLINE) && !message.contains(CHECKOUT), "{message}");
-    ui.click("copy-json");
+    entry_menu(&mut ui, "Copy JSON");
     ui.until_text("Copied the line as JSON");
     let json: serde_json::Value = serde_json::from_str(&copied(&mut ui).unwrap()).unwrap();
     assert_eq!(json["severity"], "ERROR");
@@ -2393,7 +2463,7 @@ fn a_link_holds_the_view_with_its_time_or_one_line_and_opening_it_shows_them(cx:
     let fixed = share(&mut ui, "Copy link: this time exactly");
     assert!(fixed.starts_with(&format!("{LINK}&time=between%3A")), "{fixed}");
     assert!(fixed.ends_with("&q=severity%3E%3DERROR"), "{fixed}");
-    ui.click("copy-link");
+    entry_menu(&mut ui, "Copy link");
     ui.until_text("Copied a link to this line");
     let one = copied(&mut ui).unwrap();
     assert!(one.contains("&q=insertId%3D") && one.contains("&line="), "{one}");
@@ -2903,7 +2973,7 @@ fn a_right_click_on_a_line_copies_it_keeps_or_hides_its_source_and_shows_around_
     ui.until("the lines around it", |w, _| {
         let tabs = w.find_all_by_role(Role::Tab);
         tabs.iter()
-            .any(|t| t.label() == Some("Around it") && t.selected() == Some(true))
+            .any(|t| t.label() == Some("Same time") && t.selected() == Some(true))
     });
     assert!(ui.shows(DEADLINE));
 }
@@ -3077,7 +3147,7 @@ fn at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable(cx: &mut Te
     ui.press("down");
     ui.press("enter");
     ui.settle();
-    for id in ["logs-panel", "copy-message", "copy-json", "logs-time", "live"] {
+    for id in ["logs-panel", "entry-menu", "logs-time", "live"] {
         inside(&mut ui, id);
     }
     assert!(ui.shows(DEADLINE));
@@ -3234,6 +3304,45 @@ fn a_long_value_in_the_json_is_reached_by_scrolling_sideways(cx: &mut TestAppCon
     ui.with(|w, cx| w.scroll("json-lines", by, cx));
     ui.settle();
     assert!(at(&mut ui) < before, "{:?} {before:?}", at(&mut ui));
+}
+
+#[gpui_kit::test]
+fn a_cut_value_in_the_json_opens_with_all_of_its_text(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, ONLY_ERRORS);
+    tab(&mut ui, "JSON");
+    let all = ui.labels_of(Role::Button);
+    let long = all
+        .iter()
+        .find(|l| l.starts_with("All of: "))
+        .expect("a cut value")
+        .clone();
+    // Its middle is beyond the edge of the window.
+    let by = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(-300.), gpui_kit::px(0.)));
+    ui.with(|w, cx| w.scroll("json-lines", by, cx));
+    ui.settle();
+    ui.click_label(&long);
+    ui.settle();
+    let whole = ui.find("whole-text").expect("the box").label().unwrap().to_string();
+    assert!(
+        whole.contains("DeadlineExceeded") && whole.ends_with("(server.ts:57)"),
+        "{whole}"
+    );
+    ui.click("whole-copy");
+    assert_eq!(copied(&mut ui).as_deref(), Some(whole.as_str()));
+
+    // It offers what the menu of a short value offers.
+    for name in ["Show only", "Hide", "Add as column", "Copy path"] {
+        assert!(ui.labels_of(Role::Button).iter().any(|l| l == name), "no {name}");
+    }
+    ui.click_label("Copy path");
+    let path = copied(&mut ui).expect("the path");
+    assert_eq!(path, "textPayload");
+    ui.click_label("Show only");
+    ui.until("the box to close", |w, _| w.try_find("whole-text").is_none());
+    let search = written(&mut ui);
+    assert!(search.contains("textPayload"), "{search}");
+    assert!(ui.find("logs-panel").is_some(), "the line stays open");
 }
 
 #[gpui_kit::test]
@@ -3421,4 +3530,169 @@ fn the_keys_of_the_list_work_after_a_button_of_the_bar(cx: &mut TestAppContext) 
     ui.press("enter");
     ui.settle();
     assert!(ui.find("logs-panel").is_some(), "after a time button");
+}
+
+#[gpui_kit::test]
+fn every_field_of_a_line_says_what_it_means(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, "jsonPayload.order_id:*");
+    let said: Vec<(String, Option<String>)> = (0..40)
+        .filter_map(|i| ui.find(&format!("fact-{i}-name")))
+        .map(|f| {
+            (
+                f.label().unwrap_or_default().into(),
+                f.description().map(str::to_string),
+            )
+        })
+        .collect();
+    let of = |name: &str| said.iter().find(|(n, _)| n == name).and_then(|(_, d)| d.clone());
+    assert!(said.iter().all(|(_, d)| d.is_some()), "{said:#?}");
+    assert_eq!(
+        of("Order id").unwrap(),
+        "A field your own program wrote into this log line."
+    );
+    assert!(of("Severity").unwrap().starts_with("How serious"), "{said:#?}");
+}
+
+#[gpui_kit::test]
+fn a_line_of_the_list_is_copied_for_a_spreadsheet(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    until_foot(&mut ui, " in the last hour");
+    ui.press("down");
+    ui.press("cmd-c");
+    let text = copied(&mut ui).unwrap_or_default();
+    assert!(text.starts_with("Severity,Time,Source,Message\n"), "{text}");
+    assert!(text.contains("\nError,"), "{text}");
+}
+
+#[gpui_kit::test]
+fn json_inside_a_text_is_shown_opened_out_and_as_it_was_written(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, "\"Retrying the payment\"");
+    tab(&mut ui, "JSON");
+    // Only the lines in sight are there, and these are at the end.
+    let down = |ui: &mut Ui| {
+        let by = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-3000.)));
+        ui.with(|w, cx| w.scroll("json-lines", by, cx));
+        ui.settle();
+    };
+    down(&mut ui);
+    let lines = ui.labels_of(Role::ListItem);
+    let has = |lines: &[String], wanted: &str| lines.iter().any(|l| l == wanted);
+    assert!(
+        has(
+            &lines,
+            "textPayload: \"Retrying the payment provider, attempt 2 of 3:\""
+        ),
+        "{lines:?}"
+    );
+    // Also the JSON that stands as text inside that JSON.
+    for wanted in ["provider: \"northpay\"", "status: 504", "wait_seconds: 2"] {
+        assert!(has(&lines, wanted), "{wanted}: {lines:?}");
+    }
+    ui.click_label("Original text of textPayload");
+    down(&mut ui);
+    let lines = ui.labels_of(Role::ListItem);
+    assert!(!has(&lines, "status: 504"), "{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("northpay")), "{lines:?}");
+    ui.click_label("Opened out textPayload");
+    down(&mut ui);
+    assert!(has(&ui.labels_of(Role::ListItem), "status: 504"));
+}
+
+fn type_clock(ui: &mut Ui, field: &str, text: &str) {
+    ui.click(field);
+    ui.press("cmd-a");
+    ui.input(text);
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn hours_typed_in_the_picker_are_used_without_enter(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    type_time(&mut ui, "yesterday 14:00 to 16:00");
+    type_clock(&mut ui, "time-start", "09:00");
+    type_clock(&mut ui, "time-end", "10:30");
+    assert!(
+        says(&mut ui, "time-says").ends_with("09:00 to 10:30"),
+        "{}",
+        says(&mut ui, "time-says")
+    );
+    assert_eq!(says(&mut ui, "time-length"), "1.5 hours");
+    ui.click("show-time");
+    ui.settle();
+    let button = says(&mut ui, "logs-other-time");
+    assert!(button.contains("09:00") && button.contains("10:30"), "{button}");
+}
+
+#[gpui_kit::test]
+fn an_hour_typed_over_all_day_wins(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    type_time(&mut ui, "yesterday 14:00 to 16:00");
+    ui.click("time-all-day");
+    ui.settle();
+    assert!(says(&mut ui, "time-says").ends_with("all day"));
+    type_clock(&mut ui, "time-start", "09:00");
+    type_clock(&mut ui, "time-end", "10:30");
+    assert!(
+        says(&mut ui, "time-says").ends_with("09:00 to 10:30"),
+        "{}",
+        says(&mut ui, "time-says")
+    );
+}
+
+#[gpui_kit::test]
+fn tab_keeps_a_typed_hour_and_moves_on(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    type_time(&mut ui, "yesterday 14:00 to 16:00");
+    type_clock(&mut ui, "time-start", "09:00");
+    ui.press("tab");
+    ui.settle();
+    assert!(
+        says(&mut ui, "time-says").ends_with("09:00 to 16:00"),
+        "{}",
+        says(&mut ui, "time-says")
+    );
+    assert!(!ui.has_keyboard("time-start"), "Tab left the field");
+}
+
+#[gpui_kit::test]
+fn an_hour_that_does_not_exist_is_said_to_be_wrong(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    type_time(&mut ui, "yesterday 14:00 to 16:00");
+    type_clock(&mut ui, "time-start", "25:99");
+    assert_eq!(says(&mut ui, "time-wrong"), "Type a time such as 14:00 or 2pm.");
+    ui.click("show-time");
+    ui.settle();
+    assert!(ui.find("time-type").is_some(), "the picker stays open");
+}
+
+#[gpui_kit::test]
+fn the_arrows_in_the_source_menu_stay_in_it(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_sources(&mut ui);
+    ui.input("check");
+    ui.press("down");
+    assert!(ui.has_keyboard("only-checkout-api"), "{:?}", ui.keyboard_on());
+    ui.press("up");
+    ui.press("down");
+    assert!(ui.has_keyboard("only-checkout-api"), "{:?}", ui.keyboard_on());
+    ui.press("enter");
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(says(&mut ui, "logs-source"), "Source: checkout-api");
+}
+
+#[gpui_kit::test]
+fn after_the_time_picker_a_key_is_not_typed_into_the_search(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-f");
+    ui.click("logs-other-time");
+    ui.settle();
+    ui.press("escape");
+    ui.settle();
+    ui.press("e");
+    ui.settle();
+    // The key acted as the shortcut for errors, on the list.
+    assert_eq!(written(&mut ui), "severity>=ERROR");
 }

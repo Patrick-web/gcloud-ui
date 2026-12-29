@@ -12,6 +12,8 @@ use super::selected::selection;
 use super::state::{Doc, Look};
 use super::{Common, DocEvent};
 use crate::load::{self, Load};
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::views;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::toolbar::Toolbar;
@@ -553,7 +555,7 @@ impl TableDoc {
                         .icon(IconName::Copy)
                         .accessibility_label("Copy the statement")
                         .tooltip("Copy the statement")
-                        .on_click(move |_, _, cx| ui::copy(text.clone(), cx)),
+                        .on_click(move |_, _, cx| ui::copy("Value", text.clone(), cx)),
                 )
                 .child(
                     Button::new("open-as-query")
@@ -634,6 +636,15 @@ impl TableDoc {
         )
     }
 
+    /// The first-visit explanation of the look that is shown.
+    fn note(&self, cx: &App) -> Option<AnyElement> {
+        let name = LOOKS
+            .iter()
+            .find(|(look, _)| *look == self.look)
+            .map_or("", |(_, name)| name);
+        cards::strip("looks", name, cx)
+    }
+
     /// The statements that made this table, once they are read.
     fn render_ddl(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let database = self.database.clone();
@@ -686,7 +697,7 @@ impl TableDoc {
             .left(self.render_looks(cx))
             .left(
                 Button::new("add-filter")
-                    .small()
+                    .fitted()
                     .outline()
                     .icon(IconName::ListFilter)
                     .label("Filter")
@@ -697,7 +708,7 @@ impl TableDoc {
         if !self.filters.is_empty() {
             bar = bar.left(
                 Button::new("clear-filters")
-                    .small()
+                    .fitted()
                     .ghost()
                     .label(if many { "Clear all" } else { "Clear" })
                     .accessibility_label("Clear the filters")
@@ -708,7 +719,7 @@ impl TableDoc {
             let way = if s.descending { "descending" } else { "ascending" };
             bar = bar.left(
                 Button::new("sort-chip")
-                    .small()
+                    .fitted()
                     .outline()
                     .icon(if s.descending {
                         IconName::ArrowDown
@@ -741,7 +752,7 @@ impl TableDoc {
                 })
                 .trigger(
                     Button::new("columns")
-                        .small()
+                        .fitted()
                         .outline()
                         .icon(IconName::Columns3)
                         .label(match hidden {
@@ -753,7 +764,7 @@ impl TableDoc {
         )
         .right(
             Button::new("export")
-                .small()
+                .fitted()
                 .outline()
                 .icon(IconName::Download)
                 .label("Export")
@@ -915,7 +926,7 @@ impl TableDoc {
                 states::empty("No rows fit the filters", "The table may have others.", cx)
                     .child(
                         Button::new("show-all")
-                            .small()
+                            .fitted()
                             .label("Clear the filters")
                             .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
                     )
@@ -1010,9 +1021,11 @@ impl Render for TableDoc {
             };
             return page
                 .child(Toolbar::new("table-toolbar").left(self.render_looks(cx)))
+                .children(self.note(cx))
                 .child(div().flex_1().min_h_0().child(body));
         }
         page.child(self.render_toolbar(cx))
+            .children(self.note(cx))
             .children(
                 self.editor
                     .as_ref()

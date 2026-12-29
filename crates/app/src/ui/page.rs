@@ -183,7 +183,7 @@ impl RenderOnce for Section {
                         div()
                             .w_full()
                             .px(space::LG)
-                            .py(space::MD)
+                            .py(space::line_pad(space::MD))
                             .when(i > 0, |d| d.border_t_1().border_color(line))
                             .child(l)
                     })),

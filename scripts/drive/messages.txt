@@ -6,7 +6,7 @@ key cmd-k
 type "components"
 key enter
 !until 5 id:components
-scroll id:components 0 -4000
+scroll id:components 0 -7500
 click id:ask-notice
 click id:ask-notice
 click id:ask-notice-action

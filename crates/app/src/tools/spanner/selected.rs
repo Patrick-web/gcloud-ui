@@ -2,13 +2,14 @@
 
 use super::export::{self, Exporter, Rows};
 use super::grid::Grid;
+use crate::ui::controls::Fitted as _;
 use crate::ui::toolbar::Selection;
 use cloud_core::format::plural;
 use cloud_core::spanner::export::Format;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Entity, Window};
 use std::rc::Rc;
@@ -27,7 +28,7 @@ pub fn selection(
     let clear = Rc::new(move |window: &mut Window, cx: &mut App| held.update(cx, |g, cx| g.let_go(window, cx)));
     let (copied, copies) = (grid.clone(), rows.clone());
     let copy = Button::new("copy-rows")
-        .small()
+        .fitted()
         .outline()
         .icon(IconName::Copy)
         .label("Copy")
@@ -44,7 +45,7 @@ pub fn selection(
             })
         });
     let export = Button::new("export-rows")
-        .small()
+        .fitted()
         .outline()
         .icon(IconName::Download)
         .label("Export…")

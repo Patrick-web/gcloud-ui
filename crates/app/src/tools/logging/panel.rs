@@ -5,6 +5,8 @@ use super::entry::{self, ACTS, AROUND, Act, Leaf};
 use super::state::{self, GONE};
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, icon_button, segments, tight_views};
 use crate::ui::desk::{Side, strip};
 use crate::ui::details::Head;
@@ -21,6 +23,7 @@ use cloud_core::{CloudError, Remote};
 use cloud_gcp::logging::LoggingApi;
 use gpui_kit::ListHorizontalSizingBehavior;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
@@ -31,6 +34,7 @@ use gpui_kit::{
     Subscription, TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
 };
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use time::UtcOffset;
 
@@ -49,6 +53,17 @@ enum Tab {
     Json,
     Request,
     Around,
+}
+
+impl Tab {
+    fn name(self) -> &'static str {
+        match self {
+            Tab::Fields => "Fields",
+            Tab::Json => "JSON",
+            Tab::Request => "This request",
+            Tab::Around => "Same time",
+        }
+    }
 }
 
 /// An answer is followed over so many pages. Google can answer with nothing and "go on" for long.
@@ -274,7 +289,7 @@ impl Panel {
             ),
             false => (line.whole(), "Copied the message"),
         };
-        ui::copy(text, cx);
+        ui::copy(crate::ui::copied_part(said), text, cx);
         ui::notice::done(said, window, cx);
     }
 
@@ -300,7 +315,47 @@ impl Panel {
                 .tab_stop(false)
                 .on_click(cx.listener(move |this, _, _, cx| this.turn(&at, cx)))
         });
+        let cut = line.text.chars().count() > LONGEST;
         let value = match &line.leaf {
+            // What was read out of a text has no way that a search could ask for.
+            Some(_) if line.inside && !cut => div()
+                .flex_none()
+                .text_code(cx)
+                .child(line.text.clone())
+                .into_any_element(),
+            Some(leaf) if cut => {
+                let (name, whole) = (
+                    line.key.clone().unwrap_or_else(|| leaf.path.clone()),
+                    leaf.value.clone(),
+                );
+                // What was read out of a text has no way that a search could ask for.
+                let acts = ACTS.iter().filter(|(act, _)| !line.inside && *act != Act::Copy);
+                let acts: Vec<(&str, ui::Handler)> = acts
+                    .map(|&(act, name)| {
+                        let (panel, leaf) = (cx.weak_entity(), leaf.clone());
+                        let run: ui::Handler = Rc::new(move |window: &mut Window, cx: &mut App| {
+                            // Copying leaves the value in view; the others change what is behind it.
+                            if act != Act::Path {
+                                window.close_dialog(cx);
+                            }
+                            panel
+                                .update(cx, |_, cx| cx.emit(PanelEvent::Act(act, leaf.clone())))
+                                .ok();
+                        });
+                        (name, run)
+                    })
+                    .collect();
+                Button::new(ui::id(format!("json-value-{i}")))
+                    .ghost()
+                    .xsmall()
+                    .tab_stop(false)
+                    .child(div().text_code(cx).child(shorten_middle(&line.text, LONGEST)))
+                    .accessibility_label(format!("All of: {}", line.said()))
+                    .on_click(move |_, window, cx| {
+                        ui::whole::show(name.clone(), whole.clone(), acts.clone(), window, cx)
+                    })
+                    .into_any_element()
+            }
             Some(leaf) => {
                 let (panel, leaf) = (cx.weak_entity(), leaf.clone());
                 Button::new(ui::id(format!("json-value-{i}")))
@@ -328,6 +383,22 @@ impl Panel {
                 .child(line.text.clone())
                 .into_any_element(),
         };
+        let original = line.original.map(|shown| {
+            let at = format!("{}#original", line.at);
+            let name = line.key.clone().unwrap_or_else(|| "this value".into());
+            let word = if shown { "Opened out" } else { "Original text" };
+            let said = match shown {
+                true => format!("Opened out {name}"),
+                false => format!("Original text of {name}"),
+            };
+            Button::new(ui::id(format!("json-original-{i}")))
+                .outline()
+                .xsmall()
+                .tab_stop(false)
+                .label(word)
+                .accessibility_label(said)
+                .on_click(cx.listener(move |this, _, _, cx| this.turn(&at, cx)))
+        });
         h_flex()
             .id(ui::id(format!("json-{i}")))
             .test_support()
@@ -347,6 +418,7 @@ impl Panel {
                     .text_color(quiet)
                     .child(format!("{key}:"))
             }))
+            .children(original)
             .child(value)
             .into_any_element()
     }
@@ -448,7 +520,7 @@ impl Panel {
                 .child(entry::LONE)
                 .child(
                     Button::new("to-around")
-                        .small()
+                        .fitted()
                         .outline()
                         .label("Show what is around it")
                         .on_click(cx.listener(|this, _, window, cx| this.choose(Tab::Around, window, cx))),
@@ -492,62 +564,56 @@ impl Panel {
             .into_any_element()
     }
 
-    /// What can be done with the whole line, and the way to its request.
-    fn render_actions(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let copy = |id: &'static str, label: &'static str, json: bool, cx: &mut Context<Self>| {
-            Button::new(id)
-                .small()
-                .outline()
-                .label(label)
-                .on_click(cx.listener(move |this, _, window, cx| this.copy(json, window, cx)))
-        };
-        let has_id = self.line.as_ref().is_some_and(|l| entry::request_id(l).is_some());
-        let request = has_id.then(|| {
-            let label = match self.found() {
-                Some(n) => format!("This request: {}", plural(n as i128, "line", "lines")),
-                None => "This request".to_string(),
-            };
-            Button::new("request-link")
-                .small()
-                .ghost()
-                .label(label)
-                .on_click(cx.listener(|this, _, window, cx| this.choose(Tab::Request, window, cx)))
-        });
-        let link = self
-            .line
-            .as_ref()
-            .and_then(|l| View::of_line(&self.project, l))
-            .map(|view| {
-                // An icon alone: with a fourth word the buttons take two rows in a narrow panel.
-                icon_button("copy-link", IconName::Link, "Copy link").on_click(move |_, window, cx| {
-                    ui::copy(view.link(), cx);
-                    ui::notice::done("Copied a link to this line", window, cx);
-                })
-            });
-        h_flex()
-            .flex_none()
-            .flex_wrap()
-            .px(space::MD)
-            .py(space::SM)
-            .gap(space::SM)
-            .child(copy("copy-message", "Copy message", false, cx))
-            .child(copy("copy-json", "Copy JSON", true, cx))
-            .children(link)
-            .children(request)
-    }
-
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let both = |name: &str| (name.to_string(), name.to_string());
         let mut tabs = vec![(Tab::Fields, both("Fields")), (Tab::Json, both("JSON"))];
         if self.line.as_ref().is_some_and(|l| entry::request_id(l).is_some()) {
             tabs.push((Tab::Request, entry::request_tab(self.found())));
         }
-        tabs.push((Tab::Around, both("Around it")));
+        tabs.push((Tab::Around, both("Same time")));
         let panel = cx.weak_entity();
         let bar = tight_views("entry-tabs", tabs, self.tab, move |tab, window, cx| {
             panel.update(cx, |p, cx| p.choose(*tab, window, cx)).ok();
         });
-        div().flex_none().px(space::SM).child(bar)
+        h_flex()
+            .flex_none()
+            .px(space::SM)
+            .gap(space::SM)
+            .child(div().flex_1().min_w_0().child(bar))
+            .child(self.render_menu(cx))
+    }
+
+    /// What can be done with the whole line, and the way to its request.
+    fn render_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let panel = cx.weak_entity();
+        let has_id = self.line.as_ref().is_some_and(|l| entry::request_id(l).is_some());
+        let request = has_id.then(|| match self.found() {
+            Some(n) => format!("This request: {}", plural(n as i128, "line", "lines")),
+            None => "This request".to_string(),
+        });
+        let link = self.line.as_ref().and_then(|l| View::of_line(&self.project, l));
+        let link = link.map(|view| view.link());
+        icon_button("entry-menu", IconName::Ellipsis, "Copy this line, and more").dropdown_menu(move |menu, _, _| {
+            let copy = |name: &'static str, json: bool| {
+                let panel = panel.clone();
+                PopupMenuItem::new(name).on_click(move |_, window, cx| {
+                    panel.update(cx, |p, cx| p.copy(json, window, cx)).ok();
+                })
+            };
+            let menu = menu.item(copy("Copy message", false)).item(copy("Copy JSON", true));
+            let menu = menu.when_some(link.clone(), |menu, link| {
+                menu.item(PopupMenuItem::new("Copy link").on_click(move |_, window, cx| {
+                    ui::copy("Link", link.clone(), cx);
+                    ui::notice::done("Copied a link to this line", window, cx);
+                }))
+            });
+            menu.when_some(request.clone(), |menu, request| {
+                let panel = panel.clone();
+                menu.item(PopupMenuItem::new(request).on_click(move |_, window, cx| {
+                    panel.update(cx, |p, cx| p.choose(Tab::Request, window, cx)).ok();
+                }))
+            })
+        })
     }
 }
 
@@ -605,8 +671,8 @@ impl Render for Panel {
             .text_body()
             .child(head)
             .children(self.gone.then(|| strip("line-gone", Tone::Quiet, GONE)))
-            .child(self.render_actions(cx))
             .child(self.render_tabs(cx))
+            .children(cards::strip("entry-tabs", self.tab.name(), cx))
             .child(div().flex_1().min_h_0().child(body))
     }
 }

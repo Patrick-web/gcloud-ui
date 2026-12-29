@@ -2,6 +2,7 @@
 
 use super::catalog::{Catalog, api};
 use crate::load::{self, Load};
+use crate::ui::controls::Fitted as _;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, handler, states};
 use cloud_core::Remote;
@@ -11,7 +12,7 @@ use cloud_gcp::storage::Show;
 use cloud_gcp::storage::jobs::{Meter, everything};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Role, Task, TestSupportExt as _, Window, div};
 use std::sync::Arc;
@@ -107,7 +108,7 @@ impl Size {
 
 impl Render for Size {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let button = |id: &'static str, label: &'static str| Button::new(id).small().outline().label(label);
+        let button = |id: &'static str, label: &'static str| Button::new(id).fitted().outline().label(label);
         let frame = v_flex().id("size").size_full();
         match &self.load.value {
             Remote::Failed(e, _) => {

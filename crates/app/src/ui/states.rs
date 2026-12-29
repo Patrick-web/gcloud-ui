@@ -4,6 +4,7 @@ use super::{Handler, on_click};
 use crate::clock;
 use crate::shell::actions::{InstallGcloudHelp, SignIn};
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space};
@@ -13,7 +14,7 @@ use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, relative};
 use time::OffsetDateTime;
@@ -55,7 +56,7 @@ pub fn takes_long(key: impl Into<SharedString>, window: &mut Window, cx: &mut Ap
     let patience = window.use_keyed_state(key.into(), cx, |_, cx| Patience {
         over: false,
         _task: cx.spawn(async move |this: gpui_kit::WeakEntity<Patience>, cx| {
-            cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
+            cx.background_executor().timer(std::time::Duration::from_secs(10)).await;
             this.update(cx, |p, cx| {
                 p.over = true;
                 cx.notify();
@@ -88,12 +89,13 @@ pub fn loading(
                     .px(space::MD)
                     .pt(space::MD)
                     .gap(space::MD)
+                    .flex_wrap()
                     .text_body()
                     .text_color(cx.theme().muted_foreground)
-                    .child(text)
+                    .child(div().min_w_0().child(text))
                     .child(
                         Button::new("cancel-loading")
-                            .small()
+                            .fitted()
                             .outline()
                             .label("Cancel")
                             .on_click(on_click(&cancel)),
@@ -107,14 +109,14 @@ pub fn loading(
 pub fn cancelled(again: Handler, cx: &App) -> impl IntoElement + use<> {
     empty("Loading was cancelled", "Nothing was changed.", cx).child(
         Button::new("load-again")
-            .small()
+            .fitted()
             .label("Load again")
             .icon(IconName::RotateCw)
             .on_click(on_click(&again)),
     )
 }
 
-fn block(
+pub(crate) fn block(
     id: impl Into<SharedString>,
     title: &str,
 ) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
@@ -167,7 +169,7 @@ pub fn remedy_button(id: impl Into<SharedString>, error: &CloudError, retry: &Ha
 
 fn remedy(id: impl Into<SharedString>, error: &CloudError, retry: &Handler, label: &'static str) -> Option<Button> {
     let id: SharedString = id.into();
-    let button = Button::new(id).small();
+    let button = Button::new(id).fitted();
     Some(match error.remedy() {
         Remedy::Retry => button.label(label).icon(IconName::RotateCw).on_click(on_click(retry)),
         Remedy::SignIn => button
@@ -231,7 +233,7 @@ pub fn error_with(
                 .when(enable, |row| {
                     row.child(
                         Button::new(SharedString::from(format!("{id}-retry")))
-                            .small()
+                            .fitted()
                             .ghost()
                             .label(label)
                             .on_click(on_click(&retry)),

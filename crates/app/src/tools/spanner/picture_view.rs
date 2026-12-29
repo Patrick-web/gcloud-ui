@@ -5,6 +5,7 @@ use super::picture_draw::{self as draw, Drawing, Lit, Place};
 use super::picture_find::TableFinder;
 use crate::ui;
 use crate::ui::actions::OpenCursor;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::icon_button;
 use crate::ui::details::{Head, group};
 use crate::ui::roles::roles;
@@ -15,7 +16,7 @@ use cloud_core::spanner::schema::Schema;
 use cloud_core::spanner::sight::Sight;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, EventEmitter, FocusHandle, Focusable, MouseButton,
@@ -364,7 +365,7 @@ impl PictureView {
             .border_color(cx.theme().border)
             .child(
                 Button::new("picture-find")
-                    .small()
+                    .fitted()
                     .outline()
                     .icon(IconName::Search)
                     .label("Find a table")
@@ -377,7 +378,7 @@ impl PictureView {
             )
             .child(
                 Button::new("picture-size")
-                    .small()
+                    .fitted()
                     .ghost()
                     .label(format!("{:.0}%", self.sight.zoom * 100.))
                     .tooltip_with_action("Full size", &FullSize, Some("Picture"))
@@ -389,7 +390,7 @@ impl PictureView {
             )
             .child(
                 Button::new("picture-all")
-                    .small()
+                    .fitted()
                     .outline()
                     .icon(IconName::Maximize2)
                     .label("Show everything")
@@ -560,7 +561,7 @@ impl PictureView {
         let to = |n: usize, cx: &mut Context<Self>| {
             let table = name(n);
             Button::new(ui::id(format!("go-{table}")))
-                .small()
+                .fitted()
                 .outline()
                 .icon(IconName::Table2)
                 .label(table.clone())
@@ -588,7 +589,7 @@ impl PictureView {
         match chosen {
             Chosen::Node(n) => {
                 let open = Button::new("picture-open")
-                    .small()
+                    .fitted()
                     .outline()
                     .icon(IconName::Table2)
                     .label("Open table")

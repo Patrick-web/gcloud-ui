@@ -1,0 +1,18 @@
+# A text with JSON in it, opened out in the JSON tab.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type "Retrying the payment"
+key enter
+wait 2500
+key down
+key enter
+!until 5 id:logs-panel
+click label:"JSON"
+wait 800
+scroll id:json-lines 0 -3000
+wait 500
+!photo logging/json-inside

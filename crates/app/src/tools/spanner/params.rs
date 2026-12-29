@@ -2,6 +2,7 @@
 
 use super::Common;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::spanner::request::Param;
 use cloud_core::spanner::sql::params;
@@ -10,7 +11,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, EventEmitter, Focusable as _, Rems, Role, Subscription, TestSupportExt as _, Window, div,
@@ -237,7 +238,7 @@ impl Render for ParamForm {
                     // All of one width, so that the fields begin below each other.
                     div().w(KIND).flex_none().child(
                         Button::new(ui::id(format!("param-type-{name}")))
-                            .small()
+                            .fitted()
                             .outline()
                             .label(kind.clone())
                             .accessibility_label(format!("Type of @{name}, {kind}"))
@@ -265,7 +266,7 @@ impl Render for ParamForm {
                     div().flex_1().min_w(VALUE.start).max_w(VALUE.end).child(
                         Input::new(&row.input)
                             .id(ui::id(format!("param-{name}")))
-                            .small()
+                            .fitted()
                             .disabled(null)
                             .aria_label(format!("Value of @{name}")),
                     ),

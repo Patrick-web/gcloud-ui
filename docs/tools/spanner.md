@@ -112,7 +112,7 @@ An open transaction holds locks, so the bar counts how long it has been open. Go
 | Cmd+B | Show or hide the side column |
 | Cmd+J | To the rows, and from there back to the SQL or the side column |
 | Space, Enter | Open the row panel |
-| Cmd+C | Copy the cell; with rows selected, the rows |
+| Cmd+C | Copy the cell; with rows selected, the rows as CSV with the column names |
 | Cmd+Option+C | Copy the row as JSON |
 | In the picture of the schema: arrows | The next table on that side |
 | Shift+arrows | Move the picture |

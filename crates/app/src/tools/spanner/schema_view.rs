@@ -3,6 +3,7 @@
 use super::Common;
 use super::DocEvent;
 use super::state::Doc;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::controls::search_field;
 use crate::ui::listing::{Head, Item, Listing, ListingEvent, Row, heads};
@@ -12,7 +13,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Rems, Role, ScrollHandle, Subscription,
@@ -332,7 +333,7 @@ impl SchemaView {
         let name = table.to_string();
         Button::new(crate::ui::id(format!("go-{table}")))
             .link()
-            .small()
+            .fitted()
             .p_0()
             .label(name.clone())
             .accessibility_label(format!("Open {table}"))

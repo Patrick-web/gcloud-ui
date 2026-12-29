@@ -1,0 +1,32 @@
+# Density: the Look page, then lists, bars and a log line at Spacious.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-,
+wait 500
+click label:"Spacious"
+wait 500
+!photo density/settings
+key cmd-2
+!until 20 label:"42 buckets"
+wait 800
+!photo density/buckets
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key down
+key enter
+!until 5 id:logs-panel
+wait 1500
+!photo density/logs
+key cmd-3
+!until 20 id:access-count
+wait 800
+!photo density/iam
+key cmd-1
+wait 1500
+!photo density/spanner

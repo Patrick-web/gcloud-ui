@@ -2,6 +2,7 @@
 
 use super::Common;
 use super::grid::Grid;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::tokens::width;
@@ -157,6 +158,7 @@ impl Render for ReadAs {
             .child(dialog::says("read-as-note", Tone::Quiet, note, cx))
             .child(
                 Select::new(&self.chosen)
+                    .in_form()
                     .id("message-type")
                     .placeholder("Choose a type")
                     .accessibility_label("Message type")

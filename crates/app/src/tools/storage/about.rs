@@ -152,7 +152,12 @@ pub fn settings(b: &Bucket, zone: UtcOffset) -> Vec<FactGroup> {
     }
     let labels = match b.labels.is_empty() {
         true => vec![fact("Labels", "None", "")],
-        false => b.labels.iter().map(|(k, v)| fact(k, v, "")).collect(),
+        false => (b.labels.iter())
+            .map(|(k, v)| FactLine {
+                help: Some("A label of your own on this bucket."),
+                ..fact(k, v, "")
+            })
+            .collect(),
     };
     let all: Vec<FactGroup> = vec![
         ("Bucket".into(), bucket),

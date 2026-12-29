@@ -76,7 +76,7 @@ impl RenderOnce for Toolbar {
             .test_support()
             .role(Role::Toolbar)
             .w_full()
-            .min_h(height::TOOLBAR)
+            .min_h(height::toolbar())
             .flex_none()
             // In a small window the actions go to a second line, and are never cut off.
             .flex_wrap()
@@ -88,7 +88,7 @@ impl RenderOnce for Toolbar {
             .gap(space::SM)
             .border_b_1()
             .border_color(cx.theme().border);
-        let line = height::TOOLBAR - space::XS - space::XS;
+        let line = height::toolbar() - space::XS - space::XS;
         let group = || h_flex().min_h(line).flex_wrap().gap(space::SM);
         let bar = bar
             .child(group().flex_1().children(self.left))

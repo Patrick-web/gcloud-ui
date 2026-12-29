@@ -8,6 +8,7 @@ use super::preview::still::{Source, stills};
 use super::transfers::{Order, Transfers};
 use super::upload::{file_line, some_names};
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::facts::{Fact, Facts};
@@ -100,6 +101,9 @@ fn parse_target(text: &str) -> Result<(String, String), String> {
     let valid = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
     if bucket.is_empty() || !bucket.chars().all(valid) {
         return Err("Enter a valid bucket name after gs://".into());
+    }
+    if path.split('/').any(|part| part == "gs:") {
+        return Err("There are two addresses in one: keep only one gs://".into());
     }
     Ok((bucket.to_string(), path.to_string()))
 }
@@ -411,7 +415,8 @@ impl Ask {
 
     fn focus_target(&self, _: &App) -> FocusTarget {
         if let Some(input) = &self.input {
-            return FocusTarget::Input(input.clone(), self.kind == Kind::Rename);
+            // All of it is selected, so that a pasted address takes its place.
+            return FocusTarget::Input(input.clone(), true);
         }
         if let Some(typed) = &self.typed_input {
             return FocusTarget::Input(typed.clone(), false);
@@ -873,7 +878,7 @@ impl Ask {
                         .child(div().flex_1().min_w_0().text_color(theme.danger).child(text))
                         .child(
                             Button::new("ask-retry")
-                                .small()
+                                .fitted()
                                 .outline()
                                 .label("Try again")
                                 .on_click(cx.listener(|this, _, window, cx| {
@@ -933,13 +938,13 @@ impl Ask {
                                     )
                                 }),
                         )
-                        .child(Input::new(input).aria_label("Destination gs:// address"))
+                        .child(Input::new(input).in_form().aria_label("Destination gs:// address"))
                         .into_any_element(),
                 )
             }
             Kind::Rename => {
                 let input = self.input.as_ref()?;
-                Some(dialog::field("New name", Input::new(input).aria_label("New name")).into_any_element())
+                Some(dialog::field("New name", Input::new(input).in_form().aria_label("New name")).into_any_element())
             }
             Kind::Class => {
                 let entity = cx.entity();
@@ -1048,7 +1053,7 @@ impl Ask {
                     .test_support()
                     .gap(space::XS)
                     .child(label.clone())
-                    .child(Input::new(input).aria_label(label))
+                    .child(Input::new(input).in_form().aria_label(label))
                     .into_any_element(),
             );
         }

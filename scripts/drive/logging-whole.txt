@@ -1,0 +1,30 @@
+# All of a value that the JSON cuts, and the times of day written in 12 hours.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key enter
+!until 5 id:logs-panel
+click label:"JSON"
+wait 800
+scroll id:json-lines -300 0
+wait 400
+click id:json-value-16
+wait 800
+!photo logging/whole-text
+key escape
+key escape
+key cmd-,
+wait 800
+click label:"12 hour"
+wait 500
+!photo logging/hours-setting
+key cmd-4
+wait 1500
+!photo logging/hours-12

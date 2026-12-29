@@ -48,7 +48,12 @@ pub struct Ui<'a> {
 }
 
 pub fn settings_for(project: &str) -> Settings {
-    let mut s = Settings::default();
+    // The first-visit explanations have tests of their own. Elsewhere they are already read.
+    let read_cards = cloud_core::explain::CARDS.iter().map(|c| c.key()).collect();
+    let mut s = Settings {
+        read_cards,
+        ..Settings::default()
+    };
     s.visit(project);
     s
 }

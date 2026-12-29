@@ -4,6 +4,7 @@ use crate::state::AppState;
 use crate::ui::controls::Tone;
 use crate::ui::listing::{Act, Head, Item, Row, heads};
 use crate::ui::tokens::height;
+use cloud_core::format::{Upto, clock};
 use cloud_core::format::{ago, count, exact_time, plural};
 use cloud_core::iam::file::table;
 use cloud_core::logging::entry::{self, Line, Severity};
@@ -444,10 +445,8 @@ fn at(t: OffsetDateTime, (now, zone): Clock, seconds: bool) -> String {
         true => String::new(),
         false => format!("{}, ", cloud_core::format::day(t, zone)),
     };
-    match seconds {
-        true => format!("{day}{:02}:{:02}:{:02}", local.hour(), local.minute(), local.second()),
-        false => format!("{day}{:02}:{:02}", local.hour(), local.minute()),
-    }
+    let upto = if seconds { Upto::Second } else { Upto::Minute };
+    format!("{day}{}", clock(local, upto))
 }
 
 /// "5 s", "1 min", "2 h 48 min": how long a stretch is.
@@ -539,14 +538,7 @@ pub fn sign(severity: Severity) -> (IconName, Option<Tone>) {
 
 /// The time of day to the millisecond: lines of one request are that close.
 pub fn time_of_day(t: OffsetDateTime, zone: UtcOffset) -> String {
-    let t = t.to_offset(zone);
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
-        t.hour(),
-        t.minute(),
-        t.second(),
-        t.millisecond()
-    )
+    clock(t.to_offset(zone), Upto::Milli)
 }
 
 /// What a line has in a field, as it is written: nothing when it has no such field.
@@ -564,6 +556,7 @@ pub fn value_at(line: &Line, path: &str) -> String {
 
 impl Memory {
     /// How high a row of the list is.
+    /// At the standard density: the list draws it as the chosen one asks.
     pub fn line(&self) -> Rems {
         match (self.wrap, self.close) {
             (false, false) => height::ROW,

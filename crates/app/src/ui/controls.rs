@@ -1,10 +1,12 @@
 //! Small controls that look the same everywhere. Each gives back the toolkit's own element, so a
 //! caller goes on with it as usual: `icon_button(…).tooltip(…).on_click(…)`.
 
+use crate::ui::cards;
 use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading};
 use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{Handler, tabular};
+use cloud_core::explain::{self, Card};
 use cloud_core::format::count;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
@@ -13,9 +15,10 @@ use gpui_kit::component::input::{
     InlineToken, InlineTokenContext, Input, InputContent, InputGroup, InputGroupAddon, InputGroupAddonAlignment,
     InputState, Textarea, TextareaState,
 };
+use gpui_kit::component::select::{Select, SelectDelegate};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable, Size, ThemeStyled as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Div, Entity, Hsla, Rems, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, deferred,
@@ -93,12 +96,29 @@ pub fn production(cx: &App) -> Tag {
     badge(Tone::Danger, "PRODUCTION", cx)
 }
 
+/// The size of a control in a bar, as high as the chosen density asks. Never `small` by itself.
+pub trait Fitted: Sizable + Styled + Sized {
+    fn fitted(self) -> Self {
+        self.small().h(height::field())
+    }
+
+    /// The same for a field of a dialog or a form, which is larger to begin with.
+    fn in_form(self) -> Self {
+        self.h(height::form_field())
+    }
+}
+
+impl Fitted for Button {}
+impl Fitted for Input {}
+impl<D: SelectDelegate + 'static> Fitted for Select<D> {}
+
 /// A button without a word on it. `name` is spoken, and shown when the pointer rests on it.
 pub fn icon_button(id: impl Into<gpui_kit::ElementId>, icon: IconName, name: impl Into<SharedString>) -> Button {
     let name: SharedString = name.into();
     Button::new(id)
         .ghost()
         .small()
+        .size(height::field())
         .flex_none()
         .icon(icon)
         .accessibility_label(name.clone())
@@ -113,7 +133,7 @@ pub fn line_icon(icon: impl Into<Icon>) -> Div {
 /// Narrows down what is below it. `name` says what it looks through.
 pub fn search_field(state: &Entity<InputState>, name: impl Into<SharedString>, cx: &App) -> Input {
     let icon = Icon::new(IconName::Search).small().text_color(roles(cx).quiet);
-    Input::new(state).small().cleanable(true).aria_label(name).prefix(icon)
+    Input::new(state).fitted().cleanable(true).aria_label(name).prefix(icon)
 }
 
 /// What was done to a chip of a `chip_search`, with the part of the text that the chip stands for.
@@ -151,7 +171,7 @@ pub fn chip_search(
     // Beside the first line, also when the search has several.
     let front = InputGroupAddon::new("search-sign")
         .self_start()
-        .h(FIRST_LINE)
+        .h(height::side_row())
         .child(icon);
     InputGroup::new(id).small().input(field).addon(front)
 }
@@ -161,7 +181,7 @@ pub fn search_buttons(buttons: impl IntoIterator<Item = impl IntoElement>) -> In
     InputGroupAddon::new("search-buttons")
         .align(InputGroupAddonAlignment::InlineEnd)
         .self_start()
-        .h(FIRST_LINE)
+        .h(height::side_row())
         .gap(space::XXS)
         .children(buttons)
 }
@@ -252,9 +272,6 @@ pub fn offer_list<F: Fn(Taken, &mut Window, &mut App) + 'static>(
 
 /// So many rems of suggestions are shown at once. The rest is reached by scrolling.
 const MOST_OFFERS: f32 = 26.;
-
-/// As high as a small field of one line is inside its frame.
-const FIRST_LINE: Rems = height::SIDE_ROW;
 
 /// The room of the cross at the end of a chip.
 const CROSS: Rems = height::LINE;
@@ -400,9 +417,18 @@ pub struct Way {
     shown: SharedString,
     spoken: SharedString,
     mark: Option<Hsla>,
+    icon: Option<IconName>,
 }
 
 impl Way {
+    /// A picture in place of the word. The name is on hover and is what is read out.
+    pub fn pictured(name: &'static str, icon: IconName) -> Self {
+        Self {
+            icon: Some(icon),
+            ..name.into()
+        }
+    }
+
     /// With a dot in this colour before the word.
     pub fn marked(name: &'static str, colour: Hsla) -> Self {
         Self {
@@ -418,6 +444,7 @@ impl From<&'static str> for Way {
             shown: name.into(),
             spoken: name.into(),
             mark: None,
+            icon: None,
         }
     }
 }
@@ -429,6 +456,7 @@ impl From<(String, String)> for Way {
             shown: shown.into(),
             spoken: spoken.into(),
             mark: None,
+            icon: None,
         }
     }
 }
@@ -440,7 +468,14 @@ pub fn segments<T: Copy + PartialEq + 'static>(
     chosen: T,
     choose: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    ways(TabBar::new("ways").segmented(), id, space::SM, values, chosen, choose)
+    // The toolkit has its own heights for tabs. Its small one leaves no room above and below a
+    // word, so this starts one up, and goes one further when the density asks for room.
+    let size = match height::roomier(Rems(0.)).0 > 0. {
+        true => Size::Large,
+        false => Size::Medium,
+    };
+    let bar = TabBar::new("ways").segmented().with_size(size);
+    ways(bar, id, space::line_pad(space::SM), values, chosen, choose)
 }
 
 /// The parts of one thing, such as its data and its schema. A line marks the one that is shown.
@@ -450,7 +485,7 @@ pub fn views<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    ways(TabBar::new("ways").underline(), id, space::SM, parts, shown, show)
+    carded(id, space::SM, parts, shown, show)
 }
 
 /// The same with less room around the words, for many parts in a small window with large text.
@@ -460,7 +495,54 @@ pub fn tight_views<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    ways(TabBar::new("ways").underline(), id, space::XS, parts, shown, show)
+    carded(id, space::XS, parts, shown, show)
+}
+
+/// The parts of one thing with the "?" that explains the one that is shown. While "What is this?"
+/// is on, a part is explained instead of shown.
+fn carded<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    room: Rems,
+    parts: impl IntoIterator<Item = (T, impl Into<Way>)>,
+    shown: T,
+    show: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    let parts: Vec<(T, Way)> = parts.into_iter().map(|(v, name)| (v, name.into())).collect();
+    let cards: Vec<(T, &'static Card)> = parts
+        .iter()
+        .filter_map(|(v, way)| Some((*v, explain::card(id, &way.spoken)?)))
+        .collect();
+    let now = parts
+        .iter()
+        .find(|(v, _)| *v == shown)
+        .map(|(_, way)| way.spoken.clone());
+    let show = Rc::new(show);
+    let chosen = cards.clone();
+    let press = show.clone();
+    let choose = move |value: &T, window: &mut Window, cx: &mut App| {
+        let card = chosen.iter().find(|(v, _)| v == value);
+        match card {
+            Some((_, card)) if cards::asking(cx) => cards::open(card, window, cx),
+            _ => press(value, window, cx),
+        }
+    };
+    let mark = cards::Mark::new(
+        id,
+        now,
+        cards.into_iter().map(|(v, card)| {
+            let show = show.clone();
+            let go: Handler = Rc::new(move |window: &mut Window, cx: &mut App| show(&v, window, cx));
+            (card, go)
+        }),
+    );
+    let bar = TabBar::new("ways").underline().small();
+    ways(bar, id, room, parts, shown, choose)
+        .items_center()
+        // In a narrow place the "?" goes below the tabs, and is not cut off.
+        .flex_shrink(1.)
+        .min_w_0()
+        .flex_wrap()
+        .child(mark)
 }
 
 fn ways<T: Copy + PartialEq + 'static>(
@@ -476,11 +558,20 @@ fn ways<T: Copy + PartialEq + 'static>(
     let at = values.iter().position(|v| *v == chosen);
     // In a row, so that it is only as wide as its words also when it stands in a column.
     let bar = bar
-        .small()
         .when_some(at, |bar, at| bar.selected_index(at))
         .children(names.into_iter().map(|way| {
             let dot = |colour| div().size(space::SM).mr(space::SM).rounded_full().bg(colour);
-            let tab = Tab::new().px(room).aria_label(way.spoken).label(way.shown);
+            // Said here, because a taller tab of the toolkit has larger words too.
+            let tab = Tab::new().px(room).aria_label(way.spoken);
+            let tab = match way.icon {
+                Some(icon) => tab.child(
+                    div()
+                        .id(way.shown.clone())
+                        .child(Icon::new(icon))
+                        .tooltip(crate::ui::tip(way.shown)),
+                ),
+                None => tab.child(div().text_label().child(way.shown)),
+            };
             tab.when_some(way.mark, |tab, colour| tab.prefix(dot(colour)))
         }))
         .on_click(move |i, window, cx| {

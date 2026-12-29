@@ -1,0 +1,22 @@
+# The one button of an open line, and the choices of Settings at the standard density.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key enter
+!until 5 id:logs-panel
+wait 1500
+click id:entry-menu
+wait 800
+!photo logging/entry-menu
+key escape
+wait 500
+key cmd-,
+wait 800
+!photo logging/choices-standard

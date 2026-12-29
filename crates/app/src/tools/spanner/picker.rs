@@ -1,6 +1,7 @@
 //! Choosing a database: in a dialog, or in the work area when none is open.
 
 use super::catalog::Catalog;
+use crate::ui::controls::Fitted as _;
 use crate::ui::search_list::SearchList;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, dialog, states};
@@ -307,7 +308,7 @@ impl Picker {
                 return states::empty("No Spanner instances", "This project has none yet.", cx)
                     .child(
                         gpui_kit::component::button::Button::new("create-instance")
-                            .small()
+                            .fitted()
                             .label("Create one in the web console")
                             .icon(IconName::ExternalLink)
                             .on_click(move |_, _, cx| cx.open_url(&url)),

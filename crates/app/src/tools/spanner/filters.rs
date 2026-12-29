@@ -3,6 +3,7 @@
 use super::actions::{CursorDown, CursorUp, Stop};
 use super::grid::Grid;
 use crate::ui;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::search_field;
 use crate::ui::tokens::{TextStyle as _, space};
 use cloud_core::spanner::filter::{Bound, Filter, Op, condition, json_path, ops_for, parse_path};
@@ -452,7 +453,7 @@ impl Render for FilterEditor {
                 div().w(COLUMN).on_key_down(cx.listener(Self::type_ahead)).child(
                     Select::new(&self.column)
                         .id("filter-column")
-                        .small()
+                        .fitted()
                         .accessibility_label("Column")
                         .search_placeholder("Find a column")
                         .menu_width(COLUMNS),
@@ -463,7 +464,7 @@ impl Render for FilterEditor {
                     div().w(PATH).child(
                         Input::new(&self.path)
                             .id("filter-path")
-                            .small()
+                            .fitted()
                             .aria_label("Field inside the column"),
                     ),
                 )
@@ -472,7 +473,7 @@ impl Render for FilterEditor {
                 div().on_key_down(cx.listener(Self::type_operator)).w(OPERATOR).child(
                     Select::new(&self.op)
                         .id("filter-op")
-                        .small()
+                        .fitted()
                         .accessibility_label("Operator"),
                 ),
             )
@@ -486,21 +487,21 @@ impl Render for FilterEditor {
                         .child(
                             Input::new(&self.value)
                                 .id("filter-value")
-                                .small()
+                                .fitted()
                                 .aria_label(format!("Value, {kind}")),
                         ),
                 )
             })
             .child(
                 Button::new("filter-apply")
-                    .small()
+                    .fitted()
                     .primary()
                     .label("Filter")
                     .on_click(cx.listener(|this, _, window, cx| this.apply(window, cx))),
             )
             .child(
                 Button::new("filter-cancel")
-                    .small()
+                    .fitted()
                     .ghost()
                     .label("Cancel")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(FilterEvent::Cancel))),
@@ -620,7 +621,7 @@ impl Render for ColumnPicker {
                     .gap(space::SM)
                     .child(
                         Button::new("all-columns")
-                            .small()
+                            .fitted()
                             .label("Show all")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.grid.update(cx, |g, cx| g.edit_columns(|c| c.hidden.clear(), cx));
@@ -628,7 +629,7 @@ impl Render for ColumnPicker {
                     )
                     .child(
                         Button::new("reset-columns")
-                            .small()
+                            .fitted()
                             .ghost()
                             .label("Reset order and widths")
                             .on_click(cx.listener(|this, _, _, cx| {

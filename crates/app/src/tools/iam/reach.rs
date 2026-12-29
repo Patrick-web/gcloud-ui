@@ -6,18 +6,20 @@ use super::frame::{Desk, Go, Page, frame, new_desk};
 use super::one::Parts;
 use super::survey::Survey;
 use crate::state::AppState;
+use crate::ui::access::{Report, mark};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, search_field};
 use crate::ui::desk::{self, Page as _, keep_to_list, missing_from, no_match, strip, tally};
 use crate::ui::export::{self, Sheet};
 use crate::ui::listing::heads_led;
-use crate::ui::tokens::width;
+use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::format::{count, plural};
 use cloud_core::iam::Member;
 use cloud_core::iam::reach::{Way, Who};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -139,10 +141,12 @@ impl Reach {
         });
         let catalog = self.catalog.read(cx);
         let older = [found::older(survey), catalog.roles_older()];
-        let gaps = [
-            found::gap(survey, older[0].as_deref().unwrap_or_default()),
-            catalog.roles_gap(),
-        ];
+        let report = Report {
+            what: "who has access",
+            places: survey.places(),
+        };
+        let said = older[0].as_deref().unwrap_or_default();
+        let gaps = [found::brief(survey, &report.places, said), catalog.roles_gap()];
         let join = |all: [Option<String>; 2]| all.into_iter().flatten().collect::<Vec<_>>().join(" ");
         let alone = AppState::projects(cx).is_none().then(|| ALONE.to_string());
         let parts = [alone.unwrap_or_default(), join(older), join(gaps)];
@@ -150,6 +154,7 @@ impl Reach {
         let text = said.join(" ");
         let mut all = vec![];
         let ask = "Try these again";
+        let details = || (!report.places.is_empty()).then(|| report.details_button("reach-details"));
         // One bar for all of it. What was stopped has it as well, and goes on with all of it.
         let bar = match parts.each_ref().map(|p| !p.is_empty()) {
             _ if survey.halted() => None,
@@ -165,17 +170,17 @@ impl Reach {
                 "reach-missing",
                 text.clone(),
                 ("reach-again", ask, &again),
-                None,
+                details(),
             )),
             _ => Some(missing_from(
                 "reach-gaps",
                 text.clone(),
                 ("reach-again", ask, &again),
-                None,
+                details(),
             )),
         };
         all.extend(bar.map(IntoElement::into_any_element));
-        let button = |id: &'static str, label: &'static str| Button::new(id).small().outline().label(label);
+        let button = |id: &'static str, label: &'static str| Button::new(id).fitted().outline().label(label);
         if survey.busy() {
             let text = match read == of {
                 true => format!("Read {far}. The folders and organisations above them are still being read."),
@@ -191,7 +196,7 @@ impl Reach {
             let on = button("reach-go-on", "Go on").on_click(ui::on_click(&again));
             all.push(
                 strip("reach-stopped", Tone::Warning, text.trim().to_string())
-                    .button(on)
+                    .button(h_flex().gap(space::SM).children(details()).child(on))
                     .into_any_element(),
             );
         }
@@ -346,12 +351,12 @@ impl Page for Reach {
 
     fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(spot) = self.at(row) {
-            ui::copy(found::copied(spot, act), cx);
+            ui::copy("Value", found::copied(spot, act), cx);
         }
     }
 
     fn copy_selected(&self, cx: &mut Context<Self>) {
-        ui::copy(self.who.address().to_string(), cx);
+        ui::copy("Account", self.who.address().to_string(), cx);
     }
 }
 
@@ -371,7 +376,14 @@ impl Render for Reach {
         let bar = Toolbar::new("reach-bar")
             .left(self.parts.draw())
             .left(div().w(width::TEXT).max_w_full().child(find))
-            .right(h_flex().child(tally("reach-count", words, cx)))
+            .right({
+                let gap = !self.survey.read(cx).places().is_empty();
+                let lock = gap.then(|| mark("reach-unknown", "Some roles unknown", cx));
+                h_flex()
+                    .gap(space::SM)
+                    .children(lock)
+                    .child(tally("reach-count", words, cx))
+            })
             .right(export::button(self, cx));
         frame(self, "reach", "Roles of the account", bar, window, cx)
     }

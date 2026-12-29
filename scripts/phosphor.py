@@ -28,7 +28,7 @@ list-clock clock-counter-clockwise | list-filter funnel-simple:regular | list-vi
 loader spinner:regular | loader-circle circle-notch:regular | lock lock-simple | lock-open lock-simple-open
 maximize-2 arrows-out-simple:regular | maximize arrows-out:regular | minimize-2 arrows-in-simple:regular | minimize arrows-in:regular
 minus minus:regular | monitor monitor | moon moon | network tree-structure | panel-left sidebar-simple | panel-right square-split-horizontal
-pause pause | pencil pencil-simple | pencil-line pencil-simple-line | play play | plus plus:regular | power-off power:regular
+pause pause | pencil pencil-simple | pin push-pin | pin-off push-pin-slash | pencil-line pencil-simple-line | play play | plus plus:regular | power-off power:regular
 refresh-cw arrows-clockwise:regular | replace swap | rotate-cw arrow-clockwise:regular | save floppy-disk
 search magnifying-glass | search-x file-magnifying-glass | server hard-drives | settings gear | settings-2 sliders-horizontal
 shield-alert shield-warning | shield-check shield-check | sigma sigma:regular | circle-question-mark question | square square | square-terminal terminal-window | star star

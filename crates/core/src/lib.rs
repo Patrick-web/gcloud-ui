@@ -1,7 +1,11 @@
 //! Domain types and pure logic. No I/O and no GPUI.
 
 pub mod console;
+pub mod copies;
+pub mod denied;
+pub mod embedded;
 pub mod error;
+pub mod explain;
 pub mod format;
 pub mod fuzzy;
 pub mod iam;
@@ -11,6 +15,7 @@ pub mod remote;
 pub mod settings;
 pub mod spanner;
 pub mod storage;
+pub mod when;
 
 pub use error::{CloudError, ErrorKind};
 pub use remote::{Remote, Ticket, Tickets};

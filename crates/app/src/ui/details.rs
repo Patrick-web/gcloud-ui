@@ -1,10 +1,12 @@
 //! The details of one thing: a head with its name, and a line for each of its fields.
 
+use crate::ui::cards;
 use crate::ui::controls::{Tone, line_icon};
 use crate::ui::roles::roles;
 use crate::ui::row::{RowStates as _, SQUARE, fold_icon};
 use crate::ui::text::{breaking, marked};
 use crate::ui::tokens::{TextStyle as _, height, space};
+use cloud_core::explain;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -53,7 +55,7 @@ impl RenderOnce for Head {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = roles(cx).quiet;
         h_flex()
-            .h(height::TOOLBAR)
+            .h(height::toolbar())
             .w_full()
             .flex_none()
             .pl(space::MD)
@@ -84,17 +86,21 @@ impl RenderOnce for Head {
 /// Between two groups of fields. For nested data the name is its whole path.
 pub fn group(id: impl Into<SharedString>, name: impl Into<SharedString>, cx: &App) -> ObservedElement<Stateful<Div>> {
     let name: SharedString = name.into();
+    let help = cloud_core::explain::of(&name);
     div()
         .id(id.into())
         .test_support()
         .role(Role::Heading)
         .aria_label(name.clone())
         .px(space::MD)
-        .pt(space::LG)
+        .pt(space::XXL)
         .pb(space::SM)
         .border_b_1()
-        .border_color(cx.theme().border)
+        .border_color(cx.theme().input)
         .text_heading()
+        .when_some(help, |heading, help| {
+            heading.aria_description(help).tooltip(super::tip(help))
+        })
         .child(name)
 }
 
@@ -158,6 +164,8 @@ pub struct Field {
     value: Value,
     note: Option<AnyElement>,
     tip: Option<SharedString>,
+    /// What the name means: on pointing at it, and for a screen reader.
+    help: Option<SharedString>,
     tone: Tone,
     sign: Option<IconName>,
     end: Option<AnyElement>,
@@ -168,12 +176,20 @@ pub struct Field {
     chosen: bool,
     keyboard: bool,
     wide: bool,
+    /// Whether Tab stops at its "?".
+    stops: bool,
     marks: Vec<SharedString>,
 }
 
 const DEEPEST: usize = 8;
 
 impl Field {
+    /// For a line of a list with a cursor: whether it is the one under it.
+    pub fn stops(mut self, stops: bool) -> Self {
+        self.stops = stops;
+        self
+    }
+
     pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>, value: Value) -> Self {
         Self {
             id: id.into(),
@@ -184,6 +200,8 @@ impl Field {
             value,
             note: None,
             tip: None,
+            help: None,
+            stops: true,
             tone: Tone::Quiet,
             sign: None,
             end: None,
@@ -226,6 +244,11 @@ impl Field {
     }
 
     /// The value to its last digit, when the pointer rests on it.
+    pub fn help(mut self, help: impl Into<SharedString>) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
     pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
         self.tip = Some(tip.into());
         self
@@ -296,6 +319,8 @@ impl Field {
                 .flex_none()
                 .children(self.open.map(|open| line_icon(fold_icon(open)).text_color(quiet)))
         });
+        let explained = explain::card("field", &self.name)
+            .map(|card| cards::keyed(card, Some(self.value.words().to_string().into()), self.stops, cx));
         let name = h_flex()
             .flex_none()
             .items_start()
@@ -303,7 +328,7 @@ impl Field {
             .pl(space::LG * self.depth.min(DEEPEST) as f32)
             .map(|name| match self.wide {
                 true => name.flex_1().min_w_0().text_small().text_color(quiet),
-                false => name.w(relative(0.38)),
+                false => name.w(relative(0.38)).text_color(quiet),
             })
             .children(arrow)
             .child(
@@ -317,6 +342,9 @@ impl Field {
                             .role(Role::Label)
                             .aria_label(self.name.clone())
                             .w_full()
+                            .when_some(self.help, |name, help| {
+                                name.aria_description(help.clone()).tooltip(super::tip(help))
+                            })
                             .child(breaking(&self.name)),
                     )
                     .children(
@@ -356,7 +384,9 @@ impl Field {
                     .when(quiet_end, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
                     .child(end)
             }))
-            .children(self.way);
+            .children(self.way)
+            // Last, so that Enter on a line goes to what can be done with it first.
+            .children(explained);
         let row = h_flex()
             .id(self.id)
             .group(group)
@@ -369,7 +399,7 @@ impl Field {
             .flex_none()
             .items_start()
             .px(space::MD)
-            .py(space::SM)
+            .py(space::line_pad(space::SM))
             .gap(space::MD)
             .border_b_1()
             .border_color(cx.theme().border)

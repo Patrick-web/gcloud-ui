@@ -439,7 +439,7 @@ impl Explorer {
                         .item(
                             PopupMenuItem::new("Copy the name")
                                 .icon(IconName::Copy)
-                                .on_click(move |_, _, cx| ui::copy(copied.clone(), cx)),
+                                .on_click(move |_, _, cx| ui::copy("Name", copied.clone(), cx)),
                         )
                         .item(
                             PopupMenuItem::new("Open in the web console")
@@ -521,7 +521,9 @@ impl Explorer {
             .relative()
             .min_h_0()
             .map(|list| match message.is_some() {
-                true => list.flex_none().h(height::SIDE_ROW * split.min(BELOW_A_MESSAGE) as f32),
+                true => list
+                    .flex_none()
+                    .h(height::side_row() * split.min(BELOW_A_MESSAGE) as f32),
                 false => list.flex_1(),
             })
             .child(list)

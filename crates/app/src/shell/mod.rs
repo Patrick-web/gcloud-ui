@@ -3,6 +3,8 @@
 pub mod actions;
 mod commands;
 pub mod components;
+mod copies;
+mod guide;
 mod palette;
 mod path;
 pub mod questions;

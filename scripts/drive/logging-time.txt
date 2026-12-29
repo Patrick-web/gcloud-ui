@@ -13,16 +13,29 @@ move role:Cell nth=1
 wait 1200
 !snap logging/time-told
 click id:logs-other-time
-!until 5 id:time-last
+!until 5 id:time-type
 !photo logging/time-menu
 type soon
-key enter
 wait 400
 !photo logging/time-wrong
 key cmd-a
+type last friday 2pm to 4pm
+wait 400
+!photo logging/time-said
+key cmd-a
+type 45 days
+click id:time-month-before
+click id:time-month-before
+wait 200
+click id:time-month
+wait 400
+!photo logging/time-old-month
+key cmd-a
+click id:time-type
+key cmd-a
 type 90 min
 key enter
-!gone 5 id:time-last
+!gone 5 id:time-type
 wait 2500
 !photo logging/time-typed
 down id:chart-bar-30

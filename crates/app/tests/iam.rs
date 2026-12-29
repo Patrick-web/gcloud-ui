@@ -3,7 +3,7 @@
 use crate::support;
 
 use cloud_core::settings::Settings;
-use fakecloud::iam::{INTRUDER, UNREADABLE_FOLDER};
+use fakecloud::iam::{FOLDER, INTRUDER, UNREADABLE_FOLDER};
 use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext};
@@ -44,7 +44,7 @@ fn loaded(ui: &mut Ui) {
     });
 }
 
-fn access<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+pub(crate) fn access<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
     let mut ui = opening(project, fake, cx);
     loaded(&mut ui);
     ui
@@ -98,7 +98,7 @@ fn a_level_that_can_not_be_read_is_named_with_what_is_missing(cx: &mut TestAppCo
     let mut ui = access(PROD, fake, cx);
     let bar = says(&mut ui, "above-missing");
     assert!(
-        bar.contains("Roles from the organisation northwind.example could not be read"),
+        bar.contains("Roles inherited from the organisation northwind.example are not shown"),
         "{bar}"
     );
     assert!(bar.contains("resourcemanager.organizations.getIamPolicy"), "{bar}");
@@ -106,12 +106,72 @@ fn a_level_that_can_not_be_read_is_named_with_what_is_missing(cx: &mut TestAppCo
     // Nothing found is not the same as nothing there.
     find(&mut ui, "platform-admins");
     assert!(ui.shows("No match in what was read"));
-    assert!(says(&mut ui, "explanation").contains("the organisation northwind.example could not be read"));
+    assert!(says(&mut ui, "explanation").contains("inherited from the organisation northwind.example are not shown"));
     ui.fake.clear_faults();
     ui.click_label("Try again");
-    ui.until_gone("could not be read");
+    ui.until_gone("are not shown");
     loaded(&mut ui);
     assert_eq!(rows(&mut ui), ["platform-admins@northwind.example"]);
+}
+
+#[gpui_kit::test]
+fn many_places_that_can_not_be_read_are_one_line_with_the_rest_in_details(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(ORGANIZATION_ACCESS, FaultKind::Forbidden));
+    fake.fault(Fault::new(
+        &format!("v3/folders/{FOLDER}:getIamPolicy"),
+        FaultKind::Forbidden,
+    ));
+    let mut ui = access(PROD, fake, cx);
+    let bar = says(&mut ui, "above-missing");
+    assert_eq!(bar, "Roles inherited from 1 folder and 1 organisation are not shown.");
+    assert_eq!(says(&mut ui, "access-unknown"), "Inherited roles unknown");
+
+    ui.click_label("Details");
+    ui.until_text("What could not be read");
+    let folder = says(&mut ui, "unread-0");
+    let organization = says(&mut ui, "unread-1");
+    assert!(
+        folder.contains("Folder Products") && folder.contains(&format!("folders/{FOLDER}")),
+        "{folder}"
+    );
+    assert!(
+        organization.contains("Organisation northwind.example"),
+        "{organization}"
+    );
+    assert_eq!(says(&mut ui, "permission-0"), "resourcemanager.folders.getIamPolicy");
+    assert_eq!(
+        says(&mut ui, "permission-1"),
+        "resourcemanager.organizations.getIamPolicy"
+    );
+    assert_eq!(says(&mut ui, "unread-role"), "roles/iam.securityReviewer");
+    ui.click_label("Copy request for an admin");
+    let message = clipboard(&mut ui);
+    for part in [
+        "on the organisation northwind.example?",
+        "Account: ",
+        "- The folder Products (folders/",
+        "- resourcemanager.folders.getIamPolicy",
+    ] {
+        assert!(message.contains(part), "{part} in {message}");
+    }
+    ui.press("escape");
+    ui.until_gone("What could not be read");
+}
+
+#[gpui_kit::test]
+fn a_project_that_can_not_be_read_says_what_you_need_and_offers_the_request(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(
+        "v3/projects/northwind-prod-4481:getIamPolicy",
+        FaultKind::Forbidden,
+    ));
+    let mut ui = opening(PROD, fake, cx);
+    ui.until_text("You can't see who has access");
+    ui.click_label("Copy request for an admin");
+    let message = clipboard(&mut ui);
+    assert!(message.contains("resourcemanager.projects.getIamPolicy"), "{message}");
+    assert!(message.contains("on the project northwind-prod-4481?"), "{message}");
 }
 
 #[gpui_kit::test]
@@ -564,7 +624,7 @@ fn a_filter_never_counts_what_was_not_read_as_nothing(cx: &mut TestAppContext) {
     assert!(ui.shows("No match in what was read"));
     let text = says(&mut ui, "explanation");
     assert!(
-        text.contains("the organisation northwind.example could not be read"),
+        text.contains("inherited from the organisation northwind.example are not shown"),
         "{text}"
     );
 }
@@ -777,7 +837,7 @@ fn the_panel_names_what_could_not_be_read(cx: &mut TestAppContext) {
     assert!(
         missing
             .unwrap()
-            .contains("the organisation northwind.example could not be read"),
+            .contains("inherited from the organisation northwind.example are not shown"),
         "{lines:?}"
     );
     assert!(has(&lines, "What it is for: Could not be read"), "{lines:?}");
@@ -941,10 +1001,10 @@ fn a_row_an_address_and_a_role_name_are_copied(cx: &mut TestAppContext) {
     find(&mut ui, "jonas.petit");
     from_menu(&mut ui, "Person", "Copy the row");
     let row = clipboard(&mut ui);
-    assert!(
-        row.contains('\t') && row.contains("jonas.petit@northwind.example"),
-        "{row}"
-    );
+    let mut lines = row.lines();
+    let (names, cells) = (lines.next().unwrap(), lines.next().unwrap_or_default());
+    assert!(names.split(',').count() > 2 && !names.contains('@'), "{row}");
+    assert!(cells.contains("jonas.petit@northwind.example"), "{row}");
     from_menu(&mut ui, "Person", "Copy the address of the account");
     assert_eq!(clipboard(&mut ui), "jonas.petit@northwind.example");
     from_menu(&mut ui, "Person", "Copy the name of the role");
@@ -2393,9 +2453,14 @@ fn projects_that_could_not_be_read_are_named_and_only_those_are_asked_again(cx: 
     all_read(&mut ui);
     let bar = says(&mut ui, "reach-missing");
     assert!(bar.starts_with("3 of 48 projects could not be read"), "{bar}");
+    ui.click("reach-details");
+    ui.until("the details", |w, _| w.try_find("unread-0").is_some());
+    let places: Vec<String> = (0..3).map(|i| says(&mut ui, &format!("unread-{i}"))).collect();
     for name in ["atlas-services-prod", "locked-analytics", "fresh-start-731"] {
-        assert!(bar.contains(name), "{name} in {bar}");
+        assert!(places.iter().any(|p| p.contains(name)), "{name} in {places:?}");
     }
+    ui.press("escape");
+    ui.until("the page again", |w, _| w.try_find("unread-0").is_none());
     assert_eq!(says(&mut ui, "reach-count"), "At least 3 roles in 2 of 48 projects");
     find_role(&mut ui, "atlas-services-prod");
     assert!(ui.shows("Not known"));
@@ -2775,7 +2840,7 @@ fn who_has_a_role_is_never_nobody_when_something_was_not_read(cx: &mut TestAppCo
     ui.click_label("By role");
     let lines = opened(&mut ui, "roles/owner");
     let missing = line(&lines, "Others with it: Not known");
-    assert!(missing.contains("the organisation northwind.example could not be read"));
+    assert!(missing.contains("inherited from the organisation northwind.example are not shown"));
     // A role that nobody has here, on the page about every project.
     ui.click_label("All");
     page_of(&mut ui, "jonas.petit");
@@ -3404,7 +3469,8 @@ fn the_tool_only_asks_and_never_changes_anything(cx: &mut TestAppContext) {
     let asked = ui.fake.requests();
     assert!(asked.len() > 50, "{}", asked.len());
     // These are sent with a body, and only read.
-    let reads = [":getAncestry", ":getIamPolicy", "entries:list"];
+    // The last asks whether the person may see one kind of log. Logs can ask it at any moment.
+    let reads = [":getAncestry", ":getIamPolicy", "entries:list", ":testIamPermissions"];
     for line in &asked {
         let (method, rest) = line.split_once(' ').unwrap();
         let path = rest.split([' ', '?', '\n']).next().unwrap();
@@ -4067,7 +4133,14 @@ fn an_account_page_has_one_bar_for_all_that_is_missing(cx: &mut TestAppContext) 
     ui.click("reach-stop");
     ui.until("the end", |w, _| w.try_find("reach-stopped").is_some());
     let bar = says(&mut ui, "reach-stopped");
-    assert!(bar.contains("Stopped") && bar.contains("locked-analytics"), "{bar}");
+    assert!(bar.contains("Stopped") && bar.contains("could not be read"), "{bar}");
+    ui.click("reach-details");
+    ui.until("the details", |w, _| w.try_find("unread-0").is_some());
+    let named = |i| says(&mut ui, &format!("unread-{i}"));
+    let places: Vec<String> = (0..3).map(named).collect();
+    assert!(places.iter().any(|p| p.contains("locked-analytics")), "{places:?}");
+    ui.press("escape");
+    ui.until("the page again", |w, _| w.try_find("unread-0").is_none());
     for id in ["reach-gaps", "reach-stale", "reach-missing"] {
         assert!(ui.find(id).is_none(), "{id}");
     }
@@ -4159,4 +4232,31 @@ fn what_follows_from_a_role_read_earlier_says_so(cx: &mut TestAppContext) {
         others.contains("Not known") && others.contains("could not be read again"),
         "{others}"
     );
+}
+
+#[gpui_kit::test]
+fn keys_that_can_not_be_read_offer_the_request_and_lock_the_count(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/keys", FaultKind::Forbidden));
+    let mut ui = service(PROD, fake, cx);
+    assert_eq!(says(&mut ui, "accounts-unknown"), "Some keys unknown");
+    ui.click("accounts-details");
+    ui.until("the details", |w, _| w.try_find("unread-0").is_some());
+    assert!(says(&mut ui, "unread-0").starts_with("Service account "));
+    assert!(says(&mut ui, "unread-7").contains("@"));
+    assert_eq!(says(&mut ui, "unread-role"), "roles/iam.securityReviewer");
+}
+
+#[gpui_kit::test]
+fn a_log_that_can_not_be_read_offers_the_request_and_locks_the_count(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(COMPANY_LOG, FaultKind::Forbidden));
+    let mut ui = changes(PROD, fake, cx);
+    assert_eq!(says(&mut ui, "changes-unknown"), "Some changes unknown");
+    ui.click("logs-details");
+    ui.until("the details", |w, _| w.try_find("unread-0").is_some());
+    let place = says(&mut ui, "unread-0");
+    assert!(place.starts_with("Organisation northwind.example"), "{place}");
+    assert_eq!(says(&mut ui, "permission-0"), "logging.logEntries.list");
+    assert_eq!(says(&mut ui, "unread-role"), "roles/logging.viewer");
 }

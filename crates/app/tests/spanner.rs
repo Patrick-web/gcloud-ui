@@ -17,7 +17,7 @@ fn database(project: &str, instance: &str, id: &str) -> String {
     format!("projects/{project}/instances/{instance}/databases/{id}")
 }
 
-fn with_database(project: &str, instance: &str, id: &str) -> Settings {
+pub(crate) fn with_database(project: &str, instance: &str, id: &str) -> Settings {
     let mut s = settings_for(project);
     let memory = serde_json::json!({"database": database(project, instance, id)});
     s.set_tool_state(project, "spanner", memory);
@@ -1138,6 +1138,14 @@ fn cells_and_rows_are_copied_in_every_form(cx: &mut TestAppContext) {
     ui.click_role(Role::GridCell, "Group 1");
     ui.press("cmd-c");
     assert_eq!(clipboard(&mut ui), "Group 1");
+    // Once in the history of copies, under the name the grid gives it.
+    ui.settle();
+    let kept: Vec<String> = ui.cx.update(|cx| {
+        let copies = gcloud_ui::state::AppState::copies(cx).all();
+        copies.iter().map(|c| c.from.what.clone()).collect()
+    });
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_ne!(kept[0], "Selected text");
     ui.press("alt-cmd-c");
     assert_eq!(
         clipboard(&mut ui),
@@ -1148,9 +1156,9 @@ fn cells_and_rows_are_copied_in_every_form(cx: &mut TestAppContext) {
     ui.press("cmd-c");
     assert_eq!(
         clipboard(&mut ui),
-        "GroupId\tOrder\tName\n1\t11\tGroup 1\n2\t10\tGroup 2\n"
+        "\"GroupId\",\"Order\",\"Name\"\r\n\"1\",\"11\",\"Group 1\"\r\n\"2\",\"10\",\"Group 2\"\r\n"
     );
-    ui.until_text("Copied 2 rows as text");
+    ui.until_text("Copied 2 rows as CSV");
     ui.press("shift-f10");
     pick(&mut ui, "Copy the 2 rows as CSV");
     assert_eq!(

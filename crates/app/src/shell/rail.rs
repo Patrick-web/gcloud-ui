@@ -4,6 +4,7 @@
 use super::actions::*;
 use super::state::Screen;
 use super::view::Shell;
+use crate::state::AppState;
 use crate::tools::TOOLS;
 use crate::ui;
 use crate::ui::tokens::{TextStyle as _, height, space};
@@ -32,7 +33,7 @@ fn line(l: Line, open: bool, cx: &mut Context<Shell>) -> Button {
         .ghost()
         .selected(l.selected)
         .w_full()
-        .h(height::ROW)
+        .h(height::row())
         .px(space::SM)
         .accessibility_label(l.name)
         .aria_selected(l.selected)
@@ -76,6 +77,13 @@ impl Shell {
             line(l, open, cx).on_click(cx.listener(move |this, _, window, cx| this.select_tool(i, window, cx)))
         });
         let tools: Vec<_> = tools.collect();
+        let copies = Line {
+            id: "rail-copies".into(),
+            name: "Copies",
+            icon: IconName::Copy,
+            keys: None,
+            selected: page == Some("copies"),
+        };
         let settings = Line {
             id: "rail-settings".into(),
             name: "Settings",
@@ -110,6 +118,12 @@ impl Shell {
             }))
             .children(tools)
             .child(div().flex_1())
+            // Only when there is something to show there.
+            .children(
+                (!AppState::copies(cx).all().is_empty()).then_some(copies).map(|l| {
+                    line(l, open, cx).on_click(|_, window, cx| window.dispatch_action(Box::new(OpenCopies), cx))
+                }),
+            )
             .child(settings)
     }
 

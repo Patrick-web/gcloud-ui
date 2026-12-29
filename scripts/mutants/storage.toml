@@ -630,3 +630,67 @@ file = "crates/app/src/tools/storage/preview/picture.rs"
 find = '''        if !["public.heic", '''
 replace = '''        if false && !["public.heic", '''
 tests = ["the_system_gets_only_the_kinds_that_are_meant_for_it"]
+
+# Columns
+
+[[mutant]]
+file = "crates/app/src/tools/storage/columns.rs"
+find = '''"" => "/".to_string(),'''
+replace = '''"" => String::new(),'''
+tests = ["a_folder_without_a_name_is_still_shown_in_a_column"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/columns.rs"
+find = '''self.columns.on && !self.spot.is_search() && !self.spot.deleted'''
+replace = '''self.columns.on && !self.spot.deleted'''
+tests = ["a_search_and_a_sort_are_shown_in_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''if on && self.rows(cx).sort.is_some() {'''
+replace = '''if false {'''
+tests = ["a_search_and_a_sort_are_shown_in_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''self.columns.levels.clear();
+        self.reload(cx);'''
+replace = '''self.reload(cx);'''
+tests = ["refreshing_reads_every_column_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/columns.rs"
+find = '''this.columns.widths.insert(level, w);'''
+replace = '''let _ = (this, w);'''
+tests = ["long_names_are_cut_in_the_middle_and_columns_can_be_widened"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/columns.rs"
+find = '''wanted.extend(self.peeked(cx));'''
+replace = '''let _ = self.peeked(cx);'''
+tests = ["the_arrows_move_between_and_inside_columns"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/columns.rs"
+find = '''self.across_to_the_end();
+        if let Some(row)'''
+replace = '''if let Some(row)'''
+tests = ["the_details_and_a_small_window_leave_the_chosen_file_in_view"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''if this.spot(cx).place.up().is_some() {'''
+replace = '''if true {'''
+tests = ["left_in_the_first_column_stays_in_the_bucket"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''let table = !self.files.read(cx).in_columns();'''
+replace = '''let table = self.memory.list;'''
+tests = ["the_view_buttons_say_what_is_shown"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/ask.rs"
+find = '''if path.split('/').any(|part| part == "gs:") {'''
+replace = '''if path.is_empty() && path == "gs:" {'''
+tests = ["an_address_pasted_into_move_takes_the_place_of_the_old_one"]

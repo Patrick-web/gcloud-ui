@@ -2,10 +2,12 @@
 
 use super::actions::*;
 use super::catalog::{Catalog, api};
+use super::columns::Columns;
 use super::deeds::{DEEDS, Deed, Picked};
 use super::reads::{self, Read};
 use super::state::{By, Line, Memory, Rows, Spot, loading_all, picked};
 use crate::load::{self, Load};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tick;
 use crate::ui::table::table;
 use crate::ui::text::{TEXT, ends, measure, middle};
@@ -13,6 +15,7 @@ use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::format::{bytes, date_time, parse_time, relative};
+use cloud_core::iam::file::table as csv_table;
 use cloud_core::storage::kind::{Kind, kind};
 use cloud_core::storage::place::{leaf, parent};
 use cloud_core::storage::words;
@@ -43,6 +46,10 @@ pub enum FilesEvent {
     Missing(String),
     /// The same search in the folders below as well.
     SearchDeeper,
+    /// A column leads somewhere. True also selects the first entry there.
+    Go(Spot, bool),
+    /// A file was clicked in a column: it is shown on the right.
+    Look,
 }
 
 enum Ask {
@@ -102,7 +109,7 @@ pub fn icon(k: Kind) -> IconName {
     }
 }
 
-struct Table {
+pub(super) struct Table {
     rows: Rows,
     deleted: bool,
     /// The bucket prevents public access.
@@ -426,7 +433,7 @@ struct Left {
 }
 
 pub struct Files {
-    catalog: Entity<Catalog>,
+    pub(super) catalog: Entity<Catalog>,
     pub spot: Spot,
     load: Load<()>,
     more: Load<()>,
@@ -444,7 +451,10 @@ pub struct Files {
     /// Where the selected rows were before they were deleted or renamed.
     near: Option<usize>,
     sort_stopped: bool,
-    table: Entity<TableState<Table>>,
+    pub(super) table: Entity<TableState<Table>>,
+    pub(super) columns: Columns,
+    /// To select the first row that arrives.
+    first: bool,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -494,6 +504,8 @@ impl Files {
             top: 0,
             near: None,
             sort_stopped: false,
+            columns: Columns::default(),
+            first: false,
             bounds: Rc::default(),
             _subscriptions: vec![
                 cx.subscribe(&table, Self::on_table),
@@ -544,6 +556,7 @@ impl Files {
             (d.selected, d.ticked) = (now, false);
         });
         cx.emit(FilesEvent::Picked);
+        self.load_levels(cx);
         cx.notify();
     }
 
@@ -551,6 +564,36 @@ impl Files {
 
     pub fn rows<'a>(&self, cx: &'a App) -> &'a Rows {
         &self.table.read(cx).delegate().rows
+    }
+
+    /// The selected rows, in the order they were selected.
+    pub(super) fn selected(&self, cx: &App) -> Vec<usize> {
+        self.table.read(cx).delegate().selected.clone()
+    }
+
+    pub(super) fn select(&mut self, rows: Vec<usize>, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| t.set_selected_rows(rows, cx));
+        self.on_selection(self.table.clone(), cx);
+    }
+
+    /// Columns or a list.
+    pub fn set_columns(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.columns.on = on;
+        // Columns are by name: a sort belongs to the list.
+        if on && self.rows(cx).sort.is_some() {
+            self.table.update(cx, |t, cx| {
+                t.delegate_mut().rows.sort = None;
+                t.delegate_mut().rows.arrange();
+                t.refresh(cx);
+            });
+            self.on_selection(self.table.clone(), cx);
+        }
+        self.load_levels(cx);
+        cx.notify();
+    }
+
+    pub fn first_next(&mut self) {
+        self.first = true;
     }
 
     pub fn picked(&self, cx: &App) -> Picked {
@@ -623,6 +666,7 @@ impl Files {
     /// Goes there. `hunt` looks for the wanted file by its name when it is not on the first page.
     pub fn show(&mut self, spot: Spot, hunt: bool, cx: &mut Context<Self>) {
         let same_place = spot.place == self.spot.place && spot.deleted == self.spot.deleted;
+        self.keep_column(&spot, cx);
         self.keep_for_later(same_place, cx);
         self.more.cancel();
         self.more.value = Default::default();
@@ -668,6 +712,8 @@ impl Files {
                 t.refresh(cx);
             });
         }
+        self.load_levels(cx);
+        self.across_to_the_end();
         self.reload(cx);
     }
 
@@ -703,6 +749,7 @@ impl Files {
     /// Something changed in these folders: they are read again when one comes there.
     pub fn forget_others(&mut self) {
         self.left.clear();
+        self.columns.levels.clear();
     }
 
     // Loading
@@ -711,6 +758,12 @@ impl Files {
     pub fn reload_near(&mut self, becomes: Vec<String>, cx: &mut Context<Self>) {
         (self.want, self.hunt) = (becomes, false);
         self.near = self.table.read(cx).delegate().selected.first().copied();
+        self.reload(cx);
+    }
+
+    /// Reads again what is on screen, the columns beside it too.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.columns.levels.clear();
         self.reload(cx);
     }
 
@@ -767,6 +820,10 @@ impl Files {
         });
         self.on_selection(self.table.clone(), cx);
         self.select_wanted(true, cx);
+        if std::mem::take(&mut self.first) && !self.rows(cx).is_empty() {
+            self.select(vec![0], cx);
+        }
+        self.load_levels(cx);
         let near = self
             .near
             .take()
@@ -962,17 +1019,16 @@ impl Files {
     fn copy_rows(&self, cx: &mut Context<Self>) {
         let d = self.table.read(cx).delegate();
         let lines = d.selected.iter().map(|r| {
-            let cells: Vec<String> = (0..HEADS.len())
+            (0..HEADS.len())
                 .map(|c| match (c, d.rows.line(*r)) {
                     (0, Some(l)) => l.name().to_string(),
                     _ => d.cell_text(*r, c, cx),
                 })
-                .collect();
-            cells.join("\t").trim_end().to_string()
+                .collect::<Vec<String>>()
         });
-        let text = lines.collect::<Vec<_>>().join("\n");
-        if !text.is_empty() {
-            ui::copy(text, cx);
+        let lines: Vec<Vec<String>> = lines.collect();
+        if !lines.is_empty() {
+            ui::copy("Rows", csv_table(&HEADS.map(|h| h.name), lines, None), cx);
         }
     }
 
@@ -997,7 +1053,7 @@ impl Files {
         };
         let stop = self.sorting(cx) || self.behind;
         h_flex()
-            .h(height::ROW)
+            .h(height::row())
             .flex_none()
             .px(space::MD)
             .gap(space::MD)
@@ -1085,7 +1141,7 @@ impl Files {
                             .when(!deep, |row| {
                                 row.child(
                                     Button::new("search-deeper")
-                                        .small()
+                                        .fitted()
                                         .outline()
                                         .label("Look in subfolders too")
                                         .on_click(cx.listener(|_, _, _, cx| cx.emit(FilesEvent::SearchDeeper))),
@@ -1093,7 +1149,7 @@ impl Files {
                             })
                             .child(
                                 Button::new("clear-search")
-                                    .small()
+                                    .fitted()
                                     .outline()
                                     .label("Clear the search")
                                     .on_click(cx.listener(|_, _, _, cx| cx.emit(FilesEvent::ClearSearch))),
@@ -1142,9 +1198,18 @@ impl Render for Files {
         let nothing = self.render_nothing(window, cx);
         let (bounds, view) = (self.bounds.clone(), cx.entity_id());
         let whole = self.has_data(cx) || self.load.get().is_some();
+        let focus = self.table.focus_handle(cx);
         v_flex()
             .id("files")
-            .key_context("Files")
+            .key_context(match self.in_columns() {
+                true => "Files Columns",
+                false => "Files",
+            })
+            .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.walk(1, false, cx)))
+            .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.walk(-1, false, cx)))
+            .on_action(cx.listener(|this, _: &ExtendDown, _, cx| this.walk(1, true, cx)))
+            .on_action(cx.listener(|this, _: &ExtendUp, _, cx| this.walk(-1, true, cx)))
+            .on_action(cx.listener(|this, _: &StepIn, _, cx| this.step_in(cx)))
             .size_full()
             .min_w_0()
             .text_body()
@@ -1169,13 +1234,15 @@ impl Render for Files {
                         .absolute()
                         .size_full(),
                     )
-                    .child(match nothing {
-                        Some(n) => div()
+                    .child(match (self.in_columns(), nothing) {
+                        (true, nothing) => div()
                             .size_full()
-                            .track_focus(&self.table.focus_handle(cx))
-                            .child(n)
+                            .track_focus(&focus)
+                            .map(|place| states::dimmed(place, self.behind))
+                            .child(self.render_columns(nothing, cx))
                             .into_any_element(),
-                        None => div()
+                        (false, Some(n)) => div().size_full().track_focus(&focus).child(n).into_any_element(),
+                        (false, None) => div()
                             .size_full()
                             .map(|place| states::dimmed(place, self.behind))
                             .child(table(&self.table, "Files", window, cx))

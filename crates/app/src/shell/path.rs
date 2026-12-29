@@ -1,6 +1,7 @@
 //! The way to what is on screen, at the top: the project, then the parts that the tool names.
 
 use crate::tools::{PathPart, Switch};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::badge;
 use crate::ui::roles::roles;
 use crate::ui::text::{TEXT, measure, middle};
@@ -88,7 +89,7 @@ pub(super) fn part(p: PathPart, room: f32, is_last: bool, window: &mut Window, c
     let open = p.open;
     let button = Button::new(p.id)
         .ghost()
-        .small()
+        .fitted()
         .flex_none()
         .accessibility_label(p.spoken.clone())
         .when(cut || room <= 0., |b| b.tooltip(p.spoken))
@@ -128,7 +129,7 @@ pub(super) fn pair(name: Button, switch: Option<Switch>, window: &mut Window, cx
             .clone();
         Button::new(s.id)
             .ghost()
-            .small()
+            .fitted()
             .flex_none()
             .icon(IconName::ChevronsUpDown)
             .track_focus(&focus)

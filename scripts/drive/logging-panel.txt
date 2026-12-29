@@ -38,7 +38,7 @@ wait 300
 click id:request-link
 wait 1500
 !photo logging/panel-request
-click label:"Around it"
+click label:"Same time"
 wait 2500
 !photo logging/panel-around
 click label:"All sources"

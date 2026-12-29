@@ -1,14 +1,14 @@
 //! Handing a view over: a link, the command for gcloud, the search.
 
 use super::page::Logs;
+use crate::ui::controls::Fitted as _;
 use crate::ui::{self, notice};
 use cloud_core::logging::read::Time;
 use cloud_core::logging::share::{View, command};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Window};
+use gpui_kit::{App, Context, Window};
 
 /// What the Share menu copies.
 #[derive(Clone, Copy)]
@@ -33,6 +33,12 @@ impl Logs {
         }
     }
 
+    /// A link to these lines as they are now, not to "the last hour" of a later day.
+    pub(super) fn place(&self, cx: &App) -> String {
+        let now = self.zones(cx).now;
+        self.view().fixed(now).link()
+    }
+
     pub(super) fn share(&mut self, copy: Copy, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.zones(cx).now;
         let (text, said) = match copy {
@@ -45,7 +51,7 @@ impl Logs {
             }
             Copy::Search => (self.reading.ask().query.clone(), "Copied the search"),
         };
-        ui::copy(text, cx);
+        ui::copy(crate::ui::copied_part(said), text, cx);
         notice::done(said, window, cx);
     }
 
@@ -69,7 +75,7 @@ impl Logs {
     pub(super) fn render_share(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let page = cx.weak_entity();
         Button::new("logs-share")
-            .small()
+            .fitted()
             .outline()
             .label("Share")
             .dropdown_caret(true)

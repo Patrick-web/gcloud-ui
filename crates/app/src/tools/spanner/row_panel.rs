@@ -234,9 +234,11 @@ impl RowPanel {
             return menu;
         };
         let copy = |label: &str, text: String| {
+            // The label without "Copy the " says what is copied.
+            let what = crate::ui::copied_part(label);
             PopupMenuItem::new(label.to_string())
                 .icon(IconName::Copy)
-                .on_click(move |_, _, cx| ui::copy(text.clone(), cx))
+                .on_click(move |_, _, cx| ui::copy(what.clone(), text.clone(), cx))
         };
         let mut menu =
             menu.item(copy("Copy the value", self.text_of(line).unwrap_or_default()).action(Box::new(CopyValue)));
@@ -389,7 +391,7 @@ impl Render for RowPanel {
             .on_action(cx.listener(|this, _: &CopyValue, _, cx| {
                 let text = this.cursor.and_then(|i| this.text_of(this.lines.get(i)?));
                 if let Some(t) = text {
-                    ui::copy(t, cx);
+                    ui::copy("Value", t, cx);
                 }
             }))
             .child(

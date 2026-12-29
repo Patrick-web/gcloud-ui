@@ -97,6 +97,16 @@ impl Tool for Logging {
         None
     }
 
+    fn place(&self, cx: &App) -> Option<String> {
+        Some(self.0.read(cx).place(cx))
+    }
+
+    fn return_to(&self, place: &str, window: &mut Window, cx: &mut App) {
+        if let Some(view) = cloud_core::logging::share::View::read(place) {
+            self.0.update(cx, |v, cx| v.follow_link(view, window, cx));
+        }
+    }
+
     fn console_url(&self, cx: &App) -> String {
         format!(
             "https://console.cloud.google.com/logs/query?project={}",

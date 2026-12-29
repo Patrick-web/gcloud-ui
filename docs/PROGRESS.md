@@ -83,6 +83,10 @@
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
 
+## Approved mock-ups: Artifact Registry, Scheduler and Tasks
+
+The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
+
 ## Decisions for the user to check
 
 1. The app follows the one active gcloud account, instead of managing several accounts itself.
@@ -320,6 +324,41 @@
 233. Logs, review 3, left open: wrapped rows are all equally high (216). With wrap on, a line open and a 1000x700 window the message is about 120px wide: columns are not hidden on their own. In that window "Around it" can open with the chosen line near the bottom. With enlarged text the panel takes the place of the list, as in the other tools.
 234. After review 4: "Search for this text" puts the whole search in quotes. It stands on the warning about a search that can't be read, and on "No lines" when the search has spaces. The severity, time, back and Live buttons give the list the keys again.
 
+235. The five mock-ups in `docs/prototypes/` were approved on 2026-12-29 and are being built on `main`, as `docs/ui-improvements-plan.md` says.
+236. Section headings in a details panel have more room above them, so the last rows of a long panel are now below the fold. Two tests scroll to them.
+237. A cut value in the JSON tab opens its whole text instead of the menu of actions. The same actions stay on the Fields tab.
+238. With 12 hours a time reads "3:09 pm". The box where a time is typed stays in 24 hours until the new time picker replaces it.
+239. Spanner column names have no explanation: they are your own. In the other tools, the app's sentence is chosen by the name of the field.
+240. Rows are copied as CSV with the column names, also where the plan did not say: the lists of every tool. A list of one column copies the bare value. Spanner keeps "Copy the row as text" (tabs) in its menu. The CSV guard now leaves a number below zero as it is.
+241. The first complete JSON in a text of a log line is opened out in the JSON tab, and laid out in the box with all of a text. Copy gives the text as it was. Lists of plain values such as "[1]" are left alone. What was read out of a text has no search actions.
+243. (Step 6) What could not be read is one line, and each place and permission is in "Details". A reason that is not a permission is said in the line only when it is the one reason for everything.
+244. (Step 6) The message for an admin leaves out places that were refused for another reason than a permission.
+245. (Step 6) The shared pieces are used by IAM. The other tools have no warning that names several places: their failures are about one thing at a time, so they stay as they are.
+246. (Step 6) The message for an admin is not yet recorded in Copies: that comes with step 7.
+247. (Step 7) Copies keeps at most 200 copies of 256 KB each. Signed links, keys, tokens, addresses with a password and fields named like a password or secret are never written. A secret that looks like ordinary text can not be recognised.
+248. (Step 7) "Copies" is always in Cmd+K, so the empty page can be reached; the side bar icon shows only when there are copies.
+249. (Step 7) "Clear all" asks first and deletes pinned copies too. Deleting one copy does not ask.
+250. (Step 7) A copy leads to its tool and project ("Open Logs"), not to the exact line or file with it marked, as the mock-up showed. That needs a way into each tool.
+251. (Step 7) Cmd+C on selected text is kept. "Copy" chosen from the Edit menu with the mouse is not.
+252. (Step 7) The message for an admin ("Request") is recorded like any other copy.
+253. (Step 8) One "?" stands after a row of tabs, for the tab that is shown. The mock-up had one beside each tab.
+254. (Step 8) "Main headings" was read as the tabs of the tools and the lines "Severity" and "Principal". Section headings keep their hover sentences.
+255. (Step 8) The example from your own data is one line, "On screen now: …", on fields only.
+256. (Step 8) "What is this?" answers to tabs and "?" marks, not to every part of the screen.
+257. (Step 8) "Show me" opens the tool. When the tab needs an open table, file or line, it is shown once one is open.
+258. (Step 8) On a line of a list the "?" stands at the end, so that Enter still goes to what can be done with the line.
+259. (Step 8) Names you may want to change: "Trace" (suggested "Across services"), "Labels" ("Tags added by the program"), "Insert ID" ("Line's own number"), "Resource" ("Where it ran"). Only "Around it" became "Same time".
+260. (Step 9) The toolkit has no single setting for the size of controls, so `ui::controls::Fitted` sizes them: `.fitted()` in a bar, `.in_form()` in a dialog. Never `.small()` on a button or field.
+261. (Step 9) Comfortable adds 4 pixels to a row or field, Spacious 8. The top bar, the small icons and the text keep their size.
+262. (Step 9) Tabs, segmented choices and switches keep their height.
+242. The access test "only asks and never changes anything" now counts `testIamPermissions` as a read: the Logs tool sends it, at a moment that varies.
+263. (Step 10) The calendar of the time picker is our own grid, so that days can be dragged over and old days noted.
+264. (Step 10) Typed words: a time alone such as "13:00" is not accepted, "since" means up to now, and the button says "Show this time".
+265. (Step 10) The limit on how many times Tab may be pressed to get round the Logs screen in its test went from 80 to 140, because of the days of the calendar.
+266. The copy buttons of an open log line, "This request" included, are now in one ⋯ menu at the right of the tabs. A full value opened in a window offers the same actions as a short one. The "Same time" card is worded more simply.
+267. Choices between two or three (segmented) are now 32 high, 36 when Spacious, with more room inside. This replaces 262 for them.
+268. (Step 11) Columns are the default view of files, which replaces the earlier rejection of columns. A sort is dropped on going to Columns. A column beside the current one shows its first page only.
+269. (Step 11) A folder with an empty name (a name starting with a slash) is shown as "/" in a column.
 
 ## Open problems
 
@@ -349,4 +388,4 @@ None of them loses data:
 7. Solved on 28 December: `the_palette_offers_sign_in_when_the_session_expired` failed now and then. Signing in did stand first in the palette; the test also counted the lines of the page behind it. It now looks inside the palette only.
 8. The export of query results in Spanner does not yet put an apostrophe before a formula sign that follows a semicolon, a tab or a line break inside a cell, as IAM does now (decision 122). See `cell` in `crates/core/src/iam/file.rs` and `crates/core/src/spanner/export.rs`.
 9. IAM did not pass review round 4 (States 3), so `scripts/check.sh` keeps failing for it. What was found is fixed, but nobody independent has checked that.
-10. When nearly everything fails, the warning on the page of an account takes three lines at 1440x900 and five at 1000x700, because it names each thing.
+10. Solved on 29 December: the warning on the page of an account named each thing and took up to five lines. It is one line with "Details" now.

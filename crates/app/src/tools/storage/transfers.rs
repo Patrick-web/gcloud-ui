@@ -8,6 +8,7 @@ use super::undo::Undo;
 use super::upload::file_line;
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::facts::Fact;
 use crate::ui::files::{FileLine, Stills};
@@ -702,7 +703,7 @@ impl Transfers {
     ) -> Button {
         let id = job.id;
         Button::new(ui::id(format!("{name}-{id}")))
-            .small()
+            .fitted()
             .outline()
             .label(label)
             .on_click(cx.listener(move |this, _, window, cx| run(this, id, window, cx)))
@@ -732,7 +733,7 @@ impl Transfers {
             .test_support()
             .role(Role::Status)
             .aria_label(label)
-            .min_h(height::ROW)
+            .min_h(height::row())
             .px(space::MD)
             .py(space::XS)
             .gap(space::MD)
@@ -805,7 +806,7 @@ impl Transfers {
                 let id = job.id;
                 row.child(
                     Button::new(ui::id(format!("transfer-files-{id}")))
-                        .small()
+                        .fitted()
                         .ghost()
                         .icon(icon)
                         .accessibility_label(label)
@@ -821,7 +822,7 @@ impl Transfers {
             .when_some(job.folder.clone().filter(|_| o.done > 0), |row, path| {
                 row.child(
                     Button::new(ui::id(format!("reveal-{}", job.id)))
-                        .small()
+                        .fitted()
                         .outline()
                         .label("Show in Finder")
                         .on_click(move |_, _, cx| cx.reveal_path(&path)),
@@ -829,7 +830,7 @@ impl Transfers {
             })
             .child(
                 Button::new(ui::id(format!("clear-{}", job.id)))
-                    .small()
+                    .fitted()
                     .ghost()
                     .icon(IconName::X)
                     .accessibility_label(format!("Clear {title}"))
@@ -921,12 +922,12 @@ impl Transfers {
             )
             .child(
                 Button::new(ui::id(format!("copy-files-{}", job.id)))
-                    .small()
+                    .fitted()
                     .ghost()
                     .icon(IconName::Copy)
                     .accessibility_label("Copy this list")
                     .tooltip("Copy this list")
-                    .on_click(move |_, _, cx: &mut App| ui::copy(whole.clone(), cx)),
+                    .on_click(move |_, _, cx: &mut App| ui::copy("File list", whole.clone(), cx)),
             )
     }
 }
@@ -991,7 +992,7 @@ impl Render for Transfers {
                 col.child(
                     h_flex().px(space::MD).pb(space::XS).justify_end().child(
                         Button::new("clear-finished")
-                            .small()
+                            .fitted()
                             .ghost()
                             .label("Clear the finished ones")
                             .on_click(cx.listener(|this, _, _, cx| this.clear_finished(cx))),

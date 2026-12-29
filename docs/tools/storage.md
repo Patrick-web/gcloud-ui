@@ -48,9 +48,28 @@ A page with all buckets, and a page for one bucket. The path at the top leads fr
 
 **B. Columns, as in the Finder.** Each folder opens a column to the right. It shows the way you came, but buckets have deep paths with long names (`year=2024/month=05/day=31/hour=07/`): four columns fill the window with cut names and there is no room for size and date, which are what you sort by. The preview would come last, at the far right.
 
-A was chosen. A column with all buckets was tried first. It took a fifth of the window for something one chooses once. At 1000 pixels the details lie over the files instead of beside them.
+A was chosen at first, and it is now the List view. A column with all buckets was tried first. It took a fifth of the window for something one chooses once. At 1000 pixels the details lie over the files instead of beside them.
 
 With files selected, the toolbar shows how many, and what can be done with them. A tick box shows on hover, in the place of the icon. The bars stand above files and details together, so nothing moves when the details open. In a window that is less wide they take two lines: the pages and the way first, then the search and the actions.
+
+### Columns, the second view (added 2026-12-29)
+
+The user asked for columns after using the list, so both are there: a two-icon switch (columns, list) in the toolbar, named on hover, and in Cmd+K, remembered per project. Columns are the default. This replaces the rejection of B above; its costs are answered like this:
+
+- Sizes, dates, sorting and search are in List. A search or "Deleted" shows the list by itself, and going to Columns drops a sort.
+- A column shows the way here, the folder, and what is in the one folder under the cursor. A file opens the details and preview on the right.
+- Long names are cut in the middle, so names that differ only at the end or far inside stay apart. The whole name is on hover and is what is read out. Columns are widened by their right edge.
+- A folder made by a leading slash has no name and is shown as `/`.
+
+| Key in Columns | What it does |
+|---|---|
+| Up, Down | Move in the column |
+| Right, Left | Into the folder, back out |
+| Shift+Up, Shift+Down, Shift-click | Select a range |
+| Cmd-click | Add or take one |
+| Space | Show or hide the details |
+
+A column beside the current one shows the first page only, with a "Load more" row that goes to that folder.
 
 ## Finding files
 

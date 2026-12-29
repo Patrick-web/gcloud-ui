@@ -7,6 +7,7 @@ use super::view::Shell;
 use crate::state::AppState;
 use crate::tools::{Switch, TOOLS};
 use crate::ui::controls;
+use crate::ui::controls::Fitted as _;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space};
 use cloud_core::format::shorten_middle;
@@ -58,7 +59,7 @@ impl Shell {
             .min_w_0()
             .flex_shrink(1.)
             .ghost()
-            .small()
+            .fitted()
             .disabled(!open)
             .accessibility_label(match (&project, name) {
                 (Some(p), Some(name)) if name != *p => format!("Project {name}, {p}"),
@@ -214,7 +215,7 @@ impl Shell {
                             (false, m) => format!("Not saved, {m} min"),
                         };
                         Button::new("unsaved-elsewhere")
-                            .small()
+                            .fitted()
                             .icon(IconName::LockOpen)
                             .map(|b| if minutes > 0 { b.danger() } else { b.warning() })
                             .when(says_unsaved, |b| b.label(words))
@@ -227,7 +228,7 @@ impl Shell {
                     .when(self.open_project_id().is_some(), |row| {
                         row.child(
                             Button::new("editing")
-                                .small()
+                                .fitted()
                                 .icon(if editing { IconName::PencilLine } else { IconName::Lock })
                                 .label(if editing { "Editing on" } else { "Read-only" })
                                 .map(|b| if editing { b.warning() } else { b.ghost() })
@@ -245,7 +246,7 @@ impl Shell {
                     })
                     .child(
                         Button::new("palette")
-                            .small()
+                            .fitted()
                             .outline()
                             .icon(IconName::Search)
                             .accessibility_label("Find anything")
@@ -268,7 +269,7 @@ impl Shell {
                     .child(
                         Button::new("more")
                             .ghost()
-                            .small()
+                            .fitted()
                             .icon(IconName::Ellipsis)
                             .accessibility_label("Project and app menu")
                             .dropdown_menu({

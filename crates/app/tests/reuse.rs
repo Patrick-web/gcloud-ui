@@ -171,3 +171,43 @@ fn the_words_for_kinds_of_accounts_are_written_once() {
     own.retain(|o| !o.contains("storage/link.rs"));
     assert!(own.is_empty(), "use `Member::word`: {own:#?}");
 }
+
+#[test]
+fn every_label_the_app_names_itself_has_an_explanation() {
+    let files = [
+        "storage/facts.rs",
+        "storage/about.rs",
+        "storage/details.rs",
+        "iam/about.rs",
+        "iam/dossier.rs",
+        "iam/entry.rs",
+        "iam/found.rs",
+        "logging/entry.rs",
+    ];
+    let calls = [
+        "plain(\"",
+        "when(\"",
+        "line(\"",
+        "fact(\"",
+        "unknown(\"",
+        "command(\"",
+        "name: \"",
+    ];
+    let mut without = vec![];
+    for file in files {
+        let text = std::fs::read_to_string(format!("{}/src/tools/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        // A call that `cargo fmt` broke after the bracket is one call still.
+        let code: Vec<&str> = code.lines().map(str::trim).collect();
+        let code = code.join("").replace("( \"", "(\"");
+        for call in calls {
+            for (at, _) in code.match_indices(call) {
+                let name = code[at + call.len()..].split('"').next().unwrap_or_default();
+                if cloud_core::explain::of(name).is_none() {
+                    without.push(format!("{file}: {name}"));
+                }
+            }
+        }
+    }
+    assert!(without.is_empty(), "{without:#?}");
+}

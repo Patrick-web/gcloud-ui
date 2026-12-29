@@ -11,6 +11,9 @@ use super::size::{Size, What};
 use super::state::picked;
 use super::versions::{Versions, VersionsEvent, written};
 use crate::load::{self, Load};
+use crate::state::AppState;
+use crate::ui::cards;
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, icon_button, views};
 use crate::ui::details::Head;
 use crate::ui::fact_list::{FactLine, FactList};
@@ -75,7 +78,7 @@ pub struct Details {
     here: Place,
     focus: FocusHandle,
     width: Rc<Cell<Pixels>>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl EventEmitter<DetailsEvent> for Details {}
@@ -128,7 +131,15 @@ impl Details {
             here: Place::default(),
             focus: cx.focus_handle(),
             width: Rc::default(),
-            _subscriptions: [subscription, observed, filled, looked, counted],
+            _subscriptions: [
+                subscription,
+                observed,
+                filled,
+                looked,
+                counted,
+                // The facts hold their times as words.
+                AppState::on_clock_change(cx, |_, cx| cx.notify()),
+            ],
         }
     }
 
@@ -350,7 +361,7 @@ impl Details {
         let said = room > if can_edit { 30. } else { 25. };
         h_flex()
             .flex_none()
-            .h(height::TOOLBAR)
+            .h(height::toolbar())
             .px(space::MD)
             .gap(space::SM)
             .border_b_1()
@@ -389,7 +400,7 @@ impl Details {
             .when(can_edit, |row| {
                 row.child(
                     Button::new("edit-details")
-                        .small()
+                        .fitted()
                         .outline()
                         .icon(IconName::Pencil)
                         .flex_none()
@@ -445,7 +456,9 @@ impl Render for Details {
                     }
                     return col.child(self.size.clone());
                 }
+                let shown = PAGES.iter().find(|(p, _)| *p == self.page).map_or("", |(_, name)| name);
                 col.child(self.render_pages(cx))
+                    .children(cards::strip("details-pages", shown, cx))
                     .children(self.render_version(cx))
                     .child(div().flex_1().min_h_0().map(|area| match self.page {
                         Page::Preview => area.child(self.preview.clone()),

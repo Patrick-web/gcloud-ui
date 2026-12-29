@@ -1,5 +1,6 @@
 //! A small form in a dialog. What it will do is said while it is filled in, and it only goes on when that is right.
 
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::facts::{Fact, Facts};
@@ -140,7 +141,7 @@ impl Form {
                 dialog::field(
                     label,
                     match f {
-                        Filled::Text(_, input) => Input::new(input).aria_label(label).into_any_element(),
+                        Filled::Text(_, input) => Input::new(input).in_form().aria_label(label).into_any_element(),
                         Filled::Choice(_, all, at) => {
                             let (all, at) = (all.clone(), at.clone());
                             let value = f.value(cx);
@@ -186,7 +187,7 @@ impl Form {
                         .when(!facts.is_empty(), |b| b.child(facts.clone()))
                         .child(
                             // Two lines, so that the buttons stay where they are when it changes.
-                            dialog::says("form-says", tone, text, cx).min_h(height::TALL_ROW),
+                            dialog::says("form-says", tone, text, cx).min_h(height::tall_row()),
                         ),
                 )
                 .answers(answers, cx)

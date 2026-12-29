@@ -7,6 +7,7 @@ use super::selected::selection;
 use super::session::{Outcome, Phase};
 use super::table_doc::zone_button;
 use super::{plan_view, session};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, segments, views};
 use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, height, space, width};
@@ -115,7 +116,7 @@ impl QueryDoc {
                     // What says that this is only a part stays in sight.
                     Some(s) if held => v_flex()
                         .flex_none()
-                        .child(s.over(div().h(height::TOOLBAR), cx))
+                        .child(s.over(div().h(height::toolbar()), cx))
                         .child(self.render_status(window, cx))
                         .into_any_element(),
                     Some(s) => s.over(self.render_status(window, cx), cx).into_any_element(),
@@ -150,7 +151,7 @@ impl QueryDoc {
         };
         let run_again = |id: &'static str| {
             Button::new(id)
-                .small()
+                .fitted()
                 .icon(IconName::RotateCw)
                 .label(again_label)
                 .on_click(on_click(&again))
@@ -310,7 +311,7 @@ impl QueryDoc {
             })
             .children(place.map(|(line, column)| {
                 Button::new("go-to-mistake")
-                    .small()
+                    .fitted()
                     .outline()
                     .icon(IconName::Crosshair)
                     .label(format!("Line {line}, column {column}"))

@@ -99,6 +99,12 @@ pub trait Tool {
     fn palette_gap(&self, cx: &App) -> Option<String>;
     /// The page of the web console that shows the same thing.
     fn console_url(&self, cx: &App) -> String;
+    /// Where one is, in words that `return_to` takes. None where the tool starts.
+    fn place(&self, _cx: &App) -> Option<String> {
+        None
+    }
+    /// Goes back to a place that `place` gave.
+    fn return_to(&self, _place: &str, _window: &mut Window, _cx: &mut App) {}
 }
 
 /// In the order of the tool rail. Only finished tools belong here.

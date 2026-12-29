@@ -61,7 +61,7 @@ There is no primary button: a search runs on Enter and a filter on the click.
 
 ### Time
 
-1. Last 5, 15 minutes, 1, 6 hours, 1, 7 days; or from and to; or a typed span such as `2h`. The start is "Last hour".
+1. Last 5, 15 minutes, 1, 6 hours, 1, 7 days; or "Other time": a calendar of days with the hours under it, or words such as `2h`, `90 min` or `yesterday 14:00 to 16:00`, confirmed with "Show this time". The start is "Last hour". Settings choose a 24 or 12 hour clock.
 2. Dragging over the chart chooses that time. One step back returns to the time before.
 3. Times are local, with thousandths of a second. "UTC" in the View menu changes all of them. Pointing at a time shows local, UTC, how long ago, and the text as Google sent it.
 

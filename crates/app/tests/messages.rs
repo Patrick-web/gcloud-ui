@@ -197,6 +197,31 @@ fn every_message_can_be_closed_without_pointing_at_it_first(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn a_message_that_goes_by_itself_shows_the_time_it_has_left(cx: &mut TestAppContext) {
+    let mut ui = app(cx);
+    done(&mut ui, "Copied the address");
+    pass(&mut ui, 500);
+    let left = |ui: &mut Ui| ui.find("notice-left-1").expect("a bar").bounds().size.width;
+    let early = left(&mut ui);
+    pass(&mut ui, 2500);
+    let later = left(&mut ui);
+    assert!(later < early * 0.6, "{early:?} {later:?}");
+    ui.press("alt-t");
+    let held = left(&mut ui);
+    pass(&mut ui, 3000);
+    assert_eq!(left(&mut ui), held, "it waits while it is read");
+}
+
+#[gpui_kit::test]
+fn a_failure_has_no_time_bar(cx: &mut TestAppContext) {
+    let mut ui = app(cx);
+    failed(&mut ui, "a.csv");
+    pass(&mut ui, 500);
+    assert_eq!(texts(&mut ui).len(), 1);
+    assert!(ui.find("notice-left-1").is_none());
+}
+
+#[gpui_kit::test]
 fn no_message_goes_while_somebody_reads_it(cx: &mut TestAppContext) {
     let mut ui = app(cx);
     done(&mut ui, "Copied the address");

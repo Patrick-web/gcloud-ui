@@ -1,13 +1,14 @@
 //! What the whole app shares: the cloud, the settings, who may edit, and the health of the login.
 
 use crate::store;
+use cloud_core::copies::{Copies, Origin};
 use cloud_core::projects::Project;
 use cloud_core::settings::Settings;
 use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::Cloud;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::dialog::{Dialog, DialogEntrance, DialogId};
-use gpui_kit::{App, BorrowAppContext, Global, SharedString, Task, Window};
+use gpui_kit::{App, BorrowAppContext, Context, Global, SharedString, Subscription, Task, Window};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -24,6 +25,9 @@ pub struct Activity {
     pub home: Option<(String, &'static str)>,
 }
 
+/// What is on screen, asked when something is copied.
+type Whereabouts = Rc<dyn Fn(&App) -> Origin>;
+
 pub struct AppState {
     cloud: Cloud,
     settings: Settings,
@@ -35,12 +39,17 @@ pub struct AppState {
     activities: Vec<Activity>,
     next_activity: u64,
     damaged_settings: Option<PathBuf>,
+    damaged_copies: Option<PathBuf>,
     saving: Option<Task<()>>,
     layer: Option<DialogId>,
     /// The address of whoever is signed in.
     account: Option<String>,
     /// The projects that this account can open.
     projects: Option<Vec<Project>>,
+    copies: Copies,
+    saving_copies: Option<Task<()>>,
+    /// Asks the shell what is on screen, for the origin of a copy.
+    whereabouts: Option<Whereabouts>,
 }
 
 impl Global for AppState {}
@@ -49,6 +58,12 @@ impl AppState {
     pub fn install(cloud: Cloud, data_dir: PathBuf, cx: &mut App) {
         let (settings, damaged_settings) = store::load(&data_dir);
         crate::theme::apply(settings.appearance, settings.accent, settings.font_size, cx);
+        crate::ui::tokens::set_extra_height(settings.density.extra());
+        cloud_core::format::set_twelve_hours(settings.twelve_hours);
+        let (mut copies, damaged_copies) = store::load_copies(&data_dir);
+        if copies.prune(crate::clock::now()) {
+            store::save_copies(&data_dir, &copies).ok();
+        }
         cx.set_global(Self {
             cloud,
             settings,
@@ -58,10 +73,14 @@ impl AppState {
             activities: vec![],
             next_activity: 1,
             damaged_settings,
+            damaged_copies,
             saving: None,
             layer: None,
             account: None,
             projects: None,
+            copies,
+            saving_copies: None,
+            whereabouts: None,
         });
         // Changes are saved a moment later; quitting must not lose the last one.
         cx.on_app_quit(|cx| {
@@ -69,6 +88,21 @@ impl AppState {
             async {}
         })
         .detach();
+    }
+
+    /// Calls `redo` when the clock changes between 12 and 24 hours: rows and facts hold their times as
+    /// words.
+    pub fn on_clock_change<T: 'static>(
+        cx: &mut Context<T>,
+        redo: impl Fn(&mut T, &mut Context<T>) + 'static,
+    ) -> Subscription {
+        let mut written = cloud_core::format::twelve_hours();
+        cx.observe_global::<Self>(move |this, cx| {
+            let now = cloud_core::format::twelve_hours();
+            if std::mem::replace(&mut written, now) != now {
+                redo(this, cx);
+            }
+        })
     }
 
     pub fn cloud(cx: &App) -> Cloud {
@@ -112,6 +146,47 @@ impl AppState {
         &cx.global::<Self>().data_dir
     }
 
+    pub fn copies(cx: &App) -> &Copies {
+        &cx.global::<Self>().copies
+    }
+
+    pub fn set_whereabouts(ask: impl Fn(&App) -> Origin + 'static, cx: &mut App) {
+        cx.update_global::<Self, _>(|s, _| s.whereabouts = Some(Rc::new(ask)));
+    }
+
+    pub fn whereabouts(cx: &App) -> Origin {
+        let ask = cx.global::<Self>().whereabouts.clone();
+        ask.map(|ask| ask(cx)).unwrap_or_default()
+    }
+
+    /// Keeps a copy for the Copies page, unless it is one that is never kept.
+    pub fn keep_copy(text: &str, from: Origin, cx: &mut App) {
+        Self::edit_copies(cx, |copies| {
+            copies.add(text, from, crate::clock::now());
+        });
+    }
+
+    /// Changes the copies, takes away the old ones and writes them a moment later, away from the
+    /// interface thread.
+    pub fn edit_copies(cx: &mut App, edit: impl FnOnce(&mut Copies)) {
+        let task = cx.spawn(async move |cx| {
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            let Some((dir, copies)) =
+                cx.update(|cx| cx.try_global::<Self>().map(|s| (s.data_dir.clone(), s.copies.clone())))
+            else {
+                return;
+            };
+            cx.background_executor()
+                .spawn(async move { store::save_copies(&dir, &copies).ok() })
+                .await;
+        });
+        cx.update_global::<Self, _>(|state, _| {
+            edit(&mut state.copies);
+            state.copies.prune(crate::clock::now());
+            state.saving_copies = Some(task);
+        });
+    }
+
     /// Changes the settings and writes them shortly after, away from the interface thread.
     pub fn edit_settings(cx: &mut App, edit: impl FnOnce(&mut Settings)) {
         let task = cx.spawn(async move |cx| {
@@ -129,12 +204,14 @@ impl AppState {
         cx.update_global::<Self, _>(|state, _| {
             edit(&mut state.settings);
             state.saving = Some(task);
+            cloud_core::format::set_twelve_hours(state.settings.twelve_hours);
         });
     }
 
     pub fn save_now(cx: &App) {
         let state = cx.global::<Self>();
         store::save(&state.data_dir, &state.settings).ok();
+        store::save_copies(&state.data_dir, &state.copies).ok();
     }
 
     pub fn can_edit(cx: &App, project: &str) -> bool {
@@ -208,6 +285,11 @@ impl AppState {
     /// The damaged file that was set aside at the start, told once.
     pub fn take_damaged_settings(cx: &mut App) -> Option<PathBuf> {
         cx.update_global::<Self, _>(|s, _| s.damaged_settings.take())
+    }
+
+    /// The kept file of saved copies that could not all be read, to be told once.
+    pub fn take_damaged_copies(cx: &mut App) -> Option<PathBuf> {
+        cx.update_global::<Self, _>(|s, _| s.damaged_copies.take())
     }
 }
 

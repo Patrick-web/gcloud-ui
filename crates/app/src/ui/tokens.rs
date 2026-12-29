@@ -6,6 +6,23 @@
 //! Corners come from the theme (`radius`, `radius_lg`), colours from the theme and `ui::roles`.
 
 use gpui_kit::{App, FontWeight, Rems, Styled, rems};
+use std::cell::Cell;
+
+thread_local! {
+    /// What the chosen density adds to the height of a row or a field, in pixels at the normal
+    /// size. The interface is drawn on one thread.
+    static EXTRA: Cell<u8> = const { Cell::new(0) };
+}
+
+/// Set from the settings, by the theme.
+pub fn set_extra_height(pixels: u8) {
+    EXTRA.set(pixels);
+}
+
+/// A standard height of a line of data or a field, as the chosen density draws it.
+pub fn roomier(at_standard: Rems) -> Rems {
+    Rems(at_standard.0 + pixels(EXTRA.get().into()).0)
+}
 
 const fn pixels(at_normal_size: f32) -> Rems {
     rems(at_normal_size / 16.)
@@ -25,6 +42,10 @@ pub mod space {
     pub const MD: Rems = pixels(12.);
     /// Between groups.
     pub const LG: Rems = pixels(16.);
+    /// Above and below what is in a line of a list: half of what the density adds on each side.
+    pub fn line_pad(at_standard: Rems) -> Rems {
+        Rems(at_standard.0 + (super::roomier(Rems(0.)).0 / 2.))
+    }
     /// Between sections, and from the edge of a page to what is on it.
     pub const XL: Rems = pixels(24.);
     /// Around something that stands alone, such as "No tables yet".
@@ -41,9 +62,43 @@ pub mod space {
     ];
 }
 
-/// Heights of what repeats, so that the same thing is as high everywhere.
+/// Heights of what repeats, so that the same thing is as high everywhere. The constants are the
+/// standard density. What holds a line of data or a field is asked for by the function, which
+/// follows the chosen density.
 pub mod height {
+    pub use super::roomier;
     use super::{Rems, pixels};
+
+    pub fn side_row() -> Rems {
+        roomier(SIDE_ROW)
+    }
+    pub fn row() -> Rems {
+        roomier(ROW)
+    }
+    pub fn close_row() -> Rems {
+        roomier(CLOSE_ROW)
+    }
+    pub fn wrapped_row() -> Rems {
+        roomier(WRAPPED_ROW)
+    }
+    pub fn close_wrapped_row() -> Rems {
+        roomier(CLOSE_WRAPPED_ROW)
+    }
+    pub fn tall_row() -> Rems {
+        roomier(TALL_ROW)
+    }
+    pub fn toolbar() -> Rems {
+        roomier(TOOLBAR)
+    }
+    /// A button or a field in a bar.
+    pub fn field() -> Rems {
+        roomier(pixels(24.))
+    }
+    /// A field of a dialog or a form.
+    pub fn form_field() -> Rems {
+        roomier(pixels(32.))
+    }
+
     /// One line of `text_body`. What stands beside the first line of a text is as high.
     pub const LINE: Rems = pixels(22.);
     /// A line in the side column.

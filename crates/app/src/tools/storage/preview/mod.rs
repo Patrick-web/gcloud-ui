@@ -9,6 +9,7 @@ mod table;
 use super::actions::{EarlierPart, LaterPart, NextPage, PlayOrPause, PreviousPage};
 use super::catalog::{Catalog, api};
 use crate::load::{self, Load};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::segments;
 use crate::ui::files::Still;
 use crate::ui::table::table;
@@ -579,7 +580,7 @@ impl Preview {
             .child(words)
             .child(
                 Button::new("stop-preview")
-                    .small()
+                    .fitted()
                     .outline()
                     .label("Cancel")
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -601,14 +602,14 @@ impl Preview {
                         .gap(space::SM)
                         .child(
                             Button::new("preview-download")
-                                .small()
+                                .fitted()
                                 .icon(IconName::Download)
                                 .label("Download")
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Download))),
                         )
                         .child(
                             Button::new("preview-open")
-                                .small()
+                                .fitted()
                                 .outline()
                                 .label("Open with another app")
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::OpenElsewhere))),
@@ -744,7 +745,7 @@ impl Preview {
                             .tooltip("Copy this text")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let text = this.text.read(cx).value().to_string();
-                                ui::copy(text, cx);
+                                ui::copy("File text", text, cx);
                                 ui::notice::done("Copied", window, cx);
                             })),
                     )
@@ -849,7 +850,7 @@ impl Preview {
                     .gap(space::MD)
                     .child(
                         Button::new("play")
-                            .small()
+                            .fitted()
                             .icon(if playing { IconName::Pause } else { IconName::Play })
                             .accessibility_label(label)
                             .tooltip(label)

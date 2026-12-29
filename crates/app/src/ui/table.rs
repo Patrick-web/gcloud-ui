@@ -13,7 +13,7 @@ pub fn table<D: TableDelegate>(
     window: &Window,
     cx: &App,
 ) -> impl IntoElement + use<D> {
-    table_of(state, label, height::ROW.to_pixels(window.rem_size()), window, cx)
+    table_of(state, label, height::row().to_pixels(window.rem_size()), window, cx)
 }
 
 /// The same with rows of another height, for closer rows or rows of several lines.
@@ -35,7 +35,7 @@ pub fn table_of<D: TableDelegate>(
                 // The toolkit draws its ring outside, where the panes cut it off.
                 .focus_ring(false)
                 // The head stays as high as a row of one line.
-                .header_row_height(height::ROW.to_pixels(window.rem_size()))
+                .header_row_height(height::row().to_pixels(window.rem_size()))
                 .with_size(Size::Size(row)),
         )
         .when(by_keyboard, |place| {

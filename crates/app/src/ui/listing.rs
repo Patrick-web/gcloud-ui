@@ -8,6 +8,7 @@ use crate::ui::controls::Tone;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space};
 use cloud_core::format::{ago, date_time, parse_time};
+use cloud_core::iam::file::table;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
@@ -429,8 +430,13 @@ impl Things {
     }
 
     fn line(&self, row: usize) -> String {
-        let texts: Vec<&str> = self.rows[row].items.iter().map(|i| i.copied().as_ref()).collect();
-        texts.join("\t")
+        // One column is one value, which is pasted as it is.
+        if let [only] = &self.rows[row].items[..] {
+            return only.copied().to_string();
+        }
+        let names: Vec<&str> = self.heads.iter().map(|h| h.name.as_ref()).collect();
+        let texts: Vec<String> = (self.rows[row].items.iter()).map(|i| i.copied().to_string()).collect();
+        table(&names, [texts], None)
     }
 }
 
@@ -651,7 +657,7 @@ impl TableDelegate for Things {
                     PopupMenuItem::new(format!("Copy {}", name.to_lowercase()))
                         .icon(IconName::Copy)
                         .on_click(move |_, window, cx| {
-                            ui::copy(text.clone(), cx);
+                            ui::copy(name.clone(), text.clone(), cx);
                             ui::notice::done(format!("Copied the {}", name.to_lowercase()), window, cx);
                         }),
                 )
@@ -660,7 +666,7 @@ impl TableDelegate for Things {
                 PopupMenuItem::new("Copy the row")
                     .icon(IconName::Copy)
                     .on_click(move |_, window, cx| {
-                        ui::copy(whole.clone(), cx);
+                        ui::copy("Row", whole.clone(), cx);
                         ui::notice::done("Copied the row", window, cx);
                     }),
             )
@@ -889,7 +895,7 @@ impl Listing {
                 let b = self.bounds.get();
                 let line = self.line(cx);
                 // The head is as high as a row of one line.
-                let top = b.top() + height::ROW.to_pixels(self.rem) + line * *row as f32;
+                let top = b.top() + height::row().to_pixels(self.rem) + line * *row as f32;
                 cx.emit(ListingEvent::Moved {
                     top,
                     bottom: top + line,
@@ -906,10 +912,11 @@ impl Listing {
     }
 
     fn line(&self, cx: &App) -> Pixels {
-        self.table.read(cx).delegate().line.to_pixels(self.rem)
+        let line = self.table.read(cx).delegate().line;
+        height::roomier(line).to_pixels(self.rem)
     }
 
-    /// How high a row is, and whether a long text goes on for up to three lines in it.
+    /// How high a row is at the standard density, and whether a long text goes on for up to three lines in it.
     pub fn set_lines(&mut self, line: Rems, wrap: bool, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
             let d = t.delegate_mut();
@@ -963,7 +970,7 @@ impl Render for Listing {
         let view = cx.weak_entity();
         let (bounds, name) = (self.bounds.clone(), self.table.read(cx).delegate().name);
         let line = self.line(cx);
-        let height = line * self.len(cx) as f32 + height::ROW.to_pixels(rem) + px(2.);
+        let height = line * self.len(cx) as f32 + height::row().to_pixels(rem) + px(2.);
         div()
             .id(name)
             .test_support()
@@ -981,7 +988,7 @@ impl Render for Listing {
             .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
                 let t = this.table.read(cx);
                 if let Some(row) = t.selected_row() {
-                    ui::copy(t.delegate().line(row), cx);
+                    ui::copy("Row", t.delegate().line(row), cx);
                     ui::notice::done("Copied the row", window, cx);
                 }
             }))

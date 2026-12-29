@@ -1073,3 +1073,17 @@ file = "crates/app/src/tools/iam/found.rs"
 find = '''if !again && !before.contains(why.as_str())'''
 replace = '''if !again'''
 tests = ["the_page_of_an_account_starts_with_what_the_list_knows"]
+
+# A bar that offers no details hides which places and permissions are missing.
+[[mutant]]
+file = "crates/app/src/tools/iam/reach.rs"
+find = '''(!report.places.is_empty()).then(|| report.details_button("reach-details"))'''
+replace = '''None::<Button>'''
+tests = ["projects_that_could_not_be_read_are_named_and_only_those_are_asked_again"]
+
+# A count without its lock looks complete.
+[[mutant]]
+file = "crates/app/src/tools/iam/changes.rs"
+find = '''(!timeline.report().places.is_empty()).then('''
+replace = '''false.then('''
+tests = ["a_log_that_can_not_be_read_offers_the_request_and_locks_the_count"]

@@ -6,6 +6,7 @@ use super::catalog::Catalog;
 use super::dossier::project_gap;
 use super::permissions::Permissions;
 use crate::ui::actions::{CursorDown, CursorUp, Find, OpenCursor};
+use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{icon_button, views};
 use crate::ui::details::Head;
 use crate::ui::fact_list::{FactList, Followed};
@@ -16,7 +17,7 @@ use cloud_core::iam::access::Grant;
 use cloud_core::iam::role::Maker;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _, Window, div,
@@ -251,7 +252,7 @@ impl Render for Panel {
         // What is not in the list any more still has a page.
         let visit = shown.and_then(|t| t.page.clone()).map(|raw| {
             let open = Button::new("open-account")
-                .small()
+                .fitted()
                 .outline()
                 .icon(IconName::ArrowRight)
                 .label(OPEN_ACCOUNT)

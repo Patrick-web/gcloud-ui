@@ -1,5 +1,6 @@
 //! Numbers, sizes and times, the way people read them.
 
+use std::cell::Cell;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
@@ -45,6 +46,46 @@ pub fn parse_time(rfc3339: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(rfc3339, &Rfc3339).ok()
 }
 
+thread_local! {
+    static TWELVE_HOURS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// How the times of day are written from now on. The interface thread writes all that is shown.
+pub fn set_twelve_hours(on: bool) {
+    TWELVE_HOURS.set(on);
+}
+
+pub fn twelve_hours() -> bool {
+    TWELVE_HOURS.get()
+}
+
+/// How exact a time of day is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Upto {
+    Minute,
+    Second,
+    Milli,
+}
+
+/// `15:09`, `15:09:27` or `15:09:27.195`; or `3:09 pm`. The time is in the zone it is to be read in.
+pub fn clock(t: OffsetDateTime, upto: Upto) -> String {
+    let twelve = twelve_hours();
+    let mut text = match twelve {
+        true => format!("{}:{:02}", (t.hour() + 11) % 12 + 1, t.minute()),
+        false => format!("{:02}:{:02}", t.hour(), t.minute()),
+    };
+    if upto != Upto::Minute {
+        text += &format!(":{:02}", t.second());
+    }
+    if upto == Upto::Milli {
+        text += &format!(".{:03}", t.millisecond());
+    }
+    if twelve {
+        text += if t.hour() < 12 { " am" } else { " pm" };
+    }
+    text
+}
+
 /// `24 Dec 2026, 08:03`, in the given offset.
 pub fn date_time(rfc3339: &str, offset: UtcOffset) -> String {
     parse_time(rfc3339).map_or_else(|| rfc3339.to_string(), |t| at_time(t, offset))
@@ -52,9 +93,7 @@ pub fn date_time(rfc3339: &str, offset: UtcOffset) -> String {
 
 /// The same, of a time that was calculated.
 pub fn at_time(t: OffsetDateTime, offset: UtcOffset) -> String {
-    let day = day(t, offset);
-    let t = t.to_offset(offset);
-    format!("{day}, {:02}:{:02}", t.hour(), t.minute())
+    format!("{}, {}", day(t, offset), clock(t.to_offset(offset), Upto::Minute))
 }
 
 /// `24 Dec 2026, 08:03:12 UTC+01:00`.
@@ -62,8 +101,8 @@ pub fn exact_time(t: OffsetDateTime, offset: UtcOffset) -> String {
     let (h, m, _) = offset.as_hms();
     let sign = if offset.is_negative() { '-' } else { '+' };
     let zone = format!("UTC{sign}{:02}:{:02}", h.abs(), m.abs());
-    let second = t.to_offset(offset).second();
-    format!("{}:{second:02} {zone}", at_time(t, offset))
+    let time = clock(t.to_offset(offset), Upto::Second);
+    format!("{}, {time} {zone}", day(t, offset))
 }
 
 /// `24 Dec 2026`.
@@ -166,6 +205,21 @@ mod tests {
         assert_eq!(bytes(1536), "1.5 KB");
         assert_eq!(bytes(1024 * 1024 - 1), "1.0 MB");
         assert_eq!(bytes(5 * 1024 * 1024 * 1024), "5.0 GB");
+    }
+
+    #[test]
+    fn a_time_of_day_is_written_in_12_or_24_hours() {
+        let zone = UtcOffset::from_hms(3, 0, 0).unwrap();
+        let (noon, night) = ("2026-12-29T09:05:07.040Z", "2026-12-28T21:00:00Z");
+        set_twelve_hours(true);
+        assert_eq!(date_time(noon, zone), "29 Dec 2026, 12:05 pm");
+        assert_eq!(date_time(night, zone), "29 Dec 2026, 12:00 am");
+        let t = parse_time(noon).unwrap();
+        assert_eq!(exact_time(t, zone), "29 Dec 2026, 12:05:07 pm UTC+03:00");
+        assert_eq!(clock(t.to_offset(zone), Upto::Milli), "12:05:07.040 pm");
+        set_twelve_hours(false);
+        assert_eq!(date_time(noon, zone), "29 Dec 2026, 12:05");
+        assert_eq!(clock(t.to_offset(zone), Upto::Second), "12:05:07");
     }
 
     #[test]
