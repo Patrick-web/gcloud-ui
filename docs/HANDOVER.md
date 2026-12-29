@@ -13,7 +13,7 @@
 
 ## Next: the approved plan
 
-`docs/ui-improvements-plan.md`: steps 1 to 11 are built and tested on `main`, not committed. Next is its "Check at the end": the gate, a try of each change in the running app, and an independent review of Logs, Storage and Copies. The mock-ups in `docs/prototypes/` are approved. No commit unless the user asks.
+`docs/ui-improvements-plan.md` is built, committed on `main` and checked. Logs, Storage and Copies were each reviewed again and none passed: `docs/reviews/logging-5.md`, `storage-6.md` and `copies-1.md`. Their serious findings and most medium ones are fixed and tested since, but no reviewer has seen the fixes. What is left open is decision 272 in `docs/PROGRESS.md`. `scripts/check.sh` fails only on review scores. Commit as you work (the user's decision, 29 December 2026); never push.
 
 ## How to run it
 
@@ -42,7 +42,7 @@ Finish Logs (stage 2 in `docs/BRIEF.md`). The design is `docs/tools/logging.md`,
 
 1. Step 9 of 9 is done: four reviews, none passed. No fifth round. What is open is under "Open problems" in `docs/PROGRESS.md`, and in decisions 216, 228 and 233. Its three worst findings were fixed afterwards (decision 234), and everything is committed.
 
-The user decided on one review at the end of the whole tool (decision 162), one full step at a time (decision 166), and no commit unless asked. After each group run only the touched tests, and the full suite at the end of a step.
+The user decided on one review at the end of the whole tool (decision 162), one full step at a time (decision 166), and to commit as the work goes on. After each group run only the touched tests, and the full suite at the end of a step.
 
 The reviews of the newest parts of the other tools are still postponed by the user. `docs/PROGRESS.md` says which part belongs to which tool.
 

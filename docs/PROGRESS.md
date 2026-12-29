@@ -359,6 +359,10 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 267. Choices between two or three (segmented) are now 32 high, 36 when Spacious, with more room inside. This replaces 262 for them.
 268. (Step 11) Columns are the default view of files, which replaces the earlier rejection of columns. A sort is dropped on going to Columns. A column beside the current one shows its first page only.
 269. (Step 11) A folder with an empty name (a name starting with a slash) is shown as "/" in a column.
+270. (Review fixes) "Open <tool>" on a copy goes back to the place in the tool, and names the project when it is another one. A pinned copy is deleted only after a question.
+271. (Review fixes) The view switch of Storage uses two icons. In Copies, Up and Down choose a card and Enter opens it. A change to an opened copy is kept until the app closes.
+272. (Review fixes) Left open on purpose. Logs, review 5: finding 5 (calendar days by keyboard), 6 (a pasted error message is not searched as text by itself, because that would change how the search reads; "Search for this text" does it), 9, 10, 12 to 15. Storage, review 6: findings 6, 7, 8, 10, and 4 is only partly checked (switching from the list to columns). Copies, review 1: finding 7 in part (text typed in the app's own boxes says "Selected text"), 11 (no count in the side bar), 12 (photos of every state).
+273. (Review fixes) Some older entries in `scripts/mutants/` for undo, frame, components, foundation, Spanner and Logs no longer match the code and need updating.
 
 ## Open problems
 
