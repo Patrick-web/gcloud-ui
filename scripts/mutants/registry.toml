@@ -1,0 +1,37 @@
+# Breaks for Artifact Registry. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/app/src/tools/registry/repositories.rs"
+find = '''(true, true) => format!("At least {whole}"),'''
+replace = '''(true, true) => whole.clone(),'''
+tests = ["one_location_that_fails_is_named_and_the_others_are_shown"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/repositories.rs"
+find = '''r.id.to_lowercase().contains(&query)'''
+replace = '''r.id.to_lowercase().starts_with(&query)'''
+tests = ["a_repository_is_found_by_any_part_of_its_name"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/repositories.rs"
+find = '''return match access::permission(e) {'''
+replace = '''return match None::<&str> {'''
+tests = ["without_permission_the_role_to_ask_for_is_named"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/mod.rs"
+find = '''        memory.keep(&self.project, cx);'''
+replace = '''        let _ = memory;'''
+tests = ["the_keyboard_opens_the_tool_and_it_comes_back_where_it_was"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/repository.rs"
+find = '''let least = if complete { "" } else { "At least " };'''
+replace = '''let least = { let _ = complete; "" };'''
+tests = ["a_repository_of_very_many_images_says_at_least"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/repository.rs"
+find = '''let sizes = self.images.value.error().map(|e| {'''
+replace = '''let sizes = self.images.value.error().filter(|_| false).map(|e| {'''
+tests = ["sizes_that_can_not_be_read_are_said_to_be_missing"]

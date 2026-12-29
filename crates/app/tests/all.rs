@@ -6,6 +6,7 @@ mod copies;
 mod iam;
 mod logging;
 mod messages;
+mod registry;
 mod reuse;
 mod shell;
 mod spanner;

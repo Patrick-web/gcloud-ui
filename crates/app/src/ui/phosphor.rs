@@ -115,6 +115,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("monitor", include_bytes!("../../assets/phosphor/monitor.svg")),
     ("moon", include_bytes!("../../assets/phosphor/moon.svg")),
     ("network", include_bytes!("../../assets/phosphor/network.svg")),
+    ("package", include_bytes!("../../assets/phosphor/package.svg")),
     ("panel-left", include_bytes!("../../assets/phosphor/panel-left.svg")),
     ("panel-right", include_bytes!("../../assets/phosphor/panel-right.svg")),
     ("pause", include_bytes!("../../assets/phosphor/pause.svg")),

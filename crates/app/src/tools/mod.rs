@@ -2,6 +2,7 @@
 
 pub mod iam;
 pub mod logging;
+pub mod registry;
 pub mod spanner;
 pub mod storage;
 
@@ -108,4 +109,4 @@ pub trait Tool {
 }
 
 /// In the order of the tool rail. Only finished tools belong here.
-pub const TOOLS: &[ToolInfo] = &[spanner::INFO, storage::INFO, iam::INFO, logging::INFO];
+pub const TOOLS: &[ToolInfo] = &[spanner::INFO, storage::INFO, iam::INFO, logging::INFO, registry::INFO];

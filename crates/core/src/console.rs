@@ -112,6 +112,22 @@ pub fn storage_buckets(project: &str) -> String {
     format!("{BASE}/storage/browser?project={}", encode(project))
 }
 
+pub fn registry(project: &str) -> String {
+    format!("{BASE}/artifacts?project={}", encode(project))
+}
+
+/// `kind` is the format of the repository, such as "docker".
+pub fn registry_repository(project: &str, kind: &str, location: &str, repository: &str) -> String {
+    format!(
+        "{BASE}/artifacts/{}/{}/{}/{}?project={}",
+        encode(kind),
+        encode(project),
+        encode(location),
+        encode(repository),
+        encode(project)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

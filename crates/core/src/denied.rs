@@ -76,6 +76,8 @@ pub fn role(permissions: &[&str]) -> Option<(&'static str, &'static str)> {
         None
     } else if permissions.iter().all(reads) {
         Some(("roles/iam.securityReviewer", "Security Reviewer"))
+    } else if permissions.iter().all(|p| p.starts_with("artifactregistry.")) {
+        Some(("roles/artifactregistry.reader", "Artifact Registry Reader"))
     } else if permissions.iter().all(|p| *p == "logging.logEntries.list") {
         Some(("roles/logging.viewer", "Logs Viewer"))
     } else {
