@@ -128,3 +128,18 @@ fn versions_of_an_image_have_their_tags_digest_and_size() {
         "only the full view has the tags"
     );
 }
+
+#[test]
+fn every_page_of_locations_repositories_and_packages_is_read() {
+    let s = setup();
+    let all = s.repositories(PROD).unwrap();
+    assert_eq!(all.list.len(), 5);
+    let services = s.repository(PROD, "services");
+    let packages = s.cloud.runtime.block_on(s.cloud.registry.packages(&services)).unwrap();
+    assert_eq!(packages.len(), 4);
+    let requests = s.fake.requests();
+    let followed = |what: &str| requests.iter().any(|r| r.contains(what) && r.contains("pageToken="));
+    for what in ["/locations?", "/repositories?", "/packages?"] {
+        assert!(followed(what), "{what}: {requests:?}");
+    }
+}

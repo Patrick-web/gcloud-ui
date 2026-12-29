@@ -416,3 +416,64 @@ fn a_search_that_hides_the_open_version_closes_its_panel(cx: &mut TestAppContext
         "it would be about another version"
     );
 }
+
+#[gpui_kit::test]
+fn old_rows_stay_on_screen_while_a_refresh_reads(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.fake.fault(Fault::new("/versions", FaultKind::Slow(60_000)));
+    ui.press("cmd-r");
+    ui.settle();
+    assert!(rows(&mut ui).contains(&"v2.40.3".to_string()));
+    assert!(ui.find("Loading versions").is_none(), "grey rows would hide them");
+}
+
+#[gpui_kit::test]
+fn refresh_reads_again_and_says_when_it_last_read(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    let asked = |ui: &Ui| {
+        let requests = ui.fake.requests();
+        requests.iter().filter(|r| r.contains("/versions?")).count()
+    };
+    let before = asked(&ui);
+    ui.press("cmd-r");
+    ui.until("a second read", |w, _| w.try_find("refreshing").is_none());
+    ui.settle();
+    assert!(asked(&ui) > before);
+    assert!(ui.shows("Read just now"));
+}
+
+#[gpui_kit::test]
+fn repositories_sort_by_size_and_go_into_a_file(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::ColumnHeader, "Size");
+    ui.click_role(Role::ColumnHeader, "Size");
+    ui.settle();
+    assert_eq!(rows(&mut ui)[0], "services");
+    ui.click_role(Role::ColumnHeader, "Repository");
+    ui.settle();
+    assert_eq!(rows(&mut ui)[0], "libs-go");
+}
+
+#[gpui_kit::test]
+fn a_version_with_many_tags_lists_them_all(cx: &mut TestAppContext) {
+    let ui = &mut open_package(PROD, "web", LONG_IMAGE, FakeCloud::start(), cx);
+    assert!(rows(ui)[0].contains("customer-preview"), "{:?}", rows(ui));
+}
+
+#[gpui_kit::test]
+fn slow_repositories_and_packages_can_be_stopped_too(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/dockerImages", FaultKind::Slow(60_000)));
+    fake.fault(Fault::new("/packages", FaultKind::Slow(60_000)));
+    let mut ui = open(PROD, fake, cx);
+    enter(&mut ui, "services");
+    ui.until("grey rows", |w, _| w.try_find("Loading packages").is_some());
+    ui.press("escape");
+    assert!(ui.shows("Loading was cancelled"));
+
+    ui.fake.fault(Fault::new("/locations", FaultKind::Slow(60_000)));
+    ui.press("escape");
+    ui.press("cmd-r");
+    ui.settle();
+    assert!(rows(&mut ui).contains(&"tooling".to_string()), "old rows stay");
+}

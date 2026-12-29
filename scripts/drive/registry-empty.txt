@@ -1,0 +1,6 @@
+# Artifact Registry: a project with no repositories.
+!project empty-sandbox
+!until 10 id:account
+key cmd-5
+wait 1500
+!photo registry/no-repositories

@@ -1,0 +1,17 @@
+# Artifact Registry: a format with no install command.
+!project northwind-staging-2207
+!until 10 id:account
+key cmd-5
+!until 20 id:repository-count
+type libs-java
+key enter
+!until 20 id:package-count
+wait 600
+!photo registry/other-format-packages
+key down
+key enter
+!until 20 id:version-count
+key down
+key enter
+wait 800
+!photo registry/other-format-panel

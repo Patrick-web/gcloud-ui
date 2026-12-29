@@ -20,6 +20,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
 
+/// What the search box asks for: only an image has a digest.
+fn find(repository: &Repository) -> &'static str {
+    match repository.format {
+        Format::Docker => "Find a tag or digest",
+        _ => "Find a version or tag",
+    }
+}
+
 pub struct Versions {
     repository: Repository,
     /// As Google writes it in the name of the package.
@@ -44,6 +52,7 @@ impl Versions {
             false => &["Version", "Tags", "Pushed"],
         };
         let mut heads = heads_led(names);
+        heads[0].rest = true;
         if docker {
             heads[2].number = true;
         }
@@ -54,15 +63,8 @@ impl Versions {
             read: Box::new(move |cx| Memory::read(&read, cx).panel),
             keep: Box::new(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size))),
         };
-        let (desk, mut subscriptions) = Desk::new(
-            panel.clone(),
-            "Find a tag or digest",
-            "Versions",
-            heads,
-            width,
-            window,
-            cx,
-        );
+        let (desk, mut subscriptions) =
+            Desk::new(panel.clone(), find(&repository), "Versions", heads, width, window, cx);
         subscriptions.push(cx.subscribe_in(
             &panel,
             window,
@@ -201,7 +203,13 @@ impl desk::Page for Versions {
             0 if self.versions.get().is_some_and(Vec::is_empty) => {
                 states::empty("No versions", "This package holds nothing now.", cx).into_any_element()
             }
-            0 => states::empty("No version matches", "Any part of a tag or digest finds it.", cx).into_any_element(),
+            0 => {
+                let how = match self.repository.format {
+                    Format::Docker => "Any part of a tag or digest finds it.",
+                    _ => "Any part of a version or tag finds it.",
+                };
+                states::empty("No version matches", how, cx).into_any_element()
+            }
             _ => self.desk.listing.clone().into_any_element(),
         }
     }
@@ -296,7 +304,7 @@ impl Focusable for Versions {
 impl Render for Versions {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let heading = self.render_heading(cx);
-        let field = crate::ui::controls::search_field(&self.desk.search, "Find a tag or digest", cx);
+        let field = crate::ui::controls::search_field(&self.desk.search, find(&self.repository), cx);
         let bar = Toolbar::new("registry-bar")
             .left(
                 div()

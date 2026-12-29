@@ -1,0 +1,42 @@
+# Artifact Registry: a very long image name, many tags, and the install command of a package.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-5
+!until 20 id:repository-count
+type web
+key enter
+!until 20 id:package-count
+wait 1200
+!photo registry/long-name
+type booking
+key enter
+!until 20 id:version-count
+wait 800
+!photo registry/many-tags
+key down
+key enter
+!until 5 id:version-command
+wait 600
+!photo registry/many-tags-panel
+key escape
+wait 300
+key escape
+wait 300
+key escape
+wait 300
+key escape
+wait 500
+key cmd-a
+type libs-npm
+key enter
+!until 20 id:package-count
+wait 600
+key down
+key enter
+!until 20 id:version-count
+key down
+key enter
+!until 5 id:version-command
+wait 600
+!photo registry/npm-panel

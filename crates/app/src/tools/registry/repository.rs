@@ -60,6 +60,7 @@ impl Packages {
             false => &["Package", "Last push"],
         };
         let mut heads = heads_led(names);
+        heads[0].rest = true;
         if docker(&repository) {
             heads[1].number = true;
             heads[2].number = true;

@@ -49,3 +49,14 @@ Everything here only reads. These points come from Google's documents and could 
 4. **Last use.** The last use of a few service accounts and keys agrees with the console. The app asks at the place `global`, which the documents don't confirm. Keys that are off have no last use there.
 5. **Changes.** Give and take away a harmless role in a test project; both appear within a few minutes. Google doesn't say under which names newer versions log this, so the app looks for every name that contains `SetIamPolicy`. If a change is missing, this is the first place to look.
 6. **Roles named for an admin.** "Security Reviewer" (`roles/iam.securityReviewer`) is offered for missing `getIamPolicy` and `iam.` permissions, and "Logs Viewer" (`roles/logging.viewer`) for `logging.logEntries.list`. Check that each role holds them.
+
+## Artifact Registry
+
+Everything here only reads. These points come from Google's documents and could not be tried against the real thing.
+
+1. **All repositories show.** The list matches `gcloud artifacts repositories list` for a project with repositories in more than one location.
+2. **Docker counts and sizes.** Open a Docker repository. Versions and size per image match `gcloud artifacts docker images list <repository> --include-tags`. The size counts shared layers once for each image, so it can be larger than the repository's size.
+3. **Versions of an image** show their tags and size. An image with a slash in its name (`team/tool`) opens.
+4. **Pull command.** Copy one by tag and one by digest, and run both.
+5. **Install command.** For an npm package (with and without a scope), a Python package and a Go module, run the copied command. It must take the package from your repository.
+6. **No permission.** With an account that lacks `artifactregistry.repositories.list`, the page names the role to ask for.

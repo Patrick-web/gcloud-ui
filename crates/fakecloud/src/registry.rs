@@ -253,6 +253,9 @@ fn versions(format: &str, p: &Pack) -> Vec<Made> {
         .collect()
 }
 
+/// Short pages, so that reading only the first one is seen.
+const SMALL_PAGE: usize = 2;
+
 pub(crate) fn handle(call: &Call) -> Response {
     let project = call.project();
     let parts: Vec<&str> = call.parts.iter().skip(4).map(String::as_str).collect();
@@ -262,15 +265,15 @@ pub(crate) fn handle(call: &Call) -> Response {
     match parts.as_slice() {
         [] => {
             let locations = LOCATIONS.map(|l| json!({"locationId": l}));
-            page(call, "locations", locations.to_vec(), 100)
+            short_page(call, "locations", locations.to_vec(), SMALL_PAGE)
         }
         [location, "repositories"] => {
             let here = all.iter().filter(|r| r.location == *location);
-            page(
+            short_page(
                 call,
                 "repositories",
                 here.map(|r| repository(project, r)).collect(),
-                100,
+                SMALL_PAGE,
             )
         }
         [location, _, id, "packages"] => {
@@ -281,7 +284,7 @@ pub(crate) fn handle(call: &Call) -> Response {
             let packages = r.packages.iter().map(
                 |p| json!({"name": format!("{base}/{}", p.name), "createTime": ago(300.0), "updateTime": ago(p.last)}),
             );
-            page(call, "packages", packages.collect(), 100)
+            short_page(call, "packages", packages.collect(), SMALL_PAGE)
         }
         [location, _, id, "dockerImages"] => {
             let Some(r) = find(location, id) else {
@@ -298,7 +301,7 @@ pub(crate) fn handle(call: &Call) -> Response {
                     })
                 })
                 .collect();
-            images_page(call, images)
+            short_page(call, "dockerImages", images, IMAGE_PAGE)
         }
         [location, _, id, "packages", package, "versions"] => {
             let found = find(location, id).and_then(|r| {
@@ -333,11 +336,13 @@ pub(crate) fn handle(call: &Call) -> Response {
     }
 }
 
-fn images_page(call: &Call, images: Vec<Value>) -> Response {
+/// A page of at most this many, however many were asked for, as Google may answer.
+fn short_page(call: &Call, key: &str, items: Vec<Value>, size: usize) -> Response {
     let start: usize = call.param("pageToken").trim_start_matches("page-").parse().unwrap_or(0);
-    let next = start + IMAGE_PAGE;
-    let total = images.len();
-    let mut body = json!({"dockerImages": images.into_iter().skip(start).take(IMAGE_PAGE).collect::<Vec<_>>()});
+    let next = start + size;
+    let total = items.len();
+    let mut body = json!({});
+    body[key] = items.into_iter().skip(start).take(size).collect::<Vec<_>>().into();
     if next < total {
         body["nextPageToken"] = json!(format!("page-{next}"));
     }

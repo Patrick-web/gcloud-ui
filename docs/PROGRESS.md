@@ -83,6 +83,12 @@
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
 
+## Artifact Registry (2026-12-30)
+
+Built: repositories of all locations, packages, settings, versions, the version panel with pull and install commands, and the problem states. All 24 behaviours in `docs/tools.json` have a test and photos. The tool only reads. Next: the independent review, then Cloud Scheduler and Cloud Tasks.
+
+Also changed for every tool: a column of numbers is now measured with all digits at one width, so a size is no longer cut.
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.

@@ -272,6 +272,12 @@ const LEAST: f32 = 10.;
 /// The same beside a main column, which needs the room more.
 const LEAST_BESIDE: f32 = 8.;
 
+/// Numbers are drawn with digits of one width, and measuring does not know that: "1" would count
+/// as narrow. So each digit is measured as a wide one.
+fn evened(text: &str) -> String {
+    text.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect()
+}
+
 /// The width of a cut text in a list that scrolls sideways.
 const READABLE: f32 = 20.;
 
@@ -350,8 +356,15 @@ impl Things {
                 let name = plain(&self.heads[c].name) + 2.75;
                 // Never narrower than before: a search would else move the columns while one types.
                 let least = name.max(self.fitting.get(c).copied().unwrap_or_default());
+                let number = self.heads[c].number;
                 let widest = self.telling(c).map(|i| {
-                    let text = if i.code { code(&i.text) } else { plain(&i.text) };
+                    let text = if i.code {
+                        code(&i.text)
+                    } else if number {
+                        plain(&evened(&i.text))
+                    } else {
+                        plain(&i.text)
+                    };
                     // What stands after the text needs its room too, and the gap before it.
                     let tail = i.tail.as_ref().map_or(0., |t| plain(t) + 0.5);
                     text + 1.4 + tail + if i.icon.is_some() { 1.25 } else { 0. }

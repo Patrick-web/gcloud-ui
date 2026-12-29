@@ -5308,146 +5308,259 @@
     {
      "id": "A001",
      "text": "The rail, the command palette and the keyboard open Artifact Registry, and it is there again after a restart, on the same page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_keyboard_opens_the_tool_and_it_comes_back_where_it_was",
+      "screen:docs/screens/registry/repositories-light-1440.png",
+      "screen:docs/screens/registry/repositories-dark-1000.png"
+     ]
     },
     {
      "id": "A002",
      "text": "The repositories of every location are listed with name, description, format, location, size and when they were updated",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_repositories_of_every_location_are_listed",
+      "screen:docs/screens/registry/repositories-light-1440.png",
+      "screen:docs/screens/registry/repositories-dark-1000.png"
+     ]
     },
     {
      "id": "A003",
      "text": "All pages of a list are read, of repositories, packages, images and versions",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_page_of_locations_repositories_and_packages_is_read",
+      "test:every_page_of_images_is_added_up",
+      "screen:docs/screens/registry/packages-light-1440.png",
+      "screen:docs/screens/registry/packages-dark-1000.png"
+     ]
     },
     {
      "id": "A004",
      "text": "When one location can't be read, the others are shown and a bar names the one that is missing and offers to try again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:one_location_that_fails_is_named_and_the_others_are_shown",
+      "screen:docs/screens/registry/one-location-missed-light-1440.png",
+      "screen:docs/screens/registry/one-location-missed-dark-1000.png"
+     ]
     },
     {
      "id": "A005",
      "text": "A search finds a repository by any part of its name, and says so when nothing matches",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_repository_is_found_by_any_part_of_its_name",
+      "screen:docs/screens/registry/no-repository-matches-light-1440.png",
+      "screen:docs/screens/registry/no-repository-matches-dark-1000.png"
+     ]
     },
     {
      "id": "A006",
      "text": "A project without repositories says what the service is for and gives the command that creates one, to copy",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_project_without_repositories_says_what_the_service_is_for",
+      "screen:docs/screens/registry/no-repositories-light-1440.png",
+      "screen:docs/screens/registry/no-repositories-dark-1000.png"
+     ]
     },
     {
      "id": "A007",
      "text": "Without permission the page names the role to ask for, copies a request for an admin and shows Google's permission name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_the_role_to_ask_for_is_named",
+      "screen:docs/screens/registry/no-permission-light-1440.png",
+      "screen:docs/screens/registry/no-permission-dark-1000.png"
+     ]
     },
     {
      "id": "A008",
      "text": "A failed read says what went wrong and offers to try again, and never looks like an empty list",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failed_read_says_what_went_wrong_and_never_looks_empty",
+      "screen:docs/screens/registry/failed-light-1440.png",
+      "screen:docs/screens/registry/failed-dark-1000.png"
+     ]
     },
     {
      "id": "A009",
      "text": "While loading there are grey bars and a way to stop, and old rows stay visible during a refresh",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_slow_read_can_be_stopped",
+      "test:slow_repositories_and_packages_can_be_stopped_too",
+      "test:old_rows_stay_on_screen_while_a_refresh_reads",
+      "screen:docs/screens/registry/slow-light-1440.png",
+      "screen:docs/screens/registry/slow-dark-1000.png"
+     ]
     },
     {
      "id": "A010",
      "text": "A repository opens to its packages, and the path bar names the project, the repository and the package and leads back",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_repository_opens_to_its_packages_and_the_path_leads_back",
+      "screen:docs/screens/registry/packages-light-1440.png",
+      "screen:docs/screens/registry/packages-dark-1000.png"
+     ]
     },
     {
      "id": "A011",
      "text": "The packages of a Docker repository show their number of versions, their size and their last push",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_repository_opens_to_its_packages_and_the_path_leads_back",
+      "screen:docs/screens/registry/packages-light-1440.png",
+      "screen:docs/screens/registry/packages-dark-1000.png"
+     ]
     },
     {
      "id": "A012",
      "text": "Image sizes that can't be read are said to be missing, and a very large repository says \"at least\"",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_repository_of_very_many_images_says_at_least",
+      "test:sizes_that_can_not_be_read_are_said_to_be_missing",
+      "screen:docs/screens/registry/sizes-missing-light-1440.png",
+      "screen:docs/screens/registry/sizes-missing-dark-1000.png"
+     ]
     },
     {
      "id": "A013",
      "text": "Packages of other formats show name and last push, without made-up sizes or counts",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:packages_of_other_formats_show_a_name_and_a_time",
+      "screen:docs/screens/registry/other-format-packages-light-1440.png",
+      "screen:docs/screens/registry/other-format-packages-dark-1000.png"
+     ]
     },
     {
      "id": "A014",
      "text": "The settings of a repository show format, location, size, address, description and the cleanup rules in plain words",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_settings_of_a_repository_are_written_out",
+      "screen:docs/screens/registry/settings-light-1440.png",
+      "screen:docs/screens/registry/settings-dark-1000.png"
+     ]
     },
     {
      "id": "A015",
      "text": "A package opens to its versions, the newest first, with tags or \"untagged\", a short digest, size and date",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_package_opens_to_its_versions_newest_first_with_tags_or_untagged",
+      "screen:docs/screens/registry/versions-light-1440.png",
+      "screen:docs/screens/registry/versions-dark-1000.png"
+     ]
     },
     {
      "id": "A016",
      "text": "A search finds a version by part of a tag or of the digest",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_is_found_by_part_of_a_tag_or_digest",
+      "screen:docs/screens/registry/versions-light-1440.png",
+      "screen:docs/screens/registry/versions-dark-1000.png"
+     ]
     },
     {
      "id": "A017",
      "text": "A version opens in a panel with its tags, full digest, size and date",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_opens_a_panel_with_its_facts_and_a_pull_command",
+      "screen:docs/screens/registry/panel-light-1440.png",
+      "screen:docs/screens/registry/panel-dark-1000.png"
+     ]
     },
     {
      "id": "A018",
      "text": "The panel gives the Docker pull command by tag or by digest, and copies it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_opens_a_panel_with_its_facts_and_a_pull_command",
+      "screen:docs/screens/registry/panel-digest-light-1440.png",
+      "screen:docs/screens/registry/panel-digest-dark-1000.png"
+     ]
     },
     {
      "id": "A019",
      "text": "The panel gives the install command for npm, Python and Go, and for other formats copies the name of the version without guessing a command",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_package_of_another_language_gives_its_install_command",
+      "test:another_format_copies_the_name_of_the_version_and_guesses_no_command",
+      "test:packages_are_installed_by_their_version_and_no_command_is_guessed",
+      "screen:docs/screens/registry/npm-panel-light-1440.png",
+      "screen:docs/screens/registry/npm-panel-dark-1000.png",
+      "screen:docs/screens/registry/other-format-panel-light-1440.png",
+      "screen:docs/screens/registry/other-format-panel-dark-1000.png"
+     ]
     },
     {
      "id": "A020",
      "text": "Arrows move through the versions with the panel open, Enter opens a row, and Escape closes the panel, then goes up one level",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:arrows_move_through_versions_with_the_panel_open_and_escape_closes_then_goes_up",
+      "screen:docs/screens/registry/panel-light-1440.png",
+      "screen:docs/screens/registry/panel-dark-1000.png"
+     ]
     },
     {
      "id": "A021",
      "text": "Refresh reads the page again and says when it was last read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:refresh_reads_again_and_says_when_it_last_read",
+      "test:refreshing_keeps_the_versions_on_screen_and_says_when_it_fails",
+      "screen:docs/screens/registry/stale-light-1440.png",
+      "screen:docs/screens/registry/stale-dark-1000.png"
+     ]
     },
     {
      "id": "A022",
      "text": "Lists sort by every column, numbers are aligned on the right with units, and a list can be exported",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:repositories_sort_by_size_and_go_into_a_file",
+      "test:versions_sort_by_size_and_go_into_a_file",
+      "screen:docs/screens/registry/repositories-light-1440.png",
+      "screen:docs/screens/registry/repositories-dark-1000.png",
+      "screen:docs/screens/registry/versions-light-1440.png",
+      "screen:docs/screens/registry/versions-dark-1000.png"
+     ]
     },
     {
      "id": "A023",
      "text": "Nothing in the tool changes anything in Google Cloud: it only reads",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:nothing_in_the_tool_changes_anything",
+      "screen:docs/screens/registry/panel-light-1440.png",
+      "screen:docs/screens/registry/panel-dark-1000.png"
+     ]
     },
     {
      "id": "A024",
      "text": "Long names and many tags do not push other columns off the screen, at both sizes and in dark",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_long_name_is_listed_whole",
+      "test:a_version_with_many_tags_lists_them_all",
+      "screen:docs/screens/registry/long-name-light-1440.png",
+      "screen:docs/screens/registry/long-name-dark-1000.png",
+      "screen:docs/screens/registry/many-tags-panel-light-1440.png",
+      "screen:docs/screens/registry/many-tags-dark-1000.png",
+      "screen:docs/screens/registry/many-tags-panel-light-1440.png",
+      "screen:docs/screens/registry/many-tags-panel-dark-1000.png"
+     ]
     }
    ]
   }

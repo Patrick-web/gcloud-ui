@@ -1,0 +1,41 @@
+# Artifact Registry: what it shows when something is missing or goes wrong.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!fault us-central1 forbidden
+!until 10 id:account
+key cmd-5
+!until 20 id:repository-count
+wait 800
+!photo registry/one-location-missed
+!faults clear
+!fault /locations forbidden
+key cmd-r
+wait 1200
+!photo registry/stale
+!restart
+!until 20 id:registry-barred
+wait 400
+!photo registry/no-permission
+!faults clear
+!fault /locations unavailable
+!restart
+!until 30 id:registry-error
+wait 400
+!photo registry/failed
+!faults clear
+!fault /locations slow=60000
+!restart
+wait 9000
+!photo registry/slow
+!faults clear
+!restart
+!until 20 id:repository-count
+!fault /dockerImages unavailable
+type services
+key enter
+!until 30 id:sizes-missing
+wait 800
+!photo registry/sizes-missing
+!faults clear
+key escape
+wait 400

@@ -12,7 +12,7 @@ use cloud_core::format::bytes;
 use cloud_core::registry::{By, Format, Repository, Version, best_tag, command, short_id};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, Rems, Role, SharedString, TestSupportExt as _,
@@ -96,13 +96,14 @@ impl VersionPanel {
             );
         }
         let copy = |label: &'static str, what: &'static str, text: String| {
-            Button::new("copy-version")
+            let button = Button::new("copy-version")
                 .primary()
                 .fitted()
                 .icon(IconName::Copy)
                 .label(label)
-                .on_click(move |_, _, cx| ui::copy(what, text.clone(), cx))
-                .into_any_element()
+                .on_click(move |_, _, cx| ui::copy(what, text.clone(), cx));
+            // In a row, so that it is as wide as its words.
+            h_flex().child(button).into_any_element()
         };
         match command(&shown.repository, &shown.package, &shown.version, by) {
             Some(text) => {
