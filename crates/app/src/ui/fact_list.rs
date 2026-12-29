@@ -27,6 +27,8 @@ pub struct FactLine {
     pub note: Option<String>,
     /// Something to look at twice.
     pub tone: Option<Tone>,
+    /// The sign of that, when this thing has another one elsewhere than the tone's own.
+    pub sign: Option<IconName>,
     /// Written for a machine: a condition or an address.
     pub code: bool,
     /// Where it leads: what the button says, and what is handed on when it is pressed.
@@ -133,9 +135,10 @@ impl FactList {
             IconName::Copy,
             format!("Copy: {}", f.name),
         );
+        // What can be done with the line under the cursor is one Tab or Enter away.
         let copy = copy
             .xsmall()
-            .tab_stop(false)
+            .tab_stop(at_cursor)
             .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx)));
         let end = match f.menu.is_empty() {
             true => copy.into_any_element(),
@@ -147,7 +150,7 @@ impl FactList {
                     format!("More for: {}", f.name),
                 )
                 .xsmall()
-                .tab_stop(false)
+                .tab_stop(at_cursor)
                 .dropdown_menu(move |menu, _, _| {
                     entries.iter().fold(menu, |menu, entry| {
                         let (list, entry) = (list.clone(), *entry);
@@ -181,6 +184,9 @@ impl FactList {
         if let Some(tone) = f.tone {
             field = field.tone(tone);
         }
+        if let Some(sign) = &f.sign {
+            field = field.sign(*sign);
+        }
         if let Some(exact) = &f.exact {
             field = field.tip(exact.clone());
         }
@@ -206,6 +212,10 @@ impl Focusable for FactList {
 
 impl Render for FactList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Wherever the keyboard is, something shows it: a list reached with Tab starts at its top.
+        if self.cursor.is_none() && self.focus.is_focused(window) {
+            self.cursor = Some(0);
+        }
         let mut lines = vec![];
         let mut index = 0;
         for (at, (title, facts)) in self.groups.iter().enumerate() {
@@ -232,11 +242,16 @@ impl Render for FactList {
                     .text_body()
                     .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
                     .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
-                    .on_action(cx.listener(|this, _: &OpenCursor, _, cx| {
-                        let way = this.cursor.and_then(|i| this.get(i)?.way.clone());
-                        match way {
-                            Some((_, target)) => cx.emit(Followed(target)),
-                            None => cx.propagate(),
+                    .on_action(cx.listener(|this, _: &OpenCursor, window, cx| {
+                        // Enter on the button of a line presses that button.
+                        if !this.focus.is_focused(window) {
+                            return cx.propagate();
+                        }
+                        let fact = this.cursor.and_then(|i| this.get(i));
+                        match fact.map(|f| (f.way.clone(), f.menu.is_empty())) {
+                            Some((Some((_, target)), _)) => cx.emit(Followed(target)),
+                            Some((None, false)) => window.focus_next(cx),
+                            _ => cx.propagate(),
                         }
                     }))
                     .on_action(cx.listener(|this, _: &CopyCell, window, cx| {

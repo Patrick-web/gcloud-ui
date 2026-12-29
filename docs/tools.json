@@ -4128,14 +4128,20 @@
     {
      "id": "L001",
      "text": "A bare word in the search field finds lines that hold the text anywhere, in any letter case",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_bare_word_finds_the_lines_that_hold_it_in_any_case",
+      "screen:docs/screens/logging/word-light-1440.png"
+     ]
     },
     {
      "id": "L002",
      "text": "A query in Google's language pasted into the search field runs unchanged",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_query_pasted_into_the_search_runs_unchanged",
+      "screen:docs/screens/logging/pasted-light-1440.png"
+     ]
     },
     {
      "id": "L003",
@@ -4149,8 +4155,11 @@
     {
      "id": "L004",
      "text": "Precedence is NOT, then OR, then AND; a space means AND; a leading minus means NOT; text after two dashes is a comment",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:not_binds_before_or_and_or_before_and_and_a_comment_is_left_out",
+      "screen:docs/screens/logging/precedence-light-1440.png"
+     ]
     },
     {
      "id": "L005",
@@ -4202,8 +4211,11 @@
     {
      "id": "L010",
      "text": "Enter runs the search, also in query text; Shift+Enter makes a new line; Cmd+Enter runs too",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_enter_runs_a_search_of_several_lines_too",
+      "screen:docs/screens/logging/cmd-enter-light-1440.png"
+     ]
     },
     {
      "id": "L011",

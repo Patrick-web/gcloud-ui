@@ -37,7 +37,7 @@ click label:"Wrap long lines"
 wait 800
 click id:logs-view
 wait 500
-click label:"resource.labels.revision_name"
+click label:"Revision name · resource.labels.revision_name"
 wait 800
 !photo logging/list-column
 key down

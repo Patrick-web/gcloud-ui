@@ -314,6 +314,10 @@ pub struct Reading {
     lines: Vec<Line>,
     /// The lines on the screen are from an earlier reading.
     old: bool,
+    /// While the same search is read for another time: how far back that was read before.
+    covered: Option<OffsetDateTime>,
+    /// The count of a whole answer, which a search that can't be read leaves as it was.
+    counted: Option<String>,
     /// Everything of that earlier reading. A wider search brings back what a narrow one left out.
     known: Vec<Line>,
     read_at: Option<OffsetDateTime>,
@@ -376,6 +380,8 @@ impl Reading {
             phase: Phase::All,
             lines: vec![],
             old: false,
+            covered: None,
+            counted: None,
             known: vec![],
             read_at: None,
             had: 0,
@@ -393,6 +399,13 @@ impl Reading {
     pub fn search(&mut self, ask: Ask, now: OffsetDateTime) {
         let read = query::parse(&ask.query).and_then(|tree| Ok((query::compile(&tree)?, tree)));
         let time = ask.time;
+        let again = ask.query == self.ask.query && self.read_at.is_some();
+        self.covered = again.then(|| self.unread_before().unwrap_or(self.from));
+        if self.complete() {
+            self.counted = self.tally();
+        } else if !matches!(self.phase, Phase::Mistake(_)) {
+            self.counted = None;
+        }
         self.ask = ask;
         let (wanted, tree) = match read {
             Ok(read) => read,
@@ -654,6 +667,7 @@ impl Reading {
         let lines = plural(n as u64, "line", "lines");
         match n {
             0 => None,
+            _ if matches!(self.phase, Phase::Mistake(_)) && self.counted.is_some() => self.counted.clone(),
             _ if self.complete() => Some(format!("{lines} in the {}", self.ask.time.words())),
             _ => Some(format!("At least {lines}")),
         }
@@ -669,7 +683,8 @@ impl Reading {
         match self.phase {
             Phase::All | Phase::Mistake(_) => None,
             // The first answer is awaited: the foot says that it reads.
-            Phase::Asking if self.old => None,
+            // What a wider time adds to what was read before is known to be unread.
+            Phase::Asking if self.old => self.covered.filter(|c| *c > self.from),
             // Also with the lines of an earlier read: blank would look like a time without lines.
             _ => Some(self.lines.last().and_then(|l| l.time).unwrap_or(self.to)),
         }
@@ -947,6 +962,36 @@ mod tests {
         assert_eq!(empty.nothing(), Some(Nothing::Mistake));
         empty.search(ask("a"), NOW);
         assert_eq!(empty.nothing(), Some(Nothing::Asking));
+    }
+
+    #[test]
+    fn while_a_wider_time_is_read_what_it_adds_is_not_read() {
+        let hour = Ask {
+            query: String::new(),
+            time: Time::Span(Span::Hour1),
+        };
+        let mut reading = Reading::new(hour.clone(), NOW);
+        reading.place(page(vec![line(1, "INFO", "one")], None), NOW);
+        let day = Ask {
+            time: Time::Span(Span::Day1),
+            ..hour.clone()
+        };
+        reading.search(day.clone(), NOW);
+        assert_eq!(reading.unread_before(), Some(NOW - Duration::hours(1)));
+        // Asked once more before the answer came: still only that hour was read.
+        reading.search(day, NOW);
+        assert_eq!(reading.unread_before(), Some(NOW - Duration::hours(1)));
+        reading.search(hour, NOW);
+        assert_eq!(reading.unread_before(), None);
+    }
+
+    #[test]
+    fn a_search_that_cannot_be_read_leaves_the_count_as_it_was() {
+        let mut reading = Reading::new(ask(""), NOW);
+        reading.place(page(vec![line(1, "INFO", "one")], None), NOW);
+        reading.search(ask("severity>=("), NOW);
+        reading.search(ask("severity>=(("), NOW);
+        assert_eq!(reading.tally().unwrap(), "1 line in the last hour");
     }
 
     #[test]

@@ -185,7 +185,8 @@ fn ends_word(text: &str, at: usize) -> bool {
     let Some(c) = rest.chars().next() else {
         return true;
     };
-    c.is_whitespace() || "(),\"'".contains(c) || Op::at(rest).is_some()
+    // An apostrophe inside a word, as in "couldn't", is part of the word.
+    c.is_whitespace() || "(),\"".contains(c) || Op::at(rest).is_some()
 }
 
 fn word_end(text: &str, mut at: usize) -> usize {
@@ -319,6 +320,29 @@ const FUNCTIONS: [&str; 8] = [
     "time_zone",
 ];
 
+/// The fields of a log line that stand on their own, without a dot.
+const FIELDS: [&str; 19] = [
+    "apphub",
+    "errorGroups",
+    "httpRequest",
+    "insertId",
+    "jsonPayload",
+    "labels",
+    "logName",
+    "operation",
+    "protoPayload",
+    "receiveTimestamp",
+    "resource",
+    "severity",
+    "sourceLocation",
+    "spanId",
+    "split",
+    "textPayload",
+    "timestamp",
+    "trace",
+    "traceSampled",
+];
+
 /// Brackets inside each other, before the reader gives up. Nobody writes that many.
 const DEEPEST: usize = 200;
 
@@ -450,6 +474,13 @@ impl Reader {
                     _ => Ok(Tree::Call(call)),
                 }
             }
+            Kind::Word if self.is_label(&k) => {
+                self.next += 1;
+                Ok(Tree::Text {
+                    value: format!("{}:", k.value),
+                    quoted: true,
+                })
+            }
             Kind::Word | Kind::Quoted => match self.peek().map(|t| t.kind.clone()) {
                 Some(Kind::Op(op)) if k.kind == Kind::Word => {
                     self.next += 1;
@@ -459,15 +490,27 @@ impl Reader {
                     let (left, value) = (Left::Field(k.value), self.value()?);
                     Ok(Tree::Compare { left, op, value })
                 }
+                // Google reads an apostrophe only between quotes.
                 _ => Ok(Tree::Text {
+                    quoted: k.kind == Kind::Quoted || k.value.contains('\''),
                     value: k.value,
-                    quoted: k.kind == Kind::Quoted,
                 }),
             },
             Kind::Op(_) => mistake(format!("A field name must stand before \"{}\".", k.value), k.at),
             Kind::Close => mistake("This bracket closes nothing.", k.at),
             _ => mistake(format!("\"{}\" can't stand here.", k.value), k.at),
         }
+    }
+
+    /// "DeadlineExceeded: the provider" is a message that was pasted, not a field: the colon has a
+    /// space after it and no log line has a field of that name.
+    fn is_label(&self, word: &Token) -> bool {
+        let Some(colon) = self.peek().filter(|t| t.kind == Kind::Op(Op::Has)) else {
+            return false;
+        };
+        let spaced = self.tokens.get(self.next + 1).is_none_or(|t| t.at > colon.at + 1);
+        let known = word.value.contains('.') || FIELDS.iter().any(|f| f.eq_ignore_ascii_case(&word.value));
+        colon.at == word.at + word.value.len() && spaced && !known
     }
 
     /// What stands in the brackets of a function. The bracket is the next token.
@@ -637,6 +680,9 @@ pub struct Chip {
     pub text: String,
 }
 
+/// The most bare words that are shown as chips.
+const WORDS: usize = 4;
+
 /// A query that is only conditions joined by AND can be shown as chips. `None` for any other: it
 /// stays text.
 pub fn chips(tree: &Tree) -> Option<Vec<Chip>> {
@@ -657,7 +703,9 @@ pub fn chips(tree: &Tree) -> Option<Vec<Chip>> {
         tree: tree.clone(),
         text: text(tree),
     };
-    parts.iter().all(simple).then(|| parts.iter().map(chip).collect())
+    // Many bare words are a pasted sentence: as chips they would fill the screen.
+    let words = parts.iter().filter(|p| matches!(p, Tree::Text { .. })).count();
+    (words <= WORDS && parts.iter().all(simple)).then(|| parts.iter().map(chip).collect())
 }
 
 /// The conditions of a query that all must hold.

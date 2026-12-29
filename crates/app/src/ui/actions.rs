@@ -1,7 +1,7 @@
 //! Commands that lists of every tool share.
 
 use super::tokens::height;
-use gpui_kit::{Action, App, KeyBinding, Pixels, ScrollHandle, Window, actions, point};
+use gpui_kit::{Action, App, KeyBinding, NoAction, Pixels, ScrollHandle, Window, actions, point};
 
 actions!(
     lists,
@@ -51,6 +51,12 @@ impl ScrollList {
 }
 
 pub fn bind_keys(cx: &mut App) {
+    // Tab would take the keyboard behind an open menu, and then Escape no longer closes it.
+    let menu = Some("PopupMenu");
+    cx.bind_keys([
+        KeyBinding::new("tab", NoAction, menu),
+        KeyBinding::new("shift-tab", NoAction, menu),
+    ]);
     let listing = Some("Listing");
     cx.bind_keys([
         KeyBinding::new("enter", OpenCursor, listing),

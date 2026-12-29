@@ -45,6 +45,7 @@ type severity>=WARNING
 key enter
 wait 1500
 !photo logging/search-lines
+click id:search-logs
 key cmd-a
 key backspace
 !until 5 id:search-offers
@@ -55,8 +56,7 @@ wait 400
 key escape
 click id:logs-view
 wait 400
-key down
-key enter
+click label:"Filters"
 !until 5 id:logs-filters
 !photo logging/filters
 click id:filter-2-1

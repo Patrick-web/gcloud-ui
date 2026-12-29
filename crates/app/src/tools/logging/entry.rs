@@ -112,6 +112,11 @@ pub fn plain(path: &str) -> String {
     words
 }
 
+/// A column that can be chosen: its plain name first, then the field that it is.
+pub fn column_name(path: &str) -> String {
+    format!("{} · {path}", plain(path))
+}
+
 /// How much a part holds: "600 values · 39.1 KB".
 fn holds(part: &Value) -> String {
     let n = match part {
@@ -213,7 +218,8 @@ impl Walk {
                     "severity" => {
                         let severity = cloud_core::logging::entry::Severity::read(value);
                         line.value = severity.word().to_string();
-                        line.tone = sign(severity).1;
+                        let (icon, tone) = sign(severity);
+                        (line.sign, line.tone) = (tone.map(|_| icon), tone);
                         line.raw = Some(leaf.value.clone());
                         line.code = false;
                     }
@@ -605,6 +611,11 @@ mod tests {
         assert_eq!(line_group[1].raw.as_deref(), Some("2026-12-29T05:00:54.058Z"));
         assert_eq!(line_group[0].raw.as_deref(), Some("ERROR"));
         assert!(line_group[0].tone.is_some());
+        assert_eq!(
+            line_group[0].sign,
+            Some(sign(cloud_core::logging::entry::Severity::Error).0),
+            "the sign of the list"
+        );
     }
 
     #[test]

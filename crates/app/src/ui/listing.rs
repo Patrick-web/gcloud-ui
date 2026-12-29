@@ -171,6 +171,8 @@ pub struct Head {
     pub number: bool,
     /// How much of a tight list it keeps, beside the others. What the list is about keeps more.
     pub share: f32,
+    /// It also takes the room that the others leave over: for text that is often cut.
+    pub rest: bool,
 }
 
 pub fn heads(names: &[&'static str]) -> Vec<Head> {
@@ -178,6 +180,7 @@ pub fn heads(names: &[&'static str]) -> Vec<Head> {
         name: (*name).into(),
         number: false,
         share: 1.,
+        rest: false,
     };
     names.iter().map(head).collect()
 }
@@ -267,6 +270,9 @@ const LEAST: f32 = 10.;
 
 /// The same beside a main column, which needs the room more.
 const LEAST_BESIDE: f32 = 8.;
+
+/// The width of a cut text in a list that scrolls sideways.
+const READABLE: f32 = 20.;
 
 /// The main column keeps so much more than the others.
 const MAIN: f32 = 2.2;
@@ -382,6 +388,16 @@ impl Things {
             bare.for_each(|(width, _)| *width = width.min(LEAST_BESIDE));
         }
         self.shown = squeeze(&widths, &shares, self.room);
+        // The text that is cut most often takes what is left, and is cut before the others go out of sight.
+        if let Some(rest) = self.heads.iter().position(|h| h.rest) {
+            let left = self.room - (self.shown.iter().sum::<f32>() - self.shown[rest]);
+            // With too little left the list scrolls sideways anyway, so the text stays readable.
+            self.shown[rest] = if left >= LEAST_BESIDE {
+                left
+            } else {
+                self.shown[rest].min(READABLE)
+            };
+        }
     }
 
     /// What a cell says when it is pointed at: what is exact, and its text when that is cut.

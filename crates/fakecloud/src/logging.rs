@@ -236,6 +236,8 @@ pub struct Written {
     /// The project, and a message of the stream.
     said: broadcast::Sender<(String, Value)>,
     count: AtomicU64,
+    /// The filter of every request for lines, as it arrived.
+    pub(crate) asked: Mutex<Vec<String>>,
 }
 
 impl Default for Written {
@@ -244,6 +246,7 @@ impl Default for Written {
             lines: Mutex::default(),
             said: broadcast::channel(1024).0,
             count: AtomicU64::new(0),
+            asked: Mutex::default(),
         }
     }
 }
@@ -358,7 +361,9 @@ fn list(state: &State, call: &Call) -> Response {
     if names.is_empty() {
         return error(400, "INVALID_ARGUMENT", "resource_names must not be empty");
     }
-    let tree = match query::parse(body["filter"].as_str().unwrap_or_default()) {
+    let filter = body["filter"].as_str().unwrap_or_default();
+    state.written.asked.lock().unwrap().push(filter.to_string());
+    let tree = match query::parse(filter) {
         Ok(tree) => tree,
         Err(e) => return error(400, "INVALID_ARGUMENT", &format!("Unparseable filter: {}", e.message)),
     };

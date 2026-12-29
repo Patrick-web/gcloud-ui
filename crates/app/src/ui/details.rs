@@ -159,6 +159,7 @@ pub struct Field {
     note: Option<AnyElement>,
     tip: Option<SharedString>,
     tone: Tone,
+    sign: Option<IconName>,
     end: Option<AnyElement>,
     way: Option<AnyElement>,
     /// For something with parts: whether they are shown.
@@ -184,6 +185,7 @@ impl Field {
             note: None,
             tip: None,
             tone: Tone::Quiet,
+            sign: None,
             end: None,
             way: None,
             open: None,
@@ -238,6 +240,12 @@ impl Field {
     /// The value is something to watch out for. It gets an icon as well.
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = tone;
+        self
+    }
+
+    /// This sign instead of the tone's own.
+    pub fn sign(mut self, sign: IconName) -> Self {
+        self.sign = Some(sign);
         self
     }
 
@@ -328,7 +336,7 @@ impl Field {
             })
             .when_some(ink, |v, ink| v.text_color(ink))
             .when_some(self.tip, |v, tip| v.tooltip(super::tip(tip)))
-            .children(ink.and(self.tone.icon()).map(line_icon))
+            .children(ink.and(self.sign.or(self.tone.icon())).map(line_icon))
             .child(
                 v_flex()
                     .flex_1()

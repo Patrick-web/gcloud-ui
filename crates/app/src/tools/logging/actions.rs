@@ -22,6 +22,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("cmd-f", "Write a search"),
     s("/", "Write a search, from the list"),
     s("enter", "Run the search, or show the selected line"),
+    s("cmd-enter", "Run the search from the search field"),
     s("down", "Into the list from the search, and the line below"),
     s("up", "The line above"),
     s("j", "The line below"),
@@ -34,7 +35,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("l", "Live, and back"),
     s("cmd-e", "Export the lines to a file, in a form to choose"),
     s("cmd-shift-s", "Export the list to a CSV file at once"),
-    s("escape", "Close the panel, clear the search, or stop reading"),
+    s("escape", "Close the panel, or stop reading"),
     s("?", "This list of keys"),
 ];
 
@@ -59,6 +60,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Stop, Some("Logs > DataTable")),
         // A search is a question to Google, so it waits for Enter.
         KeyBinding::new("enter", Run, Some("Logs > Input")),
+        KeyBinding::new("cmd-enter", Run, Some("Logs > Input")),
         KeyBinding::new("down", IntoList, Some("Logs > Input")),
         KeyBinding::new("up", CursorUp, Some("Logs > Input")),
     ]);

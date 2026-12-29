@@ -5,15 +5,16 @@ use crate::clock;
 use crate::state::AppState;
 use crate::ui::controls::Tone;
 use crate::ui::desk::strip;
+use crate::ui::tokens::height;
 use cloud_core::CloudError;
 use cloud_core::logging::live::{EVERY, Heard, Live};
 use cloud_core::logging::read::{Page, Step, Time};
 use cloud_gcp::mpsc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context};
+use gpui_kit::{AnyElement, Context, div};
 
 /// The longest time that Live starts with: what was before is read like every search.
 const BEFORE: i64 = 3600;
@@ -168,9 +169,8 @@ impl Logs {
         }
     }
 
-    /// The button, and beside it the one behind which new lines wait. It stands in the bar and
-    /// not above the list, so that the list does not move when it appears.
-    pub(super) fn render_live(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The button that starts and stops Live.
+    pub(super) fn render_live(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.live.is_some();
         let wrong = !on && self.reading.mistake().is_some();
         let button = Button::new("live")
@@ -179,23 +179,33 @@ impl Logs {
             .selected(on)
             .disabled(wrong)
             .label(if on { "Stop live" } else { "Live" })
-            .on_click(cx.listener(|this, _, _, cx| this.live(cx)));
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.to_list(window, cx);
+                this.live(cx);
+            }));
         let button = match (on, wrong) {
             (true, _) => button.tooltip("Keep what is here and add no more lines"),
             (_, true) => button.tooltip("Live needs a search that Google can read"),
             _ => button.tooltip("Add new lines at the top as they are written"),
         };
-        let new = self.live.as_ref().and_then(Live::offer).map(|offer| {
-            Button::new("new-lines")
-                .small()
-                .outline()
-                .icon(IconName::ArrowUp)
-                .label(offer)
-                .tooltip("They wait while the list is scrolled down. Show them, at the top")
-                .on_click(cx.listener(|this, _, _, cx| this.bring(true, cx)))
-                .into_any_element()
-        });
-        std::iter::once(button.into_any_element()).chain(new).collect()
+        button.into_any_element()
+    }
+
+    /// The button behind which new lines wait. It floats over the list, so that nothing moves
+    /// when it appears.
+    pub(super) fn render_new_lines(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let offer = self.live.as_ref().and_then(Live::offer)?;
+        let button = Button::new("new-lines")
+            .small()
+            .outline()
+            .icon(IconName::ArrowUp)
+            .label(offer)
+            .tooltip("They wait while the list is scrolled down. Show them, at the top")
+            .on_click(cx.listener(|this, _, _, cx| this.bring(true, cx)));
+        // The button is see-through by itself: the lines below it must not show in it.
+        let back = div().occlude().bg(cx.theme().background).rounded(cx.theme().radius);
+        let over = h_flex().absolute().w_full().justify_center().top(height::TOOLBAR);
+        Some(over.child(back.child(button)).into_any_element())
     }
 
     /// How Live reads when Google sends nothing.

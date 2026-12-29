@@ -302,3 +302,24 @@ fn one_value_of_a_field_is_kept_alone_hidden_and_set_free() {
     assert_eq!(set("", Some(Only)), "resource.labels.service_name=\"checkout-api\"");
     assert_eq!(set(&set("", Some(Only)), None), "");
 }
+
+#[test]
+fn a_pasted_sentence_stays_text_and_is_not_cut_into_a_wall_of_chips() {
+    let chips = |text: &str| query::chips(&query::parse(text).unwrap()).map(|c| c.len());
+    assert_eq!(chips("no such words anywhere"), Some(4));
+    assert_eq!(chips("the payment provider did not answer"), None);
+}
+
+#[test]
+fn a_pasted_message_with_a_colon_or_an_apostrophe_is_searched_as_text() {
+    let asked = |search: &str| query::text(&query::parse(search).unwrap()).replace('\n', " ");
+    assert_eq!(asked("DeadlineExceeded: the"), "\"DeadlineExceeded:\" the");
+    assert_eq!(asked("it's here"), "\"it's\" here");
+    assert_eq!(asked("couldn't"), "\"couldn't\"");
+    // A field stays a field, with or without a space after the colon.
+    assert_eq!(asked("severity: ERROR"), "severity:ERROR");
+    assert_eq!(asked("jsonPayload.user: ada"), "jsonPayload.user:ada");
+    assert_eq!(asked("custom:ada"), "custom:ada");
+    // A quote at the start of a word still opens a quoted text.
+    assert!(query::parse("'open").is_err());
+}

@@ -12,7 +12,7 @@ use gpui_kit::{Context, Window};
 
 /// What the Share menu copies.
 #[derive(Clone, Copy)]
-enum Copy {
+pub(super) enum Copy {
     /// The link with the time as chosen: "last hour" is the last hour of whoever opens it.
     Link,
     /// The link with the time as it is now.
@@ -33,7 +33,7 @@ impl Logs {
         }
     }
 
-    fn share(&mut self, copy: Copy, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn share(&mut self, copy: Copy, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.zones(cx).now;
         let (text, said) = match copy {
             Copy::Link => (self.view().link(), "Copied the link"),

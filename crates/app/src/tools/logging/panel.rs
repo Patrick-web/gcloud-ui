@@ -19,10 +19,11 @@ use cloud_core::logging::read::{PAGE, Step};
 use cloud_core::logging::share::View;
 use cloud_core::{CloudError, Remote};
 use cloud_gcp::logging::LoggingApi;
+use gpui_kit::ListHorizontalSizingBehavior;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -337,7 +338,6 @@ impl Panel {
             .w_full()
             .px(space::SM)
             .gap(space::XS)
-            .overflow_hidden()
             .child(div().flex_none().w(space::LG * line.depth as f32))
             .child(h_flex().flex_none().w(space::XL).children(fold))
             .children(line.key.as_ref().map(|key| {
@@ -352,6 +352,11 @@ impl Panel {
     }
 
     fn render_json(&self, cx: &mut Context<Self>) -> AnyElement {
+        let longest = (0..self.json.len()).max_by_key(|&i| {
+            let line = &self.json[i];
+            let key = line.key.as_ref().map_or(0, |k| k.len());
+            line.depth * 2 + key + line.text.len().min(LONGEST)
+        });
         let list = uniform_list(
             "entry-json",
             self.json.len(),
@@ -360,6 +365,9 @@ impl Panel {
             }),
         )
         .track_scroll(&self.json_scroll)
+        // Long values are read by scrolling sideways, as far as the longest one needs.
+        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_width_from_item(longest)
         .size_full();
         div()
             .id("json-lines")
@@ -371,6 +379,8 @@ impl Panel {
             .py(space::SM)
             .child(list)
             .child(Scrollbar::vertical(&self.json_scroll))
+            // Always shown: it tells that a long value goes on.
+            .child(Scrollbar::horizontal(&self.json_scroll).mode(ScrollbarMode::Always))
             .into_any_element()
     }
 
@@ -413,7 +423,7 @@ impl Panel {
             .size_full()
             .p(space::XS)
             // Room for the scrollbar beside the times.
-            .pr(space::MD)
+            .pr(space::XL)
             .child(list)
             .child(Scrollbar::vertical(&self.near_scroll))
             .into_any_element()

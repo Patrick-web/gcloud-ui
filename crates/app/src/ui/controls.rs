@@ -260,7 +260,7 @@ const FIRST_LINE: Rems = height::SIDE_ROW;
 const CROSS: Rems = height::LINE;
 
 /// One condition of a search, in plain words, with the cross that takes it away.
-fn chip(token: &InlineTokenContext, _: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+fn chip(token: &InlineTokenContext, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let (id, label) = (token.token().id().clone(), token.token().label().clone());
     let (fill, line) = match token.is_selected() {
         true => (cx.theme().selection, cx.theme().selection.alpha(1.)),
@@ -280,7 +280,8 @@ fn chip(token: &InlineTokenContext, _: &mut Window, cx: &mut App) -> impl IntoEl
         .test_support()
         .aria_label(label.clone())
         .h(token.line_height())
-        .max_w(token.available_width())
+        // A chip as wide as the line would push the cursor to a second one.
+        .max_w(token.available_width() - space::MD.to_pixels(window.rem_size()))
         .pl(space::SM)
         .rounded(cx.theme().radius)
         .border_1()

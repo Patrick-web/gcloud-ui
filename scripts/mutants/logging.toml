@@ -1007,7 +1007,7 @@ tests = ['long_lines_wrap_to_three_lines_and_rows_stand_closer_when_asked']
 
 [[mutant]]
 file = "crates/app/src/tools/logging/state.rs"
-find = '''if field != "severity" => found.push(value.clone()),'''
+find = '''if field != "severity" && !field.starts_with("resource.") => found.push(value.clone()),'''
 replace = '''if field != "severity" && value.is_empty() => found.push(value.clone()),'''
 package = "gcloud-ui"
 tests = ['the_words_of_the_search_are_marked_in_the_rows_and_in_the_panel']
@@ -1126,3 +1126,261 @@ find = '''Phase::Asking if self.old => None,'''
 replace = '''_ if self.old => None,'''
 package = "cloud-core"
 tests = ['after_a_failed_read_again_the_time_before_the_oldest_line_is_not_read']
+
+# L010: Cmd+Enter runs the search.
+[[mutant]]
+file = "crates/app/src/tools/logging/actions.rs"
+find = '''        KeyBinding::new("cmd-enter", Run, Some("Logs > Input")),
+'''
+replace = ''''''
+package = "gcloud-ui"
+tests = ['cmd_enter_runs_a_search_of_several_lines_too']
+
+# L004: NOT takes only what follows it, not the OR after that.
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''        let mut tree = self.primary()?;'''
+replace = '''        let mut tree = if nots > 0 { self.or()? } else { self.primary()? };'''
+package = "gcloud-ui"
+tests = ['not_binds_before_or_and_or_before_and_and_a_comment_is_left_out']
+
+# L002: the lines of a pasted query are all asked together.
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''            tree => format!("({})", query::text(&tree).replace('\n', " AND ")),'''
+replace = '''            tree => format!("({})", query::text(&tree).replace('\n', " OR ")),'''
+package = "gcloud-ui"
+tests = ['a_query_pasted_into_the_search_runs_unchanged']
+
+# L001: the case of a bare word does not matter.
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''        Tree::Text { value, .. } => Node::Text(value.to_lowercase()),'''
+replace = '''        Tree::Text { value, .. } => Node::Text(value.clone()),'''
+package = "gcloud-ui"
+tests = ['a_bare_word_finds_the_lines_that_hold_it_in_any_case']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = "const KEEPS_SEARCH: bool = true;"
+replace = "const KEEPS_SEARCH: bool = false;"
+package = "gcloud-ui"
+tests = "escape_never_throws_the_search_away"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = "if searching && this.reading.mistake().is_none() {"
+replace = "if searching && this.reading.mistake().is_some() {"
+package = "gcloud-ui"
+tests = "enter_moves_to_the_list_and_slash_goes_back"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = ".track_focus(&self.desk.listing.focus_handle(cx))"
+replace = ""
+package = "gcloud-ui"
+tests = "enter_moves_to_the_list_and_slash_goes_back"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/mod.rs"
+find = "palette::offers(&self.0, cx)"
+replace = "{ let _ = palette::offers(&self.0, cx); vec![] }"
+package = "gcloud-ui"
+tests = "the_palette_has_what_the_logs_screen_can_do"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = "let below = if wrap { more.min(WRAPPED - 1) } else { 0 };"
+replace = "let below = if wrap { 0 } else { 0 };"
+package = "gcloud-ui"
+tests = "a_wrapped_row_shows_the_lines_that_were_hidden"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = "const BOTH: f32 = 56.;"
+replace = "const BOTH: f32 = 72.;"
+package = "gcloud-ui"
+tests = "at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = "source.counted = !narrowed || source.found > 0;"
+replace = "source.counted = true;"
+package = "gcloud-ui"
+tests = "the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = "self.keep_source(&only, Keep::Only, window, cx);"
+replace = "let _ = only;"
+package = "gcloud-ui"
+tests = "enter_in_the_source_menu_keeps_the_only_match"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = "let again_above = said && self.reading.knows();"
+replace = "let again_above = false;"
+package = "gcloud-ui"
+tests = "without_a_connection_what_was_read_stays"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = "all[3].rest = true;"
+replace = "all[3].rest = false;"
+package = "gcloud-ui"
+tests = "the_message_takes_the_room_that_the_other_columns_leave"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/panel.rs"
+find = ".with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)"
+replace = ""
+package = "gcloud-ui"
+tests = "a_long_value_in_the_json_is_reached_by_scrolling_sideways"
+
+[[mutant]]
+file = "crates/app/src/ui/controls.rs"
+find = ".max_w(token.available_width() - space::MD.to_pixels(window.rem_size()))"
+replace = ".max_w(token.available_width() - space::MD.to_pixels(window.rem_size()) * 0.)"
+package = "gcloud-ui"
+tests = "a_very_long_condition_leaves_the_search_field_one_line_high"
+
+[[mutant]]
+file = "crates/app/src/ui/fact_list.rs"
+find = "self.cursor = Some(0);"
+replace = "self.cursor = None;"
+package = "gcloud-ui"
+tests = "tab_to_the_fields_shows_where_the_keyboard_is"
+
+[[mutant]]
+file = "crates/app/src/ui/fact_list.rs"
+find = '''.xsmall()
+            .tab_stop(at_cursor)
+            .on_click'''
+replace = '''.xsmall()
+            .tab_stop(true)
+            .on_click'''
+package = "gcloud-ui"
+tests = "what_can_be_done_with_a_field_is_reached_by_keyboard"
+
+[[mutant]]
+file = "crates/app/src/ui/desk.rs"
+find = '''page.desk().listing.focus_handle(cx).focus(window, cx);
+        } else {'''
+replace = '''} else {'''
+package = "gcloud-ui"
+tests = "escape_leaves_the_search_field_and_keeps_what_is_written"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/palette.rs"
+find = '''p.keep_source(&source, Keep::Only, window, cx)'''
+replace = '''p.keep_source(&source, Keep::Hidden, window, cx)'''
+package = "gcloud-ui"
+tests = "the_palette_keeps_one_source_alone_by_its_name"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''(desk::Page::is_open(self) && !room)'''
+replace = '''false'''
+package = "gcloud-ui"
+tests = "in_a_small_window_the_filters_make_room_for_an_open_line"
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''self.shown[rest] = if left >= LEAST_BESIDE {'''
+replace = '''self.shown[rest] = if left >= 1000. {'''
+package = "gcloud-ui"
+tests = "beside_an_open_line_the_message_ends_before_the_panel"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''.children(self.render_new_lines(cx)),'''
+replace = '''.children(None::<gpui_kit::AnyElement>),'''
+package = "gcloud-ui"
+tests = "new_lines_wait_behind"
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''(words <= WORDS && parts.iter().all(simple))'''
+replace = '''(words <= 40 && parts.iter().all(simple))'''
+package = "cloud-core"
+tests = "a_pasted_sentence_stays_text"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = '''let narrowed = !search.trim().is_empty();'''
+replace = '''let narrowed = false;'''
+package = "gcloud-ui"
+tests = "the_source_menu_counts"
+
+[[mutant]]
+file = "crates/app/src/tools/logging/state.rs"
+find = ''' && !field.starts_with("resource.") => found'''
+replace = ''' => found'''
+package = "gcloud-ui"
+tests = "the_words_of_the_search_are_marked"
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''colon.at == word.at + word.value.len() && spaced && !known'''
+replace = '''false && spaced && !known'''
+tests = ['a_pasted_message_with_a_colon_or_an_apostrophe_is_searched_as_text']
+
+[[mutant]]
+file = "crates/core/src/logging/query.rs"
+find = '''c.is_whitespace() || "(),\"".contains(c) || Op::at(rest).is_some()'''
+replace = '''c.is_whitespace() || "(),\"'".contains(c) || Op::at(rest).is_some()'''
+tests = ['a_pasted_message_with_a_colon_or_an_apostrophe_is_searched_as_text']
+
+[[mutant]]
+file = "crates/app/src/ui/desk.rs"
+find = '''            page.left_search(window, cx);'''
+replace = ''''''
+tests = ['escape_takes_back_what_was_written_and_never_searched']
+
+[[mutant]]
+file = "crates/app/src/ui/actions.rs"
+find = '''        KeyBinding::new("tab", NoAction, menu),'''
+replace = ''''''
+tests = ['tab_stays_in_the_menu_of_a_line_and_escape_closes_it']
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''Phase::Asking if self.old => self.covered.filter(|c| *c > self.from),'''
+replace = '''Phase::Asking if self.old => None,'''
+tests = ['while_a_wider_time_is_read_what_it_adds_is_not_read']
+
+[[mutant]]
+file = "crates/core/src/logging/read.rs"
+find = '''_ if matches!(self.phase, Phase::Mistake(_)) && self.counted.is_some() => self.counted.clone(),'''
+replace = ''''''
+tests = ['a_search_that_cannot_be_read_leaves_the_count_as_it_was']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''            true => desk::close(self, window, cx),'''
+replace = '''            true => {}'''
+tests = ['asking_for_the_filters_closes_the_line_that_took_their_place']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''let text = cloud_core::logging::query::quote(this.as_written.trim());'''
+replace = '''let text = this.as_written.trim().to_string();'''
+tests = ['a_pasted_message_that_cannot_be_read_can_be_searched_as_text']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        self.as_written.clone_from(&search);'''
+replace = ''''''
+tests = ['a_pasted_message_read_as_fields_can_be_searched_as_text']
+
+[[mutant]]
+file = "crates/app/src/tools/logging/page.rs"
+find = '''        self.desk.listing.focus_handle(cx).focus(window, cx);
+    }
+
+    /// The conditions'''
+replace = '''        let _ = window;
+    }
+
+    /// The conditions'''
+tests = ['the_keys_of_the_list_work_after_a_button_of_the_bar']

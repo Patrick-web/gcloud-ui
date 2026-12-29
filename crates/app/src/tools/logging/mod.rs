@@ -7,6 +7,7 @@ mod export;
 mod live;
 mod offers;
 mod page;
+mod palette;
 mod panel;
 mod share;
 mod state;
@@ -84,8 +85,8 @@ impl Tool for Logging {
         });
     }
 
-    fn palette(&self, _: &App) -> Vec<PaletteEntry> {
-        vec![]
+    fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
+        palette::offers(&self.0, cx)
     }
 
     fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription {

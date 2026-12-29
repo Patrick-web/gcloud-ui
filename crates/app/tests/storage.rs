@@ -2127,8 +2127,7 @@ fn the_settings_of_a_bucket_are_said_in_words(cx: &mut TestAppContext) {
         !shown(&mut ui, "upload") && !shown(&mut ui, "download"),
         "these are for files"
     );
-    // The keyboard is in the page.
-    ui.press("down");
+    // The keyboard is in the page, on its first line.
     ui.press("cmd-c");
     assert_eq!(clipboard(&mut ui), "gs://northwind-media-assets");
     (0..20).for_each(|_| ui.press("down"));

@@ -155,9 +155,16 @@ pub trait Page: Render + Focusable + Sized + 'static {
     type Side: Side;
     /// The name that the keys of the tool are bound to.
     const KEYS: &'static str;
+    /// Escape leaves the search: there it is more than a filter of what is on screen.
+    const KEEPS_SEARCH: bool = false;
+    /// The narrowest window that has room for the list beside the panel, in the size of the text.
+    const BOTH: f32 = BOTH;
 
     fn desk(&self) -> &Desk<Self::Side>;
     fn desk_mut(&mut self) -> &mut Desk<Self::Side>;
+
+    /// The keyboard left a search that stays. What was written and never searched for is let go.
+    fn left_search(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 
     /// Lists again what the search and the filter ask for.
     fn arrange(&mut self, cx: &mut Context<Self>);
@@ -261,7 +268,7 @@ pub fn keep_to_list<P: Page>(page: &mut P, cx: &mut Context<P>) {
 
 /// Without room for both, an open panel covers the list.
 fn covers<P: Page>(page: &P, window: &Window) -> bool {
-    page.is_open() && window.viewport_size().width / window.rem_size() < BOTH
+    page.is_open() && window.viewport_size().width / window.rem_size() < P::BOTH
 }
 
 /// The menu of the selected row, for a keyboard that is not in the list.
@@ -309,11 +316,17 @@ fn stop<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
         if !page.desk().panel.update(cx, |p, cx| p.back(cx)) {
             close(page, window, cx);
         }
-    } else if !page.desk().query(cx).is_empty() {
+    } else if !P::KEEPS_SEARCH && !page.desk().query(cx).is_empty() {
         search(page, "", window, cx);
         page.focus_handle(cx).focus(window, cx);
     } else if !page.widen(cx) && !page.cancel(cx) {
-        cx.propagate();
+        // A search that stays is left instead: the keys of the list work again.
+        if P::KEEPS_SEARCH && page.desk().field(cx).is_focused(window) {
+            page.desk().listing.focus_handle(cx).focus(window, cx);
+            page.left_search(window, cx);
+        } else {
+            cx.propagate();
+        }
     }
 }
 

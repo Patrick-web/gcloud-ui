@@ -97,6 +97,11 @@ impl FakeCloud {
         self.state.written.leave_out(project, lines);
     }
 
+    /// The filter of the newest request for lines of a log.
+    pub fn asked_filter(&self) -> Option<String> {
+        self.state.written.asked.lock().unwrap().last().cloned()
+    }
+
     pub fn clear_faults(&self) {
         self.state.faults.clear();
     }

@@ -94,14 +94,21 @@ impl Floor {
     pub fn way(self, lines: &[Line]) -> (String, String) {
         let (name, found) = self.found(lines);
         if lines.is_empty() {
-            return (self.word().into(), name);
+            let plus = if self == Self::All { "" } else { "+" };
+            return (format!("{}{plus}", self.word()), name);
         }
         let said = match self {
             Self::All => lines_read(found),
             _ => format!("{} of {}", count(found as i128), lines_read(lines.len())),
         };
         (
-            format!("{} {}", self.word(), count(found as i128)),
+            // A plus says on the button what the name says: that level and worse.
+            format!(
+                "{}{} {}",
+                self.word(),
+                if self == Self::All { "" } else { "+" },
+                count(found as i128)
+            ),
             format!("{name}: {said}"),
         )
     }
@@ -121,6 +128,9 @@ pub struct Source {
     pub value: String,
     /// So many of the lines read are its.
     pub found: usize,
+    /// False when the search leaves sources out and none of its lines were read: then nobody knows
+    /// how many it has, and "0" would read as if it had none.
+    pub counted: bool,
     pub kept: Option<Keep>,
 }
 
@@ -134,7 +144,10 @@ impl Source {
     }
 
     pub fn said(&self) -> String {
-        format!("{}: {}", self.name(), lines_read(self.found))
+        match self.counted {
+            true => format!("{}: {}", self.name(), lines_read(self.found)),
+            false => self.name().to_string(),
+        }
     }
 }
 
@@ -171,8 +184,14 @@ pub fn sources(seen: &[(String, String)], lines: &[Line], search: &str) -> Vec<S
         field: field.clone(),
         value: value.clone(),
         found,
+        counted: true,
     };
     let mut all: Vec<_> = seen.iter().zip(found).map(source).collect();
+    // A search reads only the lines it matches: the others have no count, which is not zero.
+    let narrowed = !search.trim().is_empty();
+    for source in &mut all {
+        source.counted = !narrowed || source.found > 0;
+    }
     all.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.name().cmp(b.name())));
     all
 }
@@ -253,6 +272,7 @@ fn values(lines: &[Line], search: &str, field: &str, pick: fn(&Line) -> Option<&
     let tree = query::parse(search).unwrap_or(Tree::All);
     let count = |(field, value): (String, String)| Source {
         found: lines.iter().filter(|l| pick(l) == Some(value.as_str())).count(),
+        counted: true,
         kept: query::kept(&tree, &field, &value),
         field,
         value,
@@ -596,7 +616,8 @@ pub fn marks(search: &str) -> Vec<String> {
                 left: Left::Field(field),
                 op: Op::Has | Op::Is,
                 value: Want::One { value, .. },
-            } if field != "severity" => found.push(value.clone()),
+                // A filter on the source or its kind holds for every row: nothing to point out.
+            } if field != "severity" && !field.starts_with("resource.") => found.push(value.clone()),
             _ => {}
         }
     }
@@ -646,15 +667,20 @@ pub fn columns(added: &[String]) -> Vec<Head> {
     let mut all = heads(&HEADS);
     // The message is what one reads.
     all[3].share = 5.;
+    all[3].rest = true;
     all.extend(added.iter().map(|path| Head {
         name: path.clone().into(),
         number: false,
         share: 1.,
+        rest: false,
     }));
     all
 }
 
-pub fn row(line: &Line, zones: &Zones, added: &[String]) -> Row {
+/// So many lines of a message stand in a row that wraps.
+const WRAPPED: usize = 3;
+
+pub fn row(line: &Line, zones: &Zones, added: &[String], wrap: bool) -> Row {
     let zone = zones.shown;
     if line.is_note() {
         return note_row(line, zones, added.len());
@@ -672,10 +698,22 @@ pub fn row(line: &Line, zones: &Zones, added: &[String]) -> Row {
         }
         None => Item::text(""),
     };
-    let message = Item::code(line.message.clone());
     let message = match line.more {
-        0 => message,
-        more => message.exact(line.whole()).tail(more_lines(more)),
+        0 => Item::code(line.message.clone()),
+        more => {
+            let whole = line.whole();
+            // A row that wraps has room for some of the lines below the first.
+            let below = if wrap { more.min(WRAPPED - 1) } else { 0 };
+            let shown = match below {
+                0 => line.message.clone(),
+                _ => whole.lines().take(below + 1).collect::<Vec<_>>().join("\n"),
+            };
+            let message = Item::code(shown).exact(whole);
+            match more - below {
+                0 => message,
+                left => message.tail(more_lines(left)),
+            }
+        }
     };
     let mut items = vec![
         tone.map_or(severity.clone(), |tone| severity.tone(tone)),
@@ -931,9 +969,9 @@ mod tests {
         );
         assert_eq!(time_of_day(line.time.unwrap(), UtcOffset::UTC), "13:42:07.120");
         // The time of the zone that was chosen, with thousandths.
-        let local = row(&line, &zones(UtcOffset::from_hms(2, 0, 0).unwrap()), &[]);
+        let local = row(&line, &zones(UtcOffset::from_hms(2, 0, 0).unwrap()), &[], false);
         assert!(local.matches("15:42:07.120"));
-        assert!(!row(&line, &zones(UtcOffset::UTC), &[]).matches("15:42:07.120"));
+        assert!(!row(&line, &zones(UtcOffset::UTC), &[], false).matches("15:42:07.120"));
     }
 
     #[test]
@@ -1054,6 +1092,12 @@ mod tests {
         let only = keep_source("timeout", &all, &all[1], Only).unwrap();
         assert_eq!(only, "timeout resource.labels.service_name=\"checkout-api\"");
         // The lines of the other source are gone, and it is still in the menu.
+        let mute = sources(&seen, &lines[..2], "deadline");
+        assert!(!mute[1].counted, "a search read no line of it: not a zero");
+        assert_eq!(
+            marks("resource.labels.service_name=\"checkout-api\" deadline"),
+            ["deadline"]
+        );
         let all = sources(&seen, &lines[..2], &only);
         assert_eq!(
             (all[0].name(), all[0].kept, all[1].found),
@@ -1097,12 +1141,12 @@ mod tests {
         let lines = [line()];
         assert_eq!(
             Floor::Errors.way(&lines),
-            ("Errors 1".into(), "Errors and worse: 1 of 1 line read".into())
+            ("Errors+ 1".into(), "Errors and worse: 1 of 1 line read".into())
         );
         assert_eq!(Floor::Info.way(&from("a", 2)).1, "Info and worse: 0 of 2 lines read");
         assert_eq!(Floor::All.way(&lines), ("All 1".into(), "All: 1 line read".into()));
         assert_eq!(Floor::All.way(&[]), ("All".into(), "All".into()), "no count of nothing");
-        assert_eq!(Floor::Errors.way(&[]), ("Errors".into(), "Errors and worse".into()));
+        assert_eq!(Floor::Errors.way(&[]), ("Errors+".into(), "Errors and worse".into()));
     }
 
     fn line() -> Line {
@@ -1118,14 +1162,14 @@ mod tests {
 
     #[test]
     fn a_row_has_the_severity_as_icon_word_and_colour_and_the_time_to_the_millisecond() {
-        let row = row(&line(), &zones(UtcOffset::UTC), &[]);
+        let row = row(&line(), &zones(UtcOffset::UTC), &[], false);
         assert_eq!(row.id, "2026-12-28T13:42:07.120Z a1");
         assert!(row.items[0].stands_out(), "an error is to be looked at");
         assert!(row.matches("Error") && row.matches("13:42:07.120") && row.matches("checkout-api"));
         // The list has the first line, and the rest on pointing and in the copy.
         assert!(row.matches("at pay (pay.js:10)"));
         let quiet = Line::read(json!({"severity": "INFO", "textPayload": "fine"}));
-        assert!(!super::row(&quiet, &zones(UtcOffset::UTC), &[]).items[0].stands_out());
+        assert!(!super::row(&quiet, &zones(UtcOffset::UTC), &[], false).items[0].stands_out());
     }
 
     #[test]
@@ -1143,7 +1187,7 @@ mod tests {
             ("EMERGENCY", true),
         ] {
             let line = Line::read(json!({"severity": severity, "textPayload": MIXED}));
-            let row = super::row(&line, &zones(UtcOffset::UTC), &[]);
+            let row = super::row(&line, &zones(UtcOffset::UTC), &[], false);
             // The severity alone may stand out: never the words of the log.
             let out: Vec<_> = row.items.iter().map(|i| i.tone.is_some()).collect();
             assert_eq!(out[0], coloured, "{severity}");
@@ -1178,7 +1222,7 @@ mod tests {
                 "labels.tries"
             ]
         );
-        let row = row(&line(), &zones(UtcOffset::UTC), &added);
+        let row = row(&line(), &zones(UtcOffset::UTC), &added, false);
         let said: Vec<_> = row.items[4..].iter().map(|i| i.copied().to_string()).collect();
         assert_eq!(said, ["checkout-api", "3"]);
         // A line without the field has nothing there, and a name with dots in it is one step.

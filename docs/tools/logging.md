@@ -55,7 +55,7 @@ There is no primary button: a search runs on Enter and a filter on the click.
 ### Severity and source
 
 1. "Errors" means errors and worse (Error, Critical, Alert, Emergency); "Warnings" means warnings and worse; "Info" means info and worse. Each button shows its count of the lines read.
-2. The source menu lists the sources seen in the lines read, with counts, a search, and "Only this" and "Hide". A source is the service, function, job or resource that wrote the line.
+2. The source menu lists the sources seen in the lines read, with counts, a search, and "Only this" and "Hide". It closes after a choice; Enter in its search keeps the only source that matches. A source is the service, function, job or resource that wrote the line.
 3. Both write into the search field, so there is one truth about what is filtered.
 4. "Filters" in the View menu opens a column at the left with the counts for severity, source, resource type and log name. It is closed at first.
 
@@ -92,7 +92,7 @@ It opens on a click or Enter, in a panel at the right (480 wide, at most half), 
 ### Live
 
 1. "Live" adds new lines at the top as they come, and reads "Stop live" while it runs. The filter, the chart and the page stay as they are.
-2. When the list is scrolled away from the top it does not move: a button "12 new lines" brings them in.
+2. When the list is scrolled away from the top it does not move: a button "12 new lines" over the list brings them in.
 3. If Google reports that lines were dropped, a line in the list says how many and why.
 4. If the stream is refused or not there, the tool reads again every few seconds and says "Reading every 5 seconds".
 5. Stopping keeps what is on screen and names the time it covers.
@@ -139,7 +139,9 @@ The failure tests of the plan (`logging-plan.md`, section 3) go through every pa
 |---|---|
 | `/` | To the search field |
 | ↓ ↑ or J K | Line below, line above |
-| Enter, Esc | Open the entry, close it |
+| Enter | From the search: run it and go to the lines. On a line: open the entry |
+| Esc | Close the entry, or stop reading, or leave the search field for the list. It takes back what was written and never searched, and never clears the search |
+| ⌘K | Everything the screen can do: Live, severities, times, saved searches, Export, Share and View |
 | ⌘C | Copy the line, or the selection |
 | E | Only errors, and back |
 | L | Live, and back |

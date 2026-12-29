@@ -1,7 +1,7 @@
 //! The page of the Logs tool: a search, the lines newest first, and one line in the panel.
 
 use super::actions::{IntoList, Run};
-use super::entry::{Act, Leaf};
+use super::entry::{self, Act, Leaf};
 use super::offers::{self, Offer};
 use super::panel::{Panel, PanelEvent};
 use super::state::{self, Floor, Memory, Source, Zones};
@@ -81,12 +81,16 @@ pub struct Logs {
     floor_before: Option<Floor>,
     /// Counts over the lines read, made when they are first drawn.
     pub(super) tally: state::Tally,
+    /// The filters are wanted and an open line has their place.
+    pub(super) crowded: std::cell::Cell<bool>,
+    /// The search as it was last written, before chips tidied it.
+    as_written: String,
     /// The question about a file, and the export after it.
     pub(super) export: Option<Entity<super::export::Question>>,
     /// Every source that wrote a line since the page was opened: its field and its value.
     seen: Vec<(String, String)>,
     /// The source menu, as the lines and the search of now make it.
-    sources: Vec<Source>,
+    pub(super) sources: Vec<Source>,
     /// Narrows the source menu down.
     find_source: Entity<InputState>,
     /// The times that were looked at before this one, the last at the end.
@@ -99,6 +103,7 @@ pub struct Logs {
     wrong_time: Option<&'static str>,
     /// The menu with the typed times is open.
     typing_time: bool,
+    choosing_source: bool,
     /// The user wants the search as text, not as chips.
     as_text: bool,
     /// What the search field offers to write now. Empty while it offers nothing.
@@ -180,6 +185,8 @@ impl Logs {
             looking: Load::default(),
             floor_before: None,
             tally: Default::default(),
+            crowded: Default::default(),
+            as_written: String::new(),
             export: None,
             seen: vec![],
             sources: vec![],
@@ -189,6 +196,7 @@ impl Logs {
             typed,
             wrong_time: None,
             typing_time: false,
+            choosing_source: false,
             as_text: false,
             offers: vec![],
             offer: None,
@@ -279,7 +287,7 @@ impl Logs {
     }
 
     /// Goes on where reading ended: after a pause, a failure or a stop.
-    fn on(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn on(&mut self, cx: &mut Context<Self>) {
         self.reading.older();
         self.reading.again();
         self.go(cx);
@@ -374,7 +382,7 @@ impl Logs {
             .reading
             .listed()
             .into_iter()
-            .map(|l| state::row(l, &zones, &added))
+            .map(|l| state::row(l, &zones, &added, memory.wrap))
             .collect();
         let marks = self.marks();
         self.desk.listing.update(cx, |l, cx| {
@@ -516,7 +524,7 @@ impl Logs {
     }
 
     /// A button of the toolbar changed the search: the field says it, and Google is asked.
-    fn write(&mut self, search: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn write(&mut self, search: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         // A search that can't be read is not changed. Asking shows what is wrong with it.
         if let Some(search) = search {
             self.desk.write(&search, window, cx);
@@ -526,6 +534,15 @@ impl Logs {
 
     /// Asks Google, and shows what was asked as chips where that leaves nothing out.
     fn ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Enter in the search of the Source menu keeps the only source that is left. With several,
+        // nobody can say which.
+        if self.find_source.focus_handle(cx).is_focused(window) {
+            if let [only] = state::named(&self.sources, &self.find_source.read(cx).value())[..] {
+                let only = only.clone();
+                self.keep_source(&only, Keep::Only, window, cx);
+            }
+            return;
+        }
         // Enter in a field of the time menu looks at the time that was typed there.
         let typed = |field: &Entity<InputState>| field.focus_handle(cx).is_focused(window);
         if let Some(field) = self.typed.iter().position(typed) {
@@ -537,6 +554,7 @@ impl Logs {
             return self.follow_link(view, window, cx);
         }
         self.wanted_line = None;
+        self.as_written.clone_from(&search);
         if cloud_core::logging::query::parse(&search).is_ok() {
             Memory::edit(&self.project, cx, |m| m.ran(&search));
         }
@@ -544,6 +562,23 @@ impl Logs {
         self.run(cx);
         self.show(window, cx);
         self.mark(window, cx);
+    }
+
+    /// Puts the whole search in quotes: a pasted message is then looked for as it stands.
+    fn search_as_text(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("search-words")
+            .outline()
+            .label("Search for this text")
+            .on_click(cx.listener(|this, _, window, cx| {
+                let text = cloud_core::logging::query::quote(this.as_written.trim());
+                this.to_list(window, cx);
+                this.write(Some(text), window, cx);
+            }))
+    }
+
+    /// Gives the list the keys again, after a button of the bar took them.
+    pub(super) fn to_list(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.desk.listing.focus_handle(cx).focus(window, cx);
     }
 
     /// The conditions of the search, when they are shown as chips.
@@ -635,8 +670,23 @@ impl Logs {
         }
     }
 
+    /// Changes how the screen looks, and writes the list again: its times and rows may differ.
+    /// Shows or hides the column of filters. Where an open line has its place, the line is closed.
+    pub(super) fn toggle_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.crowded.get() {
+            true => desk::close(self, window, cx),
+            false => self.setting(|m| m.filters = !m.filters, cx),
+        }
+    }
+
+    pub(super) fn setting(&mut self, change: fn(&mut Memory), cx: &mut Context<Self>) {
+        Memory::edit(&self.project, cx, change);
+        self.list(cx);
+        cx.notify();
+    }
+
     /// Saves the search under a name, or forgets it when it is saved.
-    fn star(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn star(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let search = self.desk.query(cx);
         let memory = Memory::read(&self.project, cx);
         if let Some(name) = memory.saved_as(&search) {
@@ -776,6 +826,7 @@ impl Logs {
             let floor = *floor;
             page.update(cx, |this, cx| {
                 let search = floor.write(&this.desk.query(cx));
+                this.to_list(window, cx);
                 this.write(search, window, cx);
             })
             .ok();
@@ -800,10 +851,7 @@ impl Logs {
                 .tooltip(format!("{says} {name}"))
                 .child(label)
                 .checked(source.kept == Some(way))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let search = state::keep_source(&this.desk.query(cx), &this.sources, &source, way);
-                    this.write(search, window, cx);
-                }))
+                .on_click(cx.listener(move |this, _, window, cx| this.keep_source(&source, way, window, cx)))
         };
         h_flex()
             .id(ui::id(format!("source-{name}")))
@@ -816,11 +864,21 @@ impl Logs {
                 div()
                     .text_color(roles(cx).quiet)
                     .font_features(ui::tabular())
-                    .child(cloud_core::format::count(source.found as i128)),
+                    .children(source.counted.then(|| cloud_core::format::count(source.found as i128))),
             )
             .child(way("only", "Only this", "Only", Keep::Only))
             .child(way("hide", "Hide", "Hide", Keep::Hidden))
             .into_any_element()
+    }
+
+    /// Writes the choice into the search, closes the menu and goes to the lines.
+    pub(super) fn keep_source(&mut self, source: &Source, way: Keep, window: &mut Window, cx: &mut Context<Self>) {
+        let search = state::keep_source(&self.desk.query(cx), &self.sources, source, way);
+        self.choosing_source = false;
+        let list = self.desk.listing.focus_handle(cx);
+        // Before asking: an Enter that came from the menu would else be answered once more.
+        list.focus(window, cx);
+        self.write(search, window, cx);
     }
 
     /// The sources that wrote the lines read, to keep one alone or to leave some out.
@@ -857,7 +915,18 @@ impl Logs {
             .outline()
             .label(state::source_word(&self.sources))
             .dropdown_caret(true);
+        let page = cx.weak_entity();
         Popover::new("source-menu")
+            .open(self.choosing_source)
+            .on_open_change(move |open, window, cx| {
+                page.update(cx, |this, cx| {
+                    this.choosing_source = *open;
+                    // It starts with every source each time.
+                    this.find_source.update(cx, |find, cx| find.set_value("", window, cx));
+                    cx.notify();
+                })
+                .ok();
+            })
             .trigger(button)
             .track_focus(&find.focus_handle(cx))
             .content(move |_, _, _| menu.borrow_mut().take().unwrap_or_else(|| div().into_any_element()))
@@ -867,16 +936,23 @@ impl Logs {
         let levels = self.render_levels(cx);
         let sources = self.render_sources(cx);
         let page = cx.weak_entity();
-        let look = move |span: &Option<Span>, _: &mut Window, cx: &mut App| {
+        let look = move |span: &Option<Span>, window: &mut Window, cx: &mut App| {
             let Some(span) = *span else { return };
-            page.update(cx, |this, cx| this.look(Time::Span(span), cx)).ok();
+            page.update(cx, |this, cx| {
+                this.to_list(window, cx);
+                this.look(Time::Span(span), cx);
+            })
+            .ok();
         };
         let times = Span::ALL.map(|s| (Some(s), s.label()));
         let time = self.reading.ask().time;
         let clock = self.zones(cx).clock();
         let back = self.back.last().map(|before| {
             let says = format!("Back to the time before: {}", before.label(clock));
-            icon_button("time-back", IconName::Undo2, says).on_click(cx.listener(|this, _, _, cx| this.look_back(cx)))
+            icon_button("time-back", IconName::Undo2, says).on_click(cx.listener(|this, _, window, cx| {
+                this.to_list(window, cx);
+                this.look_back(cx);
+            }))
         });
         h_flex()
             .flex_none()
@@ -889,7 +965,7 @@ impl Logs {
             .child(segments("logs-time", times, time.span(), look))
             .child(self.render_other_time(cx))
             .children(back)
-            .children(self.render_live(cx))
+            .child(self.render_live(cx))
             .child(self.render_view(cx))
     }
 
@@ -956,7 +1032,8 @@ impl Logs {
                 let memory = page.read_with(cx, |this, cx| Memory::read(&this.project, cx));
                 let memory = memory.unwrap_or_default();
                 let (page, zone) = (page.clone(), page.clone());
-                let filters = PopupMenuItem::new("Filters").checked(memory.filters);
+                let hidden = page.read_with(cx, |this, _| this.crowded.get()).unwrap_or_default();
+                let filters = PopupMenuItem::new("Filters").checked(memory.filters && !hidden);
                 let utc = PopupMenuItem::new("UTC").checked(memory.utc);
                 // How the rows stand, then which columns there are.
                 let rows = [
@@ -967,11 +1044,11 @@ impl Logs {
                     let page = page.clone();
                     menu.item(PopupMenuItem::new(name).checked(on).on_click(move |_, _, cx| {
                         page.update(cx, |this, cx| {
-                            Memory::edit(&this.project, cx, |m| match wrap {
-                                true => m.wrap = !m.wrap,
-                                false => m.close = !m.close,
-                            });
-                            this.list(cx);
+                            let change: fn(&mut Memory) = match wrap {
+                                true => |m| m.wrap = !m.wrap,
+                                false => |m| m.close = !m.close,
+                            };
+                            this.setting(change, cx);
                         })
                         .ok();
                     }))
@@ -983,28 +1060,20 @@ impl Logs {
                     menu.separator().label("Columns"),
                     |menu, (path, on)| {
                         let page = page.clone();
-                        menu.item(
-                            PopupMenuItem::new(path.clone())
-                                .checked(on)
-                                .on_click(move |_, window, cx| {
-                                    page.update(cx, |this, cx| this.column(&path, !on, window, cx)).ok();
-                                }),
-                        )
+                        menu.item(PopupMenuItem::new(entry::column_name(&path)).checked(on).on_click(
+                            move |_, window, cx| {
+                                page.update(cx, |this, cx| this.column(&path, !on, window, cx)).ok();
+                            },
+                        ))
                     },
                 );
                 let menu = columns.separator();
-                menu.item(filters.on_click(move |_, _, cx| {
-                    page.update(cx, |this, cx| {
-                        Memory::edit(&this.project, cx, |m| m.filters = !m.filters);
-                        cx.notify();
-                    })
-                    .ok();
+                menu.item(filters.on_click(move |_, window, cx| {
+                    page.update(cx, |this, cx| this.toggle_filters(window, cx)).ok();
                 }))
                 .item(utc.on_click(move |_, _, cx| {
                     zone.update(cx, |this, cx| {
-                        Memory::edit(&this.project, cx, |m| m.utc = !m.utc);
-                        // Every time in the list is written again.
-                        this.list(cx);
+                        this.setting(|m| m.utc = !m.utc, cx);
                     })
                     .ok();
                 }))
@@ -1012,8 +1081,12 @@ impl Logs {
     }
 
     /// The column of filters: what the lines read hold, with counts.
-    fn render_counts(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !Memory::read(&self.project, cx).filters {
+    fn render_counts(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // In a small window an open line takes their place: the message stays readable.
+        let room = window.viewport_size().width >= window.rem_size() * (<Self as desk::Page>::BOTH + 20.);
+        let wanted = Memory::read(&self.project, cx).filters;
+        self.crowded.set(wanted && desk::Page::is_open(self) && !room);
+        if !wanted || self.crowded.get() {
             return None;
         }
         let search = self.desk.query(cx);
@@ -1053,7 +1126,11 @@ impl Logs {
                 let found = div()
                     .text_color(quiet)
                     .font_features(ui::tabular())
-                    .child(cloud_core::format::count(row.found as i128));
+                    // No line of a source under a search is not the same as zero lines.
+                    .children(
+                        (row.found > 0 || group.name == "Severity")
+                            .then(|| cloud_core::format::count(row.found as i128)),
+                    );
                 let name = div().truncate().child(row.label);
                 let line = Row::new(ui::id(format!("filter-{g}-{i}")), name, row.said)
                     .end(found)
@@ -1112,7 +1189,7 @@ impl Logs {
             }
             Nothing::Mistake => {
                 let text = "Correct the search above, then press Enter.";
-                states::empty("Nothing was read yet", text, cx).into_any_element()
+                states::empty("This search can't be read", text, cx).into_any_element()
             }
             Nothing::NoLines => self.render_no_lines(cx),
         }
@@ -1141,7 +1218,14 @@ impl Logs {
                     this.run(cx);
                 }))
         });
-        let ways = h_flex().gap(space::SM).children(longer).children(clear);
+        // Words with spaces between them may be a message that was pasted and read as fields.
+        let words = ask.query.trim();
+        let as_text = (words.contains(' ') && !words.starts_with('"')).then(|| self.search_as_text(cx));
+        let ways = h_flex()
+            .gap(space::SM)
+            .children(as_text)
+            .children(longer)
+            .children(clear);
         states::empty(&self.reading.no_lines(), &text, cx)
             .child(ways)
             .into_any_element()
@@ -1172,7 +1256,9 @@ impl desk::Page for Logs {
         let mut all = vec![self.render_times(cx).into_any_element(), self.render_chart(cx)];
         let mistake = self.reading.mistake().map(|m| {
             let text = state::mistake_said(&self.reading.ask().query, &m.message, m.at);
-            strip("query-mistake", Tone::Warning, text).into_any_element()
+            strip("query-mistake", Tone::Warning, text)
+                .button(self.search_as_text(cx).small())
+                .into_any_element()
         });
         all.extend(mistake);
         all.extend(self.render_live_said());
@@ -1188,25 +1274,44 @@ impl desk::Page for Logs {
             (Some(gap), Some(hidden)) => Some(format!("{gap} {hidden}")),
             (gap, hidden) => gap.or(hidden),
         };
-        all.extend(gap.map(|text| missing("logs-missing", text, ("logs-again", &again), None).into_any_element()));
+        // The warning of the window has a button that reads this again, so the bar needs none.
+        let again_above = said && self.reading.knows();
+        all.extend(gap.map(|text| match again_above {
+            // The warning of the window is enough of one: this only says from when the lines are.
+            true => strip("logs-missing", Tone::Quiet, text).into_any_element(),
+            false => missing("logs-missing", text, ("logs-again", &again), None).into_any_element(),
+        }));
         all
     }
 
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let body = match self.reading.nothing() {
-            Some(nothing) => self.render_empty(nothing, window, cx),
+            // It holds the keyboard of the list, so that its keys work when nothing was found.
+            Some(nothing) => div()
+                .size_full()
+                .key_context("Listing")
+                .track_focus(&self.desk.listing.focus_handle(cx))
+                .child(self.render_empty(nothing, window, cx))
+                .into_any_element(),
             None => self.desk.listing.clone().into_any_element(),
         };
         let lines = v_flex()
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(div().flex_1().min_h_0().child(body))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    .children(self.render_new_lines(cx)),
+            )
             .children(self.render_foot(cx));
         h_flex()
             .size_full()
             .items_start()
-            .children(self.render_counts(cx))
+            .children(self.render_counts(window, cx))
             .child(lines)
             .into_any_element()
     }
@@ -1259,6 +1364,20 @@ impl desk::Page for Logs {
         None
     }
 
+    /// A search is composed, and asking again takes time: Escape never takes it away.
+    const KEEPS_SEARCH: bool = true;
+    /// Its four columns still say enough beside the panel in a window of 1000.
+    const BOTH: f32 = 56.;
+
+    fn left_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let searched = self.reading.ask().query.trim().to_string();
+        if self.desk.query(cx) != searched {
+            self.desk.write(&searched, window, cx);
+            self.offer_nothing(cx);
+            self.show(window, cx);
+        }
+    }
+
     fn widen(&mut self, _: &mut Context<Self>) -> bool {
         false
     }
@@ -1284,7 +1403,15 @@ impl Render for Logs {
                 .child(self.render_export(cx)),
         );
         frame(self, "logs", "Logs", bar, window, cx)
-            .on_action(cx.listener(|this, _: &Run, window, cx| this.ask(window, cx)))
+            .on_action(cx.listener(|this, _: &Run, window, cx| {
+                // Enter in the search goes on to what was found. A search that can't be read stays.
+                let searching = this.desk.field(cx).is_focused(window);
+                this.ask(window, cx);
+                if searching && this.reading.mistake().is_none() {
+                    let list = this.desk.listing.focus_handle(cx);
+                    window.defer(cx, move |window, cx| list.focus(window, cx));
+                }
+            }))
             .on_action(cx.listener(|this, _: &super::actions::Live, _, cx| this.live(cx)))
             .on_action(cx.listener(|this, _: &super::actions::OnlyErrors, window, cx| this.only_errors(window, cx)))
             .on_action(cx.listener(|this, _: &super::actions::ExportAs, window, cx| this.export(window, cx)))

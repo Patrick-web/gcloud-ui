@@ -2,12 +2,13 @@
 
 use crate::support;
 
+use cloud_core::logging::query;
 use cloud_core::logging::read::{Time, moment, moment_text};
 use cloud_core::settings::Settings;
 use fakecloud::logging::{CHECKOUT, DEADLINE, ERRORS, FRONT};
 use fakecloud::{EMPTY, FLOOD, FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{Role, TestAppContext};
+use gpui_kit::{ClipboardItem, Role, TestAppContext};
 use support::{Ui, settings_for};
 
 /// Every request for lines.
@@ -320,7 +321,9 @@ fn holds(ui: &mut Ui, case: &Case, after: &str) {
             assert_eq!(times, 1, "the reason once after {after}: {labels:?}");
         }
     }
-    assert_eq!(says(ui, "logs-again"), "Try again", "after {after}");
+    // One button that asks again: the warning of the window has it, or the bar of the page.
+    let both = [ui.find("trouble-action").is_some(), ui.find("logs-again").is_some()];
+    assert_eq!(both, [case.told, !case.told], "after {after}");
     assert!(ui.find("logs-error").is_none(), "after {after}");
     if let Some(foot) = said(ui, "logs-read") {
         assert!(foot.starts_with("At least "), "{foot} after {after}");
@@ -841,13 +844,15 @@ fn the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it(cx: &mut T
 
     ui.click("only-checkout-api");
     until_foot(&mut ui, " lines in the last hour");
+    assert!(ui.find("source-checkout-api").is_none(), "a choice closes the menu");
     assert_eq!(written(&mut ui), ONLY_CHECKOUT, "the menu writes what it means");
     assert_eq!(ui.fake.count(LOG), 2);
     assert_eq!(says(&mut ui, "logs-source"), "Source: checkout-api");
+    open_sources(&mut ui);
     assert_eq!(
         told(&mut ui, FRONT),
-        "shop-front: 0 lines read",
-        "it stays in the menu, to get back to it"
+        FRONT,
+        "it stays in the menu, to get back to it, with no count of lines that were not asked for"
     );
     assert_eq!(ui.find("only-checkout-api").unwrap().checked(), Some(true));
 
@@ -856,6 +861,7 @@ fn the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it(cx: &mut T
     assert_eq!(written(&mut ui), format!("{ONLY_CHECKOUT} {NO_FRONT}"));
 
     // Only one source can be the only one.
+    open_sources(&mut ui);
     ui.click("only-report-builder");
     until_foot(&mut ui, " lines in the last hour");
     assert_eq!(written(&mut ui), format!("{NO_FRONT} {ONLY_REPORTS}"));
@@ -864,10 +870,12 @@ fn the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it(cx: &mut T
     assert!(!found.is_empty() && found.iter().all(|r| r == "Debug"), "{found:?}");
 
     // Pressed again, it is taken back.
+    open_sources(&mut ui);
     ui.click("only-report-builder");
     until_foot(&mut ui, " lines ");
     assert_eq!(written(&mut ui), NO_FRONT);
     assert_eq!(says(&mut ui, "logs-source"), "Source: 1 hidden");
+    open_sources(&mut ui);
     assert_eq!(ui.find("hide-shop-front").unwrap().checked(), Some(true));
     assert_eq!(ui.fake.count(LOG), 5, "each choice is one question to Google");
 
@@ -1009,6 +1017,122 @@ fn the_search_is_shown_as_text_over_several_lines_and_as_chips_again_with_nothin
     search(&mut ui, "deadline");
     assert_eq!(chips(&mut ui), ["\"deadline\""]);
     assert!(!as_text(&mut ui));
+}
+
+#[gpui_kit::test]
+fn a_bare_word_finds_the_lines_that_hold_it_in_any_case(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "deadline");
+    until_foot(&mut ui, " lines in the last hour");
+    let (small, foot) = (rows(&mut ui), says(&mut ui, "logs-read"));
+    assert!(!small.is_empty() && ui.shows(DEADLINE));
+    assert!(!ui.shows(FRONT), "a line without the word is not listed");
+    search(&mut ui, "DEADline");
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!((rows(&mut ui), says(&mut ui, "logs-read")), (small, foot));
+    assert!(ui.shows(DEADLINE));
+}
+
+#[gpui_kit::test]
+fn a_query_pasted_into_the_search_runs_unchanged(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let pasted = "resource.type=\"cloud_run_revision\"\nresource.labels.service_name=\"checkout-api\"\nseverity>=ERROR";
+    ui.with(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(pasted.into())));
+    into_search(&mut ui);
+    ui.press("cmd-v");
+    ui.settle();
+    ui.press("enter");
+    ui.settle();
+    until_foot(&mut ui, " lines in the last hour");
+    assert!(ui.shows(DEADLINE) && !ui.shows(FRONT));
+    // What Google was asked holds the pasted text, byte for byte.
+    // Conditions that chips can show stand on one line, where a space means AND as a new line did.
+    assert_eq!(written(&mut ui), pasted.replace('\n', " "));
+    assert_eq!(chips(&mut ui).len(), 3);
+    // Google is asked for the same conditions, with the time added and nothing else.
+    assert_eq!(sent(&mut ui), meaning(pasted));
+}
+
+/// The same search without its brackets as nodes: what is inside what already says the grouping.
+fn bare(tree: query::Tree) -> query::Tree {
+    use query::Tree;
+    let each = |parts: Vec<Tree>| parts.into_iter().map(bare).collect();
+    match tree {
+        Tree::Group(inside) => bare(*inside),
+        Tree::Not(inside) => Tree::Not(Box::new(bare(*inside))),
+        Tree::And(parts) => Tree::And(each(parts)),
+        Tree::Or(parts) => Tree::Or(each(parts)),
+        other => other,
+    }
+}
+
+fn meaning(text: &str) -> query::Tree {
+    bare(query::parse(text).unwrap())
+}
+
+/// The conditions that Google was asked for last: the filter without the line of the time.
+fn sent(ui: &mut Ui) -> query::Tree {
+    let asked = ui.fake.asked_filter().unwrap();
+    let (search, _) = asked.rsplit_once("timestamp>=").expect("a time");
+    meaning(search.trim())
+}
+
+#[gpui_kit::test]
+fn not_binds_before_or_and_or_before_and_and_a_comment_is_left_out(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let asks = |ui: &mut Ui, text: &str| {
+        search(ui, text);
+        ui.settle();
+        sent(ui)
+    };
+    for (written, means, not) in [
+        // OR before AND, and a space is AND.
+        (
+            "severity>=ERROR deadline OR Waiting",
+            "severity>=ERROR AND (deadline OR Waiting)",
+            "(severity>=ERROR AND deadline) OR Waiting",
+        ),
+        // NOT before OR.
+        (
+            "NOT severity<ERROR OR Waiting",
+            "(NOT severity<ERROR) OR Waiting",
+            "NOT (severity<ERROR OR Waiting)",
+        ),
+        // A minus is NOT.
+        (
+            "-severity<ERROR OR Waiting",
+            "(NOT severity<ERROR) OR Waiting",
+            "NOT (severity<ERROR OR Waiting)",
+        ),
+        // Text after two dashes is a comment.
+        (
+            "severity>=ERROR -- deadline",
+            "severity>=ERROR",
+            "severity>=ERROR deadline",
+        ),
+    ] {
+        let got = asks(&mut ui, written);
+        assert_eq!(got, meaning(means), "{written}");
+        assert_ne!(got, meaning(not), "{written}");
+    }
+}
+
+#[gpui_kit::test]
+fn cmd_enter_runs_a_search_of_several_lines_too(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    into_search(&mut ui);
+    ui.input("severity>=ERROR");
+    ui.press("shift-enter");
+    ui.input("deadline");
+    ui.settle();
+    assert_eq!(ui.fake.count(LOG), 1, "a new line asks nothing");
+    ui.press("cmd-enter");
+    ui.settle();
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(ui.fake.count(LOG), 2);
+    assert_eq!(written(&mut ui), "severity>=ERROR deadline", "no line is added");
+    assert_eq!(chips(&mut ui), ["Errors and worse", "\"deadline\""]);
+    assert!(ui.shows(DEADLINE) && !ui.shows(FRONT));
 }
 
 /// What the search field offers to write, row by row.
@@ -1339,8 +1463,12 @@ fn in_panel(ui: &mut Ui, part: &str) -> bool {
 
 /// Opens the View menu and clicks an entry. Says whether it was ticked before.
 fn view_entry(ui: &mut Ui, name: &str) -> bool {
+    // A column is offered by its plain name and then the field.
     ui.click("logs-view");
     ui.settle();
+    let ending = format!(" · {name}");
+    let labelled = ui.labels_of(Role::MenuItem).into_iter().find(|l| l.ends_with(&ending));
+    let name = &labelled.unwrap_or_else(|| name.to_string());
     let entry = ui.with(|w, _| {
         let all = w.find_all_by_label(name);
         let not = [Some(Role::Group), Some(Role::ColumnHeader)];
@@ -1644,6 +1772,11 @@ fn field_entry(ui: &mut Ui, field: &str, entry: &str) {
     let menu = format!("More for: {field}");
     assert!(in_panel(ui, field), "no field {field}");
     // The menu of a field shows when the field is pointed at or chosen.
+    // The notice of the entry before may lie over the lower part of the panel until its time is up.
+    while ui.labels_of(Role::Button).iter().any(|l| l == "Close the message") {
+        ui.click_label("Close the message");
+        ui.settle();
+    }
     ui.click_role(Role::Label, field);
     ui.settle();
     ui.click_label(&menu);
@@ -2059,6 +2192,10 @@ fn while_the_list_is_scrolled_down_new_lines_wait_behind_a_button_with_their_num
     ui.until_label("1 new line");
     ui.fake.write_log(PROD, "ERROR", CHECKOUT, "And the till too");
     ui.until_label("2 new lines");
+    // The button floats over the list: nothing moves to make room for it.
+    let button = ui.find("new-lines").unwrap().bounds();
+    let list = ui.find("Lines of the log").unwrap().bounds();
+    assert!(list.contains(&button.center()), "{button:?} outside {list:?}");
     // The list did not move, and it counts what it shows.
     assert_eq!(rows(&mut ui), rows_before);
     assert_eq!(says(&mut ui, "logs-read"), foot);
@@ -2573,10 +2710,14 @@ fn the_words_of_the_search_are_marked_in_the_rows_and_in_the_panel(cx: &mut Test
     until_foot(&mut ui, " lines in the last hour");
     assert_eq!(marked(&mut ui), (vec![], vec![]));
     // A value that is asked of a field is found too, wherever it stands.
-    search(&mut ui, "resource.labels.service_name=\"checkout-api\"");
+    search(&mut ui, "textPayload:DeadlineExceeded");
     until_foot(&mut ui, " lines in the last hour");
     let (_, list) = marked(&mut ui);
-    assert!(list.iter().any(|m| m == "Marked: checkout-api"), "{list:?}");
+    assert!(list.iter().any(|m| m == "Marked: DeadlineExceeded"), "{list:?}");
+    // A source holds for every row, so marking it would point out nothing.
+    search(&mut ui, "resource.labels.service_name=\"checkout-api\"");
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(marked(&mut ui), (vec![], vec![]));
 }
 
 fn heads(ui: &mut Ui) -> Vec<String> {
@@ -2932,15 +3073,352 @@ fn at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable(cx: &mut Te
             "{name}: {b:?}"
         );
     }
-    // An open line takes the place of the list, and closing it brings the list back.
+    // An open line stands beside the list, on half of the window at most, and the arrows still go on.
     ui.press("down");
     ui.press("enter");
     ui.settle();
-    for id in ["logs-panel", "copy-message", "copy-json"] {
+    for id in ["logs-panel", "copy-message", "copy-json", "logs-time", "live"] {
         inside(&mut ui, id);
     }
     assert!(ui.shows(DEADLINE));
+    let panel = ui.find("logs-panel").unwrap().bounds();
+    assert!(panel.left() >= gpui_kit::px(500.), "{panel:?}");
+    assert!(!rows(&mut ui).is_empty(), "the list is gone");
+    let first = says(&mut ui, "logs-panel");
+    ui.press("alt-down");
+    ui.settle();
+    assert_ne!(says(&mut ui, "logs-panel"), first);
     ui.press("escape");
     ui.settle();
     assert!(ui.find("logs-panel").is_none() && !rows(&mut ui).is_empty());
+}
+
+// The keyboard after a search
+
+#[gpui_kit::test]
+fn escape_never_throws_the_search_away(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    let foot = format!("{ERRORS} lines in the last hour");
+    until_foot(&mut ui, &foot);
+    for key in ["escape", "escape", "down", "enter", "escape", "escape"] {
+        ui.press(key);
+    }
+    ui.settle();
+    assert!(ui.find("logs-panel").is_none());
+    assert_eq!(written(&mut ui), ONLY_ERRORS);
+    until_foot(&mut ui, &foot);
+    assert!(!ui.shows("Reading was stopped"));
+}
+
+#[gpui_kit::test]
+fn enter_moves_to_the_list_and_slash_goes_back(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    ui.press("j");
+    ui.settle();
+    assert_eq!(written(&mut ui), ONLY_ERRORS, "j moves in the list, it is not typed");
+    ui.press("enter");
+    assert!(ui.find("logs-panel").is_some());
+    ui.press("escape");
+    ui.press("/");
+    ui.input(" checkout");
+    assert!(written(&mut ui).ends_with("checkout"), "{}", written(&mut ui));
+    // Also when the search found nothing.
+    search(&mut ui, "nothingsaysthis");
+    ui.press("/");
+    ui.input(" more");
+    assert!(written(&mut ui).ends_with("more"), "{}", written(&mut ui));
+}
+
+/// Runs what the palette finds first for these words.
+fn from_palette(ui: &mut Ui, words: &str) {
+    ui.press("cmd-k");
+    ui.input(words);
+    ui.settle();
+    ui.press("enter");
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn the_palette_has_what_the_logs_screen_can_do(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    from_palette(&mut ui, "errors only");
+    assert_eq!(written(&mut ui), ONLY_ERRORS);
+    from_palette(&mut ui, "last 6 hours");
+    until_foot(&mut ui, "lines in the last 6 hours");
+    from_palette(&mut ui, "all severities");
+    assert_eq!(written(&mut ui), "");
+    from_palette(&mut ui, "live lines");
+    ui.until_text("Stop live");
+    from_palette(&mut ui, "stop live");
+    ui.until_gone("Stop live");
+    search(&mut ui, "retrying");
+    ui.click("save-search");
+    ui.settle();
+    ui.input("Kept");
+    ui.click("prompt-ok");
+    ui.settle();
+    search(&mut ui, "");
+    from_palette(&mut ui, "saved search kept");
+    assert_eq!(written(&mut ui), "retrying");
+    from_palette(&mut ui, "export lines");
+    assert!(ui.find("export-start").is_some());
+}
+
+#[gpui_kit::test]
+fn a_wrapped_row_shows_the_lines_that_were_hidden(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
+    assert!(ui.shows("+3 lines"));
+    from_palette(&mut ui, "wrap long lines");
+    // Three of its four lines stand in the row, and only the last is left to be counted.
+    let cells = ui.labels_of(Role::Cell);
+    let three = |c: &String| c.split(", ").next().is_some_and(|shown| shown.lines().count() == 3);
+    assert!(cells.iter().any(|c| c.starts_with(DEADLINE) && three(c)), "{cells:?}");
+    assert!(ui.shows("+1 line") && !ui.shows("+3 lines"));
+}
+
+fn open_sources(ui: &mut Ui) {
+    ui.click("logs-source");
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn enter_in_the_source_menu_keeps_the_only_match(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_sources(&mut ui);
+    // Several match: nothing is chosen for the user.
+    ui.input("-");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(written(&mut ui), "");
+    assert!(ui.find("find-source").is_some(), "the menu stays");
+    ui.press("backspace");
+    ui.input("checkout");
+    ui.press("enter");
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(written(&mut ui), ONLY_CHECKOUT);
+    assert!(ui.find("find-source").is_none(), "the menu closes");
+    // The next time it starts with an empty search.
+    open_sources(&mut ui);
+    assert!(ui.find("source-shop-front").is_some());
+}
+
+#[gpui_kit::test]
+fn the_message_takes_the_room_that_the_other_columns_leave(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    ui.settle();
+    let (head, list) = ui.with(|w, _| {
+        let all = w.find_all_by_role(Role::ColumnHeader);
+        let head = all.iter().find(|e| e.label().is_some_and(|l| l.contains("Message")));
+        (head.expect("Message").bounds(), w.find("logs-read").bounds())
+    });
+    assert!(list.right() - head.right() < gpui_kit::px(40.), "{head:?} in {list:?}");
+}
+
+#[gpui_kit::test]
+fn a_long_value_in_the_json_is_reached_by_scrolling_sideways(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, ONLY_ERRORS);
+    tab(&mut ui, "JSON");
+    // The first line that can be pressed, and where it stands.
+    let at = |ui: &mut Ui| {
+        let value = "More for: service_name: \"checkout-api\"";
+        ui.with(|w, _| w.find_all_by_label(value)[0].bounds().left())
+    };
+    let before = at(&mut ui);
+    let by = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(-80.), gpui_kit::px(0.)));
+    ui.with(|w, cx| w.scroll("json-lines", by, cx));
+    ui.settle();
+    assert!(at(&mut ui) < before, "{:?} {before:?}", at(&mut ui));
+}
+
+#[gpui_kit::test]
+fn a_very_long_condition_leaves_the_search_field_one_line_high(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "severity>=ERROR");
+    ui.settle();
+    let one = ui.find("search-logs").expect("the field").bounds().size.height;
+    search(&mut ui, &format!("textPayload:\"{}\"", "a long message ".repeat(14)));
+    ui.settle();
+    assert!(ui.find("chip-0").is_some(), "it stands as a chip");
+    assert_eq!(ui.find("search-logs").unwrap().bounds().size.height, one);
+}
+
+#[gpui_kit::test]
+fn tab_to_the_fields_shows_where_the_keyboard_is(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, ONLY_ERRORS);
+    let chosen = |ui: &mut Ui| {
+        ui.with(|w, _| {
+            let all = w.find_all_by_role(Role::ListItem);
+            all.iter()
+                .filter(|e| e.selected() == Some(true))
+                .filter_map(|e| e.label().map(str::to_string))
+                .collect::<Vec<_>>()
+        })
+    };
+    let mut seen = vec![];
+    while !ui.has_keyboard("facts") {
+        seen.push(ui.keyboard_on());
+        assert!(seen.len() < 20, "Tab never came to the fields: {seen:?}");
+        ui.press("tab");
+        ui.settle();
+    }
+    let now = chosen(&mut ui);
+    assert!(
+        now.iter().any(|l| l.starts_with("Message: ")),
+        "its first line: {now:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn what_can_be_done_with_a_field_is_reached_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, ONLY_ERRORS);
+    let mut tabs = 0;
+    while !ui.has_keyboard("facts") {
+        tabs += 1;
+        assert!(tabs < 20, "Tab never came to the fields");
+        ui.press("tab");
+        ui.settle();
+    }
+    // To the second line, the severity, and from there into what can be done with it.
+    ui.press("down");
+    ui.press("enter");
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.shows("Show only"), "the menu of the field is open");
+}
+
+#[gpui_kit::test]
+fn escape_leaves_the_search_field_and_keeps_what_is_written(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "retrying");
+    into_search(&mut ui);
+    let before = written(&mut ui);
+    ui.press("escape");
+    ui.settle();
+    ui.press("?");
+    ui.settle();
+    assert_eq!(written(&mut ui), before, "the key went to the list");
+}
+
+#[gpui_kit::test]
+fn the_palette_keeps_one_source_alone_by_its_name(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    from_palette(&mut ui, "only checkout-api");
+    assert!(written(&mut ui).contains("checkout-api"), "{}", written(&mut ui));
+}
+
+#[gpui_kit::test]
+fn in_a_small_window_the_filters_make_room_for_an_open_line(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let narrow = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, narrow);
+    from_palette(&mut ui, "filters column");
+    assert!(ui.find("logs-filters").is_some());
+    open_first(&mut ui, ONLY_ERRORS);
+    assert!(ui.find("logs-filters").is_none(), "no room for both");
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("logs-filters").is_some(), "back when the line is closed");
+}
+
+#[gpui_kit::test]
+fn beside_an_open_line_the_message_ends_before_the_panel(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let narrow = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, narrow);
+    open_first(&mut ui, ONLY_ERRORS);
+    let panel = ui.find("logs-panel").unwrap().bounds();
+    let tail = ui.find("tail-0-3").expect("how many lines more").bounds();
+    assert!(tail.right() <= panel.left(), "{tail:?} under {panel:?}");
+}
+
+#[gpui_kit::test]
+fn escape_takes_back_what_was_written_and_never_searched(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "retrying");
+    let before = written(&mut ui);
+    into_search(&mut ui);
+    ui.input(" payment");
+    ui.press("escape");
+    ui.press("escape");
+    ui.settle();
+    assert_eq!(written(&mut ui), before);
+}
+
+#[gpui_kit::test]
+fn tab_stays_in_the_menu_of_a_line_and_escape_closes_it(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, ONLY_ERRORS);
+    until_foot(&mut ui, " in the last hour");
+    ui.press("down");
+    ui.press("shift-f10");
+    ui.settle();
+    assert!(ui.shows("Copy message"), "the menu of the line is open");
+    ui.press("tab");
+    ui.press("escape");
+    ui.settle();
+    assert!(!ui.shows("Copy message"), "and closed again");
+}
+
+#[gpui_kit::test]
+fn the_key_list_says_how_the_fields_of_a_line_are_gone_through(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-/");
+    ui.settle();
+    ui.input("fields of a line");
+    ui.settle();
+    assert!(ui.find("shortcuts-Lists").is_some());
+}
+
+#[gpui_kit::test]
+fn asking_for_the_filters_closes_the_line_that_took_their_place(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let narrow = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, narrow);
+    from_palette(&mut ui, "filters column");
+    open_first(&mut ui, ONLY_ERRORS);
+    assert!(!view_entry(&mut ui, "Filters"), "not shown, so not ticked");
+    assert!(ui.find("logs-filters").is_some());
+    assert!(ui.find("logs-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn a_pasted_message_that_cannot_be_read_can_be_searched_as_text(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "GET /cart: 500 <nil>");
+    ui.click("search-words");
+    ui.settle();
+    assert_eq!(written(&mut ui), "\"GET /cart: 500 <nil>\"");
+    assert!(ui.find("query-mistake").is_none());
+}
+
+#[gpui_kit::test]
+fn a_pasted_message_read_as_fields_can_be_searched_as_text(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let pasted = "code = DeadlineExceeded desc = context deadline exceeded";
+    search(&mut ui, pasted);
+    ui.until("the offer to search the words", |w, _| {
+        w.try_find("search-words").is_some()
+    });
+    ui.click("search-words");
+    ui.settle();
+    assert_eq!(written(&mut ui), format!("\"{pasted}\""));
+}
+
+#[gpui_kit::test]
+fn the_keys_of_the_list_work_after_a_button_of_the_bar(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    ui.click_role(Role::Tab, "15 min");
+    until_foot(&mut ui, " in the last ");
+    ui.press("down");
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.find("logs-panel").is_some(), "after a time button");
 }

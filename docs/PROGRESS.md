@@ -4,6 +4,8 @@
 
 **Logging, where it goes on (28 December, committed on the user's word; features first, one review at the end, decision 162):**
 
+- Done, 29 December: review 1 (`docs/reviews/logging-1.md`) did not pass (Clarity, States, Look 3; Keyboard 2). Its findings are fixed, except that wrapped rows stay equally high (decision 216). Full suite 905 tests and lint pass, not committed. Now: review 2.
+
 - Step 2 of 9 is built, not committed (the user commits on request): the search as chips and as text, the severity buttons, the source menu, suggestions under the empty field (`logging/offers.rs`, shared `offer_list` in `ui/controls.rs`), saved searches with the star, the place of a mistake selected in the field, and the column of filters with a "View" menu (`counts` in `logging/state.rs`). 29 tests in `crates/app/tests/logging.rs`, 15 unit tests, 77 faults in `scripts/mutants/logging.toml`. Photos: `scripts/drive/logging-search.txt`. 
 - Step 3 of 9 is built, not committed: the time as one of six buttons, a typed span or a from and a to ("Other time" menu), one step back, dragging over the chart, the chart itself (`logging/chart.rs`, `chart` in `logging/state.rs`, 60 stretches, stacked by severity, hatched where nothing was read), UTC in the "View" menu, and what pointing at a time shows. `Ask` now holds a `Time` (`core/logging/read.rs`). 33 tests in `crates/app/tests/logging.rs`, 19 unit tests, 88 faults. Photos: `scripts/drive/logging-time.txt`. Next: step 4, the panel (L039 to L049).
 - Step 4 of 9 is built, not committed: the panel of a line (`logging/panel.rs`, with the pure part in `logging/entry.rs`). Fields in groups with a menu on each (Show only, Hide, Add as column, Copy), the JSON that folds and draws only what is in sight, "This request" with the time between its lines, "Around it" for the same source or all sources, and the strip that says a line is gone from the list. Photos: `scripts/drive/logging-panel.txt`.
@@ -11,6 +13,8 @@
 - Step 6 of 9 is built, not committed: copying, links, the gcloud command and files (`logging/share.rs` and `logging/export.rs` in the app, `core/logging/share.rs` for the pure part). A Share menu and an Export button stand beside the search; Cmd+E opens the question about a file. Seven interaction tests, 21 fault checks, photos `share-*` and `export-*`. L055 to L061 are recorded.
 - Step 7 of 9 is built, not committed: columns, wrapped and closer rows, marked words, the row menu, J and K, the keys and 100,000 lines (project `northwind-loadtest-7730` of the stand-in). Photos: `scripts/drive/logging-list.txt`. The full suite passed on 29 December. L030 to L032, L034 to L038, L072 and L073 are recorded; L074 (light and dark) waits for the failure screens of step 8. Next: step 8, every failure on every page (L062 to L071, L075).
 - Step 8 of 9 is built, not committed: every failure says what is missing, in one bar. Repeated lines are dropped, Stop shows after 2 seconds, a part is named from when to when, a reading limit is waited out, hidden Data Access lines are named, and the chart hatches what was not read. Photos: `scripts/drive/logging-failures.txt`. The full suite passed on 29 December (892 app tests). L062 to L067, L069 to L071, L074 and L075 are recorded. One layout test of the panel failed once under load and passed after it was told to wait for the screen. Still open: L001, L002, L004 and L010, to close before the review (step 9).
+- Done, 29 December: L001, L002, L004 and L010 are proven (four tests in `crates/app/tests/logging.rs`, photos `scripts/drive/logging-language.txt`), so all 75 behaviours have proof. Cmd+Enter did nothing in the search field; it runs the search now. Full suite and lint passed; not committed. **Now: step 9**, review round 1 (`docs/reviews/logging-1.md`); no build or test run while it goes.
+- Decision for the user to check: a pasted query is read and sent to Google written again by the app (brackets around it, lines joined with AND, comments left out), and simple conditions stand as chips on one line. The meaning is the same; it is not sent character for character.
 - The way of working from step 3 on (the user found the pace slow, 28 December): a whole step is built in one go, and lint, the touched tests, the fault checks and the photos run once for the step, not after every part.
 - Another session works on faster builds and waits for this commit before it changes `Cargo.toml`, `scripts/test.sh` and `crates/app/tests`.
 
@@ -73,7 +77,7 @@
 
 | Tool | Step |
 |---|---|
-| logging | the first page is built (search, time, list, foot, panel, export, every failure); 10 of 75 behaviours have proof; no review yet |
+| logging | all features built and every behaviour proven; reviews 1 and 2 did not pass, their findings are fixed (216, 228 left open); review 3 is next |
 | iam | parts 1 to 6 of 7 done, every behaviour has proof; round 5 did not pass (States 3), its five findings are fixed with tests, no independent review saw the fixes |
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
@@ -292,8 +296,45 @@
 209. When Google limits reading and does not say for how long, Logs waits 60 seconds and goes on by itself.
 210. Logs asks Google whether this account may read Data Access lines, and names the permission when it may not. The answer never changes the sign-in or connection notice. When the question itself fails, nothing is said.
 211. After a failed or stopped re-read, the chart hatches the time before the oldest line shown, also when an earlier read had reached the start.
+212. Logs, review 1: Escape no longer clears the search. It closes the entry or stops the reading.
+213. Logs: Enter in the search field moves to the list.
+214. Logs: the severity buttons read "Info+", "Warnings+" and "Errors+", so a count is plainly "this level and worse".
+215. Logs: the source menu shows no count for a source the lines read did not ask for, and closes after a choice.
+216. Logs: a wrapped row is at most three lines high and every row is equally high. The toolkit's table has one row height; unequal rows would need our own table.
+217. Logs: the panel stays beside the list down to about 900 points wide.
+218. Logs: the Message column takes the width left over.
+219. Field lists (the Logs panel and the settings in Storage) put the cursor on the first line when the keyboard reaches them. One Storage test was changed to match: it no longer presses Down before copying.
+220. The test `iam::the_tool_only_asks_and_never_changes_anything` timed out twice in a full run on a busy Mac. It passed alone, with its module, and in the last full run. Its limit was not raised. It timed out once more on 29 December and passed in the next full run.
+221. Logs, review 2: words of the search do not mark the cells of a `resource.` field, such as the source: that filter is already named above the list. One test was changed to match.
+222. Logs: in a small window the Filters column makes room while a line is open.
+223. Logs: more than four bare words stay text and are not cut into one chip each.
+224. Logs: while a search is written, a source with no lines found shows no count. The Filters column shows no zero either, except for severity.
+225. Logs: beside an open line the Message column takes what is left. When very little is left, it keeps a readable width and the list scrolls sideways.
+226. Logs: the View menu names a column as "Revision name · resource.labels.revision_name". The header of the column keeps the path.
+227. Logs: "new lines" floats over the top of the list instead of pushing the toolbar.
+228. Logs, review 2, left open: wrapped rows are all equally high (216), a small window with enlarged text shows about 7 lines, and "This request" stands twice in the panel, as `docs/tools/logging.md` asks.
+229. Logs: a word with an apostrophe, and a `word:` before a space that names no field, are searched as text, so a pasted message works.
+230. Logs: Escape in the search field also takes back what was written and never searched.
+231. Logs: View > Filters in a small window with a line open closes the line and shows the filters. It is not ticked while the line has their place.
+232. Logs: the fields of a line are reached with Tab and the arrows, and Enter opens what can be done. This already worked; the key list now says it.
+233. Logs, review 3, left open: wrapped rows are all equally high (216). With wrap on, a line open and a 1000x700 window the message is about 120px wide: columns are not hidden on their own. In that window "Around it" can open with the chosen line near the bottom. With enlarged text the panel takes the place of the list, as in the other tools.
+234. After review 4: "Search for this text" puts the whole search in quotes. It stands on the warning about a search that can't be read, and on "No lines" when the search has spaces. The severity, time, back and Live buttons give the list the keys again.
+
 
 ## Open problems
+
+Logs, after review 4, the last (`docs/reviews/logging-4.md`). It did not pass: Clarity 3, Keyboard 3, Look 3; the other four 4. Its three worst findings were fixed afterwards, with tests, and not reviewed again (decision 234).
+
+- Wrap: text runs under the open line at 1000x700, and one-line rows are as tall as the others (216, 233).
+- Enlarged text at 1000x700 with a line open hides the list (233).
+- View > Filters was reported as doing nothing at 1000x700 with a line open. Decision 231 changed this and has a test; check it in the app.
+- "The lines are from the search before it" can show with no lines on screen.
+- After a field's menu the focus ring goes and Tab leaves the open line.
+- Logs opens with the search box focused, so E is typed as text.
+- With a severity filter, "All 36" reads like the total.
+- "Around it" at 1000x700 can put the chosen line on the bottom edge.
+- Cmd+K lists other tools before the actions of Logs.
+
 
 - Logging, JSON tab: a value longer than the panel is cut at its edge (a long message, for example). The whole text is on the Fields tab and in "Copy JSON". To settle with wrapping in step 7.
 
