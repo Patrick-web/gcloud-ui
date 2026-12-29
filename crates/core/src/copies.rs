@@ -139,12 +139,28 @@ pub fn is_secret(text: &str) -> bool {
     if looks_secret(text) || has_a_secret_column(text) {
         return true;
     }
-    // A place is saved as a link or as JSON: what it holds is read as it was written.
-    let plain = super::logging::query::decoded(text)
-        .replace("\\\"", "\"")
-        .replace("\\\\", "\\");
-    // A table doubles the quotes of the JSON inside a cell.
-    (plain != text && looks_secret(&plain)) || (text.contains("\"\"") && looks_secret(&text.replace("\"\"", "\"")))
+    // A place is saved as a link or as JSON, and a table doubles the quotes of the JSON in a cell.
+    // One can be inside another, so each way of writing is taken off in turn until nothing changes.
+    let ways: [fn(&str) -> String; 3] = [
+        |t| t.replace("\"\"", "\""),
+        super::logging::query::decoded,
+        |t| t.replace("\\\"", "\"").replace("\\\\", "\\"),
+    ];
+    let mut plain = text.to_string();
+    for _ in 0..4 {
+        let before = plain.clone();
+        for way in ways {
+            let next = way(&plain);
+            if next != plain && looks_secret(&next) {
+                return true;
+            }
+            plain = next;
+        }
+        if plain == before {
+            break;
+        }
+    }
+    false
 }
 
 /// Whether a field or a column of this name, or one it is inside of, holds a secret.
@@ -590,6 +606,7 @@ mod tests {
             " Id | Password\n----+----------\n  1 | hunter22",
             "Id,Password\n1,hunter22,extra",
             "User Id\tPass word\tpassword\n1\tx\thunter22",
+            r#""1","{""a"":""{\""password\"":\""hunter22\""}""}""#,
             "\"Id\",\"Config\"\r\n\"1\",\"{\"\"password\"\":\"\"hunter22\"\"}\"",
             "User Id,email (work),Password\n1,ada@example.com,hunter22",
             "\"UserId\"\t\"api_key\"\n1\t8f3a9c",
