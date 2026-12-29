@@ -110,6 +110,20 @@ impl Packages {
         load::start_with(self, cx, load::place(|v: &mut Self| &mut v.images), work, keep);
     }
 
+    /// The packages as Google names them, once they are read.
+    pub fn ids(&self) -> Option<Vec<String>> {
+        Some(self.packages.get()?.iter().map(|p| p.id.clone()).collect())
+    }
+
+    /// What one of them is called.
+    pub fn kind(&self) -> &'static str {
+        if docker(&self.repository) { "Image" } else { "Package" }
+    }
+
+    pub fn lists(&self) -> bool {
+        matches!(self.part, Part::Packages)
+    }
+
     pub fn busy(&self) -> bool {
         self.packages.value.is_busy() || self.images.value.is_busy()
     }

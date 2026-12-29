@@ -885,6 +885,11 @@ impl Listing {
         self.select(Some(next), cx);
     }
 
+    /// Whether a column orders the rows, instead of the order they came in.
+    pub fn is_sorted(&self, cx: &App) -> bool {
+        self.table.read(cx).delegate().sort.is_some()
+    }
+
     /// The rows as they are sorted now.
     pub fn ids<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a str> {
         self.table.read(cx).delegate().rows.iter().map(|r| r.id.as_str())

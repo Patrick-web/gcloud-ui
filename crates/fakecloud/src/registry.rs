@@ -211,7 +211,13 @@ fn versions(format: &str, p: &Pack) -> Vec<Made> {
             let days = p.last + i as f64 * 0.7;
             if format != "DOCKER" {
                 return Made {
-                    id: format!("{}.{}.0", 1 + number / 20, number % 20),
+                    // Go writes its versions with a "v".
+                    id: format!(
+                        "{}{}.{}.0",
+                        if format == "GO" { "v" } else { "" },
+                        1 + number / 20,
+                        number % 20
+                    ),
                     tags: if i == 0 && format == "NPM" {
                         vec!["latest".into()]
                     } else {

@@ -18,7 +18,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("up", "The row above"),
     s("enter", "Open the repository or package, or show the version"),
     s("space", "Show or hide the panel of a version"),
-    s("cmd-shift-s", "Export the list to a CSV file"),
+    s("cmd-e", "Export the list to a CSV file"),
     s(
         "escape",
         "Close the panel, clear the search, stop loading, or go up a page",
@@ -29,7 +29,11 @@ pub fn bind_keys(cx: &mut App) {
     let tool = Some("Registry");
     cx.bind_keys([
         KeyBinding::new("cmd-f", Find, tool),
+        KeyBinding::new("cmd-e", Export, tool),
+        // As every other list has it.
         KeyBinding::new("cmd-shift-s", Export, tool),
+        KeyBinding::new("up", RowAbove, Some("VersionPanel")),
+        KeyBinding::new("down", RowBelow, Some("VersionPanel")),
         KeyBinding::new("escape", Stop, tool),
         KeyBinding::new("space", ShowPanel, Some("Registry > Listing")),
         KeyBinding::new("alt-down", RowBelow, tool),

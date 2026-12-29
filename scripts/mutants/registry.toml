@@ -44,7 +44,7 @@ tests = ["a_version_is_found_by_part_of_a_tag_or_digest"]
 
 [[mutant]]
 file = "crates/app/src/tools/registry/version.rs"
-find = '''let by = if tagged { self.by } else { By::Digest };'''
+find = '''let by = self.by(shown);'''
 replace = '''let by = By::Tag;'''
 tests = ["a_version_opens_a_panel_with_its_facts_and_a_pull_command"]
 
@@ -60,3 +60,33 @@ find = '''        stale.into_iter().map(|n| div().child(n).into_any_element()).c
 replace = '''        let _ = stale;
         vec![]'''
 tests = ["refreshing_keeps_the_versions_on_screen_and_says_when_it_fails"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/actions.rs"
+find = '''KeyBinding::new("cmd-e", Export, tool),'''
+replace = '''KeyBinding::new("cmd-alt-e", Export, tool),'''
+tests = ["command_e_exports_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/actions.rs"
+find = '''KeyBinding::new("down", RowBelow, Some("VersionPanel")),'''
+replace = '''KeyBinding::new("alt-j", RowBelow, Some("VersionPanel")),'''
+tests = ["arrows_still_move_after_the_panel_was_used"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''groups.insert(theirs, group);'''
+replace = '''groups.push(group);'''
+tests = ["the_search_everywhere_offers_the_export_of_this_page"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/mod.rs"
+find = '''self.seen.insert(page.repository.key(), Seen { kind, packages });'''
+replace = '''let _ = (kind, packages);'''
+tests = ["the_search_everywhere_finds_images_and_tags_that_were_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/version.rs"
+find = '''ui::notice::done(format!("Copied the {}", self.done), window, cx);'''
+replace = '''let _ = (window, self.done);'''
+tests = ["copying_a_command_says_so"]

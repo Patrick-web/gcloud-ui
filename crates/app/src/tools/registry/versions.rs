@@ -2,12 +2,12 @@
 
 use super::browse;
 use super::state::Memory;
-use super::version::{Asked, Shown, VersionPanel};
+use super::version::{Asked, Copied, Shown, VersionPanel};
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
-use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::listing::{Act, Item, Row, heads_led};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
@@ -15,6 +15,7 @@ use cloud_core::console::decode;
 use cloud_core::format::{bytes, count, date_time, plural};
 use cloud_core::iam::file::table;
 use cloud_core::registry::{Format, Repository, Version, short_id};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
@@ -27,6 +28,10 @@ fn find(repository: &Repository) -> &'static str {
         _ => "Find a version or tag",
     }
 }
+
+/// The entries of the menu of a row.
+const COMMAND: &str = "command";
+const DIGEST: &str = "digest";
 
 pub struct Versions {
     repository: Repository,
@@ -108,8 +113,46 @@ impl Versions {
         load::start_with(self, cx, load::place(|v: &mut Self| &mut v.versions), work, keep);
     }
 
-    fn name(&self) -> String {
+    pub fn name(&self) -> String {
         decode(&self.package)
+    }
+
+    fn shown(&self, version: &str) -> Option<Shown> {
+        let version = self.versions.get()?.iter().find(|v| v.id == version)?;
+        Some(Shown {
+            repository: self.repository.clone(),
+            package: self.name(),
+            package_id: self.package.clone(),
+            version: version.clone(),
+            pushed: date_time(&version.created, ui::local_offset()).into(),
+        })
+    }
+
+    /// Every tag, with its version.
+    pub fn tags(&self) -> Vec<(String, String)> {
+        let all = self.versions.get().into_iter().flatten();
+        all.flat_map(|v| v.tags.iter().map(|t| (t.clone(), v.id.clone())))
+            .collect()
+    }
+
+    /// What can be copied of the version in the panel.
+    pub fn copies(&self, cx: &App) -> Vec<Copied> {
+        let Some(shown) = self.open.as_deref().and_then(|v| self.shown(v)) else {
+            return vec![];
+        };
+        let by = self.desk.panel.read(cx).by(&shown);
+        [Some(shown.command(by)), shown.digest()]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// Shows a version that was asked for from elsewhere, whatever the search hid.
+    pub fn reveal(&mut self, version: &str, window: &mut Window, cx: &mut Context<Self>) {
+        desk::search(self, "", window, cx);
+        let at = self.desk.listing.read(cx).ids(cx).position(|id| id == version);
+        self.desk.listing.update(cx, |l, cx| l.select(at, cx));
+        desk::Page::open(self, version, cx);
     }
 
     fn wanted(&self, cx: &App) -> Vec<&Version> {
@@ -133,20 +176,36 @@ impl Versions {
             ],
             _ => vec![Item::text(version.id.clone()).opens(), Item::text(tags), pushed],
         };
+        let docker = self.repository.format == Format::Docker;
+        let act = |id, label| Act {
+            id,
+            label,
+            icon: IconName::Copy,
+        };
+        let command = match self.shown(&version.id).map(|s| s.command(s.by()).label) {
+            Some(label) => act(COMMAND, label),
+            None => act(COMMAND, "Copy version name"),
+        };
+        let mut acts = vec![command];
+        if docker {
+            acts.push(act(DIGEST, "Copy digest"));
+        }
         Row {
             id: version.id.clone(),
             items,
-            acts: vec![],
+            acts,
         }
     }
 
     fn render_heading(&self, cx: &App) -> AnyElement {
         let all = self.versions.get().map(Vec::len);
         let shown = self.desk.listing.read(cx).len(cx);
+        let sorted = self.desk.listing.read(cx).is_sorted(cx);
         let words = all.map(|all| {
             let whole = plural(all as i128, "version", "versions");
             match shown == all {
-                true => format!("{whole}, newest first"),
+                true if !sorted => format!("{whole}, newest first"),
+                true => whole,
                 false => format!("{} of {whole}", count(shown as i128)),
             }
         });
@@ -215,15 +274,8 @@ impl desk::Page for Versions {
     }
 
     fn open(&mut self, row: &str, cx: &mut Context<Self>) {
-        let Some(version) = self.versions.get().and_then(|all| all.iter().find(|v| v.id == row)) else {
+        let Some(shown) = self.shown(row) else {
             return;
-        };
-        let shown = Shown {
-            repository: self.repository.clone(),
-            package: self.name(),
-            package_id: self.package.clone(),
-            version: version.clone(),
-            pushed: date_time(&version.created, ui::local_offset()).into(),
         };
         self.open = Some(row.to_string());
         self.desk.panel.update(cx, |p, cx| p.show(shown, cx));
@@ -245,7 +297,18 @@ impl desk::Page for Versions {
             .is_some_and(|open| wanted.iter().all(|v| v.id != *open))
     }
 
-    fn choose(&mut self, _: &str, _: &str, _: &mut Window, _: &mut Context<Self>) {}
+    fn choose(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = self.shown(row) else {
+            return;
+        };
+        let copied = match act {
+            DIGEST => shown.digest(),
+            _ => Some(shown.command(shown.by())),
+        };
+        if let Some(copied) = copied {
+            copied.run(window, cx);
+        }
+    }
 
     fn sheet(&self, cx: &App) -> Sheet {
         let docker = self.repository.format == Format::Docker;

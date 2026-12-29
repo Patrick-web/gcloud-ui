@@ -477,3 +477,122 @@ fn slow_repositories_and_packages_can_be_stopped_too(cx: &mut TestAppContext) {
     ui.settle();
     assert!(rows(&mut ui).contains(&"tooling".to_string()), "old rows stay");
 }
+
+#[gpui_kit::test]
+fn command_e_exports_the_list(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("cmd-e");
+    ui.until_text("Exported 214 versions");
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_offers_the_export_of_this_page(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("cmd-k");
+    ui.input("export");
+    ui.settle();
+    ui.press("enter");
+    ui.until_text("Exported 214 versions");
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_finds_images_and_tags_that_were_read(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("escape");
+    until_id(&mut ui, "package-count");
+    ui.press("escape");
+    until_id(&mut ui, "repository-count");
+    ui.press("cmd-k");
+    ui.input("invoice-render");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "version-count");
+    assert!(ui.find("path-package").is_some());
+
+    // The tags of the package on screen.
+    ui.press("cmd-k");
+    ui.input("v1.");
+    ui.settle();
+    ui.press("enter");
+    ui.until("the panel", |w, _| w.try_find("version-command").is_some());
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_copies_the_pull_command_of_the_open_version(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("enter");
+    ui.press("cmd-k");
+    ui.input("copy pull");
+    ui.settle();
+    ui.press("enter");
+    assert!(clipboard(&mut ui).starts_with("docker pull "), "{}", clipboard(&mut ui));
+}
+
+#[gpui_kit::test]
+fn copying_a_command_says_so(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("enter");
+    ui.click_label("Copy pull command");
+    ui.until_text("Copied the pull command");
+}
+
+#[gpui_kit::test]
+fn arrows_still_move_after_the_panel_was_used(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("enter");
+    ui.click_role(Role::Tab, "By digest");
+    let first = says(&mut ui, "version-command");
+    ui.press("down");
+    let second = says(&mut ui, "version-command");
+    assert_ne!(first, second);
+    ui.click_label("Copy pull command");
+    ui.press("down");
+    assert_ne!(says(&mut ui, "version-command"), second);
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_version_copies_its_command_and_its_digest(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.press("down");
+    ui.press("shift-f10");
+    ui.click_label("Copy pull command");
+    assert!(clipboard(&mut ui).starts_with("docker pull "), "{}", clipboard(&mut ui));
+    ui.press("shift-f10");
+    ui.click_label("Copy digest");
+    assert!(clipboard(&mut ui).starts_with("sha256:"), "{}", clipboard(&mut ui));
+}
+
+#[gpui_kit::test]
+fn newest_first_is_only_said_while_it_is_true(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.click_role(Role::ColumnHeader, "Size");
+    ui.settle();
+    assert_eq!(says(&mut ui, "version-count"), "214 versions");
+}
+
+#[gpui_kit::test]
+fn leaving_a_slow_page_stops_its_read(cx: &mut TestAppContext) {
+    let mut ui = checkout(cx);
+    ui.fake.fault(Fault::new("/versions", FaultKind::Slow(60_000)));
+    ui.press("cmd-r");
+    ui.settle();
+    ui.click("path-repository");
+    ui.until("no more reading", |w, _| w.try_find("refreshing").is_none());
+}
+
+#[gpui_kit::test]
+fn a_go_module_is_installed_by_its_version_with_a_v(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "libs-go");
+    until_id(&mut ui, "package-count");
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "version-count");
+    ui.press("down");
+    ui.press("enter");
+    let command = says(&mut ui, "version-command");
+    assert!(command.contains("@v1."), "{command}");
+}

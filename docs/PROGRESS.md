@@ -89,6 +89,12 @@ Built: repositories of all locations, packages, settings, versions, the version 
 
 Also changed for every tool: a column of numbers is now measured with all digits at one width, so a size is no longer cut.
 
+### After review 1 (docs/reviews/registry-1.md)
+
+Fixed, each with a test: ⌘E exports; Cmd+K offers this tool's export first, finds the images, packages and tags that were read, and copies the command or digest of the open version; a copy says what was copied; ↑↓ work after the panel was used; the menu of a version copies its command and digest; "newest first" goes once a column sorts; made-up Go versions start with "v".
+
+Not changed: finding 8 (the slow message appears after 10 seconds, the reviewer waited 9); finding 9 (did not reproduce: `leaving_a_slow_page_stops_its_read`); finding 10 (offline is said by the top banner and the page: shared by every tool).
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.

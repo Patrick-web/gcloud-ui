@@ -194,6 +194,17 @@ impl Palette {
         let query = self.query.trim().to_lowercase();
         let named =
             |(_, list): &(&str, Vec<PaletteEntry>)| list.iter().any(|e| e.label.to_lowercase().starts_with(&query));
+        // Another tool's "Export" must not be taken for the one of the page on screen.
+        let current = TOOLS[self.shell.read(cx).state.tool].name;
+        let mine = groups.iter().position(|g| g.0 == current && named(g));
+        let theirs = groups.iter().position(|g| TOOLS.iter().any(|t| t.name == g.0));
+        if let (Some(mine), Some(theirs)) = (mine, theirs)
+            && !query.is_empty()
+            && theirs < mine
+        {
+            let group = groups.remove(mine);
+            groups.insert(theirs, group);
+        }
         for name in [GO_TO, ACTIONS] {
             if let Some(at) = groups.iter().position(|g| g.0 == name)
                 && !query.is_empty()

@@ -3,6 +3,7 @@
 pub mod actions;
 mod browse;
 mod catalog;
+mod offers;
 mod repositories;
 mod repository;
 mod state;
@@ -10,9 +11,9 @@ mod version;
 mod versions;
 
 use super::{PathPart, Tool, ToolInfo};
-use crate::state::{Leads, PaletteEntry};
+use crate::state::PaletteEntry;
 use crate::ui::controls::Fitted as _;
-use crate::ui::states;
+use crate::ui::{export, states};
 use browse::Go;
 use catalog::Catalog;
 use cloud_core::console;
@@ -20,12 +21,11 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, WeakEntity, Window, div,
-};
+use gpui_kit::{AnyElement, AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use repositories::Repositories;
 use repository::Packages;
 use state::{Memory, Place};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
 use versions::Versions;
@@ -49,15 +49,24 @@ fn open(project: &str, window: &mut Window, cx: &mut App) -> Box<dyn Tool> {
 
 struct Registry(Entity<Pages>);
 
+/// The packages of a repository, as they were read.
+struct Seen {
+    /// "Image" or "Package".
+    kind: &'static str,
+    packages: Vec<String>,
+}
+
 struct Pages {
     project: String,
     catalog: Entity<Catalog>,
     place: Place,
     repositories: Entity<Repositories>,
     /// Kept while one is in it or below it.
-    packages: Option<(Entity<Packages>, Subscription)>,
+    packages: Option<(Entity<Packages>, [Subscription; 2])>,
     /// The versions of the package that the place names.
     versions: Option<(Entity<Versions>, Subscription)>,
+    /// By the key of their repository: the search everywhere finds what was once on screen.
+    seen: BTreeMap<String, Seen>,
     /// For a page with nothing to type into.
     keyboard: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -81,6 +90,7 @@ impl Pages {
             repositories,
             packages: None,
             versions: None,
+            seen: BTreeMap::new(),
             keyboard: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -121,7 +131,8 @@ impl Pages {
             let gone = cx.subscribe_in(&page, window, |this, _, go: &Go, window, cx| {
                 this.go(go.0.clone(), window, cx);
             });
-            self.packages = Some((page, gone));
+            let read = cx.observe(&page, |this, page, cx| this.note(&page, cx));
+            self.packages = Some((page, [gone, read]));
             made = true;
         }
         if let Some(package) = self.place.package.clone()
@@ -176,30 +187,36 @@ impl Pages {
         self.catalog.read(cx).repositories.value.is_busy() || packages || versions
     }
 
-    fn palette(&self, pages: &Entity<Self>, cx: &App) -> Vec<PaletteEntry> {
-        let all = self
-            .catalog
-            .read(cx)
-            .repositories
-            .get()
-            .into_iter()
-            .flat_map(|r| &r.list);
-        let entry = all.map(|r| {
-            let (pages, key): (WeakEntity<Self>, String) = (pages.downgrade(), r.key());
-            PaletteEntry {
-                label: r.id.clone().into(),
-                detail: format!("Repository · {} · {}", r.format.word(), r.location).into(),
-                icon: IconName::Package,
-                production: false,
-                keys: None,
-                page: None,
-                leads: Leads::Run(Rc::new(move |window, cx| {
-                    let place = Place::repository(key.clone());
-                    pages.update(cx, |p, cx| p.go(place, window, cx)).ok();
-                })),
-            }
-        });
-        entry.collect()
+    fn note(&mut self, page: &Entity<Packages>, cx: &mut Context<Self>) {
+        let page = page.read(cx);
+        if let Some(packages) = page.ids() {
+            let kind = page.kind();
+            self.seen.insert(page.repository.key(), Seen { kind, packages });
+        }
+    }
+
+    /// Whether the page on screen is a list.
+    fn lists(&self, cx: &App) -> bool {
+        match (&self.place.repository, &self.place.package, &self.packages) {
+            (None, ..) => true,
+            (_, Some(_), _) => self.versions.is_some(),
+            (_, None, Some((page, _))) => page.read(cx).lists(),
+            _ => false,
+        }
+    }
+
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match (
+            &self.place.repository,
+            &self.place.package,
+            &self.packages,
+            &self.versions,
+        ) {
+            (None, ..) => self.repositories.update(cx, |p, cx| export::save(p, window, cx)),
+            (_, Some(_), _, Some((page, _))) => page.update(cx, |p, cx| export::save(p, window, cx)),
+            (_, None, Some((page, _)), _) => page.update(cx, |p, cx| export::save(p, window, cx)),
+            _ => {}
+        }
     }
 
     fn render_waiting(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -330,7 +347,7 @@ impl Tool for Registry {
     fn abandon(&self, _: &mut App) {}
 
     fn palette(&self, cx: &App) -> Vec<PaletteEntry> {
-        self.0.read(cx).palette(&self.0, cx)
+        offers::entries(&self.0, cx)
     }
 
     fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription {

@@ -22,6 +22,13 @@ impl Place {
         }
     }
 
+    pub fn package(repository: impl Into<String>, package: impl Into<String>) -> Self {
+        Self {
+            repository: Some(repository.into()),
+            package: Some(package.into()),
+        }
+    }
+
     /// The page above this one. None on the first.
     pub fn up(&self) -> Option<Self> {
         match (&self.repository, &self.package) {

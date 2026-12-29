@@ -38,7 +38,64 @@ pub struct Shown {
     pub pushed: SharedString,
 }
 
+/// Something of a version that goes onto the clipboard.
+pub struct Copied {
+    pub label: &'static str,
+    /// What the Copies card calls it.
+    what: &'static str,
+    /// What the notice says was copied.
+    done: &'static str,
+    text: String,
+    /// The version it is of.
+    pub of: String,
+}
+
+impl Copied {
+    pub fn run(&self, window: &mut Window, cx: &mut App) {
+        ui::copy(self.what, self.text.clone(), cx);
+        ui::notice::done(format!("Copied the {}", self.done), window, cx);
+    }
+}
+
 impl Shown {
+    /// The command that gets the version, or its name where no command is known.
+    pub fn command(&self, by: By) -> Copied {
+        let docker = self.repository.format == Format::Docker;
+        let (label, what, done, text) = match command(&self.repository, &self.package, &self.version, by) {
+            Some(text) if docker => ("Copy pull command", "Command", "pull command", text),
+            Some(text) => ("Copy install command", "Command", "install command", text),
+            None => ("Copy version name", "Version name", "version name", self.resource()),
+        };
+        let of = self.title();
+        Copied {
+            label,
+            what,
+            done,
+            text,
+            of,
+        }
+    }
+
+    /// The digest of an image.
+    pub fn digest(&self) -> Option<Copied> {
+        (self.repository.format == Format::Docker).then(|| Copied {
+            label: "Copy digest",
+            what: "Digest",
+            done: "digest",
+            text: self.version.id.clone(),
+            of: self.title(),
+        })
+    }
+
+    /// The tag where there is one, or else the digest.
+    pub fn by(&self) -> By {
+        if self.version.tags.is_empty() {
+            By::Digest
+        } else {
+            By::Tag
+        }
+    }
+
     fn title(&self) -> String {
         match best_tag(&self.version.tags) {
             Some(tag) if self.repository.format == Format::Docker => tag.to_string(),
@@ -69,6 +126,14 @@ impl VersionPanel {
         }
     }
 
+    /// By tag or by digest, as this version would be got now.
+    pub fn by(&self, shown: &Shown) -> By {
+        match shown.by() {
+            By::Tag => self.by,
+            digest => digest,
+        }
+    }
+
     pub fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
         self.shown = Some(shown);
         cx.notify();
@@ -77,7 +142,7 @@ impl VersionPanel {
     fn render_command(&self, shown: &Shown, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let docker = shown.repository.format == Format::Docker;
         let tagged = !shown.version.tags.is_empty();
-        let by = if tagged { self.by } else { By::Digest };
+        let by = self.by(shown);
         let mut lines = vec![];
         if docker && tagged {
             let panel = cx.entity().downgrade();
@@ -95,35 +160,24 @@ impl VersionPanel {
                 .into_any_element(),
             );
         }
-        let copy = |label: &'static str, what: &'static str, text: String| {
-            let button = Button::new("copy-version")
-                .primary()
-                .fitted()
-                .icon(IconName::Copy)
-                .label(label)
-                .on_click(move |_, _, cx| ui::copy(what, text.clone(), cx));
-            // In a row, so that it is as wide as its words.
-            h_flex().child(button).into_any_element()
-        };
-        match command(&shown.repository, &shown.package, &shown.version, by) {
-            Some(text) => {
-                let label = if docker {
-                    "Copy pull command"
-                } else {
-                    "Copy install command"
-                };
-                lines.push(code("version-command", text.clone(), COMMAND).into_any_element());
-                lines.push(copy(label, "Command", text));
-            }
-            None => {
-                let why = match shown.repository.format {
-                    Format::Other(_) => "This app knows no install command for this format.",
-                    _ => "One of the names has characters that can't go safely into a command.",
-                };
-                lines.push(Note::new("no-command", Tone::Quiet, why).into_any_element());
-                lines.push(copy("Copy version name", "Version name", shown.resource()));
-            }
+        let copied = shown.command(by);
+        if copied.done == "version name" {
+            let why = match shown.repository.format {
+                Format::Other(_) => "This app knows no install command for this format.",
+                _ => "One of the names has characters that can't go safely into a command.",
+            };
+            lines.push(Note::new("no-command", Tone::Quiet, why).into_any_element());
+        } else {
+            lines.push(code("version-command", copied.text.clone(), COMMAND).into_any_element());
         }
+        let button = Button::new("copy-version")
+            .primary()
+            .fitted()
+            .icon(IconName::Copy)
+            .label(copied.label)
+            .on_click(move |_, window, cx| copied.run(window, cx));
+        // In a row, so that it is as wide as its words.
+        lines.push(h_flex().child(button).into_any_element());
         lines
     }
 }
@@ -198,6 +252,7 @@ impl Render for VersionPanel {
         };
         v_flex()
             .id("version-panel")
+            .key_context("VersionPanel")
             .test_support()
             .role(Role::Region)
             .aria_label("Version")

@@ -1,0 +1,36 @@
+# Artifact Registry after review 1: the notice of a copy, arrows in the panel, the menu and the search.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-5
+!until 20 id:repository-count
+type services
+key enter
+!until 20 id:package-count
+type checkout
+key enter
+!until 20 id:version-count
+key down
+key enter
+!until 5 id:version-command
+click label:"Copy pull command"
+wait 500
+!photo registry/copied
+wait 4000
+key shift-f10
+wait 500
+!photo registry/row-menu
+key escape
+wait 300
+key cmd-k
+wait 500
+type v2.4
+wait 700
+!photo registry/search-tags
+key escape
+wait 300
+key cmd-k
+wait 500
+type export
+wait 700
+!photo registry/search-export
