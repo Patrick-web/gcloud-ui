@@ -1,10 +1,11 @@
 //! A table of things that are already here, such as columns or backups: sorted, resized and copied from.
 
 use super::actions::{CopyCell, OpenCursor};
-use super::table::table;
+use super::table::table_of;
 use super::text::{CODE, TEXT, measure};
 use crate::ui;
 use crate::ui::controls::Tone;
+use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space};
 use cloud_core::format::{ago, date_time, parse_time};
 use gpui_kit::assets::IconName;
@@ -13,7 +14,7 @@ use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, 
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, Role,
+    App, Bounds, Context, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, Rems, Role,
     SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px,
 };
 use std::cell::Cell;
@@ -39,8 +40,10 @@ pub struct Item {
     order: Order,
     code: bool,
     icon: Option<IconName>,
-    tone: Option<Tone>,
+    pub(crate) tone: Option<Tone>,
     opens: bool,
+    /// What stands after the text and is never cut, such as how much more there is.
+    tail: Option<SharedString>,
 }
 
 impl Item {
@@ -57,7 +60,14 @@ impl Item {
             icon: None,
             tone: None,
             opens: false,
+            tail: None,
         }
+    }
+
+    /// A few quiet words after the text, which stay when the text is cut.
+    pub fn tail(mut self, tail: impl Into<SharedString>) -> Self {
+        self.tail = Some(tail.into());
+        self
     }
 
     pub fn code(text: impl Into<SharedString>) -> Self {
@@ -109,7 +119,7 @@ impl Item {
         self
     }
 
-    fn copied(&self) -> &SharedString {
+    pub fn copied(&self) -> &SharedString {
         self.exact.as_ref().unwrap_or(&self.text)
     }
 
@@ -156,7 +166,8 @@ impl Row {
 }
 
 pub struct Head {
-    pub name: &'static str,
+    /// Most are written in the code; some are chosen while the app runs.
+    pub name: SharedString,
     pub number: bool,
     /// How much of a tight list it keeps, beside the others. What the list is about keeps more.
     pub share: f32,
@@ -164,7 +175,7 @@ pub struct Head {
 
 pub fn heads(names: &[&'static str]) -> Vec<Head> {
     let head = |name: &&'static str| Head {
-        name,
+        name: (*name).into(),
         number: false,
         share: 1.,
     };
@@ -185,6 +196,10 @@ pub enum ListingEvent {
     Open {
         row: String,
     },
+    /// The pointer was pressed on the row, anywhere in it.
+    Clicked {
+        row: String,
+    },
     Act {
         row: String,
         act: &'static str,
@@ -202,6 +217,9 @@ pub enum ListingEvent {
 
 type Out = Rc<dyn Fn(ListingEvent, &mut App)>;
 
+/// So many lines of a long text show in a row that wraps.
+const WRAPPED: usize = 3;
+
 struct Things {
     name: &'static str,
     heads: Vec<Head>,
@@ -216,6 +234,12 @@ struct Things {
     room: f32,
     chosen: HashMap<usize, f32>,
     rem: Pixels,
+    /// How high a row is.
+    line: Rems,
+    /// A long text goes on in its row, for up to `WRAPPED` lines.
+    wrap: bool,
+    /// Words that are marked wherever they stand.
+    marks: Vec<SharedString>,
     /// The column under the last right click.
     pointed: Option<usize>,
     out: Out,
@@ -316,12 +340,14 @@ impl Things {
         let mut code = measure(&theme.mono_font_family, CODE, cx);
         self.fitting = (0..self.heads.len())
             .map(|c| {
-                let name = plain(self.heads[c].name) + 2.75;
+                let name = plain(&self.heads[c].name) + 2.75;
                 // Never narrower than before: a search would else move the columns while one types.
                 let least = name.max(self.fitting.get(c).copied().unwrap_or_default());
                 let widest = self.telling(c).map(|i| {
                     let text = if i.code { code(&i.text) } else { plain(&i.text) };
-                    text + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
+                    // What stands after the text needs its room too, and the gap before it.
+                    let tail = i.tail.as_ref().map_or(0., |t| plain(t) + 0.5);
+                    text + 1.4 + tail + if i.icon.is_some() { 1.25 } else { 0. }
                 });
                 let most = MOST * self.heads[c].share;
                 widest.fold(least, f32::max).clamp(4., most)
@@ -371,7 +397,11 @@ impl Things {
         let mut buffer = [0; 4];
         let text: f32 = item.text.chars().map(|c| wide(c.encode_utf8(&mut buffer))).sum();
         // The space on both sides, and the icon.
-        let room = width - 1. - if item.icon.is_some() { 1.25 } else { 0. };
+        let tail = item
+            .tail
+            .as_ref()
+            .map(|t| measure(&theme.font_family, TEXT, cx)(t) + 0.5);
+        let room = width - 1. - tail.unwrap_or_default() - if item.icon.is_some() { 1.25 } else { 0. };
         match (&item.exact, text > room) {
             (Some(exact), true) if !exact.contains(item.text.as_ref()) => {
                 Some(format!("{}, {exact}", item.text).into())
@@ -400,7 +430,7 @@ impl TableDelegate for Things {
     fn column(&self, col: usize, _: &App) -> Column {
         let head = &self.heads[col];
         let width = self.chosen.get(&col).or(self.shown.get(col)).copied().unwrap_or(8.);
-        Column::new(head.name, head.name)
+        Column::new(head.name.clone(), head.name.clone())
             .width(self.rem * width)
             .min_width(self.rem * 4.)
             .paddings(Edges::all(px(0.)))
@@ -443,7 +473,7 @@ impl TableDelegate for Things {
             .px(space::SM)
             .when(head.number, |h| h.justify_end())
             .cursor_pointer()
-            .child(div().min_w_0().truncate().child(head.name))
+            .child(div().min_w_0().truncate().child(head.name.clone()))
             .on_click(cx.listener(move |t, _, window, cx| {
                 t.delegate_mut().perform_sort(col, ColumnSort::Default, window, cx);
                 cx.notify();
@@ -478,14 +508,24 @@ impl TableDelegate for Things {
             .px(space::SM)
             .gap(space::SM)
             .when(number, |c| c.justify_end().font_features(ui::tabular()))
+            // Every cell starts at the first line of the text beside it.
+            .when(self.wrap, |c| c.items_start().pt(space::XS))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |t, _, _, _| t.delegate_mut().pointed = Some(col)),
             )
-            .children(
-                i.icon
-                    .map(|icon| Icon::new(icon).xsmall().flex_none().text_color(colour)),
-            )
+            .on_mouse_down(MouseButton::Left, {
+                let (out, row) = (self.out.clone(), id.clone());
+                move |_, _, cx| out(ListingEvent::Clicked { row: row.clone() }, cx)
+            })
+            .children(i.icon.map(|icon| {
+                let icon = Icon::new(icon).xsmall().flex_none().text_color(colour);
+                match self.wrap {
+                    // In the middle of the first line, not at the top of the row.
+                    true => h_flex().flex_none().h(height::LINE).child(icon).into_any_element(),
+                    false => icon.into_any_element(),
+                }
+            }))
             .child(match i.opens && !i.text.is_empty() {
                 true => {
                     let out = self.out.clone();
@@ -507,16 +547,45 @@ impl TableDelegate for Things {
                         })
                         .into_any_element()
                 }
-                false => div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(match i.tone {
-                        Some(Tone::Quiet | Tone::Danger) => colour,
-                        _ => theme.foreground,
-                    })
-                    .when(i.code, |c| c.text_code(cx))
-                    .child(i.text)
-                    .into_any_element(),
+                false => {
+                    let words = div()
+                        .min_w_0()
+                        .text_color(match i.tone {
+                            Some(Tone::Quiet | Tone::Danger) => colour,
+                            _ => theme.foreground,
+                        })
+                        .when(i.code, |c| c.text_code(cx))
+                        .map(|c| match self.wrap {
+                            true => c.whitespace_normal().line_height(height::LINE).line_clamp(WRAPPED),
+                            false => c.truncate(),
+                        })
+                        .map(|c| match self.marks.is_empty() {
+                            true => c.child(i.text),
+                            false => {
+                                let id = format!("mark-{row}-{col}");
+                                c.child(ui::text::marked(id, i.text, &self.marks, cx))
+                            }
+                        });
+                    match i.tail {
+                        Some(tail) => h_flex()
+                            .min_w_0()
+                            .gap(space::SM)
+                            .when(self.wrap, |c| c.items_start())
+                            .child(words)
+                            .child(
+                                div()
+                                    .id(ui::id(format!("tail-{row}-{col}")))
+                                    .test_support()
+                                    .role(Role::Label)
+                                    .aria_label(tail.clone())
+                                    .flex_none()
+                                    .text_color(roles(cx).quiet)
+                                    .child(tail),
+                            )
+                            .into_any_element(),
+                        None => words.into_any_element(),
+                    }
+                }
             })
     }
 
@@ -558,20 +627,26 @@ impl TableDelegate for Things {
         let cell = self
             .pointed
             .take()
-            .and_then(|c| Some((self.heads.get(c)?.name, line.items[c].copied().to_string())));
+            .and_then(|c| Some((self.heads.get(c)?.name.clone(), line.items[c].copied().to_string())));
         let whole = self.line(row);
         let menu = menu
             .when_some(cell.filter(|c| !c.1.is_empty()), |menu, (name, text)| {
                 menu.item(
                     PopupMenuItem::new(format!("Copy {}", name.to_lowercase()))
                         .icon(IconName::Copy)
-                        .on_click(move |_, _, cx| ui::copy(text.clone(), cx)),
+                        .on_click(move |_, window, cx| {
+                            ui::copy(text.clone(), cx);
+                            ui::notice::done(format!("Copied the {}", name.to_lowercase()), window, cx);
+                        }),
                 )
             })
             .item(
                 PopupMenuItem::new("Copy the row")
                     .icon(IconName::Copy)
-                    .on_click(move |_, _, cx| ui::copy(whole.clone(), cx)),
+                    .on_click(move |_, window, cx| {
+                        ui::copy(whole.clone(), cx);
+                        ui::notice::done("Copied the row", window, cx);
+                    }),
             )
             .when(!line.acts.is_empty(), |menu| menu.separator());
         line.acts.iter().fold(menu, |menu, act| {
@@ -630,6 +705,9 @@ impl Listing {
             room: f32::MAX,
             chosen: HashMap::new(),
             rem: window.rem_size(),
+            line: height::ROW,
+            wrap: false,
+            marks: vec![],
             pointed: None,
             out,
             bare: vec![],
@@ -685,7 +763,7 @@ impl Listing {
     pub fn set_heads(&mut self, heads: Vec<Head>, cx: &mut Context<Self>) {
         self.table.update(cx, |t, _| {
             let d = t.delegate_mut();
-            if d.heads.iter().map(|h| h.name).ne(heads.iter().map(|h| h.name)) {
+            if d.heads.iter().map(|h| &h.name).ne(heads.iter().map(|h| &h.name)) {
                 (d.sort, d.chosen) = (None, HashMap::new());
                 // Rows of the old columns do not fit the new ones.
                 d.rows.clear();
@@ -723,6 +801,19 @@ impl Listing {
             t.delegate().seen(places, cx);
         });
         cx.notify();
+    }
+
+    /// Whether the first row is at the top of the list: nothing was scrolled away.
+    pub fn at_top(&self, cx: &App) -> bool {
+        let scroll = &self.table.read(cx).vertical_scroll_handle;
+        scroll.0.borrow().base_handle.offset().y >= Pixels::ZERO
+    }
+
+    /// Back to the first row.
+    pub fn to_top(&mut self, cx: &mut Context<Self>) {
+        if self.len(cx) > 0 {
+            self.table.update(cx, |t, cx| t.scroll_to_row(0, cx));
+        }
     }
 
     /// One line, or none.
@@ -780,10 +871,12 @@ impl Listing {
             TableEvent::DoubleClickedRow(row) => self.follow(*row, cx),
             TableEvent::SelectRow(row) => {
                 let b = self.bounds.get();
-                let top = b.top() + self.line() * (*row as f32 + 1.);
+                let line = self.line(cx);
+                // The head is as high as a row of one line.
+                let top = b.top() + height::ROW.to_pixels(self.rem) + line * *row as f32;
                 cx.emit(ListingEvent::Moved {
                     top,
-                    bottom: top + self.line(),
+                    bottom: top + line,
                 });
             }
             TableEvent::ColumnWidthsChanged(widths) => table.update(cx, |t, _| {
@@ -796,8 +889,30 @@ impl Listing {
         }
     }
 
-    fn line(&self) -> Pixels {
-        height::ROW.to_pixels(self.rem)
+    fn line(&self, cx: &App) -> Pixels {
+        self.table.read(cx).delegate().line.to_pixels(self.rem)
+    }
+
+    /// How high a row is, and whether a long text goes on for up to three lines in it.
+    pub fn set_lines(&mut self, line: Rems, wrap: bool, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| {
+            let d = t.delegate_mut();
+            if (d.line, d.wrap) != (line, wrap) {
+                (d.line, d.wrap) = (line, wrap);
+                t.refresh(cx);
+            }
+        });
+        cx.notify();
+    }
+
+    /// The words to mark wherever they stand in a row, such as those of a search.
+    pub fn set_marks(&mut self, words: Vec<SharedString>, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| {
+            if t.delegate().marks != words {
+                t.delegate_mut().marks = words;
+                t.refresh(cx);
+            }
+        });
     }
 
     /// Goes where the row leads.
@@ -831,7 +946,8 @@ impl Render for Listing {
         }
         let view = cx.weak_entity();
         let (bounds, name) = (self.bounds.clone(), self.table.read(cx).delegate().name);
-        let height = self.line() * (self.len(cx) as f32 + 1.) + px(2.);
+        let line = self.line(cx);
+        let height = line * self.len(cx) as f32 + height::ROW.to_pixels(rem) + px(2.);
         div()
             .id(name)
             .test_support()
@@ -846,10 +962,11 @@ impl Render for Listing {
                     d.h_full()
                 }
             })
-            .on_action(cx.listener(|this, _: &CopyCell, _, cx| {
+            .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
                 let t = this.table.read(cx);
                 if let Some(row) = t.selected_row() {
                     ui::copy(t.delegate().line(row), cx);
+                    ui::notice::done("Copied the row", window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &OpenCursor, _, cx| {
@@ -872,7 +989,7 @@ impl Render for Listing {
                 .absolute()
                 .size_full(),
             )
-            .child(table(&self.table, name, window, cx))
+            .child(table_of(&self.table, name, line, window, cx))
     }
 }
 
@@ -921,6 +1038,9 @@ mod tests {
             room: 100.,
             chosen: HashMap::new(),
             rem: px(16.),
+            line: height::ROW,
+            wrap: false,
+            marks: vec![],
             pointed: None,
             out: Rc::new(|_, _| {}),
             bare: vec![],

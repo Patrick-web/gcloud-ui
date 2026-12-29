@@ -1,0 +1,50 @@
+# What the page says when not all can be read: a part, the read limit, hidden logs, a slow answer and a first failure.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!fault entries:list forbidden
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-error
+wait 800
+!photo logging/fail-first
+!faults clear
+!fault testIamPermissions empty
+key cmd-r
+!until 20 id:logs-read
+wait 1200
+!photo logging/fail-hidden-logs
+!faults clear
+click id:logs-again
+wait 3000
+!fault entries:list unavailable
+click id:read-older
+wait 8000
+!photo logging/fail-part
+!faults clear
+click id:logs-again
+wait 3000
+!fault entries:list quota
+key cmd-r
+wait 8000
+!photo logging/fail-limit
+!faults clear
+!fault entries:list slow=30000
+key cmd-r
+wait 4000
+!photo logging/fail-slow
+click id:stop-reading
+wait 500
+!photo logging/fail-stopped
+!faults clear
+!fault entries:list forbidden
+key cmd-r
+wait 6000
+!photo logging/fail-again
+!faults clear
+click id:logs-again
+wait 3000
+!fault entries:list expired
+key cmd-r
+wait 6000
+!photo logging/fail-expired
+!faults clear

@@ -583,6 +583,7 @@ fn every_shared_piece_is_on_the_screen() {
         "SearchList",    // the list in a `layer`
         "heads",         // several of `Head`
         "table",         // what `Listing` is drawn with
+        "table_of",      // the same, with rows of another height
         "dimmed",        // makes something else paler
         "layer",         // what Cmd+K and Cmd+O open, which need a whole list
         "Desk",          // the search, the list and the panel of a page: `frame` draws them
@@ -677,8 +678,17 @@ fn the_keyboard_goes_through_the_facts_and_copies_them(cx: &mut TestAppContext) 
     ui.press("down");
     ui.press("cmd-c");
     assert!(copied(&mut ui).unwrap().starts_with("request.time <"));
+    // A text of several lines is copied with all of them.
+    ui.press("down");
+    ui.press("cmd-c");
+    assert!(copied(&mut ui).unwrap().ends_with("\n  at pay (order.ts:41)"));
     // The last one is the end.
     ui.press("down");
+    ui.press("down");
+    ui.press("cmd-c");
+    assert_eq!(copied(&mut ui).as_deref(), Some("checkout-api"));
+    ui.press("up");
+    ui.press("up");
     ui.press("up");
     ui.press("cmd-c");
     assert_eq!(copied(&mut ui).as_deref(), Some("Owner"));
@@ -690,4 +700,111 @@ fn the_keyboard_goes_through_the_facts_and_copies_them(cx: &mut TestAppContext) 
     ui.click_label("Show this role");
     let said = ui.find("fact-2").unwrap().label().unwrap().to_string();
     assert_eq!(said, "Public: Everybody on the internet. Also without signing in.");
+}
+
+#[gpui_kit::test]
+fn a_fact_can_have_a_menu_and_a_long_text_has_all_the_width(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    // The name stands above a text of several lines, which starts where the names start.
+    let (name, value) = (place(&mut ui, "fact-5-name"), place(&mut ui, "fact-5-value"));
+    assert!(name.bottom() <= value.top(), "{name:?} above {value:?}");
+    assert_eq!(value.left(), place(&mut ui, "fact-4-name").left());
+    assert!(value.size.height > name.size.height * 2.5, "three lines: {value:?}");
+    // A fact beside it has its value to the right of its name, as ever.
+    assert!(place(&mut ui, "fact-6-value").left() > place(&mut ui, "fact-6-name").right());
+    // A menu takes the place of the copy button, and says which entry of which fact was chosen.
+    assert!(ui.find("copy-fact-6").is_none() && ui.find("fact-menu-5").is_none());
+    // The last fact is below the edge of the example's box.
+    let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-600.)));
+    ui.with(|w, cx| w.scroll("facts", down, cx));
+    ui.settle();
+    ui.click("fact-6");
+    ui.click("fact-menu-6");
+    ui.settle();
+    let entries = ["Show only", "Hide", "Copy"].map(|name| ui.shows(name));
+    assert_eq!(entries, [true; 3]);
+    ui.click_label("Hide");
+    ui.settle();
+    assert_eq!(said(&mut ui), "Hide of fact 6");
+}
+
+#[gpui_kit::test]
+fn a_list_says_which_row_the_pointer_was_pressed_on(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let cell = ui.with(|w, _| {
+        let cells = w.find_all_by_role(Role::Cell);
+        cells.iter().find(|c| c.visible()).unwrap().bounds()
+    });
+    // Away from the name, which is followed with a click of its own.
+    let at = gpui_kit::point(cell.right() - px(4.), cell.center().y);
+    ui.with(|w, cx| w.drag(at, at, cx));
+    ui.settle();
+    let said = said(&mut ui);
+    assert!(said.starts_with("Clicked "), "{said}");
+}
+
+#[gpui_kit::test]
+fn a_chip_in_a_search_says_whether_it_or_its_cross_was_clicked(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert!(ui.find("chip-0").is_none());
+    ui.click("write-chips");
+    ui.settle();
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(label(&mut ui, "chip-0"), "Errors and worse");
+    assert_eq!(label(&mut ui, "chip-1"), "\"deadline\"");
+    assert_eq!(label(&mut ui, "remove-chip-1"), "Remove \"deadline\"");
+    holds(&mut ui, "chips", "chip-0");
+    holds(&mut ui, "chip-0", "remove-chip-0");
+    let (chip, line) = (place(&mut ui, "chip-0"), place(&mut ui, "chips"));
+    assert!(
+        chip.size.height <= line.size.height,
+        "a chip is as high as a line of the text"
+    );
+
+    ui.click("remove-chip-1");
+    assert_eq!(said(&mut ui), "Remove(16..24)");
+    assert_eq!(
+        label(&mut ui, "chip-1"),
+        "\"deadline\"",
+        "the owner decides what a click does"
+    );
+    ui.click("chip-0");
+    assert_eq!(said(&mut ui), "Change(0..15)");
+    ui.settle();
+    assert!(ui.find("chip-1").is_some());
+    assert!(ui.find("chip-0").is_none(), "an opened chip is text again");
+}
+
+#[gpui_kit::test]
+fn an_offer_says_what_it_is_and_whether_it_was_taken_or_removed(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let list = ui.find("offers").unwrap();
+    assert_eq!(list.role(), Some(Role::List));
+    assert_eq!(list.label(), Some("Suggestions"));
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(label(&mut ui, "offers-0"), "Recent search: severity>=ERROR");
+    assert_eq!(label(&mut ui, "offers-2"), "Errors and worse: 12 of the lines read");
+    for group in ["Recent", "Saved", "Filters"] {
+        assert!(ui.labels_of(Role::Heading).contains(&group.to_string()), "{group}");
+    }
+    // The keys are on one row, and only a row that can be removed has the button for it.
+    let on = |ui: &mut Ui, id: &str| ui.find(id).unwrap().selected();
+    assert_eq!(on(&mut ui, "offers-1"), Some(true));
+    assert_ne!(on(&mut ui, "offers-0"), Some(true));
+    assert_eq!(
+        label(&mut ui, "offers-remove-1"),
+        "Remove the saved search Payment errors"
+    );
+    assert!(ui.find("offers-remove-0").is_none());
+    holds(&mut ui, "offers", "offers-2");
+    holds(&mut ui, "offers-1", "offers-remove-1");
+
+    ui.click("offers-2");
+    assert_eq!(said(&mut ui), "Take(2)");
+    ui.click("offers-remove-1");
+    assert_eq!(
+        said(&mut ui),
+        "Remove(1)",
+        "the button removes, and does not take the row too"
+    );
 }

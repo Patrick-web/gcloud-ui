@@ -78,6 +78,29 @@ pub fn start_with<V: 'static, T: Send + 'static, U: 'static>(
     work: impl Future<Output = Result<T, CloudError>> + Send + 'static,
     keep: impl FnOnce(&mut V, T, &mut Context<V>) -> U + 'static,
 ) {
+    run(view, cx, place, work, keep, true);
+}
+
+/// Like `start_with`, for a question beside the page: its answer says nothing about the login or the
+/// connection, so the notice of the window stays as it is.
+pub fn start_quietly<V: 'static, T: Send + 'static, U: 'static>(
+    view: &mut V,
+    cx: &mut Context<V>,
+    place: impl Fn(&mut V) -> &mut Load<U> + 'static,
+    work: impl Future<Output = Result<T, CloudError>> + Send + 'static,
+    keep: impl FnOnce(&mut V, T, &mut Context<V>) -> U + 'static,
+) {
+    run(view, cx, place, work, keep, false);
+}
+
+fn run<V: 'static, T: Send + 'static, U: 'static>(
+    view: &mut V,
+    cx: &mut Context<V>,
+    place: impl Fn(&mut V) -> &mut Load<U> + 'static,
+    work: impl Future<Output = Result<T, CloudError>> + Send + 'static,
+    keep: impl FnOnce(&mut V, T, &mut Context<V>) -> U + 'static,
+    report: bool,
+) {
     let call = AppState::cloud(cx).runtime.run(work);
     let load = place(view);
     load.value.begin();
@@ -95,7 +118,9 @@ pub fn start_with<V: 'static, T: Send + 'static, U: 'static>(
                 load.at = clock::now();
             }
             load.value.finish(result);
-            AppState::report(cx, &health);
+            if report {
+                AppState::report(cx, &health);
+            }
             cx.notify();
         })
         .ok();

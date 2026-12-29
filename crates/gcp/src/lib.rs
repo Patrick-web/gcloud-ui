@@ -13,7 +13,7 @@ pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
 pub use iam::{IamApi, RestIam};
 pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
-pub use runtime::{Call, Runtime};
+pub use runtime::{Call, Runtime, pause};
 pub use spanner::{RestSpanner, SpannerApi};
 pub use storage::{RestStorage, StorageApi};
 /// The channel that streamed answers arrive in.

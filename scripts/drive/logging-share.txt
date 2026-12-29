@@ -1,0 +1,42 @@
+# Copying, links and files: the Share menu, the question about a file, a file being written and one that was stopped.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+wait 800
+click id:logs-share
+wait 500
+!snap logging/share-menu
+click label:"Copy gcloud command"
+wait 500
+!snap logging/share-copied
+key cmd-e
+!until 5 id:export-start
+wait 400
+!photo logging/export-question
+click id:export-every
+wait 400
+!photo logging/export-everything
+!fault entry-1000 slow=60000
+click id:export-start
+!until 5 id:export-stop
+wait 600
+!photo logging/export-reading
+click id:export-stop
+!until 5 id:export-close
+wait 400
+!photo logging/export-stopped
+click id:export-close
+!faults clear
+wait 600
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key down
+key enter
+!until 5 id:logs-panel
+wait 1200
+!photo logging/share-panel

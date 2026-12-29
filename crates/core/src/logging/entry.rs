@@ -100,6 +100,23 @@ impl Line {
         }
     }
 
+    /// A word of the app among the lines, where Google left some out. It is no line of the log.
+    pub fn note(key: String, at: OffsetDateTime, message: String) -> Self {
+        Self {
+            key,
+            time: Some(at),
+            severity: Severity::Warning,
+            source: String::new(),
+            message,
+            more: 0,
+            raw: Value::Null,
+        }
+    }
+
+    pub fn is_note(&self) -> bool {
+        self.raw.is_null()
+    }
+
     /// The time as Google sent it.
     pub fn stamp(&self) -> &str {
         self.raw["timestamp"].as_str().unwrap_or_default()

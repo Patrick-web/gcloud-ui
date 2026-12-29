@@ -6,11 +6,13 @@ use crate::ui::controls::{Tone, icon_button};
 use crate::ui::details::{self, Field, Value};
 use crate::ui::tokens::{TextStyle as _, space};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, EventEmitter, FocusHandle, Focusable, Point, Role, ScrollHandle, TestSupportExt as _, Window, div,
+    App, Context, EventEmitter, FocusHandle, Focusable, Point, Role, ScrollHandle, SharedString, TestSupportExt as _,
+    Window, div,
 };
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -29,10 +31,21 @@ pub struct FactLine {
     pub code: bool,
     /// Where it leads: what the button says, and what is handed on when it is pressed.
     pub way: Option<(&'static str, String)>,
+    /// What else can be done with it, in a menu. Copying is then one of them.
+    pub menu: Vec<&'static str>,
+    /// A text of several lines: it has all the width, below its name.
+    pub wide: bool,
 }
 
 /// The way of a line was followed.
 pub struct Followed(pub String);
+
+/// An entry of the menu of a line was chosen.
+pub struct Picked {
+    /// Which line, counted through all groups.
+    pub fact: usize,
+    pub entry: &'static str,
+}
 
 /// A title and what stands below it.
 pub type FactGroup = (String, Vec<FactLine>);
@@ -43,9 +56,11 @@ pub struct FactList {
     cursor: Option<usize>,
     scroll: ScrollHandle,
     focus: FocusHandle,
+    marks: Vec<SharedString>,
 }
 
 impl EventEmitter<Followed> for FactList {}
+impl EventEmitter<Picked> for FactList {}
 
 impl FactList {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -55,6 +70,7 @@ impl FactList {
             cursor: None,
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
+            marks: vec![],
         }
     }
 
@@ -64,6 +80,14 @@ impl FactList {
         let all = self.groups.iter().map(|g| g.1.len()).sum::<usize>();
         self.cursor = self.cursor.filter(|c| *c < all);
         cx.notify();
+    }
+
+    /// Words to mark in the values, such as those of the search that found this.
+    pub fn mark(&mut self, words: Vec<SharedString>, cx: &mut Context<Self>) {
+        if self.marks != words {
+            self.marks = words;
+            cx.notify();
+        }
     }
 
     /// For another thing: from the top, without losing the keyboard.
@@ -109,6 +133,32 @@ impl FactList {
             IconName::Copy,
             format!("Copy: {}", f.name),
         );
+        let copy = copy
+            .xsmall()
+            .tab_stop(false)
+            .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx)));
+        let end = match f.menu.is_empty() {
+            true => copy.into_any_element(),
+            false => {
+                let (list, entries) = (cx.weak_entity(), f.menu.clone());
+                icon_button(
+                    ui::id(format!("fact-menu-{index}")),
+                    IconName::Ellipsis,
+                    format!("More for: {}", f.name),
+                )
+                .xsmall()
+                .tab_stop(false)
+                .dropdown_menu(move |menu, _, _| {
+                    entries.iter().fold(menu, |menu, entry| {
+                        let (list, entry) = (list.clone(), *entry);
+                        menu.item(PopupMenuItem::new(entry).on_click(move |_, _, cx| {
+                            list.update(cx, |_, cx| cx.emit(Picked { fact: index, entry })).ok();
+                        }))
+                    })
+                })
+                .into_any_element()
+            }
+        };
         let value = match f.code {
             true => Value::Code(f.value.clone().into()),
             false => Value::text(f.value.clone()),
@@ -117,11 +167,9 @@ impl FactList {
             .spoken(format!("{}: {}{more}", f.name, f.value))
             .chosen(at_cursor)
             .keyboard(at_cursor && self.focus.is_focused(window))
-            .end(
-                copy.xsmall()
-                    .tab_stop(false)
-                    .on_click(cx.listener(move |this, _, window, cx| this.copy(index, window, cx))),
-            );
+            .wide(f.wide)
+            .marks(self.marks.clone())
+            .end(end);
         if let Some((label, target)) = &f.way {
             let target = target.clone();
             field = field.way(

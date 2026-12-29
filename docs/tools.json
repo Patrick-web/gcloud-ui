@@ -4163,26 +4163,41 @@
     {
      "id": "L006",
      "text": "A search is shown as chips with plain labels, and a chip can be removed or changed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_search_stands_as_chips_in_plain_words_and_a_chip_is_taken_away_with_its_cross",
+      "test:a_click_on_a_chip_makes_it_text_that_is_written_over",
+      "screen:docs/screens/logging/chips-light-1440.png",
+      "screen:docs/screens/logging/chip-open-dark-1000.png"
+     ]
     },
     {
      "id": "L007",
      "text": "Query text and chips show the same search, and switching between them loses nothing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_search_is_shown_as_text_over_several_lines_and_as_chips_again_with_nothing_lost",
+      "screen:docs/screens/logging/search-as-text-light-1000.png"
+     ]
     },
     {
      "id": "L008",
      "text": "A query that can't be shown as chips stays query text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_search_is_shown_as_text_over_several_lines_and_as_chips_again_with_nothing_lost",
+      "screen:docs/screens/logging/search-lines-light-1000.png"
+     ]
     },
     {
      "id": "L009",
      "text": "A query that can't be read keeps the old lines, marks the place and says in words what is wrong",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_search_that_cant_be_read_keeps_the_lines_and_asks_nothing",
+      "test:a_mistake_is_said_with_its_place",
+      "screen:docs/screens/logging/mistake-marked-light-1000.png"
+     ]
     },
     {
      "id": "L010",
@@ -4193,74 +4208,122 @@
     {
      "id": "L011",
      "text": "A click into the empty search field lists recent and saved searches, examples, filters and field names with values seen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_click_into_the_empty_search_offers_examples_filters_and_the_fields_seen",
+      "test:the_offers_are_taken_with_the_keyboard_and_a_field_offers_its_values",
+      "screen:docs/screens/logging/offers-light-1440.png",
+      "screen:docs/screens/logging/offer-values-light-1000.png"
+     ]
     },
     {
      "id": "L012",
      "text": "A search can be saved under a name, used again and removed; saved and recent searches are kept for each project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_search_is_saved_under_a_name_used_again_and_removed_for_each_project",
+      "screen:docs/screens/logging/save-search-light-1000.png",
+      "screen:docs/screens/logging/saved-light-1000.png",
+      "screen:docs/screens/logging/offers-saved-dark-1000.png"
+     ]
     },
     {
      "id": "L013",
      "text": "The severity buttons All, Info, Warnings and Errors each mean that level and worse, and show their count of the lines read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_severity_buttons_write_the_search_and_count_the_lines_read",
+      "screen:docs/screens/logging/chips-light-1440.png"
+     ]
     },
     {
      "id": "L014",
      "text": "The source menu lists the sources seen with counts, can be searched, and offers Only this and Hide",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it",
+      "screen:docs/screens/logging/sources-light-1440.png"
+     ]
     },
     {
      "id": "L015",
      "text": "Severity and source write into the search field, so that there is one statement of what is filtered",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_severity_buttons_write_the_search_and_count_the_lines_read",
+      "test:the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it",
+      "screen:docs/screens/logging/saved-light-1000.png"
+     ]
     },
     {
      "id": "L016",
      "text": "A column of filters with counts for severity, source, resource type and log name can be opened and closed from the View menu",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_column_of_filters_opens_from_the_view_menu_and_its_rows_write_the_search",
+      "test:the_filter_column_counts_what_was_read_and_a_row_is_taken_back_by_a_second_click",
+      "screen:docs/screens/logging/filters-light-1440.png",
+      "screen:docs/screens/logging/filters-chosen-dark-1000.png"
+     ]
     },
     {
      "id": "L017",
      "text": "The time can be one of six spans, a from and a to, or a typed span such as 2h; the start is the last hour",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back",
+      "screen:docs/screens/logging/time-menu-light-1000.png",
+      "screen:docs/screens/logging/time-typed-dark-1440.png"
+     ]
     },
     {
      "id": "L018",
      "text": "Dragging over the chart chooses that time, and one step goes back to the time before",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:dragging_over_the_chart_chooses_that_time",
+      "test:another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back",
+      "screen:docs/screens/logging/chart-dragging.png",
+      "screen:docs/screens/logging/time-dragged-light-1440.png"
+     ]
     },
     {
      "id": "L019",
      "text": "Times are local with thousandths of a second; UTC can be chosen for all of them",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:times_are_local_with_thousandths_and_utc_can_be_chosen_for_all_of_them",
+      "screen:docs/screens/logging/utc-dark-1440.png"
+     ]
     },
     {
      "id": "L020",
      "text": "Pointing at a time shows local, UTC, how long ago and the text as Google sent it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:times_are_local_with_thousandths_and_utc_can_be_chosen_for_all_of_them",
+      "screen:docs/screens/logging/time-told.png"
+     ]
     },
     {
      "id": "L021",
      "text": "The chart counts the lines read for each stretch of time, stacked by severity",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_chart_counts_the_lines_read_by_severity_and_hatches_what_was_not_read",
+      "screen:docs/screens/logging/chart-errors-light-1000.png",
+      "screen:docs/screens/logging/chart-bar-told.png"
+     ]
     },
     {
      "id": "L022",
      "text": "Time that was not read is hatched in the chart and named with its limit",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_chart_counts_the_lines_read_by_severity_and_hatches_what_was_not_read",
+      "screen:docs/screens/logging/chart-light-1440.png",
+      "screen:docs/screens/logging/time-typed-dark-1440.png"
+     ]
     },
     {
      "id": "L023",
@@ -4315,8 +4378,11 @@
     {
      "id": "L028",
      "text": "Old lines stay on screen while a new search or a refresh is being read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_slow_answer_keeps_what_was_read_and_can_be_stopped",
+      "screen:docs/screens/logging/slow-dark-1440.png"
+     ]
     },
     {
      "id": "L029",
@@ -4332,20 +4398,29 @@
     {
      "id": "L030",
      "text": "Only warnings and worse are coloured, and text from the logs is never coloured or changed in case",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:only_warnings_and_worse_are_coloured_and_the_text_stays_as_written",
+      "screen:docs/screens/logging/list-lines-light-1440.png"
+     ]
     },
     {
      "id": "L031",
      "text": "A message of several lines shows its first line and the number of further lines",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_message_of_several_lines_shows_its_first_line_and_how_many_more",
+      "screen:docs/screens/logging/list-lines-light-1440.png"
+     ]
     },
     {
      "id": "L032",
      "text": "Wrap long lines shows up to three lines for each row; Closer lines makes rows 26 high",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:long_lines_wrap_to_three_lines_and_rows_stand_closer_when_asked",
+      "screen:docs/screens/logging/list-wrapped-light-1440.png"
+     ]
     },
     {
      "id": "L033",
@@ -4359,206 +4434,316 @@
     {
      "id": "L034",
      "text": "Words of the search are marked in the rows and in the panel",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_words_of_the_search_are_marked_in_the_rows_and_in_the_panel",
+      "screen:docs/screens/logging/list-marks-light-1440.png"
+     ]
     },
     {
      "id": "L035",
      "text": "Any field can be added as a column and removed again; columns can be resized; a column empty in all lines read hides itself",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_column_is_added_and_removed_from_the_view_menu_resized_and_hides_when_empty",
+      "screen:docs/screens/logging/list-column-light-1440.png"
+     ]
     },
     {
      "id": "L036",
      "text": "A hundred thousand lines scroll without waiting",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_hundred_thousand_lines_scroll_without_waiting",
+      "screen:docs/screens/logging/list-lines-light-1440.png"
+     ]
     },
     {
      "id": "L037",
      "text": "The list is walked with the arrow keys or J and K, and the panel follows",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_list_is_walked_with_j_and_k_like_the_arrows_and_the_panel_follows",
+      "screen:docs/screens/logging/list-panel-light-1440.png"
+     ]
     },
     {
      "id": "L038",
      "text": "A right click on a row offers copying the line, the message, the JSON and a link, Only or Hide for its source, and Around it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_right_click_on_a_line_copies_it_keeps_or_hides_its_source_and_shows_around_it",
+      "screen:docs/screens/logging/list-panel-light-1440.png"
+     ]
     },
     {
      "id": "L039",
      "text": "A click or Enter opens the entry in a panel at the right; Esc closes it; the list stays usable",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_click_opens_a_line_esc_closes_it_and_the_list_goes_on",
+      "screen:docs/screens/logging/panel-fields-light-1440.png"
+     ]
     },
     {
      "id": "L040",
      "text": "The Fields tab shows the whole message with stack traces in their lines, then the fields in groups with plain name and Google's path",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_fields_have_the_whole_message_and_groups_with_a_plain_name_and_the_path",
+      "screen:docs/screens/logging/panel-fields-light-1440.png"
+     ]
     },
     {
      "id": "L041",
      "text": "Every field offers Show only, Hide, Add as column and Copy, and the entry stays open after each",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_field_is_shown_alone_hidden_made_a_column_or_copied_and_the_line_stays_open",
+      "screen:docs/screens/logging/panel-field-menu.png"
+     ]
     },
     {
      "id": "L042",
      "text": "The JSON tab shows the whole entry as sent; parts fold; very large parts start folded and say their size",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_json_folds_starts_with_a_very_large_part_folded_and_draws_only_what_is_seen",
+      "screen:docs/screens/logging/panel-large-json.png"
+     ]
     },
     {
      "id": "L043",
      "text": "A click on a value in the JSON offers the same actions as a field",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_value_in_the_json_has_the_actions_of_a_field",
+      "screen:docs/screens/logging/panel-json-menu.png"
+     ]
     },
     {
      "id": "L044",
      "text": "This request lists all lines with the same request id in order with the time between them, and the tab shows their number",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_request_of_a_line_is_found_by_both_forms_of_its_id_and_listed_in_order",
+      "screen:docs/screens/logging/panel-request-light-1440.png"
+     ]
     },
     {
      "id": "L045",
      "text": "The request id is searched in both forms in which Google writes it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_request_of_a_line_is_found_by_both_forms_of_its_id_and_listed_in_order",
+      "screen:docs/screens/logging/panel-request-light-1440.png"
+     ]
     },
     {
      "id": "L046",
      "text": "A lone line in This request says that only it carries the id, and offers Around it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_line_alone_in_its_request_says_so_and_leads_to_what_is_around_it",
+      "screen:docs/screens/logging/panel-alone.png"
+     ]
     },
     {
      "id": "L047",
      "text": "Around it shows what the same source wrote before and after the entry, or all sources",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:around_a_line_is_what_its_source_wrote_before_and_after_or_all_sources",
+      "screen:docs/screens/logging/panel-around-all.png"
+     ]
     },
     {
      "id": "L048",
      "text": "An entry that is gone from the list after a refresh stays in the panel, which says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_field_is_shown_alone_hidden_made_a_column_or_copied_and_the_line_stays_open",
+      "screen:docs/screens/logging/panel-gone-light-1440.png"
+     ]
     },
     {
      "id": "L049",
      "text": "A very large entry opens without waiting, because only what is visible is drawn",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_json_folds_starts_with_a_very_large_part_folded_and_draws_only_what_is_seen",
+      "screen:docs/screens/logging/panel-large-light-1440.png"
+     ]
     },
     {
      "id": "L050",
      "text": "Live adds new lines at the top as they come and the button reads Stop live; filter, chart and page stay",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:live_adds_new_lines_at_the_top_and_the_search_the_chart_and_the_page_stay",
+      "screen:docs/screens/logging/live-light-1440.png"
+     ]
     },
     {
      "id": "L051",
      "text": "While the list is scrolled away from the top, new lines wait behind a button that says how many",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:while_the_list_is_scrolled_down_new_lines_wait_behind_a_button_with_their_number",
+      "screen:docs/screens/logging/live-waiting-light-1000.png"
+     ]
     },
     {
      "id": "L052",
      "text": "Lines that Google reports as dropped during Live appear as a line in the list with the number",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:lines_that_google_left_out_of_live_are_a_line_in_the_list_with_their_number",
+      "screen:docs/screens/logging/live-left-out-light-1440.png"
+     ]
     },
     {
      "id": "L053",
      "text": "When the stream is refused the tool reads again every few seconds and says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:when_the_stream_is_refused_the_log_is_read_again_every_few_seconds_and_that_is_said",
+      "screen:docs/screens/logging/live-refused-light-1000.png"
+     ]
     },
     {
      "id": "L054",
      "text": "Stopping Live keeps what is on screen and names the time it covers",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:stopping_live_keeps_what_is_on_screen_and_names_the_time_it_covers",
+      "screen:docs/screens/logging/live-stopped-dark-1440.png"
+     ]
     },
     {
      "id": "L055",
      "text": "The line, the message, the entry as JSON, a value, a field's path and the query can each be copied, and a short note confirms it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_line_the_message_the_json_a_value_a_path_and_the_search_are_copied_with_a_note",
+      "screen:docs/screens/logging/share-panel-light-1440.png"
+     ]
     },
     {
      "id": "L056",
      "text": "Share gives a link to the view with a fixed or a relative time, and a link to one entry; opening the link shows that view",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_link_holds_the_view_with_its_time_or_one_line_and_opening_it_shows_them",
+      "screen:docs/screens/logging/share-menu.png"
+     ]
     },
     {
      "id": "L057",
      "text": "Share gives the gcloud logging read command for the same query, to copy only",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_gcloud_command_for_the_same_search_is_copied_and_not_run",
+      "screen:docs/screens/logging/share-copied.png"
+     ]
     },
     {
      "id": "L058",
      "text": "Export writes CSV, JSON Lines or JSON, of the lines read or of everything that matches",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_lines_read_or_everything_that_matches_are_written_in_three_forms",
+      "screen:docs/screens/logging/export-question-light-1440.png"
+     ]
     },
     {
      "id": "L059",
      "text": "The export dialog says how many lines it will write, or \"at least\", and how long reading the rest takes",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_question_says_how_many_lines_or_at_least_and_how_long_the_rest_takes",
+      "screen:docs/screens/logging/export-everything-light-1000.png"
+     ]
     },
     {
      "id": "L060",
      "text": "An export can be stopped; an incomplete file says so in its name and in the dialog",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_export_can_be_stopped_and_the_file_and_the_question_say_that_it_is_not_complete",
+      "screen:docs/screens/logging/export-stopped-light-1000.png"
+     ]
     },
     {
      "id": "L061",
      "text": "The name of an exported file holds the project and the local time",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_name_of_an_exported_file_holds_the_project_and_the_local_time",
+      "screen:docs/screens/logging/export-stopped-dark-1000.png"
+     ]
     },
     {
      "id": "L062",
      "text": "The same line is never listed twice, also when pages or Live overlap",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_page_that_repeats_lines_adds_them_once",
+      "screen:docs/screens/logging/fail-part-light-1440.png",
+      "screen:docs/screens/logging/fail-part-dark-1440.png"
+     ]
     },
     {
      "id": "L063",
      "text": "A slow answer keeps the old lines and after 2 seconds offers Stop; stopping says that nothing can be said about the rest",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_slow_answer_keeps_what_was_read_and_can_be_stopped",
+      "test:a_slow_first_answer_shows_that_it_reads_and_can_be_stopped",
+      "screen:docs/screens/logging/fail-slow-light-1440.png",
+      "screen:docs/screens/logging/fail-slow-dark-1440.png"
+     ]
     },
     {
      "id": "L064",
      "text": "When only a part could be read, the lines read stay and the bar says from when to when they are complete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:when_only_a_part_arrives_the_list_says_from_where_on_lines_are_missing",
+      "screen:docs/screens/logging/fail-part-light-1440.png",
+      "screen:docs/screens/logging/fail-part-dark-1440.png"
+     ]
     },
     {
      "id": "L065",
      "text": "When the limit on reads is reached, the bar says when reading goes on, and it goes on by itself",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:at_the_limit_on_reads_the_bar_says_when_reading_goes_on_and_it_does",
+      "screen:docs/screens/logging/fail-limit-light-1440.png",
+      "screen:docs/screens/logging/fail-limit-dark-1440.png"
+     ]
     },
     {
      "id": "L066",
      "text": "Without permission the list's place shows the error with the missing permission and Try again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_from_the_start_the_page_says_so_and_not_that_there_is_nothing",
+      "screen:docs/screens/logging/fail-first-light-1440.png",
+      "screen:docs/screens/logging/fail-first-dark-1440.png"
+     ]
     },
     {
      "id": "L067",
      "text": "Offline or with an expired login, the lines read before stay with their time, and the bar says what to do",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:when_the_login_runs_out_what_was_read_stays",
+      "test:without_a_connection_what_was_read_stays",
+      "screen:docs/screens/logging/fail-expired-light-1440.png",
+      "screen:docs/screens/logging/fail-expired-dark-1440.png"
+     ]
     },
     {
      "id": "L068",
@@ -4573,44 +4758,79 @@
     {
      "id": "L069",
      "text": "Log kinds that this account can't read, such as Data Access, are named as missing with the permission",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:lines_that_this_account_may_not_read_are_named_with_the_permission",
+      "screen:docs/screens/logging/fail-hidden-logs-light-1440.png",
+      "screen:docs/screens/logging/fail-hidden-logs-dark-1440.png"
+     ]
     },
     {
      "id": "L070",
      "text": "There is one bar for everything old, missing or failed, with one button, and no sentence twice",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_what_was_read_stays_and_the_permission_is_named",
+      "test:lines_that_this_account_may_not_read_are_named_with_the_permission",
+      "screen:docs/screens/logging/fail-again-light-1440.png",
+      "screen:docs/screens/logging/fail-again-dark-1440.png"
+     ]
     },
     {
      "id": "L071",
      "text": "Every failure is tried on every page, from the start and after everything was read, and the five rules of the plan hold after each step",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_what_was_read_stays_and_the_permission_is_named",
+      "test:without_permission_from_the_start_the_page_says_so_and_not_that_there_is_nothing",
+      "test:when_the_login_runs_out_what_was_read_stays",
+      "test:when_google_limits_requests_from_the_start_the_page_says_so",
+      "test:when_google_has_a_problem_from_the_start_the_page_says_so",
+      "test:without_a_connection_what_was_read_stays",
+      "test:without_a_connection_from_the_start_the_page_does_not_say_that_there_is_nothing",
+      "test:live_without_permission_keeps_what_was_read",
+      "test:live_while_google_has_a_problem_from_the_start_calls_nothing_empty",
+      "screen:docs/screens/logging/fail-again-light-1440.png",
+      "screen:docs/screens/logging/fail-again-dark-1440.png"
+     ]
     },
     {
      "id": "L072",
      "text": "The keys /, E, L, Cmd+R, Cmd+E, Cmd+C and ? do what the list of keys says, and ? shows that list",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_keys_of_the_list_do_what_the_list_of_keys_says",
+      "screen:docs/screens/logging/list-keys-light-1440.png"
+     ]
     },
     {
      "id": "L073",
      "text": "At 1000 wide the toolbar, the list and the panel stay usable, with nothing cut that is needed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable",
+      "screen:docs/screens/logging/list-panel-light-1440.png"
+     ]
     },
     {
      "id": "L074",
      "text": "The screen is right in light and in dark",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_from_the_start_the_page_says_so_and_not_that_there_is_nothing",
+      "screen:docs/screens/logging/fail-first-light-1440.png",
+      "screen:docs/screens/logging/fail-first-dark-1440.png"
+     ]
     },
     {
      "id": "L075",
      "text": "The tool only reads: nothing in it changes the project or runs a command",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_tool_only_reads",
+      "screen:docs/screens/logging/fail-again-light-1440.png",
+      "screen:docs/screens/logging/fail-again-dark-1440.png"
+     ]
     }
    ]
   }

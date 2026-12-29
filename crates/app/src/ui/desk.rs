@@ -17,13 +17,13 @@ use cloud_core::error::Remedy;
 use cloud_core::format::ago;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::menu::{PopupMenu, ShowContextMenu};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, DismissEvent, Entity, Focusable, Role, SharedString, Subscription, TestSupportExt as _,
-    Window, div,
+    AnyElement, App, Context, DismissEvent, Entity, FocusHandle, Focusable, Role, SharedString, Subscription,
+    TestSupportExt as _, Window, div,
 };
 use time::OffsetDateTime;
 
@@ -31,6 +31,8 @@ use time::OffsetDateTime;
 /// of the text.
 const PANEL: f32 = 28.;
 const BOTH: f32 = 72.;
+/// A search grows to this many lines, then it scrolls.
+const MOST_LINES: usize = 6;
 
 /// What stands beside the list and shows one row of it.
 pub trait Side: Render + Focusable {
@@ -54,6 +56,8 @@ pub struct Width {
 
 pub struct Desk<S> {
     pub search: Entity<InputState>,
+    /// The search of a page whose searches run over several lines. It takes the place of `search`.
+    pub lines: Option<Entity<TextareaState>>,
     pub listing: Entity<Listing>,
     pub panel: Entity<S>,
     split: Split,
@@ -86,6 +90,7 @@ impl<S: Side> Desk<S> {
         ];
         let desk = Self {
             search,
+            lines: None,
             listing,
             panel,
             split,
@@ -96,13 +101,48 @@ impl<S: Side> Desk<S> {
         (desk, subscriptions)
     }
 
+    /// Makes the search a field that grows over several lines. Enter still asks, and Shift+Enter
+    /// starts a line.
+    pub fn several_lines<P: Page<Side = S>>(
+        &mut self,
+        find: &'static str,
+        window: &mut Window,
+        cx: &mut Context<P>,
+    ) -> Subscription {
+        let lines = cx.new(|cx| {
+            let field = TextareaState::new(window, cx).placeholder(find);
+            field.auto_grow(1, MOST_LINES).submit_on_enter(true)
+        });
+        let changed = cx.subscribe(&lines, |page: &mut P, _, event: &InputEvent, cx| {
+            if let InputEvent::Change = event {
+                page.arrange(cx);
+            }
+        });
+        self.lines = Some(lines);
+        changed
+    }
+
     /// Puts this into the search box, before there is a list to search.
     pub fn write<P>(&self, text: &str, window: &mut Window, cx: &mut Context<P>) {
-        self.search.update(cx, |s, cx| s.set_value(text, window, cx));
+        match &self.lines {
+            Some(lines) => lines.update(cx, |s, cx| s.set_value(text, window, cx)),
+            None => self.search.update(cx, |s, cx| s.set_value(text, window, cx)),
+        }
     }
 
     pub fn query(&self, cx: &App) -> String {
-        self.search.read(cx).value().trim().to_string()
+        match &self.lines {
+            Some(lines) => lines.read(cx).value().trim().to_string(),
+            None => self.search.read(cx).value().trim().to_string(),
+        }
+    }
+
+    /// Where one writes a search.
+    pub fn field(&self, cx: &App) -> FocusHandle {
+        match &self.lines {
+            Some(lines) => lines.focus_handle(cx),
+            None => self.search.focus_handle(cx),
+        }
     }
 
     pub fn selected(&self, cx: &App) -> Option<String> {

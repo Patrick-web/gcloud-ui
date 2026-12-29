@@ -752,7 +752,7 @@ pub fn keep(tree: Tree, field: &str, value: &str, way: Option<Keep>) -> Tree {
 // ---- reading a field -----------------------------------------------------------------------------
 
 /// The steps of a path. A step in quotes can hold dots.
-fn steps(path: &str) -> Vec<String> {
+pub fn steps(path: &str) -> Vec<String> {
     let (mut out, mut step, mut quoted) = (vec![], String::new(), false);
     for c in path.chars() {
         match c {

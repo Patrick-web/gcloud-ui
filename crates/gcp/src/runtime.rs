@@ -73,3 +73,8 @@ impl<T> Drop for Call<T> {
         self.0.abort();
     }
 }
+
+/// Waits without holding a thread. For work that runs on the runtime and must keep to a limit.
+pub async fn pause(time: std::time::Duration) {
+    tokio::time::sleep(time).await;
+}

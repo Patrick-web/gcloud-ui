@@ -1,8 +1,14 @@
 //! The Logs tool: the lines of a project, newest first, searched in Google's own language.
 
 mod actions;
+mod chart;
+mod entry;
+mod export;
+mod live;
+mod offers;
 mod page;
 mod panel;
+mod share;
 mod state;
 
 use super::{PathPart, Tool, ToolInfo};

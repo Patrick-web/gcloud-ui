@@ -1,0 +1,29 @@
+# Live: new lines at the top, lines that wait, lines that Google left out, a refused stream, and stopping.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+wait 800
+click id:live
+wait 7000
+!photo logging/live
+scroll id:"Lines of the log" 0 -700
+wait 5000
+!photo logging/live-waiting
+click id:new-lines
+wait 600
+click id:live
+wait 600
+!photo logging/live-stopped
+!fault entries:tail left_out=120 1
+click id:live
+wait 5000
+!photo logging/live-left-out
+click id:live
+wait 400
+!fault entries:tail forbidden
+click id:live
+wait 8000
+!photo logging/live-refused
+!faults clear

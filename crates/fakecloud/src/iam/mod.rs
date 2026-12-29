@@ -14,6 +14,8 @@ pub(crate) fn permission(call: &Call) -> Option<&'static str> {
     let (last, verb) = last(call);
     let level = |name: &str| call.parts.iter().any(|p| p == name);
     Some(match (call.host.as_str(), verb.as_str()) {
+        // Anyone may ask what they may do.
+        (_, "testIamPermissions") => return None,
         ("cloudresourcemanager.googleapis.com", "getIamPolicy") if level("folders") => {
             "resourcemanager.folders.getIamPolicy"
         }

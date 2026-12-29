@@ -1,15 +1,21 @@
 //! The logs of a project: what its services wrote, and the log of changes among them. Read with
 //! Google's whole query language, so that a mistake never looks like "nothing was found".
 
+use crate::State;
 use crate::faults::FaultKind;
 use crate::http::{Call, error, ok};
 use crate::iam::seed;
-use crate::{EMPTY, PROD};
+use crate::{EMPTY, FLOOD, PROD};
+use axum::body::Body;
 use axum::response::Response;
+use bytes::Bytes;
 use cloud_core::format::parse_time;
 use cloud_core::logging::query::{self, Entry, Left, Op, Tree, Want};
 use serde_json::{Value, json};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use time::{Duration, OffsetDateTime};
+use tokio::sync::broadcast;
 
 /// The service whose payments failed for six minutes, a quarter of an hour ago.
 pub const CHECKOUT: &str = "checkout-api";
@@ -18,6 +24,9 @@ pub const FRONT: &str = "shop-front";
 pub const ERRORS: usize = 36;
 /// What each of them says first.
 pub const DEADLINE: &str = "DeadlineExceeded: the payment provider did not answer in 10 s";
+
+/// So many orders stand in each line of the nightly export, which makes it very large.
+pub const LARGE: u64 = 600;
 
 const TRACE: &str = "  at PaymentClient.charge (payment.ts:88)\n  at Checkout.place (checkout.ts:142)\n  at async handler (server.ts:57)";
 const PATHS: [&str; 5] = ["/cart", "/products/41", "/checkout", "/products/7", "/health"];
@@ -54,6 +63,12 @@ impl Tick<'_> {
         let at = stamp(self.at + Duration::milliseconds(after_ms));
         let mut labels = labels;
         labels["project_id"] = json!(self.project);
+        // A program often writes the id of its request alone, without the project before it.
+        let id = format!("{:032x}", mixed(self.n) as u128 * 0x1_0000_0001);
+        let trace = match kind != "r" && self.n % 2 == 1 {
+            true => id,
+            false => format!("projects/{}/traces/{id}", self.project),
+        };
         json!({
             "insertId": format!("{:x}{kind}", mixed(self.n) & 0xff_ffff),
             "timestamp": at,
@@ -61,7 +76,7 @@ impl Tick<'_> {
             "severity": severity,
             "logName": format!("projects/{}/logs/{}", self.project, if kind == "r" { "requests" } else { "stdout" }),
             "resource": {"type": resource, "labels": labels},
-            "trace": format!("projects/{}/traces/{:032x}", self.project, mixed(self.n) as u128 * 0x1_0000_0001),
+            "trace": trace,
         })
     }
 
@@ -123,8 +138,14 @@ impl Tick<'_> {
         if self.n % 450 == 7 {
             let job = json!({"job_name": "nightly-export", "location": "europe-west1"});
             let mut line = self.line("j", 900, "NOTICE", ("cloud_run_job", job));
-            line["jsonPayload"] =
-                json!({"message": "Exported 18,204 orders to gs://northwind-exports/orders.csv", "rows": 18_204});
+            // A very large entry: the first orders of the file are written into it.
+            let orders: Vec<Value> = (0..LARGE)
+                .map(|i| json!({"order_id": format!("4f2a-{}", 1000 + i), "items": i % 4 + 1, "total": format!("{}.90", 12 + i % 80)}))
+                .collect();
+            line["jsonPayload"] = json!({"message": "Exported 18,204 orders to gs://northwind-exports/orders.csv",
+                "rows": 18_204, "orders": orders});
+            // A job is not a request, so its line has no id of one.
+            line.as_object_mut().map(|l| l.remove("trace"));
             all.push(line);
         }
         all
@@ -155,6 +176,46 @@ pub fn lines(project: &str) -> Vec<Value> {
     ticks.flat_map(|t| t.lines()).collect()
 }
 
+/// So many lines the busy project wrote in the last hour.
+pub const FLOODED: usize = 100_000;
+
+/// The lines of the busy project, the newest first. Made once: they are many.
+fn flood() -> &'static [Value] {
+    static ALL: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let now = seed::started();
+        let labels = json!({"service_name": "import-worker", "location": "europe-west1", "project_id": FLOOD});
+        let line = |n: usize| {
+            // One line every 30 thousandths of a second: fifty minutes in all.
+            let at = now - Duration::milliseconds(1000 + n as i64 * 30);
+            json!({
+                "insertId": format!("{n:x}f"),
+                "timestamp": stamp(at),
+                "receiveTimestamp": stamp(at + Duration::milliseconds(310)),
+                "severity": if n % 50 == 7 { "WARNING" } else { "INFO" },
+                "logName": format!("projects/{FLOOD}/logs/stdout"),
+                "resource": {"type": "cloud_run_revision", "labels": labels},
+                "textPayload": format!("Imported batch {} of the catalogue", FLOODED - n),
+            })
+        };
+        (0..FLOODED).map(line).collect()
+    })
+}
+
+/// A page of the busy project, without making its lines again for every page.
+fn flood_page(wanted: &query::Query, start: usize, size: usize) -> Value {
+    let mut found = flood().iter().filter(|e| wanted.matches(&Entry::new(e))).skip(start);
+    let chunk: Vec<&Value> = found.by_ref().take(size).collect();
+    let mut answer = json!({});
+    if !chunk.is_empty() {
+        answer["entries"] = json!(chunk);
+    }
+    if found.next().is_some() {
+        answer["nextPageToken"] = json!(format!("entry-{}", start + chunk.len()));
+    }
+    answer
+}
+
 /// From when on the filter asks, when it says so.
 fn from(tree: &Tree) -> Option<&str> {
     match tree {
@@ -169,8 +230,124 @@ fn from(tree: &Tree) -> Option<&str> {
     }
 }
 
+/// What was written after the start, and the streams that listen for it.
+pub struct Written {
+    lines: Mutex<Vec<(String, Value)>>,
+    /// The project, and a message of the stream.
+    said: broadcast::Sender<(String, Value)>,
+    count: AtomicU64,
+}
+
+impl Default for Written {
+    fn default() -> Self {
+        Self {
+            lines: Mutex::default(),
+            said: broadcast::channel(1024).0,
+            count: AtomicU64::new(0),
+        }
+    }
+}
+
+impl Written {
+    pub fn write(&self, project: &str, severity: &str, service: &str, message: &str) {
+        let now = OffsetDateTime::now_utc();
+        let n = self.count.fetch_add(1, Ordering::Relaxed);
+        let labels = json!({"service_name": service, "location": "europe-west1", "project_id": project});
+        let line = json!({
+            "insertId": format!("{:x}w", mixed(n) & 0xff_ffff),
+            "timestamp": stamp(now),
+            "receiveTimestamp": stamp(now + Duration::milliseconds(310)),
+            "severity": severity,
+            "logName": format!("projects/{project}/logs/stdout"),
+            "resource": {"type": "cloud_run_revision", "labels": labels},
+            "textPayload": message,
+        });
+        self.lines.lock().unwrap().push((project.to_string(), line.clone()));
+        // Nobody listening is no failure.
+        let _ = self.said.send((project.to_string(), json!({"entries": [line]})));
+    }
+
+    pub fn leave_out(&self, project: &str, lines: u64) {
+        let _ = self.said.send((project.to_string(), left_out(lines)));
+    }
+
+    fn of(&self, project: &str) -> Vec<Value> {
+        let lines = self.lines.lock().unwrap();
+        let own = lines.iter().filter(|(p, _)| p == project);
+        own.map(|(_, line)| line.clone()).collect()
+    }
+}
+
+/// Google writes the number as text.
+fn left_out(lines: u64) -> Value {
+    json!({"suppressionInfo": [{"reason": "RATE_LIMIT", "suppressedCount": lines.to_string()}]})
+}
+
+pub(crate) fn handle(state: &State, call: &Call) -> Response {
+    match call.parts.last().map(String::as_str) {
+        Some("entries:tail") => tail(state, call),
+        _ => list(state, call),
+    }
+}
+
+/// `entries:tail`: what is written from now on, as a list that does not end.
+fn tail(state: &State, call: &Call) -> Response {
+    let body = call.json();
+    let filter = body["filter"].as_str().unwrap_or_default();
+    let wanted = match query::parse(filter).and_then(|tree| query::compile(&tree)) {
+        Ok(wanted) => wanted,
+        Err(e) => return error(400, "INVALID_ARGUMENT", &format!("Unparseable filter: {}", e.message)),
+    };
+    let names = body["resourceNames"].as_array().into_iter().flatten();
+    let projects: Vec<String> = names
+        .filter_map(|n| Some(n.as_str()?.strip_prefix("projects/")?.to_string()))
+        .collect();
+    let mut first = vec![];
+    for fault in &call.faults {
+        if let FaultKind::LeftOut(lines) = fault {
+            first.push(left_out(*lines));
+        }
+    }
+    let cut = call.faults.contains(&FaultKind::Cut);
+    let part = |message: &Value| Ok::<_, std::io::Error>(Bytes::from(format!("{message}\n,\n")));
+    let opening = std::iter::once(Ok(Bytes::from_static(b"[")));
+    let opening = futures::stream::iter(opening.chain(first.iter().map(part)).collect::<Vec<_>>());
+    let (projects, wanted) = (std::sync::Arc::new(projects), std::sync::Arc::new(wanted));
+    let heard = state.written.said.subscribe();
+    let later = futures::stream::unfold((heard, first.len()), move |(mut heard, sent)| {
+        let (projects, wanted) = (projects.clone(), wanted.clone());
+        async move {
+            loop {
+                if cut && sent > 0 {
+                    return None;
+                }
+                let (project, mut message) = match heard.recv().await {
+                    Ok(said) => said,
+                    Err(broadcast::error::RecvError::Lagged(lost)) => (String::new(), left_out(lost)),
+                    Err(broadcast::error::RecvError::Closed) => return None,
+                };
+                if !project.is_empty() && !projects.contains(&project) {
+                    continue;
+                }
+                if let Some(entries) = message["entries"].as_array_mut() {
+                    entries.retain(|e| wanted.matches(&Entry::new(e)));
+                    if entries.is_empty() {
+                        continue;
+                    }
+                }
+                return Some((part(&message), (heard, sent + 1)));
+            }
+        }
+    });
+    use futures::StreamExt;
+    Response::builder()
+        .header("content-type", "application/json")
+        .body(Body::from_stream(opening.chain(later)))
+        .unwrap()
+}
+
 /// `entries:list`, newest first, in pages.
-pub(crate) fn list(call: &Call) -> Response {
+fn list(state: &State, call: &Call) -> Response {
     let body = call.json();
     let names: Vec<&str> = body["resourceNames"]
         .as_array()
@@ -196,7 +373,16 @@ pub(crate) fn list(call: &Call) -> Response {
     if long || call.faults.contains(&FaultKind::NotYet) {
         return ok(json!({"nextPageToken": format!("entry-{start}")}));
     }
-    let own = |name: &&str| name.strip_prefix("projects/").map(lines).unwrap_or_default();
+    let size = body["pageSize"].as_u64().unwrap_or(50).clamp(1, 1000) as usize;
+    if names == [format!("projects/{FLOOD}")] && body["orderBy"].as_str() == Some("timestamp desc") {
+        return ok(flood_page(&wanted, start, size));
+    }
+    let own = |name: &&str| {
+        let project = name.strip_prefix("projects/");
+        let old = project.map(lines).unwrap_or_default();
+        old.into_iter()
+            .chain(project.map(|p| state.written.of(p)).unwrap_or_default())
+    };
     let mut entries: Vec<Value> = names
         .iter()
         .flat_map(|n| seed::log(n).into_iter().chain(own(n)))
@@ -207,7 +393,6 @@ pub(crate) fn list(call: &Call) -> Response {
     if body["orderBy"].as_str() == Some("timestamp desc") {
         entries.reverse();
     }
-    let size = body["pageSize"].as_u64().unwrap_or(50).clamp(1, 1000) as usize;
     let total = entries.len();
     let chunk: Vec<_> = entries.into_iter().skip(start).take(size).collect();
     let next = start + chunk.len();
