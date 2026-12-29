@@ -2,14 +2,13 @@
 
 use super::catalog::Catalog;
 use super::dossier::{alarms, dossier};
-use super::export::{self, Sheet};
-use super::frame::{
-    Desk, Go, Page, Place, frame, helps, keep_to_list, no_match, one_bar, places, search, strip, tally,
-};
+use super::frame::{Desk, Go, Page, Place, frame, new_desk, places};
 use super::older;
 use super::roster::Roster;
 use super::state::{Clock, Memory, Narrow};
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field};
+use crate::ui::desk::{self, Page as _, helps, keep_to_list, no_match, one_bar, search, strip, tally};
+use crate::ui::export::{self, Sheet};
 use crate::ui::listing::heads_led;
 use crate::ui::note::Note;
 use crate::ui::tokens::width;
@@ -47,7 +46,7 @@ impl Accounts {
     pub fn new(project: String, catalog: Entity<Catalog>, go: Go, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut columns = heads_led(&["Account", "State", "Keys", "Oldest key", "Last used"]);
         columns[2].number = true;
-        let (desk, mut subscriptions) = Desk::new((&project, &catalog), FIND, "Service accounts", columns, window, cx);
+        let (desk, mut subscriptions) = new_desk((&project, &catalog), FIND, "Service accounts", columns, window, cx);
         let kept = Memory::read(&project, cx).accounts;
         desk.write(&kept.find, window, cx);
         let roster = cx.new(|cx| Roster::new(project.clone(), cx));
@@ -214,21 +213,16 @@ impl Accounts {
     }
 }
 
-impl Page for Accounts {
+impl desk::Page for Accounts {
+    type Side = super::panel::Panel;
+    const KEYS: &'static str = super::frame::KEYS;
+
     fn desk(&self) -> &Desk {
         &self.desk
     }
 
     fn desk_mut(&mut self) -> &mut Desk {
         &mut self.desk
-    }
-
-    fn go(&self) -> &Go {
-        &self.go
-    }
-
-    fn whose(&self, row: &str, _: &App) -> Option<String> {
-        Some(format!("serviceAccount:{row}"))
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -292,10 +286,6 @@ impl Page for Accounts {
         known && !self.desk.listing.read(cx).ids(cx).any(|id| id == email)
     }
 
-    fn act(&mut self, row: &str, _: &str, _: &mut Window, cx: &mut Context<Self>) {
-        ui::copy(row, cx);
-    }
-
     fn sheet(&self, cx: &App) -> Sheet {
         let (roster, clock) = (self.roster.read(cx), Clock::here());
         let shown: Vec<&str> = self.desk.listing.read(cx).ids(cx).collect();
@@ -306,12 +296,6 @@ impl Page for Accounts {
             count: plural(shown.len() as i128, "service account", "service accounts"),
             text: roster.table(&shown, clock.now, lacks.as_deref()),
             whole: lacks.is_none(),
-        }
-    }
-
-    fn copy_selected(&self, cx: &mut Context<Self>) {
-        if let Some(row) = self.desk.selected(cx) {
-            ui::copy(row, cx);
         }
     }
 
@@ -334,6 +318,30 @@ impl Page for Accounts {
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         let own = self.roster.update(cx, |r, cx| r.cancel(cx));
         self.catalog.update(cx, |c, cx| c.cancel(cx)) || own
+    }
+
+    fn choose(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        super::frame::choose(self, row, act, window, cx)
+    }
+}
+
+impl Page for Accounts {
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn whose(&self, row: &str, _: &App) -> Option<String> {
+        Some(format!("serviceAccount:{row}"))
+    }
+
+    fn act(&mut self, row: &str, _: &str, _: &mut Window, cx: &mut Context<Self>) {
+        ui::copy(row, cx);
+    }
+
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        if let Some(row) = self.desk.selected(cx) {
+            ui::copy(row, cx);
+        }
     }
 }
 

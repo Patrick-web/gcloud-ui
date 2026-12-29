@@ -1,5 +1,5 @@
 use crate::faults::FaultKind;
-use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, projects, spanner, storage};
+use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, spanner, storage};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -116,7 +116,16 @@ fn inside(line: &str, body: &[u8]) -> String {
         let named: String = named
             .map(|n| format!(" named {}", n.trim_end_matches([')', '"'])))
             .collect();
-        return format!(" of {log}{page}{named}");
+        let order = match body["orderBy"].as_str() {
+            Some("timestamp asc") => " oldest first",
+            _ => "",
+        };
+        return format!(" of {log}{page}{named}{order}");
+    }
+    if line.ends_with("entries:tail") {
+        let body = body();
+        let log = body["resourceNames"][0].as_str().unwrap_or_default();
+        return format!(" of {log} for {}", body["filter"].as_str().unwrap_or_default());
     }
     String::new()
 }
@@ -165,7 +174,9 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                 );
             }
             FaultKind::SessionsLost => state.spanner.lose_sessions(),
-            kind @ (FaultKind::Cut | FaultKind::Drip(_)) => call.faults.push(kind),
+            kind @ (FaultKind::Cut | FaultKind::Drip(_) | FaultKind::NotYet | FaultKind::LeftOut(_)) => {
+                call.faults.push(kind)
+            }
         }
     }
     if !call
@@ -215,7 +226,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "iam.googleapis.com" => iam::handle(call),
         "iamcredentials.googleapis.com" => storage::sign(call),
         "policyanalyzer.googleapis.com" => iam::last_use(call),
-        "logging.googleapis.com" => iam::log(call),
+        "logging.googleapis.com" => logging::handle(state, call),
         _ => not_found("Unknown service"),
     }
 }

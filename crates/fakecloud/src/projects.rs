@@ -1,4 +1,4 @@
-use crate::http::{Call, page};
+use crate::http::{Call, ok, page};
 use crate::{DISABLED, EMPTY, LOCKED, PROD, SLOW, STAGING, iam};
 use axum::response::Response;
 use serde_json::{Value, json};
@@ -11,6 +11,11 @@ pub(crate) fn number(project: &str) -> usize {
 pub(crate) fn handle(call: &Call) -> Response {
     if let Some(answer) = iam::levels(call) {
         return answer;
+    }
+    // The account of the stand-in may do all it asks about. The fault `empty` takes that away.
+    if call.parts.last().is_some_and(|p| p.ends_with(":testIamPermissions")) {
+        let asked: Value = serde_json::from_slice(&call.body).unwrap_or_default();
+        return ok(json!({"permissions": asked["permissions"]}));
     }
     // Pages of 20, so reading only the first page is noticed.
     let size = call.param("pageSize").parse::<usize>().unwrap_or(20).min(20);

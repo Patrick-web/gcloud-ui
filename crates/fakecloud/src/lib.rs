@@ -4,6 +4,7 @@
 mod faults;
 mod http;
 pub mod iam;
+pub mod logging;
 mod projects;
 mod spanner;
 mod storage;
@@ -23,6 +24,8 @@ pub const EMPTY: &str = "empty-sandbox";
 pub const LOCKED: &str = "locked-analytics";
 pub const DISABLED: &str = "fresh-start-731";
 pub const SLOW: &str = "slow-archive-19";
+/// A service here wrote a hundred thousand lines in the last hour.
+pub const FLOOD: &str = "northwind-loadtest-7730";
 
 pub(crate) struct State {
     pub faults: Faults,
@@ -31,6 +34,7 @@ pub(crate) struct State {
     pub abandoned: Mutex<Vec<String>>,
     pub spanner: spanner::Store,
     pub storage: storage::Shelf,
+    pub written: logging::Written,
 }
 
 /// A running server. It stops when dropped.
@@ -59,6 +63,7 @@ impl FakeCloud {
             abandoned: Mutex::default(),
             spanner: spanner::Store::default(),
             storage: storage::Shelf::default(),
+            written: logging::Written::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))
@@ -80,6 +85,21 @@ impl FakeCloud {
     /// Makes matching requests misbehave. See [`Fault`].
     pub fn fault(&self, fault: Fault) {
         self.state.faults.add(fault);
+    }
+
+    /// A service of the project writes a line to its log, now.
+    pub fn write_log(&self, project: &str, severity: &str, service: &str, message: &str) {
+        self.state.written.write(project, severity, service, message);
+    }
+
+    /// Every open stream of new lines of the project says that so many were left out.
+    pub fn leave_out(&self, project: &str, lines: u64) {
+        self.state.written.leave_out(project, lines);
+    }
+
+    /// The filter of the newest request for lines of a log.
+    pub fn asked_filter(&self) -> Option<String> {
+        self.state.written.asked.lock().unwrap().last().cloned()
     }
 
     pub fn clear_faults(&self) {

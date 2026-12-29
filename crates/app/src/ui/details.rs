@@ -3,7 +3,7 @@
 use crate::ui::controls::{Tone, line_icon};
 use crate::ui::roles::roles;
 use crate::ui::row::{RowStates as _, SQUARE, fold_icon};
-use crate::ui::text::breaking;
+use crate::ui::text::{breaking, marked};
 use crate::ui::tokens::{TextStyle as _, height, space};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ObservedElement;
@@ -127,6 +127,11 @@ impl Value {
     }
 
     pub fn draw(&self, cx: &App) -> Div {
+        self.draw_marked("", &[], cx)
+    }
+
+    /// The same with these words marked, such as those of a search.
+    pub fn draw_marked(&self, id: &str, marks: &[SharedString], cx: &App) -> Div {
         let quiet = roles(cx).quiet;
         div()
             .w_full()
@@ -136,7 +141,10 @@ impl Value {
                 Value::Text(_) => v,
                 Value::Code(_) => v.text_code(cx).line_height(height::LINE),
             })
-            .child(breaking(&self.words()))
+            .map(|v| match marks.is_empty() {
+                true => v.child(breaking(&self.words())),
+                false => v.child(marked(format!("mark-{id}"), breaking(&self.words()), marks, cx)),
+            })
     }
 }
 
@@ -151,6 +159,7 @@ pub struct Field {
     note: Option<AnyElement>,
     tip: Option<SharedString>,
     tone: Tone,
+    sign: Option<IconName>,
     end: Option<AnyElement>,
     way: Option<AnyElement>,
     /// For something with parts: whether they are shown.
@@ -158,6 +167,8 @@ pub struct Field {
     depth: usize,
     chosen: bool,
     keyboard: bool,
+    wide: bool,
+    marks: Vec<SharedString>,
 }
 
 const DEEPEST: usize = 8;
@@ -174,13 +185,28 @@ impl Field {
             note: None,
             tip: None,
             tone: Tone::Quiet,
+            sign: None,
             end: None,
             way: None,
             open: None,
             depth: 0,
             chosen: false,
             keyboard: false,
+            wide: false,
+            marks: vec![],
         }
+    }
+
+    /// For a text of several lines: the name stands above it, and it has all the width.
+    /// Words to mark in the value.
+    pub fn marks(mut self, marks: Vec<SharedString>) -> Self {
+        self.marks = marks;
+        self
+    }
+
+    pub fn wide(mut self, wide: bool) -> Self {
+        self.wide = wide;
+        self
     }
 
     pub fn kind(mut self, kind: impl Into<SharedString>) -> Self {
@@ -214,6 +240,12 @@ impl Field {
     /// The value is something to watch out for. It gets an icon as well.
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = tone;
+        self
+    }
+
+    /// This sign instead of the tone's own.
+    pub fn sign(mut self, sign: IconName) -> Self {
+        self.sign = Some(sign);
         self
     }
 
@@ -264,9 +296,70 @@ impl Field {
                 .flex_none()
                 .children(self.open.map(|open| line_icon(fold_icon(open)).text_color(quiet)))
         });
-        h_flex()
+        let name = h_flex()
+            .flex_none()
+            .items_start()
+            .gap(space::XS)
+            .pl(space::LG * self.depth.min(DEEPEST) as f32)
+            .map(|name| match self.wide {
+                true => name.flex_1().min_w_0().text_small().text_color(quiet),
+                false => name.w(relative(0.38)),
+            })
+            .children(arrow)
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id(crate::ui::id(format!("{}-name", self.id)))
+                            .test_support()
+                            .role(Role::Label)
+                            .aria_label(self.name.clone())
+                            .w_full()
+                            .child(breaking(&self.name)),
+                    )
+                    .children(
+                        self.kind
+                            .map(|k| div().w_full().truncate().text_small().text_color(quiet).child(k)),
+                    ),
+            );
+        let value = h_flex()
+            .id(crate::ui::id(format!("{}-value", self.id)))
+            .test_support()
+            .min_w_0()
+            .items_start()
+            .gap(space::XS)
+            .map(|v| match self.wide {
+                true => v.w_full(),
+                false => v.flex_1(),
+            })
+            .when_some(ink, |v, ink| v.text_color(ink))
+            .when_some(self.tip, |v, tip| v.tooltip(super::tip(tip)))
+            .children(ink.and(self.sign.or(self.tone.icon())).map(line_icon))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0() // What is folded shows only how it starts.
+                    .child(
+                        self.value
+                            .draw_marked(&self.id, &self.marks, cx)
+                            .when(self.open == Some(false), |v| v.truncate()),
+                    )
+                    .children(self.note.map(|n| div().text_small().text_color(quiet).child(n))),
+            );
+        let end = h_flex()
+            .flex_none()
+            .gap(space::XS)
+            .children(self.end.map(|end| {
+                div()
+                    .when(quiet_end, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
+                    .child(end)
+            }))
+            .children(self.way);
+        let row = h_flex()
             .id(self.id)
-            .group(group.clone())
+            .group(group)
             .test_support()
             .role(self.role)
             .aria_label(spoken)
@@ -281,63 +374,15 @@ impl Field {
             .border_b_1()
             .border_color(cx.theme().border)
             .text_body()
-            .row_states(self.chosen, self.keyboard, SQUARE, cx)
-            .child(
-                h_flex()
-                    .w(relative(0.38))
-                    .flex_none()
-                    .items_start()
-                    .gap(space::XS)
-                    .pl(space::LG * self.depth.min(DEEPEST) as f32)
-                    .children(arrow)
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .id("name")
-                                    .test_support()
-                                    .role(Role::Label)
-                                    .aria_label(self.name.clone())
-                                    .w_full()
-                                    .child(breaking(&self.name)),
-                            )
-                            .children(
-                                self.kind
-                                    .map(|k| div().w_full().truncate().text_small().text_color(quiet).child(k)),
-                            ),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .id("value")
-                    .flex_1()
-                    .min_w_0()
-                    .items_start()
-                    .gap(space::XS)
-                    .when_some(ink, |v, ink| v.text_color(ink))
-                    .when_some(self.tip, |v, tip| v.tooltip(super::tip(tip)))
-                    .children(ink.and(self.tone.icon()).map(line_icon))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0() // What is folded shows only how it starts.
-                            .child(self.value.draw(cx).when(self.open == Some(false), |v| v.truncate()))
-                            .children(self.note.map(|n| div().text_small().text_color(quiet).child(n))),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .flex_none()
-                    .gap(space::XS)
-                    .children(self.end.map(|end| {
-                        div()
-                            .when(quiet_end, |d| d.invisible().group_hover(group, |s| s.visible()))
-                            .child(end)
-                    }))
-                    .children(self.way),
-            )
+            .row_states(self.chosen, self.keyboard, SQUARE, cx);
+        match self.wide {
+            true => row
+                .flex_col()
+                .gap(space::XS)
+                .child(h_flex().w_full().items_start().child(name).child(end))
+                .child(value),
+            false => row.child(name).child(value).child(end),
+        }
     }
 }
 

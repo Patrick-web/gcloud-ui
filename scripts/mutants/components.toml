@@ -138,3 +138,21 @@ file = "crates/app/src/ui/controls.rs"
 find = '''let stays = self.selected && self.several;'''
 replace = '''let stays = false;'''
 tests = ["a_tick_box_stays_while_several_are_selected"]
+
+[[mutant]]
+file = "crates/app/src/ui/desk.rs"
+find = '''    let age = format!("Read {}", ago(read, clock::now()));'''
+replace = '''    let age = format!("Read {}", ago(read, read));'''
+tests = ['the_line_below_a_list_says_what_it_lacks_and_how_old_it_is']
+
+[[mutant]]
+file = "crates/app/src/ui/desk.rs"
+find = '''    Some(missing(id, text.join(" "), (button, all), more))'''
+replace = '''    Some(missing(id, text.concat(), (button, all), more))'''
+tests = ['one_gap_keeps_its_own_button_and_several_stand_in_one_bar']
+
+[[mutant]]
+file = "crates/app/src/ui/desk.rs"
+find = '''        .filter_map(|(id, text, button, again)| Some((id, text?, button, again)));'''
+replace = '''        .map(|(id, text, button, again)| (id, text.unwrap_or_default(), button, again));'''
+tests = ['one_gap_keeps_its_own_button_and_several_stand_in_one_bar']

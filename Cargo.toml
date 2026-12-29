@@ -27,10 +27,15 @@ unimplemented = "warn"
 
 [profile.dev]
 debug = "line-tables-only"
+# For debug details macOS otherwise keeps every object file beside the programs ("unpacked"), and never removes
+# the old ones: about 800 more with every small change, tens of gigabytes after some weeks. "packed" keeps none
+# but makes every link twice as slow. "off" keeps none and is as fast; measured in December 2026.
+split-debuginfo = "off"
 
-# Rendering and SQLite are painfully slow without optimisation.
+# Rendering and SQLite are painfully slow without optimisation. No line numbers for code that is not ours.
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 # The stand-in seeds 100,000 files and the core counts checksums: both are waited for in every test.
 [profile.dev.package.fakecloud]

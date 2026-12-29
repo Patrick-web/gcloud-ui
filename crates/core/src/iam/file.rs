@@ -70,7 +70,7 @@ pub fn exact(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()
 }
 
-fn line(cells: &[impl AsRef<str>]) -> String {
+pub fn line(cells: &[impl AsRef<str>]) -> String {
     let cells: Vec<String> = cells.iter().map(|c| cell(c.as_ref())).collect();
     cells.join(",") + "\n"
 }

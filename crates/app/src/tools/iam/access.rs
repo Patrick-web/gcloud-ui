@@ -3,15 +3,14 @@
 use super::about::{About, tell};
 use super::actions::*;
 use super::catalog::Catalog;
-use super::export::{self, Sheet};
-use super::frame::{
-    Desk, Go, Page, Place, frame, helps, keep_to_list, missing, no_match, one_bar, places, search, strip, tally, visit,
-};
+use super::frame::{Desk, Go, Page, Place, frame, new_desk, places, visit};
 use super::older;
 use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, rows, total, unsure};
 use crate::shell::actions::OpenSettings;
 use crate::state::AppState;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
+use crate::ui::desk::{self, Page as _, helps, keep_to_list, missing, no_match, one_bar, search, strip, tally};
+use crate::ui::export::{self, Sheet};
 use crate::ui::listing::heads_led;
 use crate::ui::note::Note;
 use crate::ui::tokens::{space, width};
@@ -56,7 +55,7 @@ impl Access {
         let Memory {
             group, access: kept, ..
         } = Memory::read(&project, cx);
-        let (desk, mut subscriptions) = Desk::new(
+        let (desk, mut subscriptions) = new_desk(
             (&project, &catalog),
             FIND,
             "Access",
@@ -293,32 +292,16 @@ fn assumed_domains(cx: &App) -> Option<String> {
     Some(format!("{from} Add the other domains of your company in Settings."))
 }
 
-impl Page for Access {
+impl desk::Page for Access {
+    type Side = super::panel::Panel;
+    const KEYS: &'static str = super::frame::KEYS;
+
     fn desk(&self) -> &Desk {
         &self.desk
     }
 
     fn desk_mut(&mut self) -> &mut Desk {
         &mut self.desk
-    }
-
-    fn go(&self) -> &Go {
-        &self.go
-    }
-
-    fn whose(&self, row: &str, cx: &App) -> Option<String> {
-        let g = self.at(row, cx).filter(|_| self.group != Group::Role)?;
-        Who::new(&g.member).map(|w| w.member.raw)
-    }
-
-    fn role_of(&self, row: &str, cx: &App) -> Option<String> {
-        self.at(row, cx).map(|g| g.role.clone())
-    }
-
-    fn typed(&self, cx: &App) -> Option<String> {
-        let who = Who::typed(&self.desk.query(cx))?;
-        let grants = &self.catalog.read(cx).grants;
-        (!grants.iter().any(|g| who.is(&g.member.raw))).then_some(who.member.raw)
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -427,10 +410,6 @@ impl Page for Access {
         grants.iter().any(is) && !shown.into_iter().any(is)
     }
 
-    fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {
-        self.copy(row, act == COPY, cx);
-    }
-
     /// The address of the account in the selected row, or the name of the role when rows are roles.
     fn listed(&self, cx: &App) -> bool {
         self.catalog.read(cx).own.get().is_some() && self.desk.listing.read(cx).len(cx) > 0
@@ -446,12 +425,6 @@ impl Page for Access {
             count: plural(shown.len() as i128, "role", "roles"),
             text: file::csv(&shown, eye.roles, eye.known, eye.clock.now, lacks.as_deref()),
             whole: lacks.is_none(),
-        }
-    }
-
-    fn copy_selected(&self, cx: &mut Context<Self>) {
-        if let Some(row) = self.desk.selected(cx) {
-            self.copy(&row, self.group != Group::Role, cx);
         }
     }
 
@@ -473,6 +446,41 @@ impl Page for Access {
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         self.catalog.update(cx, |c, cx| c.cancel(cx))
+    }
+
+    fn choose(&mut self, row: &str, act: &str, window: &mut Window, cx: &mut Context<Self>) {
+        super::frame::choose(self, row, act, window, cx)
+    }
+}
+
+impl Page for Access {
+    fn go(&self) -> &Go {
+        &self.go
+    }
+
+    fn whose(&self, row: &str, cx: &App) -> Option<String> {
+        let g = self.at(row, cx).filter(|_| self.group != Group::Role)?;
+        Who::new(&g.member).map(|w| w.member.raw)
+    }
+
+    fn role_of(&self, row: &str, cx: &App) -> Option<String> {
+        self.at(row, cx).map(|g| g.role.clone())
+    }
+
+    fn typed(&self, cx: &App) -> Option<String> {
+        let who = Who::typed(&self.desk.query(cx))?;
+        let grants = &self.catalog.read(cx).grants;
+        (!grants.iter().any(|g| who.is(&g.member.raw))).then_some(who.member.raw)
+    }
+
+    fn act(&mut self, row: &str, act: &str, _: &mut Window, cx: &mut Context<Self>) {
+        self.copy(row, act == COPY, cx);
+    }
+
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        if let Some(row) = self.desk.selected(cx) {
+            self.copy(&row, self.group != Group::Role, cx);
+        }
     }
 }
 

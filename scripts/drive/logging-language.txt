@@ -1,0 +1,36 @@
+# The language of the search: a bare word in any case, a pasted query over several lines, the precedence, and Cmd+Enter.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type DEADline
+key enter
+wait 1500
+!photo logging/word
+click id:search-as-text
+click id:search-logs
+key cmd-a
+type resource.type="cloud_run_revision"
+key shift-enter
+type resource.labels.service_name="checkout-api"
+key shift-enter
+type severity>=ERROR
+key enter
+wait 1500
+!photo logging/pasted
+click id:search-logs
+key cmd-a
+type severity>=ERROR deadline OR Waiting -- errors only
+key enter
+wait 1500
+!photo logging/precedence
+click id:search-logs
+key cmd-a
+type deadline OR timeout
+key shift-enter
+type severity>=WARNING
+key cmd-enter
+wait 1500
+!photo logging/cmd-enter

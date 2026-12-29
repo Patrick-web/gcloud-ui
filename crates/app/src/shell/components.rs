@@ -3,12 +3,15 @@
 //! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
 //! that test fails when a public piece of `ui/` is missing here.
 
+use crate::clock;
 use crate::ui::controls::{
-    Filter, Tick, Tone, badge, filters, icon_button, line_icon, production, search_field, segments, tight_views, views,
+    Filter, Offered, Taken, Tick, Tone, Touch, badge, chip_search, filters, icon_button, line_icon, offer_list,
+    open_chip, production, search_buttons, search_field, segments, tight_views, views, write_chips,
 };
+use crate::ui::desk;
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog;
-use crate::ui::fact_list::{FactLine, FactList, Followed};
+use crate::ui::fact_list::{FactLine, FactList, Followed, Picked};
 use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
@@ -26,13 +29,13 @@ use crate::ui::{self, handler, notice, states};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputState, TextareaState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Hsla, Image, ImageFormat, Rems, Role, SharedString,
-    TestSupportExt as _, Window, div,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Hsla, Image, ImageFormat, Rems, Role, ScrollHandle,
+    SharedString, TestSupportExt as _, Window, div,
 };
 use time::{Duration, OffsetDateTime};
 
@@ -77,6 +80,8 @@ pub struct Components {
     focus: FocusHandle,
     search: Entity<InputState>,
     field: Entity<InputState>,
+    chips: Entity<TextareaState>,
+    offers: ScrollHandle,
     way: usize,
     filter: Option<usize>,
     part: usize,
@@ -86,6 +91,7 @@ pub struct Components {
     on: bool,
     split: Split,
     listing: Entity<Listing>,
+    wrapped: Entity<Listing>,
     known: Entity<FactList>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
@@ -125,8 +131,28 @@ fn some_facts(cx: &mut Context<FactList>) -> FactList {
             ..line("Condition", "request.time < timestamp(\"2027-01-16T00:00:00Z\")")
         },
     ];
+    let third = vec![
+        FactLine {
+            code: true,
+            wide: true,
+            ..line(
+                "Message",
+                "DeadlineExceeded: no answer after 30 s\n  at charge (payment.ts:88)\n  at pay (order.ts:41)",
+            )
+        },
+        FactLine {
+            code: true,
+            note: Some("resource.labels.service_name".into()),
+            menu: vec!["Show only", "Hide", "Copy"],
+            ..line("Service name", "checkout-api")
+        },
+    ];
     let mut list = FactList::new(cx);
-    let groups = vec![("File".to_string(), first), ("To check".to_string(), second)];
+    let groups = vec![
+        ("File".to_string(), first),
+        ("To check".to_string(), second),
+        ("A line of a log".to_string(), third),
+    ];
     list.show(groups, "What is known, as an example", cx);
     list
 }
@@ -140,19 +166,38 @@ impl Components {
         });
         cx.subscribe(&listing, |this, _, event, cx| match event {
             ListingEvent::Open { row } => this.say(format!("Opened {row}"), cx),
+            ListingEvent::Clicked { row } => this.say(format!("Clicked {row}"), cx),
             ListingEvent::Act { row, act } => this.say(format!("{act} {row}"), cx),
             _ => {}
         })
         .detach();
+        let wrapped = cx.new(|cx| {
+            let heads = listing::heads_led(&["Source", "Message"]);
+            let mut listing = Listing::new("Lines of a log", heads, window, cx).whole();
+            listing.set_lines(height::WRAPPED_ROW, true, cx);
+            listing.set_marks(vec!["timeout".into()], cx);
+            listing.set_rows(long_lines(), cx);
+            listing
+        });
         let known = cx.new(some_facts);
         cx.subscribe(&known, |this, _, Followed(target), cx| {
             this.say(format!("Followed {target}"), cx)
         })
         .detach();
+        cx.subscribe(&known, |this, _, Picked { fact, entry }, cx| {
+            this.say(format!("{entry} of fact {fact}"), cx)
+        })
+        .detach();
         Self {
+            wrapped,
             focus: cx.focus_handle(),
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
             field: cx.new(|cx| InputState::new(window, cx).default_value("orders-copy")),
+            offers: ScrollHandle::new(),
+            chips: cx.new(|cx| {
+                let field = TextareaState::new(window, cx).placeholder("Search the log");
+                field.auto_grow(1, 6).submit_on_enter(true)
+            }),
             stills: cx.new(|cx| Stills::new(looks(cx), cx)),
             later: cx.new(|_| "about 1,204 rows".into()),
             way: 0,
@@ -250,7 +295,7 @@ impl Components {
             )
     }
 
-    fn controls(&self, cx: &mut Context<Self>) -> Section {
+    fn controls(&self, window: &Window, cx: &mut Context<Self>) -> Section {
         let view = cx.weak_entity();
         let narrow = view.clone();
         let main = self.saying(Button::new("main").small().primary().label("Upload"), "Upload", cx);
@@ -298,6 +343,57 @@ impl Components {
                     this.say(format!("Part {part}"), cx);
                 }),
             )))
+            .child(
+                specimen("chip_search, search_buttons, write_chips, open_chip", cx).child({
+                    let (field, view) = (self.chips.clone(), view.clone());
+                    let touched = move |touch: Touch, window: &mut Window, cx: &mut App| {
+                        if let Touch::Change(at) = &touch {
+                            open_chip(&field, at.clone(), window, cx);
+                        }
+                        view.update(cx, |this, cx| this.say(format!("{touch:?}"), cx)).ok();
+                    };
+                    let star = icon_button("chips-star", IconName::Star, "Save this search").xsmall();
+                    let search = chip_search("chips", &self.chips, "Search with chips", touched, cx)
+                        .addon(search_buttons([star]));
+                    let field = self.chips.clone();
+                    let write =
+                        Button::new("write-chips")
+                            .small()
+                            .label("Write two chips")
+                            .on_click(move |_, window, cx| {
+                                let parts = vec![
+                                    (0..15, "Errors and worse".to_string()),
+                                    (16..24, "\"deadline\"".to_string()),
+                                ];
+                                write_chips(&field, "severity>=ERROR deadline ", parts, window, cx);
+                            });
+                    line().child(div().w(width::TEXT).child(search)).child(write)
+                }),
+            )
+            .child(specimen("offer_list, Offered, Taken", cx).child({
+                let row = |group, name: &'static str, said: &'static str| Offered {
+                    group,
+                    name: name.into(),
+                    code: group != "Filters",
+                    end: (group == "Filters").then(|| "12".into()),
+                    said: said.into(),
+                    remove: (group == "Saved").then(|| "Remove the saved search Payment errors".into()),
+                };
+                let rows = vec![
+                    row("Recent", "severity>=ERROR", "Recent search: severity>=ERROR"),
+                    row("Saved", "Payment errors", "Saved search: Payment errors"),
+                    row("Filters", "Errors and worse", "Errors and worse: 12 of the lines read"),
+                ];
+                let view = view.clone();
+                let taken = move |taken: Taken, _: &mut Window, cx: &mut App| {
+                    view.update(cx, |this, cx| this.say(format!("{taken:?}"), cx)).ok();
+                };
+                let list = offer_list("offers", rows, Some(1), &self.offers, taken, window, cx);
+                // The list hangs below its field. Here it hangs below an empty line.
+                div()
+                    .h(height::PICTURE)
+                    .child(div().relative().w(width::TEXT).child(list))
+            }))
             .child(specimen("segments", cx).child(segments(
                 "ways",
                 ["Data", "Schema", "DDL"].into_iter().enumerate(),
@@ -526,7 +622,7 @@ impl Components {
                     div()
                         .w_full()
                         .max_w(width::PROMPT)
-                        .h(space::XXL * 10.)
+                        .h(space::XXL * 16.)
                         .border_1()
                         .border_color(cx.theme().border)
                         .child(self.known.clone()),
@@ -606,10 +702,79 @@ impl Components {
             )
     }
 
+    fn around(&self, cx: &mut Context<Self>) -> Section {
+        let says = |what: &'static str| handler(cx, move |this: &mut Self, _, cx| this.say(what, cx));
+        let (roles, all, log) = (
+            says("Read the roles again"),
+            says("Read everything again"),
+            says("Read the log again"),
+        );
+        let signed_out = CloudError::new(ErrorKind::SignedOut, "no credentials");
+        let one = [(
+            "gap-roles",
+            Some("The roles could not be read.".to_string()),
+            "gap-roles-again",
+            &roles,
+        )];
+        let two = [
+            (
+                "gap-keys",
+                Some("The keys are from 14:05.".to_string()),
+                "gap-keys-again",
+                &all,
+            ),
+            ("gap-whole", None, "gap-whole-again", &all),
+            (
+                "gap-groups",
+                Some("The members of 2 groups could not be read.".to_string()),
+                "gap-groups-again",
+                &all,
+            ),
+        ];
+        let read = clock::now() - Duration::minutes(3);
+        let lacks = (
+            "below-lacks",
+            "Access that comes from a folder above is not in this list.",
+        );
+        Section::new("Around a list")
+            .about("What a list says about itself: what is missing or old in one bar, how much it has, and below it what it never has and when it was read.")
+            .child(
+                specimen("one_bar", cx)
+                    .children(desk::one_bar(one, ("gap-all-of-one", "gap-all-of-one-again", &all), None))
+                    .children(desk::one_bar(two, ("gap-all", "gap-all-again", &all), None)),
+            )
+            .child(specimen("missing_from, helps", cx).child(desk::missing_from(
+                "gap-log",
+                "The log could not be read: nobody is signed in.",
+                ("gap-log-again", "Read the log again", &log),
+                desk::helps("gap-log-help", [Some(&signed_out)], &log),
+            )))
+            .child(specimen("missing", cx).child(desk::missing(
+                "gap-sizes",
+                "The sizes could not be read.",
+                ("gap-sizes-again", &all),
+                None,
+            )))
+            .child(specimen("strip", cx).child(desk::strip(
+                "strip-filter",
+                Tone::Quiet,
+                "Only what changed since Monday.",
+            )))
+            .child(
+                specimen("tally, no_match", cx).child(
+                    line()
+                        .child(desk::tally("tally-lines", "At least 5,000 lines".into(), cx))
+                        .child(desk::tally("tally-none", desk::no_match("No lines", true).into(), cx)),
+                ),
+            )
+            .child(specimen("below", cx).child(desk::below(lacks, read, Some(desk::OPENS), cx)))
+    }
+
     fn tables(&self, cx: &App) -> Section {
         Section::new("Tables")
             .about("Every column sorts and can be made wider. The names lead somewhere, and the arrow keys go through the lines.")
             .child(specimen("Listing", cx).child(self.listing.clone()))
+            .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))
     }
 
     fn split(&mut self, window: &Window, cx: &mut Context<Self>) -> Section {
@@ -863,6 +1028,32 @@ fn backup_heads() -> Vec<listing::Head> {
     heads
 }
 
+fn long_lines() -> Vec<listing::Row> {
+    let long = "Upstream timeout after 10 s while the checkout waited for the payment provider to \
+                answer, so the order stays open and is tried again by the next run of the worker.";
+    [
+        ("checkout-api", long, Some("+3 lines")),
+        ("shop-front", "GET /cart answered 200", None),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (source, message, more))| {
+        let message = Item::text(message);
+        listing::Row {
+            id: format!("line-{i}"),
+            items: vec![
+                Item::text(source),
+                match more {
+                    Some(more) => message.tail(more),
+                    None => message,
+                },
+            ],
+            acts: vec![],
+        }
+    })
+    .collect()
+}
+
 fn backups() -> Vec<listing::Row> {
     [
         (
@@ -935,11 +1126,12 @@ impl Render for Components {
                         .child(self.said.clone()),
                 )
                 .child(self.tokens(cx))
-                .child(self.controls(cx))
+                .child(self.controls(window, cx))
                 .child(self.rows(cx))
                 .child(self.details(cx))
                 .child(self.toolbars(cx))
                 .child(self.notes(cx))
+                .child(self.around(cx))
                 .child(self.tables(cx))
                 .child(self.split(window, cx))
                 .child(self.settings(cx))

@@ -1,6 +1,7 @@
 //! The tools, and the contract between a tool and the shell. See docs/decisions/0003-crates-and-tools.md.
 
 pub mod iam;
+pub mod logging;
 pub mod spanner;
 pub mod storage;
 
@@ -101,4 +102,4 @@ pub trait Tool {
 }
 
 /// In the order of the tool rail. Only finished tools belong here.
-pub const TOOLS: &[ToolInfo] = &[spanner::INFO, storage::INFO, iam::INFO];
+pub const TOOLS: &[ToolInfo] = &[spanner::INFO, storage::INFO, iam::INFO, logging::INFO];

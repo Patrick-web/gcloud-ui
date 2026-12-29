@@ -1,0 +1,49 @@
+# The time of the log: the chart, a typed span, a from and a to, dragging over the chart, one step back, and UTC.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+wait 800
+!photo logging/chart
+move id:chart-bar-55
+wait 1200
+!snap logging/chart-bar-told
+move role:Cell nth=1
+wait 1200
+!snap logging/time-told
+click id:logs-other-time
+!until 5 id:time-last
+!photo logging/time-menu
+type soon
+key enter
+wait 400
+!photo logging/time-wrong
+key cmd-a
+type 90 min
+key enter
+!gone 5 id:time-last
+wait 2500
+!photo logging/time-typed
+down id:chart-bar-30
+move id:chart-bar-45
+wait 400
+!snap logging/chart-dragging
+up id:chart-bar-45
+wait 2500
+!photo logging/time-dragged
+click id:time-back
+wait 2500
+click id:logs-view
+wait 400
+!snap logging/view-menu
+key down
+key down
+key enter
+wait 800
+!photo logging/utc
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2000
+!photo logging/chart-errors

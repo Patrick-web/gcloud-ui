@@ -31,7 +31,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # Another folder keeps a review undisturbed while the app is built again.
 BUILT = ROOT / os.environ.get("DRIVE_BUILD", "target/drive")
 SIZES = [(1440, 900), (1000, 700)]
-KINDS = {"slow", "forbidden", "switched_off", "quota", "expired", "unavailable", "bad_gateway", "drop_after", "empty"}
+KINDS = {"slow", "forbidden", "switched_off", "quota", "expired", "unavailable", "bad_gateway", "drop_after", "empty",
+         "cut", "left_out"}
 
 
 class Failed(Exception):
@@ -162,7 +163,8 @@ class Run:
             kind, _, value = kind.partition("=")
             if kind not in KINDS:
                 raise Failed(f"kinds: {sorted(KINDS)}")
-            fault = {"matches": matches, "kind": {"slow": int(value or 2000)} if kind == "slow" else kind}
+            numbered = {"slow": 2000, "left_out": 120}
+            fault = {"matches": matches, "kind": {kind: int(value or numbered[kind])} if kind in numbered else kind}
             if times:
                 fault["times"] = int(times[0])
             if len(times) > 1:

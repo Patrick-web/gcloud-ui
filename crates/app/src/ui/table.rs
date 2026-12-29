@@ -4,12 +4,23 @@ use crate::ui::tokens::height;
 use gpui_kit::component::table::{DataTable, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, FocusableExt as _, Sizable as _, Size};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Entity, Focusable as _, TestSupportExt as _, Window, div};
+use gpui_kit::{App, Entity, Focusable as _, Pixels, TestSupportExt as _, Window, div};
 
 /// Fills its place from edge to edge.
 pub fn table<D: TableDelegate>(
     state: &Entity<TableState<D>>,
     label: &'static str,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement + use<D> {
+    table_of(state, label, height::ROW.to_pixels(window.rem_size()), window, cx)
+}
+
+/// The same with rows of another height, for closer rows or rows of several lines.
+pub fn table_of<D: TableDelegate>(
+    state: &Entity<TableState<D>>,
+    label: &'static str,
+    row: Pixels,
     window: &Window,
     cx: &App,
 ) -> impl IntoElement + use<D> {
@@ -23,7 +34,9 @@ pub fn table<D: TableDelegate>(
                 .bordered(false)
                 // The toolkit draws its ring outside, where the panes cut it off.
                 .focus_ring(false)
-                .with_size(Size::Size(height::ROW.to_pixels(window.rem_size()))),
+                // The head stays as high as a row of one line.
+                .header_row_height(height::ROW.to_pixels(window.rem_size()))
+                .with_size(Size::Size(row)),
         )
         .when(by_keyboard, |place| {
             place.child(

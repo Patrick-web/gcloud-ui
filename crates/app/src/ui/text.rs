@@ -1,7 +1,10 @@
 //! How wide a text is, and how to shorten it to fit.
 
-use gpui_kit::{App, SharedString, font, px};
+use super::roles::roles;
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, HighlightStyle, Role, SharedString, StyledText, TestSupportExt as _, div, font, px};
 use std::collections::HashMap;
+use std::ops::Range;
 
 /// Sizes of the text in a cell, in rems: `text_sm` and `text_xs`.
 pub const TEXT: f32 = 0.875;
@@ -24,6 +27,51 @@ pub fn measure<'a>(family: &SharedString, size: f32, cx: &'a App) -> impl FnMut(
             })
             .sum()
     }
+}
+
+/// Where the words stand in the text, in capitals or not: the places to mark. No place twice.
+pub fn marks(text: &str, words: &[SharedString]) -> Vec<Range<usize>> {
+    // Only the case of plain letters is set aside, so that every place is one in `text` too.
+    let lower = text.to_ascii_lowercase();
+    let mut found: Vec<Range<usize>> = vec![];
+    for word in words.iter().filter(|w| !w.is_empty()) {
+        let word = word.to_ascii_lowercase();
+        found.extend(lower.match_indices(&word).map(|(at, _)| at..at + word.len()));
+    }
+    found.sort_by_key(|r| (r.start, r.end));
+    let mut all: Vec<Range<usize>> = vec![];
+    for next in found {
+        match all.last_mut() {
+            Some(last) if next.start <= last.end => last.end = last.end.max(next.end),
+            _ => all.push(next),
+        }
+    }
+    all
+}
+
+/// The text with these words marked, such as the words of a search in what it found. Where a
+/// word stands, the text can be found by this id and says what is marked in it.
+pub fn marked(id: impl Into<SharedString>, text: SharedString, words: &[SharedString], cx: &App) -> AnyElement {
+    let found = marks(&text, words);
+    if found.is_empty() {
+        return text.into_any_element();
+    }
+    let said: Vec<&str> = found.iter().map(|place| &text[place.clone()]).collect();
+    let said = format!("Marked: {}", said.join(", "));
+    let mark = HighlightStyle {
+        // Strong enough to be found at a glance, with the text on it as it was.
+        background_color: Some(roles(cx).warning_line),
+        ..Default::default()
+    };
+    let places = found.into_iter().map(|place| (place, mark));
+    div()
+        .id(crate::ui::id(id.into()))
+        .test_support()
+        .role(Role::Mark)
+        .aria_label(said)
+        .min_w_0()
+        .child(StyledText::new(text).with_highlights(places))
+        .into_any_element()
 }
 
 /// The text with places to go on at the next line: after an "@" and after a dot inside a name, so
@@ -68,7 +116,8 @@ pub fn ends(text: &str, room: f32, share: f32, mut width: impl FnMut(char) -> f3
 
 #[cfg(test)]
 mod tests {
-    use super::{breaking, ends, middle};
+    use super::{breaking, ends, marks, middle};
+    use gpui_kit::SharedString;
 
     #[test]
     fn a_long_way_keeps_its_end() {
@@ -76,6 +125,18 @@ mod tests {
         assert_eq!(ends("a/b/", 4., 0.3, one), "a/b/");
         assert_eq!(ends("sales/year=2026/day=03/", 11., 0.3, one), "sal…day=03/");
         assert_eq!(ends("abc", 0.5, 0.3, one), "…");
+    }
+
+    #[test]
+    fn the_words_are_found_without_their_case_and_joined_where_they_touch() {
+        let found = |text: &str, words: &[&str]| {
+            let words: Vec<SharedString> = words.iter().map(|w| w.to_string().into()).collect();
+            marks(text, &words)
+        };
+        assert_eq!(found("Timeout, then TIMEOUT", &["timeout"]), [0..7, 14..21]);
+        assert_eq!(found("checkout", &["check", "ckout"]), std::slice::from_ref(&(0..8)));
+        assert_eq!(found("aaaa", &["aa"]), std::slice::from_ref(&(0..4)));
+        assert!(found("überfällig", &["x", ""]).is_empty());
     }
 
     #[test]

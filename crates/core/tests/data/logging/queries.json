@@ -1,0 +1,3464 @@
+[
+ {
+  "id": "A1",
+  "query": "resource.type = \"k8s_cluster\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A2",
+  "query": "resource.type = \"k8s_cluster\" AND severity = \"ERROR\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A3",
+  "query": "resource.type = \"k8s_cluster\" OR resource.type = \"gce_instance\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A4",
+  "query": "resource.type = (\"k8s_cluster\" OR \"gce_instance\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A5",
+  "query": "resource.type = \"k8s_cluster\" AND (severity = \"ERROR\" OR \"error\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A7",
+  "query": "\"The cat in the hat\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A8",
+  "query": "\"a\" OR NOT \"b\" AND NOT \"c\" OR \"d\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": null
+ },
+ {
+  "id": "A9",
+  "query": "(\"a\" OR (NOT \"b\")) AND ((NOT \"c\") OR \"d\")",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": null
+ },
+ {
+  "id": "A10",
+  "query": "a=\"b\" AND c=\"d\" AND NOT e=\"f\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "A11",
+  "query": "a=\"b\" c=\"d\" -e=\"f\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "A12",
+  "query": "jsonPayload.field = NULL_VALUE      -- includes \"field\" with null value",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A13",
+  "query": "NOT jsonPayload.field = NULL_VALUE  -- excludes \"field\" with null value",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A14",
+  "query": "jsonPayload.cat = (\"longhair\" OR \"shorthair\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A15",
+  "query": "jsonPayload.animal : (\"nice\" AND \"pet\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A16",
+  "query": "jsonPayload.\":name\":apple",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A17",
+  "query": "jsonPayload.\"foo.bar\":apple",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A18",
+  "query": "jsonPayload.\"\\\"foo\\\"\":apple",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A19",
+  "query": "resource.type = (\"gce_instance\" OR \"aws_ec2_instance\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A20",
+  "query": "operation.id:*",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A21",
+  "query": "NOT missingField=foo",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A22",
+  "query": "missingField!=foo",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A23",
+  "query": "jsonPayload.shoeSize < 7",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A24",
+  "query": "(\"cat\" AND (\"hat\" OR \"bat\"))",
+  "hits": [
+   0,
+   8,
+   12,
+   24,
+   50,
+   61,
+   66,
+   75,
+   78,
+   86
+  ],
+  "chips": null
+ },
+ {
+  "id": "A25",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [
+   73
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A26",
+  "query": "cast(timestamp, STRING, TIME_ZONE(\"America/New_York\")) =~ \"^2025-04-02.*\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A27",
+  "query": "CAST(REGEXP_EXTRACT(CAST(timestamp, STRING), \"\\\\d+:\\\\d+:(\\\\d+)\"), INT64) < 30",
+  "hits": [
+   0,
+   4,
+   5,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   17,
+   25,
+   28,
+   29,
+   30,
+   33,
+   34,
+   35,
+   37,
+   39,
+   40,
+   41,
+   45,
+   48,
+   50,
+   52,
+   53,
+   55,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   68,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   78,
+   83,
+   85,
+   89,
+   91,
+   93,
+   95,
+   96,
+   98,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A28",
+  "query": "logName = \"projects/my-project/logs/syslog\" AND sample(insertId, 0.25)",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A29",
+  "query": "field:* AND sample(field, 0.01)",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A30",
+  "query": "SEARCH(\"world\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A31",
+  "query": "SEARCH(\"hello world\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A32",
+  "query": "SEARCH(textPayload, \"hello world\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A33",
+  "query": "SEARCH(\"`hello world`\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A34",
+  "query": "timestamp > \"2023-11-29\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A35",
+  "query": "timestamp >= \"2023-06-27T14:40:00-04:00\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A36",
+  "query": "jsonPayload.message =~ \"regular expression pattern\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A37",
+  "query": "jsonPayload.message !~ \"regular expression pattern\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A38",
+  "query": "sourceLocation.file =~ \"foo\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A39",
+  "query": "labels.subnetwork_name =~ \"(?i)foo\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A40",
+  "query": "jsonPayload.message =~ \"field1=\\\"bar.*\\\"\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A41",
+  "query": "labels.pod_name =~ \"(foo|bar)\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A42",
+  "query": "logName =~ \"/my%2Flog$\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A43",
+  "query": "labels.pod_name !~ \"foo\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A44",
+  "query": "labels.env =~ (\"^prod.*server\" OR \"^staging.*server\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A45",
+  "query": "logName =~ \"^foo\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A46",
+  "query": "logName =~ \"foo$\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A47",
+  "query": "logName = \"projects/my-project-id/logs/cloudaudit.googleapis.com%2Factivity\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A48",
+  "query": "textPayload:\"Hello Kitty\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A49",
+  "query": "textPayload = \"Hello Kitty\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A50",
+  "query": "jsonPayload.my_favorite_cat = \"Hello Kitty\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A51",
+  "query": "resource.type=k8s_cluster",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A52",
+  "query": "resource.type=k8s_cluster AND logName:request_log",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A53",
+  "query": "resource.type = (gce_instance OR aws_ec2_instance) AND severity >= ERROR",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A54",
+  "query": "logName = \"projects/[PROJECT_ID]/logs/cloudaudit.googleapis.com%2Factivity\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A55",
+  "query": "unicorn",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A56",
+  "query": "unicorn phoenix",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A57",
+  "query": "textPayload:(unicorn phoenix)",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A58",
+  "query": "textPayload:\"unicorn phoenix\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A59",
+  "query": "NOT textPayload: \"unicorn phoenix\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A60",
+  "query": "timestamp >= \"2023-11-29T23:00:00Z\" timestamp <= \"2023-11-29T23:30:00Z\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A61",
+  "query": "insertId = (\"ABC-1\" OR \"ABC-2\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A62",
+  "query": "insertId = \"abc:def\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A63",
+  "query": "protoPayload.status.details.conditionNotMet.userVisibleMessage =~ \"Specified reservation.*\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "A64",
+  "query": "SEARCH(\"foo\") AND SEARCH(\"bar\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "A65",
+  "query": "SEARCH(\"foo\") OR SEARCH(\"bar\")",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "A66",
+  "query": "source(folders/folder_123)",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "A67",
+  "query": "ip_in_net([FIELD], [SUBNET])        -- template form on the page, not a runnable query",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "N1",
+  "query": "insertId = abc:def  -- ILLEGAL!",
+  "error": "A field name must stand before \":\".",
+  "at": 14
+ },
+ {
+  "id": "N2",
+  "query": "insertId = \"ABC-1\" OR \"ABC-2\"  -- ERROR!?        (parses, but means: insertId=\"ABC-1\" OR any field has \"ABC-2\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "N3",
+  "query": "thud                 as a field name: operation.thud, textPayload.thud are \"undefined\" → error before the query runs",
+  "error": "\",\" can't stand here.",
+  "at": 52
+ },
+ {
+  "id": "N4",
+  "query": "log_id(\"cloudaudit.googleapis.com%2Factivity\")   (parses, \"won't match any log entries\")",
+  "error": "This bracket is never closed.",
+  "at": 49
+ },
+ {
+  "id": "B1",
+  "query": "SEARCH(\"hello world\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B2",
+  "query": "SEARCH(\"`hello world`\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B3",
+  "query": "(SEARCH(\"`request`\") AND SEARCH(\"`localhost`\")) OR SEARCH(\"`client`\")",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B4",
+  "query": "\"response\" AND \"successful\" AND NOT \"error\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B5",
+  "query": "\"response successful\" -\"error\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B6",
+  "query": "-\"response successful\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "B7",
+  "query": "NOT \"response successful\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "B8",
+  "query": "resource.type=\"gce_instance\" AND log_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B1",
+  "query": "protoPayload.serviceName=\"alloydb.googleapis.com\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B2",
+  "query": "protoPayload.serviceName=\"alloydb.googleapis.com\" AND\nprotoPayload.methodName=\n\"google.cloud.alloydb.v1.AlloyDBAdmin.DeleteInstance\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B3",
+  "query": "protoPayload.serviceName=\"alloydb.googleapis.com\" AND\nprotoPayload.methodName=\n\"google.cloud.alloydb.v1.AlloyDBAdmin.DeleteCluster\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B4",
+  "query": "protoPayload.serviceName=\"alloydb.googleapis.com\" AND\nlog_id(\"cloudaudit.googleapis.com/data_access\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B5",
+  "query": "resource.type=\"alloydb.googleapis.com/Instance\" AND\nresource.labels.cluster_id=\"CLUSTER_ID\" AND\nresource.labels.instance_id=\"INSTANCE_ID\" AND\nlog_id(\"cloudaudit.googleapis.com/data_access\") AND\nprotoPayload.request.@type=\n\"type.googleapis.com/google.cloud.alloydb.audit.v1.PgAuditEntry\"",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B6",
+  "query": "resource.type=\"alloydb.googleapis.com/Instance\" AND\nresource.labels.cluster_id=\"CLUSTER_ID\" AND\nresource.labels.instance_id=\"INSTANCE_ID\" AND\nlog_id(\"alloydb.googleapis.com/postgres.log\")",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B7",
+  "query": "resource.type=\"alloydb.googleapis.com/Instance\" AND\nlog_id(\"alloydb.googleapis.com/postgres.log\") AND\nseverity>=ERROR",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B8",
+  "query": "resource.type=\"alloydb.googleapis.com/Instance\" AND\nresource.labels.cluster_id=\"CLUSTER_ID\" AND\nlog_id(\"alloydb.googleapis.com/postgres_upgrade\")",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B9",
+  "query": "resource.type=\"gae_app\" AND\nseverity>=ERROR AND\ntimestamp>=\"2018-12-31T00:00:00Z\" AND timestamp\"2019-01-01T00:00:00Z\" ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B10",
+  "query": "resource.type=\"gae_app\" AND\nlog_id(\"appengine.googleapis.com/request_log\") AND\nhttpRequest.status>=500 ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B11",
+  "query": "resource.type=\"gae_app\" AND\ntrace=\"projects/PROJECT_ID/traces/TRACE_ID\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B12",
+  "query": "resource.type=\"gae_app\" AND\nresource.labels.module_id=\"MODULE_ID\" AND\nresource.labels.version_id=\"VERSION_ID\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B13",
+  "query": "resource.type=\"gae_app\" AND\nprotoPayload.@type=\"type.googleapis.com/google.cloud.audit.AuditLog\" AND\nprotoPayload.serviceName=\"appengine.googleapis.com\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B14",
+  "query": "protoPayload.methodName=\"google.api.serviceusage.v1.ServiceUsage.EnableService\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B15",
+  "query": "protoPayload.methodName=\"google.api.serviceusage.v1.ServiceUsage.DisableService\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B16",
+  "query": "resource.type=\n(\"bigquery_dataset\" OR \"bigquery_project\") AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B17",
+  "query": "resource.type=\"bigquery_project\" AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B18",
+  "query": "resource.type=\"bigquery_dataset\" AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B19",
+  "query": "resource.type=\"bigquery_biengine_model\" AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B20",
+  "query": "resource.type=\"bigquery_dts_run\" AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B21",
+  "query": "resource.type=\"bigquery_dts_config\" AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B22",
+  "query": "resource.type=\"bigquery_project\" AND\nprotoPayload.requestMetadata.callerSuppliedUserAgent=\n\"BigQuery Data Transfer Service\" AND\nprotoPayload.methodName=\n(\"google.cloud.bigquery.v2.JobService.InsertJob\" OR\n\"google.cloud.bigquery.v2.JobService.Query\") ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B23",
+  "query": "resource.type=\"bigquery_dts_config\" AND\nlabels.run_id=\"RUN_ID\" AND\nresource.labels.config_id=\"CONFIG_ID\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B24",
+  "query": "resource.type=\"bigquery_dataset\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\n\"google.cloud.bigquery.v2.DatasetService.UpdateDataset\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B25",
+  "query": "resource.type=\"bigquery_project\" AND\nlog_id(\"cloudaudit.googleapis.com/data_access\") AND\nprotoPayload.methodName=\n(\"google.cloud.bigquery.v2.JobService.InsertJob\"\nOR \"google.cloud.bigquery.v2.JobService.Query\") ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B26",
+  "query": "resource.type=\"bigquery_project\" AND\nprotoPayload.metadata.jobChange.job.jobStats.queryStats.totalBilledBytes\n> 1073741824 ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B27",
+  "query": "resource.type=\n(\"bigquery_dataset\" OR \"bigquery_project\") AND\nprotoPayload.status.code=8 AND\nseverity>=WARNING ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B28",
+  "query": "resource.type=\"bigquery_project\" AND\nprotoPayload.metadata.jobInsertion.reason:*",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B29",
+  "query": "resource.type=\"bigquery_resource\" AND\nprotoPayload.methodName=\"jobservice.insert\" AND\nprotoPayload.serviceData.jobInsertRequest.resource.jobConfiguration.query.query:\n\"extract\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B30",
+  "query": "protoPayload.methodName=\"jobservice.insert\" AND\nprotoPayload.serviceData.jobInsertRequest.resource.jobConfiguration.query.query:\n\"ROW ACCESS POLICY\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B31",
+  "query": "resource.type=\"deployment\" AND\nseverity>=ERROR ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B32",
+  "query": "resource.type=\"stackdriver_notification_channel\" AND\nseverity>=ERROR ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B33",
+  "query": "resource.type=\"stackdriver_notification_channel\" AND\nseverity>=ERROR AND\njsonPayload.summary=\"Notification delivery throttled.\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B34",
+  "query": "resource.type=\"uptime_url\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B35",
+  "query": "\"GoogleStackdriverMonitoring-UptimeChecks\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B36",
+  "query": "(log_id(\"cloudaudit.googleapis.com/activity\") OR\nlog_id(\"cloudaudit.googleapis.com/data_access\")) AND\nprotoPayload.methodName=~\"google.monitoring.v3.AlertPolicyService\" AND\n(protoPayload.resourceName=\"projects/PROJECT_ID/alertPolicies/POLICY_ID\" OR\nprotoPayload.response.name=\"projects/PROJECT_ID/alertPolicies/POLICY_ID\") ",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B37",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\n\"google.monitoring.dashboard.v1.DashboardsService.UpdateDashboard\" AND\nseverity=ERROR ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B38",
+  "query": "log_id(\"monitoring.googleapis.com/Violation\") AND\nlabels.policy_id=\"POLICY_ID\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B39",
+  "query": "resource.type=\"metric\" AND\nprotoPayload.@type=\"type.googleapis.com/google.cloud.audit.AuditLog\" AND\nprotoPayload.methodName=~\"google.logging.v2.MetricsServiceV2\" AND\nprotoPayload.resourceName=\"projects/PROJECT_ID/metric/METRIC_NAME\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B40",
+  "query": "resource.type=\"ftp.googleapis.com/Server\" AND\nlogName:\"logs/ftp.googleapis.com%2Fftp_events\" AND\nresource.labels.location=\"LOCATION_ID\" AND\nresource.labels.server_id=\"SERVER_ID\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B41",
+  "query": "resource.type=\"ftp.googleapis.com/Server\" AND\nlogName:\"logs/ftp.googleapis.com%2Fftp_events\" AND\n(severity>=WARNING OR jsonPayload.rpcStatus.code!=0)",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B42",
+  "query": "resource.type=\"ftp.googleapis.com/Server\" AND\nlogName:\"logs/ftp.googleapis.com%2Fftp_events\" AND\njsonPayload.eventType=\"AUTH_ATTEMPT\" AND\njsonPayload.rpcStatus.code!=0",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B43",
+  "query": "resource.type=\"ftp.googleapis.com/Server\" AND\nlogName:\"logs/ftp.googleapis.com%2Fftp_events\" AND\njsonPayload.eventType=\"SESSION_END\" AND\njsonPayload.authDetails.disconnectReason=\"MAX_CONCURRENT_SESSIONS_EXCEEDED\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B44",
+  "query": "resource.type=\"ftp.googleapis.com/Server\" AND\nlogName:\"logs/ftp.googleapis.com%2Fftp_events\" AND\njsonPayload.sessionId=\"SESSION_ID\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B45",
+  "query": "resource.type=\"cloud_function\" AND\nlog_id(\"cloudfunctions.googleapis.com/cloud-functions\") AND\nseverity>=ERROR ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B46",
+  "query": "resource.type=\"cloud_function\" AND\nresource.labels.function_name=\"FUNCTION_NAME\" AND\nresource.labels.region=\"REGION\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B47",
+  "query": "resource.type=\"cloud_function\" AND\nresource.labels.function_name=\"FUNCTION_NAME\" AND\ntextPayload=\"The request was aborted because there was no available instance.\" AND\nseverity>=WARNING ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B48",
+  "query": "resource.type=\"cloud_function\" AND\nprotoPayload.methodName=\n\"google.cloud.functions.v1.CloudFunctionsService.GenerateUploadUrl\" AND\nprotoPayload.status.message:\"The request has violated one or more Org Policies\" AND\nseverity>=ERROR ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B49",
+  "query": "resource.type=\"build\" AND\nresource.labels.build_id=\"BUILD_ID\" AND\nlog_id(\"cloudbuild\") ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B50",
+  "query": "resource.type=\"audited_resource\" AND\nprotoPayload.serviceName=\"cloudfunctions.googleapis.com\" AND\nprotoPayload.metadata.@type=\n\"type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B51",
+  "query": "resource.type=\"cloud_run_job\" AND\nresource.labels.job_name=\"JOB_NAME\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B52",
+  "query": "resource.type=\"cloud_run_revision\" AND\nresource.labels.service_name=\"SERVICE_NAME\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B53",
+  "query": "resource.type=\"csr_repository\" AND\nresource.labels.name=\"REPOSITORY_NAME\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B54",
+  "query": "resource.type=\"cloudsql_database\" AND\nresource.labels.database_id=\"DATABASE_ID\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B55",
+  "query": "resource.type=\"cloudsql_database\" AND\nresource.labels.database_id=\"PROJECT_ID:INSTANCE_ID\" AND\nprotoPayload.methodName=\"cloudsql.instances.delete\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B56",
+  "query": "resource.type=\"cloudsql_database\" AND\nlog_id(\"cloudsql.googleapis.com/mysql.err\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B57",
+  "query": "resource.type=\"cloudsql_database\" AND\nresource.labels.database_id=\"DATABASE_ID\" AND\nlog_id(\"cloudsql.googleapis.com/mysql\")",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B58",
+  "query": "resource.type=\"cloudsql_database\" AND\nresource.labels.database_id=\"DATABASE_ID\" AND\nlog_id(\"cloudsql.googleapis.com/postgres.log\")",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B59",
+  "query": "resource.type=\"cloudsql_database\" AND\nlog_id(\"cloudsql.googleapis.com/sqlserver.err\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B60",
+  "query": "resource.type=\"cloudsql_database\" AND\nresource.labels.database_id=\"DATABASE_ID\" AND\nlog_id(\"cloudsql.googleapis.com/sqlagent.out\")",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B61",
+  "query": "resource.type=\"gcs_bucket\" AND\nresource.labels.bucket_name=\"BUCKET_NAME\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B62",
+  "query": "resource.type=\"gcs_bucket\" AND\nlogName:\"cloudaudit.googleapis.com\" ",
+  "hits": [
+   39,
+   56
+  ],
+  "chips": 2
+ },
+ {
+  "id": "B63",
+  "query": "resource.type=\"gcs_bucket\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"storage.buckets.create\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B64",
+  "query": "resource.type=\"gcs_bucket\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"storage.buckets.delete\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B65",
+  "query": "resource.type=\"gcs_bucket\" AND\nresource.labels.bucket_name=\"BUCKET_NAME\" AND\nprotoPayload.serviceName=\"storage.googleapis.com\" AND\nprotoPayload.methodName=\"storage.setIamPermissions\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B66",
+  "query": "resource.type=\"http_load_balancer\" AND\njsonPayload.enforcedSecurityPolicy.name=\"POLICY_NAME\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B67",
+  "query": "jsonPayload.enforcedSecurityPolicy.outcome=\"DENY\" AND\njsonPayload.enforcedSecurityPolicy.name=\"BACKEND_POLICY_NAME\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B68",
+  "query": "jsonPayload.enforcedSecurityPolicy.outcome=\"ALLOW\" AND\njsonPayload.enforcedSecurityPolicy.name=\"BACKEND_POLICY_NAME\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B69",
+  "query": "jsonPayload.enforcedEdgeSecurityPolicy.outcome=\"DENY\" AND\njsonPayload.enforcedEdgeSecurityPolicy.name=\"EDGE_POLICY_NAME\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B70",
+  "query": "jsonPayload.enforcedEdgeSecurityPolicy.outcome=\"ALLOW\" AND\njsonPayload.enforcedEdgeSecurityPolicy.name=\"EDGE_POLICY_NAME\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B71",
+  "query": "resource.type=\"cloud_tasks_queue\" AND\nresource.labels.queue_id=\"QUEUE_ID\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B72",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B73",
+  "query": "resource.type=\"gce_firewall_rule\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:\"firewalls.delete\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B74",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"syslog\") ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B75",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"authlog\") ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B76",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.serviceName=\"compute.googleapis.com\"\n(protoPayload.methodName:\"compute.instances.hostError\"\nOR\noperation.producer:\"compute.instances.hostError\")\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nresource.labels.instance_id=\"INSTANCE_ID\"\n severity=INFO\n    ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B77",
+  "query": "resource.type=\"gce_instance\" AND\nprotoPayload.serviceName=\"compute.googleapis.com\" AND\n(jsonPayload.methodName:\"compute.instances.host_event_notify\"\nOR\noperation.producer:\"compute.instances.host_event_notify\") AND\nlog_id(\"cloudaudit.googleapis.com/host_event_notify\") AND\nresource.labels.instance_id=\"INSTANCE_ID\" AND\nseverity=CRITICAL\n    ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B78",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.serviceName=\"compute.googleapis.com\"\n(protoPayload.methodName:\n\"compute.instances.migrateOnHostMaintenance\"\nOR\noperation.producer:\n\"compute.instances.migrateOnHostMaintenance\")\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nresource.labels.instance_id=\"INSTANCE_ID\"\nseverity=INFO ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B79",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.methodName=~\"compute\\.instances\\.(guestTerminate|preempted)\"\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nresource.labels.instance_id=\"INSTANCE_ID\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B80",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.serviceName=\"compute.googleapis.com\"\n(protoPayload.methodName=\"compute.instances.scratchDiskCreationFailed\"\nOR\noperation.producer:\n\"compute.instances.scratchDiskCreationFailed\")\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nresource.labels.instance_id=\"INSTANCE_ID\"\nseverity=INFO ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B81",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.methodName:\"compute.instances.insert\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.request.name=\"INSTANCE_NAME\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B82",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.methodName:\"compute.instances.delete\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.resourceName:\"INSTANCE_NAME\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B83",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.methodName:\"compute.instances.delete\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nresource.labels.instance_id=\"INSTANCE_ID\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B84",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.methodName=~\"compute\\.instances\\.(\nstop|reset|automaticRestart|guestTerminate|\ninstanceManagerHaltForRestart)\"\n(log_id(\"cloudaudit.googleapis.com/activity\")\nOR log_id(\"cloudaudit.googleapis.com/system_event\"))\nresource.labels.instance_id=\"INSTANCE_ID\" ",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B85",
+  "query": "resource.type=\"gce_instance\"\nlog_id(\"compute.googleapis.com/shielded_vm_integrity\")\njsonPayload.earlyBootReportEvent.policyEvaluationPassed=\"false\"\nresource.labels.instance_id=\"INSTANCE_ID\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B86",
+  "query": "resource.type=\"gce_instance\"\nprotoPayload.serviceName=\"compute.googleapis.com\"\n(protoPayload.methodName:\"compute.instances.guestTerminate\" OR\noperation.producer:\"compute.instances.guestTerminate\")\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nresource.labels.instance_id=\"INSTANCE_ID\"\nseverity=INFO ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B87",
+  "query": "resource.type=\"gce_instance\"\nlog_id(\"serialconsole.googleapis.com/serial_port_1_output\")\ntextPayload:\"Security Violation\"\nresource.labels.instance_id=\"INSTANCE_ID\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B88",
+  "query": "resource.type=\"gce_disk\" AND\nprotoPayload.methodName:\"compute.disks.insert\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.resourceName: \"PERSISTENT_DISK_NAME\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B89",
+  "query": "resource.type=\"gce_node_group\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.methodName=~(\"compute.nodeGroups.addNodes\"\nOR \"compute.nodeGroups.insert\")\nresource.labels.node_group_id=\"NODE_GROUP_ID\"\nseverity=INFO",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B90",
+  "query": "resource.type=\"gce_node_group\"\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nprotoPayload.methodName=~(\"compute.nodeGroups.deleteNodes\"\nOR \"compute.nodeGroups.addNodes\")\nresource.labels.node_group_id=\"NODE_GROUP_ID\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B91",
+  "query": "resource.type=\"gce_snapshot\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.methodName:\"compute.snapshots.insert\"\nprotoPayload.resourceName:\"SNAPSHOT_NAME\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B92",
+  "query": "resource.type=\"gce_disk\"\nlog_id(\"cloudaudit.googleapis.com/system_event\")\nprotoPayload.methodName=\"ScheduledSnapshots\"\nprotoPayload.response.operationType=\"createSnapshot\"\nprotoPayload.response.targetLink=\"PERSISTENT_DISK_NAME\"",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B93",
+  "query": "resource.type=\"gce_resource_policy\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.methodName:\"compute.resourcePolicies.insert\"\nprotoPayload.request.name=\"SCHEDULE_NAME\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B94",
+  "query": "resource.type=\"gce_disk\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.methodName:\"compute.disks.addResourcePolicies\"\nprotoPayload.request.resourcePolicys:\"SCHEDULE_NAME\"\nprotoPayload.resourceName:\"PERSISTENT_DISK_NAME\"",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B95",
+  "query": "resource.type=\"gce_instance_group\"\nresource.labels.instance_group_name=\"INSTANCE_GROUP_NAME\"\njsonPayload.healthCheckProbeResult.healthState=\"UNHEALTHY\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B96",
+  "query": "resource.type=\"gce_instance_group_manager\"\nresource.labels.instance_group_manager_name=\"INSTANCE_GROUP_NAME\"\njsonPayload.@type=\n\"type.googleapis.com/compute.InstanceGroupManagerEvent\"\njsonPayload.instanceHealthStateChange.detailedHealthState=\"HEALTHY\"\ntimestamp >= START_TIME timestamp  END_TIME ",
+  "hits": [],
+  "chips": 7
+ },
+ {
+  "id": "B97",
+  "query": "resource.type=\"gce_instance_group\"\nprotoPayload.methodName:\"compute.instanceGroups.addInstances\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nresource.labels.instance_group_name=\"INSTANCE_GROUP_NAME\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B98",
+  "query": "resource.type=\"gce_instance_group\"\nprotoPayload.methodName:\"compute.instanceGroups.removeInstances\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nresource.labels.instance_group_name=\"INSTANCE_GROUP_NAME\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B99",
+  "query": "resource.type=\"gce_instance_group_manager\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.methodName=\n\"v1.compute.instanceGroupManagers.setInstanceTemplate\"\nresource.labels.instance_group_manager_name=\"INSTANCE_GROUP_MANAGER\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B100",
+  "query": "resource.type=\"gce_firewall_rule\"\nlog_id(\"cloudaudit.googleapis.com/activity\")\nprotoPayload.methodName:\"firewalls.delete\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B101",
+  "query": "resource.type=\"gce_subnetwork\"\nlog_id(\"compute.googleapis.com/firewall\")\njsonPayload.instance.vm_name=\"INSTANCE_NAME\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B102",
+  "query": "resource.type=\"dataflow_step\" AND\nlog_id(\"dataflow.googleapis.com/worker\") AND\nseverity>=WARNING ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B103",
+  "query": "resource.type=\"dataflow_step\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B104",
+  "query": "resource.type=\"dataflow_step\" AND\n(log_id(\"dataflow.googleapis.com/job-message\")\nOR log_id(\"dataflow.googleapis.com/launcher\")) AND\nresource.labels.job_id=\"JOB_ID\" ",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B105",
+  "query": "resource.type=\"dataflow_step\" AND\nlog_id(\"dataflow.googleapis.com/worker\") AND\nresource.labels.job_id=\"JOB_ID\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B106",
+  "query": "resource.type=\"logging_sink\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B107",
+  "query": "resource.type=\"metric\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:(UpdateLogMetric OR CreateLogMetric)",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B108",
+  "query": "resource.type=\"uptime_url\" AND\nresource.labels.host=\"URL\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B109",
+  "query": "resource.type=\"service_account\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"google.iam.admin.v1.CreateServiceAccount\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B110",
+  "query": "resource.type=\"service_account\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"google.iam.admin.v1.CreateServiceAccountKey\" ",
+  "hits": [
+   73
+  ],
+  "chips": 3
+ },
+ {
+  "id": "B111",
+  "query": "resource.type=\"project\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"SetIamPolicy\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B112",
+  "query": "resource.type=\"project\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.@type=\"type.googleapis.com/google.cloud.audit.AuditLog\" AND\nprotoPayload.request.@type:\"IamPolicy\" AND\nprotoPayload.serviceData.policyDelta.bindingDeltas.member:* AND NOT\nprotoPayload.serviceData.policyDelta.bindingDeltas.member:\"@DOMAIN_NAME.com\" ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B113",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:(\"create\" OR \"delete\" OR \"update\")",
+  "hits": [
+   73
+  ],
+  "chips": 2
+ },
+ {
+  "id": "B114",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=\"project\" AND\nprotoPayload.serviceName=\"cloudresourcemanager.googleapis.com\" AND\nprotoPayload.methodName=\"SetIamPolicy\" AND\nprotoPayload.serviceData.policyDelta.bindingDeltas.action=\"Add\" AND\nprotoPayload.serviceData.policyDelta.bindingDeltas.member:\"EMAIL_ID\" ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B115",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=\"project\" AND\nprotoPayload.serviceName=\"cloudresourcemanager.googleapis.com\" AND\nprotoPayload.methodName=\"SetIamPolicy\" AND\nprotoPayload.serviceData.policyDelta.bindingDeltas.action=\"Remove\" AND\nprotoPayload.serviceData.policyDelta.bindingDeltas.member:\"EMAIL_ID\" ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B116",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=\"iam_role\" AND\nprotoPayload.serviceName=\"iam.googleapis.com\" AND\nprotoPayload.methodName:\"UpdateRole\" AND\nresource.labels.role_name:\"ROLE_ID\" ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B117",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=(\"folder\" OR \"project\") AND\nprotoPayload.serviceName=\"cloudresourcemanager.googleapis.com\" AND\nprotoPayload.methodName=~\"(Create|Delete|Undelete)Project\" AND\nresource.labels.project_id=\"PROJECT_ID\" ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B118",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=\"audited_resource\" AND\nprotoPayload.serviceName=\"orgpolicy.googleapis.com\" AND\nprotoPayload.request.policy.name:\"CONSTRAINT_NAME\" AND\nprotoPayload.request.policy.spec.rules.enforce=\"true\" ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B119",
+  "query": "(protoPayload.policyViolationInfo.orgPolicyViolationInfo:* OR\nprotoPayload.metadata.@type=\n\"type.googleapis.com/google.cloud.audit.OrgPolicyDryRunAuditMetadata\") ",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B120",
+  "query": "resource.type=\"gke_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B121",
+  "query": "resource.type=\"gke_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"google.container.v1.ClusterManager.CreateCluster\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B122",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:\"deployments\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B123",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.authenticationInfo.principalEmail=\"system:anonymous\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B124",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"us-central1-b\"\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B125",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:\"io.k8s.core.v1.pods\" AND\nprotoPayload.authenticationInfo.principalEmail=\"USER_EMAIL\"\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B126",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"events\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B127",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.request.kind=\"Endpoints\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B128",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.serviceName=\"k8s.io\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B129",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.serviceName=\"container.googleapis.com\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B130",
+  "query": "resource.type=\"k8s_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=~\"io\\.k8s\\.core\\.v1\\.pods\\.(create|delete)\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B131",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.resourceName=\"core/v1/namespaces/POD_NAMESPACE/pods/POD_NAME\n      ",
+  "error": "A quote is opened here and never closed.",
+  "at": 203
+ },
+ {
+  "id": "B132",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"io.k8s.core.v1.pods.eviction.create\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B133",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:\"io.k8s.core.v1.nodes\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B134",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.authenticationInfo.principalEmail=\"system:addon-manager\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B135",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.status.message!=\"Conflict\" AND\nprotoPayload.status.code!=0\n      ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B136",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"events\") AND\njsonPayload.source.component=\"loadbalancer-controller\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B137",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"events\") AND\njsonPayload.source.component=\"service-controller\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B138",
+  "query": "resource.type=\"k8s_cluster\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"events\") AND\njsonPayload.source.component=\"cluster-autoscaler\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B139",
+  "query": "resource.type=\"k8s_pod\" AND\nresource.labels.pod_name=\"POD_NAME\" AND\nlog_id(\"events\")\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B140",
+  "query": "resource.type=\"k8s_pod\" AND\n        log_id(\"events\") AND\n        jsonPayload.reason=\"Evicted\"\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B141",
+  "query": "resource.type=\"k8s_pod\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"events\") AND\njsonPayload.source.component=\"default-scheduler\"\n      ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B142",
+  "query": "resource.type=\"k8s_pod\" AND\nresource.labels.location=\"CLUSTER_LOCATION\" AND\nresource.labels.cluster_name=\"CLUSTER_NAME\" AND\nlog_id(\"events\") AND\njsonPayload.source.component=\"default-scheduler\" AND\njsonPayload.reason=\"Preempted\"\n      ",
+  "hits": [],
+  "chips": 6
+ },
+ {
+  "id": "B143",
+  "query": "resource.type=\"k8s_node\" AND\nlog_id(\"events\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B144",
+  "query": "resource.type=\"k8s_node\" AND\nlog_id(\"kube-proxy\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B145",
+  "query": "resource.type=\"k8s_node\" AND\nlog_id(\"container-runtime\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B146",
+  "query": "resource.type=\"k8s_node\" AND\nlog_id(\"kubelet\") AND\njsonPayload.MESSAGE:(\"error\" OR \"fail\")\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B147",
+  "query": "resource.type = \"k8s_node\"\nlogName:( \"logs/container-runtime\" OR\n\"logs/docker\" OR\n\"logs/kube-container-runtime-monitor\" OR\n\"logs/kube-logrotate\" OR\n\"logs/kube-node-configuration\" OR\n\"logs/kube-node-installation\" OR\n\"logs/kubelet\" OR\n\"logs/kubelet-monitor\" OR\n\"logs/node-journal\" OR\n\"logs/node-problem-detector\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B148",
+  "query": "resource.type = (\"k8s_container\" OR \"k8s_pod\")\nresource.labels.namespace_name = (\n\"cnrm-system\" OR\n\"config-management-system\" OR\n\"gatekeeper-system\" OR\n\"gke-connect\" OR\n\"gke-system\" OR\n\"istio-system\" OR\n\"knative-serving\" OR\n\"monitoring-system\" OR\n\"kube-system\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B149",
+  "query": "resource.type=\"k8s_container\" AND\nlog_id(\"stdout\")\n      ",
+  "hits": [
+   0,
+   8,
+   12,
+   24,
+   50,
+   61,
+   66,
+   75,
+   78,
+   86
+  ],
+  "chips": 2
+ },
+ {
+  "id": "B150",
+  "query": "resource.type=\"k8s_container\" AND\nlog_id(\"stderr\") AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B151",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.pod_name=\"POD_NAME\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B152",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.pod_name=\"POD_NAME\" AND\nresource.labels.container_name=\"server\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B153",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.namespace_name=\"istio-system\" AND\nresource.labels.container_name=\"egressgateway\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B154",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"k8s-pod/app\"=\"loadgenerator\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B155",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"compute.googleapis.com/resource_name\"=\"NODE_NAME\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B156",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"k8s-pod/app\"=\"loadgenerator\" AND\nlabels.\"k8s-pod/skaffold_dev/run-id\"=\"SKAFFOLD_RUN_ID\"\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B157",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.pod_name=\"POD_NAME\" AND\ntextPayload:\"POST\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B158",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.pod_name=\"POD_NAME\" AND\njsonPayload.\"http.req.method\"=\"GET\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B159",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.namespace_name=\"kube-system\" AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B160",
+  "query": "resource.type=\"k8s_container\" AND\nlog_id(\"clouderrorreporting.googleapis.com/insights\")\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B161",
+  "query": "resource.type=\"k8s_container\" AND\nresource.labels.container_name=\"CONTAINER_NAME\"\n      ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B162",
+  "query": "resource.type=\"k8s_control_plane_component\"\nresource.labels.component_name=\"apiserver\"\nresource.labels.location=\"CLUSTER_LOCATION\"\nresource.labels.cluster_name=\"CLUSTER_NAME\"\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B163",
+  "query": "resource.type=\"k8s_control_plane_component\"\nresource.labels.component_name=\"scheduler\"\nresource.labels.location=\"CLUSTER_LOCATION\"\nresource.labels.cluster_name=\"CLUSTER_NAME\"\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B164",
+  "query": "resource.type=\"k8s_control_plane_component\"\nresource.labels.component_name=\"controller-manager\"\nresource.labels.location=\"CLUSTER_LOCATION\"\nresource.labels.cluster_name=\"CLUSTER_NAME\"\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B165",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"compute.googleapis.com/resource_name\"=~\"TPU_NODE_PREFIX.*\" AND\nlog_id(\"stdout\")\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B166",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"compute.googleapis.com/resource_name\"=~\"TPU_NODE_PREFIX.*\" AND\nlog_id(\"stderr\") AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B167",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"k8s-pod/batch.kubernetes.io/job-name\" = \"JOB_NAME\" AND\nlog_id(\"stdout\")\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B168",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"k8s-pod/batch.kubernetes.io/job-name\"=\"JOB_NAME\" AND\nlog_id(\"stderr\") AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B169",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"k8s-pod/jobset_sigs_k8s_io/jobset-name\"=\"JOBSET_NAME\" AND\nlog_id(\"stdout\")\n      ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B170",
+  "query": "resource.type=\"k8s_container\" AND\nlabels.\"k8s-pod/jobset_sigs_k8s_io/jobset-name\"=\"JOBSET_NAME\" AND\nlog_id(\"stderr\") AND\nseverity=ERROR\n      ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B171",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"build-log\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B172",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"composer-agent\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B173",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"dag-processor-manager\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B174",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"gcs-syncd\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B175",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"airflow-monitoring\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B176",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"airflow-scheduler\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B177",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id(\"airflow-webserver\") ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B178",
+  "query": "resource.type=\"cloud_composer_environment\" AND\nresource.labels.location=\"LOCATION\" AND\nresource.labels.environment_name=\"ENVIRONMENT_NAME\" AND\nlog_id=~\"airflow-(k8s-)?worker\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B179",
+  "query": "resource.type=\"cloud_dataproc_cluster\" AND\njsonPayload.class:\"org.apache.hadoop.mapreduce\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B180",
+  "query": "resource.type=\"cloud_dataproc_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:\"ClusterController.CreateCluster\" AND\nresource.labels.cluster_name=\"DP_CLUSTER_NAME\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B181",
+  "query": "resource.type=\"cloud_dataproc_cluster\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName:\"ClusterController.DeleteCluster\" AND\nresource.labels.cluster_name=\"DP_CLUSTER_NAME\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B182",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/firewall\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B183",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/firewall\") AND\njsonPayload.remote_location.country=COUNTRY_ISO_ALPHA_3",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B184",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/firewall\") AND\njsonPayload.instance.vm_name=\"INSTANCE_NAME\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B185",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/firewall\") AND\nresource.labels.subnetwork_name=\"SUBNET_NAME\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B186",
+  "query": "resource.type=\"gce_subnetwork\" AND\nip_in_net(jsonPayload.connection.dest_ip, \"SUBNET_IP\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B187",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/vpc_flows\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B188",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/vpc_flows\") AND\njsonPayload.connection.src_port=\"PORT_ID\" AND\njsonPayload.connection.protocol=\"PROTOCOL\"",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B189",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/vpc_flows\") AND\nresource.labels.subnetwork_name=\"SUBNET_NAME\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B190",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/vpc_flows\") AND\nip_in_net(jsonPayload.connection.dest_ip, \"SUBNET_IP\")",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B191",
+  "query": "resource.type=\"gce_subnetwork\" AND\nlog_id(\"compute.googleapis.com/vpc_flows\") AND\njsonPayload.src_instance.vm_name=\"VM_NAME\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B192",
+  "query": "log_id(\"compute.googleapis.com/vpc_flows\") AND\njsonPayload.reporter=\"SRC\" AND\njsonPayload.src_vpc.vpc_name=\"VPC_NAME\" AND\n(jsonPayload.dest_vpc.vpc_name!=\"VPC_NAME\" OR NOT\njsonPayload.dest_vpc:*)",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B193",
+  "query": "log_id(\"compute.googleapis.com/vpc_flows\") AND\njsonPayload.reporter=\"SRC\" AND\njsonPayload.src_vpc.subnetwork_name=\"SUBNET_NAME\" AND\n(jsonPayload.dest_vpc.subnetwork_name!=\"SUBNET_NAME\" OR NOT\njsonPayload.dest_vpc.subnetwork_name:*)",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B194",
+  "query": "resource.type=\"vpn_gateway\" AND\nresource.labels.gateway_id=\"GATEWAY_ID\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B195",
+  "query": "resource.type=\"vpn_gateway\" AND\n(\"generating IKE_AUTH request\" OR \"parsed IKE_AUTH response\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B196",
+  "query": "resource.type=\"vpn_gateway\" AND\n\"CHILD_SA\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B197",
+  "query": "resource.type=\"http_load_balancer\" AND\nhttpRequest.status>=500",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B198",
+  "query": "resource.type=\"http_load_balancer\" AND\nhttpRequest.request_url:\"phpmyadmin\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B199",
+  "query": "resource.type=\"internal_http_lb_rule\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B200",
+  "query": "log_id(\"compute.googleapis.com/healthchecks\") AND\njsonPayload.healthCheckProbeResult.previousDetailedHealthState=\"HEALTHY\" AND\njsonPayload.healthCheckProbeResult.detailedHealthState=\"TIMEOUT\"",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B201",
+  "query": "httpRequest.userAgent=\"TsunamiSecurityScanner\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B202",
+  "query": "httpRequest.userAgent=\"TsunamiSecurityScanner\" AND\nhttpRequest.status=403",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B203",
+  "query": "NOT httpRequest.userAgent=\"TsunamiSecurityScanner\"",
+  "hits": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100
+  ],
+  "chips": 1
+ },
+ {
+  "id": "B204",
+  "query": "protoPayload.serviceName=\"securitycenter.googleapis.com\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B205",
+  "query": "protoPayload.serviceName=\"securitycenter.googleapis.com\"",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B206",
+  "query": "logName:\"cloudaudit.googleapis.com\"",
+  "hits": [
+   39,
+   43,
+   49,
+   56,
+   65,
+   68,
+   73,
+   85,
+   93,
+   99
+  ],
+  "chips": 1
+ },
+ {
+  "id": "B207",
+  "query": "log_id(\"cloudaudit.googleapis.com/access_transparency\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B208",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\")",
+  "hits": [
+   73
+  ],
+  "chips": 1
+ },
+ {
+  "id": "B209",
+  "query": "log_id(\"cloudaudit.googleapis.com/data_access\")",
+  "hits": [
+   39,
+   43,
+   49,
+   56,
+   65,
+   68,
+   85,
+   93,
+   99
+  ],
+  "chips": 1
+ },
+ {
+  "id": "B210",
+  "query": "log_id(\"cloudaudit.googleapis.com/system_event\")",
+  "hits": [],
+  "chips": 1
+ },
+ {
+  "id": "B211",
+  "query": "resource.type=\"cloudkms_cryptokeyversion\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND\nprotoPayload.methodName=\"DestroyCryptoKeyVersion\" AND\nresource.labels.crypto_key_id=\"KMS_KEY_NAME\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B212",
+  "query": "(resource.type=\"audited_resource\" AND\nlog_id(\"cloudaudit.googleapis.com/activity\") AND protoPayload.methodName=\n~\"google.cloud.secretmanager.v1.SecretManagerService.(Create|Delete)Secret\") OR\n(resource.type=\"secretmanager.googleapis.com/Secret\" AND\nlog_id(\"secretmanager.googleapis.com/secret_event\") AND\njsonPayload.@type=\n\"type.googleapis.com/google.cloud.secretmanager.logging.v1.SecretEvent\") ",
+  "hits": [],
+  "chips": null
+ },
+ {
+  "id": "B213",
+  "query": "log_id(\"cloudaudit.googleapis.com/policy\") AND\nresource.type=\"audited_resource\" AND\nprotoPayload.metadata.@type=\n\"type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata\" AND\nprotoPayload.serviceName=\"SERVICE_NAME\" AND\nseverity=ERROR ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B214",
+  "query": "log_id(\"cloudaudit.googleapis.com/policy\") AND\nresource.type=\"audited_resource\" AND\nprotoPayload.metadata.@type=\n\"type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata\" AND\nprotoPayload.requestMetadata.callerIp=\"CALLER_IP\" AND\nseverity=ERROR ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B215",
+  "query": "log_id(\"cloudaudit.googleapis.com/policy\") AND\nresource.type=\"audited_resource\" AND\nprotoPayload.metadata.@type=\n\"type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata\" AND\nprotoPayload.metadata.vpcServiceControlsUniqueId=\"UNIQUE_ID\" AND\nseverity=ERROR ",
+  "hits": [],
+  "chips": 5
+ },
+ {
+  "id": "B216",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=(\"organization\" OR \"project\" OR \"folder\") AND\nprotoPayload.serviceData.policyDelta.auditConfigDeltas.action=\"REMOVE\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B217",
+  "query": "log_id(\"cloudaudit.googleapis.com/activity\") AND\nresource.type=(\"organization\" OR \"project\" OR \"folder\") AND\nprotoPayload.serviceData.policyDelta.auditConfigDeltas.action=\"ADD\" ",
+  "hits": [],
+  "chips": 3
+ },
+ {
+  "id": "B218",
+  "query": "resource.type=\"logging_log\" AND\nprotoPayload.authorizationInfo.permission=\"logging.views.access\" AND\nprotoPayload.methodName=\"google.logging.v2.LoggingServiceV2.AggregateLogs\" AND\nprotoPayload.authorizationInfo.resource=\n\"projects/PROJECT_ID/locations/global/buckets/BUCKET_NAME/views/_AllLogs\" ",
+  "hits": [],
+  "chips": 4
+ },
+ {
+  "id": "B219",
+  "query": "resource.type=\"spanner_instance\" AND\nresource.labels.instance_id=\"SPANNER_INSTANCE\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B220",
+  "query": "resource.type=\"gce_instance\" AND\n(logName:\"/apache-access\" OR logName:\"/apache-error\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B221",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"cassandra\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B222",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/chef-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B223",
+  "query": "resource.type=\"gce_instance\"\nlogName:\"projects/PROJECT_ID/logs/gitlab-\" ",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B224",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"jenkins\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B225",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/jetty-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B226",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"joomla\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B227",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"syslog\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B228",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/magneto-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B229",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"mediawiki\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B230",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"memcached\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B231",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"mongodb\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B232",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"mysql\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B233",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/nginx-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B234",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"postgresql\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B235",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/puppet-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B236",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/rabbitmq-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B237",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"redmine\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B238",
+  "query": "resource.type=\"gce_instance\" AND\nlogName:\"projects/PROJECT_ID/logs/salt-\"",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B239",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"mysql-slow\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B240",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"solr\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B241",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"sugarcrm\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B242",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"tomcat\")",
+  "hits": [],
+  "chips": 2
+ },
+ {
+  "id": "B243",
+  "query": "resource.type=\"gce_instance\" AND\nlog_id(\"zookeeper\")",
+  "hits": [],
+  "chips": 2
+ }
+]

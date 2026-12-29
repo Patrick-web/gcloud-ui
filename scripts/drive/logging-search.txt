@@ -1,0 +1,84 @@
+# The search of the log: what the empty field offers, saved searches, chips, the severity buttons, the source menu, and the search as text over several lines.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+!until 5 id:search-offers
+wait 400
+!photo logging/offers
+type resource.type=
+wait 400
+!photo logging/offer-values
+key cmd-a
+type severity>=ERROR deadline
+key enter
+!until 10 id:chip-1
+wait 1200
+!photo logging/chips
+click id:save-search
+wait 600
+!photo logging/save-search
+key cmd-a
+type Payment errors
+key enter
+wait 600
+!photo logging/saved
+click id:chip-1
+wait 400
+!photo logging/chip-open
+key enter
+!until 10 id:chip-1
+click id:logs-source
+!until 5 id:find-source
+!photo logging/sources
+key escape
+click id:search-as-text
+wait 400
+!photo logging/search-as-text
+click id:search-logs
+key cmd-a
+type deadline OR (timeout AND -checkout)
+key shift-enter
+type severity>=WARNING
+key enter
+wait 1500
+!photo logging/search-lines
+click id:search-logs
+key cmd-a
+key backspace
+!until 5 id:search-offers
+key down
+key down
+wait 400
+!photo logging/offers-saved
+key escape
+click id:logs-view
+wait 400
+click label:"Filters"
+!until 5 id:logs-filters
+!photo logging/filters
+click id:filter-2-1
+wait 1500
+!photo logging/filters-chosen
+click id:search-as-text
+click id:search-logs
+key cmd-a
+type severity>= AND deadline
+key enter
+wait 800
+!photo logging/mistake-marked
+key cmd-a
+key backspace
+key enter
+wait 1500
+click id:logs-view
+wait 400
+!snap logging/view-menu
+key escape
+!fault entries:list slow=60000
+key cmd-r
+wait 1200
+!photo logging/slow
+!faults clear

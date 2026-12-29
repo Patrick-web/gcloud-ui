@@ -2,8 +2,8 @@
 
 use super::about::{GONE, stands};
 use super::catalog::Catalog;
-use super::frame::{no_match, strip, tally};
 use crate::ui::controls::search_field;
+use crate::ui::desk::{no_match, strip, tally};
 use crate::ui::listing::{Item, Listing, Row, heads};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};

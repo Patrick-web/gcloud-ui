@@ -1,13 +1,10 @@
 //! Commands of the IAM tool and their keys.
 
 use crate::shell::actions::Shortcut;
-pub use crate::ui::actions::{CursorDown, CursorUp, Find, OpenCursor, Stop};
+pub use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbove, RowBelow, ShowPanel, Stop};
 use gpui_kit::{App, KeyBinding, actions};
 
-actions!(
-    iam,
-    [Back, CopyAddress, Export, OpenPage, ShowPanel, RowAbove, RowBelow]
-);
+actions!(iam, [Back, CopyAddress, OpenPage]);
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {

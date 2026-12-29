@@ -50,6 +50,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-1", "Spanner"),
     s("Everywhere", "cmd-2", "Cloud Storage"),
     s("Everywhere", "cmd-3", "IAM"),
+    s("Everywhere", "cmd-4", "Logs"),
     s("Everywhere", "cmd-r", "Refresh what is on screen"),
     s("Everywhere", "cmd-shift-e", "Switch editing on or off"),
     s("Everywhere", "cmd-shift-o", "Open this in the web console"),
@@ -59,7 +60,14 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-=", "Larger"),
     s("Everywhere", "cmd--", "Smaller"),
     s("Everywhere", "cmd-0", "Normal size"),
-    s("Everywhere", "escape", "Clear the search, then close the top layer"),
+    s(
+        "Everywhere",
+        "escape",
+        "Close what is open. Clears a list's filter, not the search of Logs",
+    ),
+    s("Lists", "up", "Move up, in a list or in the fields of a line"),
+    s("Lists", "down", "Move down, in a list or in the fields of a line"),
+    s("Lists", "enter", "Open a row, or what can be done with a field"),
 ];
 
 pub fn bind_keys(cx: &mut App) {

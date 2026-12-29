@@ -9,7 +9,6 @@ mod changes;
 mod credentials;
 mod dossier;
 mod entry;
-mod export;
 mod found;
 mod frame;
 mod keys;

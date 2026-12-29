@@ -31,6 +31,8 @@ pub enum FaultKind {
     DropAfter,
     /// An empty list.
     Empty,
+    /// A page of a log with nothing in it, and the word that there is more.
+    NotYet,
     /// Another transaction got in the way.
     Aborted,
     /// Every session is forgotten, as after an hour without use.
@@ -39,6 +41,8 @@ pub enum FaultKind {
     Cut,
     /// Wait this many milliseconds between the parts of a streamed answer.
     Drip(u64),
+    /// A stream of new log lines first says that so many were left out.
+    LeftOut(u64),
 }
 
 impl Fault {

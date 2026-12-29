@@ -2,6 +2,7 @@
 
 mod auth;
 pub mod iam;
+pub mod logging;
 mod projects;
 mod runtime;
 pub mod spanner;
@@ -10,8 +11,9 @@ mod transport;
 
 pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
 pub use iam::{IamApi, RestIam};
+pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
-pub use runtime::{Call, Runtime};
+pub use runtime::{Call, Runtime, pause};
 pub use spanner::{RestSpanner, SpannerApi};
 pub use storage::{RestStorage, StorageApi};
 /// The channel that streamed answers arrive in.
@@ -29,6 +31,7 @@ pub struct Cloud {
     pub spanner: Arc<dyn SpannerApi>,
     pub storage: Arc<dyn StorageApi>,
     pub iam: Arc<dyn IamApi>,
+    pub logging: Arc<dyn LoggingApi>,
 }
 
 impl Cloud {
@@ -41,7 +44,8 @@ impl Cloud {
             projects: Arc::new(RestProjects::new(transport.clone())),
             spanner: Arc::new(RestSpanner::new(transport.clone())),
             storage: Arc::new(RestStorage::new(transport.clone())),
-            iam: Arc::new(RestIam::new(transport)),
+            iam: Arc::new(RestIam::new(transport.clone())),
+            logging: Arc::new(RestLogging::new(transport)),
         }
     }
 }

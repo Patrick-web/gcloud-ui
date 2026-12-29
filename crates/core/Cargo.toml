@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 sha2 = "0.10"
+regex = "1"
 base64.workspace = true
 prost-reflect.workspace = true
 serde.workspace = true

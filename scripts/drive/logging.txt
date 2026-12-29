@@ -1,0 +1,41 @@
+# The log: the newest lines, older ones, a search, one line, a search that can't be read, no lines, a refusal.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+!photo logging/lines
+click id:read-older
+wait 1500
+!photo logging/older
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 1500
+!photo logging/search
+key down
+key enter
+!until 5 id:logs-panel
+!photo logging/line
+click id:search-logs
+key cmd-a
+type severity>=
+key enter
+!until 5 id:query-mistake
+!photo logging/mistake
+click id:close-panel
+click id:search-logs
+key cmd-a
+type "no such words anywhere"
+key enter
+!until 10 id:look-longer
+!photo logging/no-lines
+click id:clear-search
+!until 10 id:logs-read
+!fault entries:list forbidden
+click id:search-logs
+type severity>=WARNING
+key enter
+!until 10 id:logs-missing
+!photo logging/refused
+!faults clear

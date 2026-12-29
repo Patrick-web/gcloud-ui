@@ -1,5 +1,5 @@
 //! The shared pieces by themselves, on the screen that shows them all.
-mod support;
+use crate::support;
 
 use fakecloud::PROD;
 use gcloud_ui::shell::components::LONG;
@@ -510,6 +510,62 @@ fn small_pictures_stand_three_in_a_row_and_the_others_are_counted(cx: &mut TestA
     assert!(list.starts_with("harbour-at-dawn.mp4 3.5 MB") && list.ends_with("and 16 more"));
 }
 
+#[gpui_kit::test]
+fn one_gap_keeps_its_own_button_and_several_stand_in_one_bar(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let one = ui.find("gap-roles").unwrap();
+    assert_eq!(one.role(), Some(Role::Status));
+    assert_eq!(one.label(), Some("The roles could not be read."));
+    assert!(ui.find("gap-all").is_some() && ui.find("gap-keys").is_none());
+    ui.click("gap-roles-again");
+    assert_eq!(said(&mut ui), "Read the roles again");
+    // Two gaps say both sentences once, with one button that reads everything.
+    let all = ui.find("gap-all").unwrap();
+    let words = "The keys are from 14:05. The members of 2 groups could not be read.";
+    assert_eq!((all.role(), all.label()), (Some(Role::Status), Some(words)));
+    assert!(ui.find("gap-keys-again").is_none() && ui.find("gap-groups-again").is_none());
+    ui.click("gap-all-again");
+    assert_eq!(said(&mut ui), "Read everything again");
+    // A bar that only tells has no button.
+    let strip = ui.find("strip-filter").unwrap();
+    assert_eq!(strip.label(), Some("Only what changed since Monday."));
+}
+
+#[gpui_kit::test]
+fn the_line_below_a_list_says_what_it_lacks_and_how_old_it_is(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let lacks = ui.find("below-lacks").unwrap();
+    assert_eq!(lacks.role(), Some(Role::Note));
+    assert_eq!(
+        lacks.label(),
+        Some("Access that comes from a folder above is not in this list.")
+    );
+    let age = ui.find("read-at").unwrap();
+    assert_eq!(
+        (age.role(), age.label()),
+        (Some(Role::Status), Some("Read 3 minutes ago"))
+    );
+    assert_eq!(
+        ui.find("open-hint").unwrap().label(),
+        Some("Enter or a double click shows the details")
+    );
+    // In one line: the age stands right of the words and never below them.
+    let (lacks, age) = (place(&mut ui, "below-lacks"), place(&mut ui, "read-at"));
+    assert!(
+        age.left() >= lacks.right() && age.top() == lacks.top(),
+        "{lacks:?} {age:?}"
+    );
+    let count = ui.find("tally-lines").unwrap();
+    assert_eq!(
+        (count.role(), count.label()),
+        (Some(Role::Status), Some("At least 5,000 lines"))
+    );
+    assert_eq!(
+        ui.find("tally-none").unwrap().label(),
+        Some("No match in what was read")
+    );
+}
+
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
 #[test]
 fn every_shared_piece_is_on_the_screen() {
@@ -527,8 +583,21 @@ fn every_shared_piece_is_on_the_screen() {
         "SearchList",    // the list in a `layer`
         "heads",         // several of `Head`
         "table",         // what `Listing` is drawn with
+        "table_of",      // the same, with rows of another height
         "dimmed",        // makes something else paler
         "layer",         // what Cmd+K and Cmd+O open, which need a whole list
+        "Desk",          // the search, the list and the panel of a page: `frame` draws them
+        "Width",         // what `Desk` remembers
+        "frame",         // the whole page of a tool, with its keys: its parts are here
+        "search",        // no drawing: writes into the search of a page
+        "open_selected", // no drawing: a key of a page
+        "step",          // no drawing: a key of a page
+        "close",         // no drawing: a key of a page
+        "keep_to_list",  // no drawing: closes the panel
+        "Sheet",         // no drawing: what is written into a file
+        "lacks",         // no drawing: the words in a file that is not complete
+        "save",          // what the Export button does: it writes into Downloads
+        "button",        // the Export button, which needs something to export
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
@@ -553,6 +622,8 @@ fn every_shared_piece_is_on_the_screen() {
         "toolbar",
         "listing",
         "search_list",
+        "desk",
+        "export",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {
             let after = |start: &str| line.strip_prefix(start);
@@ -607,8 +678,17 @@ fn the_keyboard_goes_through_the_facts_and_copies_them(cx: &mut TestAppContext) 
     ui.press("down");
     ui.press("cmd-c");
     assert!(copied(&mut ui).unwrap().starts_with("request.time <"));
+    // A text of several lines is copied with all of them.
+    ui.press("down");
+    ui.press("cmd-c");
+    assert!(copied(&mut ui).unwrap().ends_with("\n  at pay (order.ts:41)"));
     // The last one is the end.
     ui.press("down");
+    ui.press("down");
+    ui.press("cmd-c");
+    assert_eq!(copied(&mut ui).as_deref(), Some("checkout-api"));
+    ui.press("up");
+    ui.press("up");
     ui.press("up");
     ui.press("cmd-c");
     assert_eq!(copied(&mut ui).as_deref(), Some("Owner"));
@@ -620,4 +700,111 @@ fn the_keyboard_goes_through_the_facts_and_copies_them(cx: &mut TestAppContext) 
     ui.click_label("Show this role");
     let said = ui.find("fact-2").unwrap().label().unwrap().to_string();
     assert_eq!(said, "Public: Everybody on the internet. Also without signing in.");
+}
+
+#[gpui_kit::test]
+fn a_fact_can_have_a_menu_and_a_long_text_has_all_the_width(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    // The name stands above a text of several lines, which starts where the names start.
+    let (name, value) = (place(&mut ui, "fact-5-name"), place(&mut ui, "fact-5-value"));
+    assert!(name.bottom() <= value.top(), "{name:?} above {value:?}");
+    assert_eq!(value.left(), place(&mut ui, "fact-4-name").left());
+    assert!(value.size.height > name.size.height * 2.5, "three lines: {value:?}");
+    // A fact beside it has its value to the right of its name, as ever.
+    assert!(place(&mut ui, "fact-6-value").left() > place(&mut ui, "fact-6-name").right());
+    // A menu takes the place of the copy button, and says which entry of which fact was chosen.
+    assert!(ui.find("copy-fact-6").is_none() && ui.find("fact-menu-5").is_none());
+    // The last fact is below the edge of the example's box.
+    let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-600.)));
+    ui.with(|w, cx| w.scroll("facts", down, cx));
+    ui.settle();
+    ui.click("fact-6");
+    ui.click("fact-menu-6");
+    ui.settle();
+    let entries = ["Show only", "Hide", "Copy"].map(|name| ui.shows(name));
+    assert_eq!(entries, [true; 3]);
+    ui.click_label("Hide");
+    ui.settle();
+    assert_eq!(said(&mut ui), "Hide of fact 6");
+}
+
+#[gpui_kit::test]
+fn a_list_says_which_row_the_pointer_was_pressed_on(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let cell = ui.with(|w, _| {
+        let cells = w.find_all_by_role(Role::Cell);
+        cells.iter().find(|c| c.visible()).unwrap().bounds()
+    });
+    // Away from the name, which is followed with a click of its own.
+    let at = gpui_kit::point(cell.right() - px(4.), cell.center().y);
+    ui.with(|w, cx| w.drag(at, at, cx));
+    ui.settle();
+    let said = said(&mut ui);
+    assert!(said.starts_with("Clicked "), "{said}");
+}
+
+#[gpui_kit::test]
+fn a_chip_in_a_search_says_whether_it_or_its_cross_was_clicked(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert!(ui.find("chip-0").is_none());
+    ui.click("write-chips");
+    ui.settle();
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(label(&mut ui, "chip-0"), "Errors and worse");
+    assert_eq!(label(&mut ui, "chip-1"), "\"deadline\"");
+    assert_eq!(label(&mut ui, "remove-chip-1"), "Remove \"deadline\"");
+    holds(&mut ui, "chips", "chip-0");
+    holds(&mut ui, "chip-0", "remove-chip-0");
+    let (chip, line) = (place(&mut ui, "chip-0"), place(&mut ui, "chips"));
+    assert!(
+        chip.size.height <= line.size.height,
+        "a chip is as high as a line of the text"
+    );
+
+    ui.click("remove-chip-1");
+    assert_eq!(said(&mut ui), "Remove(16..24)");
+    assert_eq!(
+        label(&mut ui, "chip-1"),
+        "\"deadline\"",
+        "the owner decides what a click does"
+    );
+    ui.click("chip-0");
+    assert_eq!(said(&mut ui), "Change(0..15)");
+    ui.settle();
+    assert!(ui.find("chip-1").is_some());
+    assert!(ui.find("chip-0").is_none(), "an opened chip is text again");
+}
+
+#[gpui_kit::test]
+fn an_offer_says_what_it_is_and_whether_it_was_taken_or_removed(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let list = ui.find("offers").unwrap();
+    assert_eq!(list.role(), Some(Role::List));
+    assert_eq!(list.label(), Some("Suggestions"));
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(label(&mut ui, "offers-0"), "Recent search: severity>=ERROR");
+    assert_eq!(label(&mut ui, "offers-2"), "Errors and worse: 12 of the lines read");
+    for group in ["Recent", "Saved", "Filters"] {
+        assert!(ui.labels_of(Role::Heading).contains(&group.to_string()), "{group}");
+    }
+    // The keys are on one row, and only a row that can be removed has the button for it.
+    let on = |ui: &mut Ui, id: &str| ui.find(id).unwrap().selected();
+    assert_eq!(on(&mut ui, "offers-1"), Some(true));
+    assert_ne!(on(&mut ui, "offers-0"), Some(true));
+    assert_eq!(
+        label(&mut ui, "offers-remove-1"),
+        "Remove the saved search Payment errors"
+    );
+    assert!(ui.find("offers-remove-0").is_none());
+    holds(&mut ui, "offers", "offers-2");
+    holds(&mut ui, "offers-1", "offers-remove-1");
+
+    ui.click("offers-2");
+    assert_eq!(said(&mut ui), "Take(2)");
+    ui.click("offers-remove-1");
+    assert_eq!(
+        said(&mut ui),
+        "Remove(1)",
+        "the button removes, and does not take the row too"
+    );
 }

@@ -3,9 +3,11 @@
 pub mod actions;
 pub mod controls;
 mod deck;
+pub mod desk;
 pub mod details;
 pub mod dialog;
 pub mod disk;
+pub mod export;
 pub mod fact_list;
 pub mod facts;
 pub mod files;

@@ -1,0 +1,19 @@
+# A pasted message that cannot be read, or is read as fields: the button that searches its words.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+!until 5 id:search-offers
+type GET /cart: 500 <nil>
+key enter
+!until 10 id:search-words
+wait 800
+!photo logging/paste-refused
+key cmd-a
+type code = DeadlineExceeded desc = context deadline exceeded
+key enter
+!until 20 id:search-words
+wait 1200
+!photo logging/paste-fields

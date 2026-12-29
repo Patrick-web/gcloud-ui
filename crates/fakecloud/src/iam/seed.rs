@@ -29,7 +29,7 @@ fn stamp(t: OffsetDateTime) -> String {
 }
 
 /// What happened keeps its time, however often it is asked for.
-fn started() -> OffsetDateTime {
+pub(crate) fn started() -> OffsetDateTime {
     static AT: std::sync::OnceLock<OffsetDateTime> = std::sync::OnceLock::new();
     *AT.get_or_init(OffsetDateTime::now_utc)
 }

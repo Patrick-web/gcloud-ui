@@ -16,7 +16,7 @@ The app only reads. A wrong "nothing here" is the worst mistake, as in IAM. Goog
 
 ## 2. The order
 
-**Note, 28 Dec 2026:** the user asked for the research and a clickable prototype first, so a part of step 3 was done before steps 1 and 2: `docs/tools/logging-research.md`, `docs/prototypes/logging/`. Steps 1 and 2 come next; `docs/tools/logging.md` is written after the user chose a layout.
+**Note, 28 Dec 2026:** the user asked for the research and a clickable prototype first, so a part of step 3 was done before steps 1 and 2: `docs/tools/logging-research.md`, `docs/prototypes/logging/`. The user chose layout C; `docs/tools/logging.md` and the behaviours are written. Steps 1 and 2 come next, then the failure tests (step 4).
 
 1. **Time the steps.** Measure for one ordinary change how long the build, the linking and the tests take, and how long one fault takes. Write the numbers below. They decide section 5.
 2. **Make the shared page.** Move what is not about IAM out of `tools/iam/frame.rs` to `crates/app/src/ui/`: the search, the list with its panel and keys, the one bar about missing or old data, the "Read 3 minutes ago" line, the count and the export button. Look at `timeline.rs` and `known.rs` too: going on after an empty answer, and keeping what was known, are needed again. IAM uses the shared page from then on, with all its tests unchanged. The new pieces get tests of their own and stand on the Components screen.
@@ -64,4 +64,26 @@ A fresh agent that has not seen the work reviews the first page as in `docs/revi
 
 ## 6. Measured times
 
-Nothing measured yet.
+Measured on 28 December 2026, on this Mac, build for development, with a load of 3 at the start and 10 at the end. Each number is one run.
+
+| What | Time |
+|---|---|
+| Nothing changed, build the tests again | 0.3 s |
+| One file of the app changed: compile the app's library | 10.7 s |
+| Then link the app itself | 1.1 s |
+| Then build and link all 8 test programs | 6.7 s |
+| Only a test file changed: compile and link it | 1.1 s |
+| A file of `core` changed: build all test programs of the app | 6.9 s (less than the app's library alone took before, so one of the two is off; not looked into) |
+| The tests of `core`, built and run | 5.4 s |
+| Lint after a change to the app | 3.3 s |
+| Run the 180 tests of IAM | 55.5 s |
+| Run all tests of the app, side by side (`scripts/test.sh`) | 86.2 s |
+| One fault, first time (copy, build, one test) | 63.3 s |
+| One fault, again | 36.8 s |
+
+What follows from it:
+
+1. Building and linking are not the wait: about 18 s from a change to tests that can run. The wait is running the tests: 55 s for one tool, 86 s for all.
+2. So during the work, run the tests by name (a few seconds), the tool's own file before photos, and everything once for a group.
+3. A fault costs about 37 s, of which about 18 s is the build. All faults in one build would save that half, but needs every fault rewritten as a switch. Chosen instead: several copies at once for the run at the end of the tool, when the disk has room (30 GB were free). Tests of speed run alone.
+4. A package for each tool would save little: the app's library compiles in 11 s.

@@ -1,0 +1,3002 @@
+[
+ {
+  "insertId": "e2164231-s9j",
+  "timestamp": "2026-12-27T11:32:10.217865Z",
+  "receiveTimestamp": "2026-12-27T11:32:10.949045Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-a4c6b-5e575",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Waiting for the next schedule",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-5fa747e7"
+  }
+ },
+ {
+  "insertId": "5990316e-188l",
+  "timestamp": "2026-12-27T11:40:46.362226Z",
+  "receiveTimestamp": "2026-12-27T11:40:47.006995Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_job",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "job_name": "email-sender"
+   }
+  },
+  "labels": {
+   "run.googleapis.com/execution_name": "email-sender-1c43a",
+   "run.googleapis.com/task_index": "0"
+  },
+  "jsonPayload": {
+   "message": "Sent 131 order confirmations",
+   "queue": "order-confirmations",
+   "failed": 0
+  }
+ },
+ {
+  "insertId": "c5e17672-1lee",
+  "timestamp": "2026-12-27T11:49:53.135203Z",
+  "receiveTimestamp": "2026-12-27T11:49:53.279070Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/static/app.4f1c.js",
+   "status": 200,
+   "requestSize": "2283",
+   "responseSize": "42157",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.253",
+   "serverIp": "10.8.1.135",
+   "latency": "0.101000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00f2b1a779369a60115ce399"
+  },
+  "trace": "projects/northwind-prod-4481/traces/4acbbaedcb8b37811dee946cfadac9b0",
+  "spanId": "63f6ba075c7cd5e1",
+  "traceSampled": true
+ },
+ {
+  "insertId": "3b380685-zvt",
+  "timestamp": "2026-12-27T11:58:38.646565Z",
+  "receiveTimestamp": "2026-12-27T11:58:39.501819Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+   "remoteIp": "203.0.113.208",
+   "latency": "0.344000s",
+   "responseSize": "36086"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/9497d2a0c70ebeffe6d608820cead25a",
+  "spanId": "2158cb50a14357db"
+ },
+ {
+  "insertId": "08d57d0b-1qs1",
+  "timestamp": "2026-12-27T12:07:27.065759Z",
+  "receiveTimestamp": "2026-12-27T12:07:27.735179Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /search?q=table from cache",
+   "path": "/search?q=table",
+   "cache": "hit",
+   "render_ms": 6
+  },
+  "labels": {
+   "instanceId": "00f563611e400605b7c2f790"
+  },
+  "trace": "projects/northwind-prod-4481/traces/dc7f217502592272ff68fddafba459ac",
+  "spanId": "3e3c1c8197e29cb0",
+  "traceSampled": true
+ },
+ {
+  "insertId": "704b1545-1h3v",
+  "timestamp": "2026-12-27T12:16:14.485473Z",
+  "receiveTimestamp": "2026-12-27T12:16:15.340302Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/search?q=table",
+   "status": 200,
+   "requestSize": "1493",
+   "responseSize": "46603",
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+   "remoteIp": "203.0.113.132",
+   "serverIp": "10.8.0.90",
+   "latency": "0.171000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00bb87e13c91b8f38478cc89"
+  },
+  "trace": "projects/northwind-prod-4481/traces/cc92bfdb055aa0f8d04c20f651355874",
+  "spanId": "341ebe54b1c2f260",
+  "traceSampled": true
+ },
+ {
+  "insertId": "6475e6cd-m6p",
+  "timestamp": "2026-12-27T12:24:59.832382Z",
+  "receiveTimestamp": "2026-12-27T12:25:00.290961Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_db452d76bb",
+   "order_id": "ord_db452d76bb",
+   "provider": "paywise",
+   "provider_ref": "pw_a72b3d82c54e07",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "00f6013da71cf59782cd3310"
+  },
+  "trace": "projects/northwind-prod-4481/traces/9ad7044cb5e85b4352d864896a033e72",
+  "spanId": "cfc56ef8bc67e95e",
+  "traceSampled": true
+ },
+ {
+  "insertId": "f765d00b-1itg",
+  "timestamp": "2026-12-27T12:33:46.006486Z",
+  "receiveTimestamp": "2026-12-27T12:33:46.821079Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/spanner.googleapis.com%2Fquery_stats",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1",
+    "instance_config": "regional-europe-west1"
+   }
+  },
+  "jsonPayload": {
+   "message": "Query statistics",
+   "fingerprint": "9fe87a3d275a5ba1",
+   "avg_latency_ms": 17,
+   "rows_scanned": 7409
+  }
+ },
+ {
+  "insertId": "d8cc954d-p49",
+  "timestamp": "2026-12-27T12:43:05.071818Z",
+  "receiveTimestamp": "2026-12-27T12:43:05.115718Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-63ca7-74648",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Waiting for the next schedule",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-9fd6d959"
+  }
+ },
+ {
+  "insertId": "a4e48724-1szp",
+  "timestamp": "2026-12-27T12:51:14.077745Z",
+  "receiveTimestamp": "2026-12-27T12:51:14.393239Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /search?q=table from cache",
+   "path": "/search?q=table",
+   "cache": "hit",
+   "render_ms": 1
+  },
+  "labels": {
+   "instanceId": "00e441f6ac0cf9af9d2bc0dc"
+  },
+  "trace": "projects/northwind-prod-4481/traces/8a57eb5e61d52f677566c87195f9e4da",
+  "spanId": "947588812d739e07",
+  "traceSampled": true
+ },
+ {
+  "insertId": "e5757864-pya",
+  "timestamp": "2026-12-27T13:00:17.267530Z",
+  "receiveTimestamp": "2026-12-27T13:00:17.595099Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "textPayload": "level=info msg=\"reservation released\" sku=NW-50559 held_for=785s",
+  "labels": {
+   "instanceId": "00935fc0a5e166d1ee8cc0ea"
+  }
+ },
+ {
+  "insertId": "c0325f74-1tgm",
+  "timestamp": "2026-12-27T13:09:11.311655Z",
+  "receiveTimestamp": "2026-12-27T13:09:11.670018Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://checkout-api.internal.northwind.example/v1/checkout",
+   "status": 201,
+   "requestSize": "487",
+   "responseSize": "4641",
+   "userAgent": "northwind-storefront/3.14 (node-fetch)",
+   "remoteIp": "10.8.0.212",
+   "serverIp": "10.8.3.126",
+   "latency": "0.404000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00ffd2cc5626f9e61949ce2b"
+  },
+  "trace": "projects/northwind-prod-4481/traces/ce8bde0ee20852afe8c304267820ba1f",
+  "spanId": "4f965454aa65e982",
+  "traceSampled": true
+ },
+ {
+  "insertId": "bed4f75b-u5k",
+  "timestamp": "2026-12-27T13:17:26.409610Z",
+  "receiveTimestamp": "2026-12-27T13:17:27.279606Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-eea85-01a7a",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Waiting for the next schedule",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-1e372540"
+  }
+ },
+ {
+  "insertId": "75549d36-3dt",
+  "timestamp": "2026-12-27T13:26:22.023882Z",
+  "receiveTimestamp": "2026-12-27T13:26:22.694042Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/products/lamp-brass-small",
+   "status": 200,
+   "requestSize": "492",
+   "responseSize": "31331",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.135",
+   "serverIp": "10.8.0.249",
+   "latency": "0.196000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "0033535bbf5cbc32f8dabf32"
+  },
+  "trace": "projects/northwind-prod-4481/traces/9b5ff27fd8a6ac772ee66435f7fbe70f",
+  "spanId": "fe120ce5623fe3ba",
+  "traceSampled": true
+ },
+ {
+  "insertId": "a5665367-r5m",
+  "timestamp": "2026-12-27T13:35:03.834154Z",
+  "receiveTimestamp": "2026-12-27T13:35:04.623318Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-14403 is 203",
+   "sku": "NW-14403",
+   "warehouse": "ams-2"
+  },
+  "labels": {
+   "instanceId": "000daadaf01b08c54178bb46"
+  }
+ },
+ {
+  "insertId": "027ffe2f-19i7",
+  "timestamp": "2026-12-27T13:43:01.793492Z",
+  "receiveTimestamp": "2026-12-27T13:43:02.225833Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/cart",
+   "status": 200,
+   "requestSize": "1505",
+   "responseSize": "11248",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.40",
+   "serverIp": "10.8.2.173",
+   "latency": "0.144000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "0033cc5a588b6e408edc9219"
+  },
+  "trace": "projects/northwind-prod-4481/traces/33721c6dc06078f333f18be372c59644",
+  "spanId": "7fc3474a0e42ed72",
+  "traceSampled": true
+ },
+ {
+  "insertId": "9e575793-lcc",
+  "timestamp": "2026-12-27T13:51:34.136645Z",
+  "receiveTimestamp": "2026-12-27T13:51:34.619190Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/account/orders",
+   "status": 200,
+   "requestSize": "2245",
+   "responseSize": "24836",
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+   "remoteIp": "203.0.113.100",
+   "serverIp": "10.8.3.230",
+   "latency": "0.021000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "008ab22d8027f2e86ebceafa"
+  },
+  "trace": "projects/northwind-prod-4481/traces/2714d9fbd5770fa510b54d621921d0c5",
+  "spanId": "6d73d9510ec3ff04",
+  "traceSampled": true
+ },
+ {
+  "insertId": "b64f2e4b-o7h",
+  "timestamp": "2026-12-27T14:00:29.932823Z",
+  "receiveTimestamp": "2026-12-27T14:00:30.524230Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/spanner.googleapis.com%2Fquery_stats",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1",
+    "instance_config": "regional-europe-west1"
+   }
+  },
+  "jsonPayload": {
+   "message": "Query statistics",
+   "fingerprint": "a32df03ad66ae59a",
+   "avg_latency_ms": 31,
+   "rows_scanned": 2900
+  }
+ },
+ {
+  "insertId": "995c8736-10ol",
+  "timestamp": "2026-12-27T14:08:50.099126Z",
+  "receiveTimestamp": "2026-12-27T14:08:50.810650Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/spanner.googleapis.com%2Fquery_stats",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1",
+    "instance_config": "regional-europe-west1"
+   }
+  },
+  "jsonPayload": {
+   "message": "Query statistics",
+   "fingerprint": "3a9e2c48e4ab186d",
+   "avg_latency_ms": 39,
+   "rows_scanned": 1713
+  }
+ },
+ {
+  "insertId": "99fe6344-n8e",
+  "timestamp": "2026-12-27T14:16:58.444347Z",
+  "receiveTimestamp": "2026-12-27T14:16:58.934611Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/products/garden-chair-oak",
+   "status": 200,
+   "requestSize": "2243",
+   "responseSize": "30749",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.120",
+   "serverIp": "10.8.0.65",
+   "latency": "0.099000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00c07daf05b9253c3773beb3"
+  },
+  "trace": "projects/northwind-prod-4481/traces/2714940472bff8cd6344f46dd21d9ea5",
+  "spanId": "d2ccecc36669ab0d",
+  "traceSampled": true
+ },
+ {
+  "insertId": "a19e9a14-kp1",
+  "timestamp": "2026-12-27T14:25:37.755489Z",
+  "receiveTimestamp": "2026-12-27T14:25:38.596691Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /healthz from cache",
+   "path": "/healthz",
+   "cache": "hit",
+   "render_ms": 6
+  },
+  "labels": {
+   "instanceId": "00b2e1018d0a95dfe8fa851c"
+  },
+  "trace": "projects/northwind-prod-4481/traces/6788d52fdece70cc1ffe7384d953bc4d",
+  "spanId": "8fc249475e5de779",
+  "traceSampled": true
+ },
+ {
+  "insertId": "2b1fe245-1vfr",
+  "timestamp": "2026-12-27T14:33:43.523851Z",
+  "receiveTimestamp": "2026-12-27T14:33:43.972541Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Placing order for usr_974a8b59",
+   "user_id": "usr_974a8b59",
+   "items": 1
+  },
+  "labels": {
+   "instanceId": "00b4a2fc9d57d8f2031c626e"
+  },
+  "trace": "projects/northwind-prod-4481/traces/ec7a608a61747c6b68d41e42806edba0",
+  "spanId": "b59283ea8316e8d0",
+  "traceSampled": true
+ },
+ {
+  "insertId": "e12b1131-1ng7",
+  "timestamp": "2026-12-27T14:41:33.501214Z",
+  "receiveTimestamp": "2026-12-27T14:41:34.185660Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "jsonPayload": {
+   "message": "Order ord_72bf6816c0 placed",
+   "order_id": "ord_72bf6816c0",
+   "user_id": "usr_5bb91481",
+   "total": {
+    "currency": "EUR",
+    "amount": "339.58"
+   },
+   "spanner_ms": 53
+  },
+  "labels": {
+   "instanceId": "000a5c0751a5c28b4f5ef631"
+  },
+  "trace": "projects/northwind-prod-4481/traces/fd2cf9d48aea0523a4884fca95389a10",
+  "spanId": "898e74210ad65870",
+  "traceSampled": true
+ },
+ {
+  "insertId": "946269fb-1guq",
+  "timestamp": "2026-12-27T14:50:36.339718Z",
+  "receiveTimestamp": "2026-12-27T14:50:36.737125Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_093f5a8471",
+   "order_id": "ord_093f5a8471",
+   "provider": "paywise",
+   "provider_ref": "pw_c3497ae1c9354b",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "00ae0e17c045ecc6c2a9224a"
+  },
+  "trace": "projects/northwind-prod-4481/traces/95fc617539c2e2e36baee9871e82f657",
+  "spanId": "9df4f336acb92e74",
+  "traceSampled": true
+ },
+ {
+  "insertId": "28ad078a-fpr",
+  "timestamp": "2026-12-27T14:58:55.462145Z",
+  "receiveTimestamp": "2026-12-27T14:58:55.678244Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-7a2dd-ab1e4",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Uploaded gs://northwind-reports-4481/daily/743dac10.parquet (73 MB)",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-d766a045"
+  }
+ },
+ {
+  "insertId": "35a36315-1045",
+  "timestamp": "2026-12-27T15:07:18.092949Z",
+  "receiveTimestamp": "2026-12-27T15:07:18.285500Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_18a90dc7ac",
+   "order_id": "ord_18a90dc7ac",
+   "provider": "paywise",
+   "provider_ref": "pw_9b3835fbec2098",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "007405825494e26b940d5321"
+  },
+  "trace": "projects/northwind-prod-4481/traces/0ee6e6bbe0c9a9ee7385a5b09fa8e111",
+  "spanId": "9b1a47f2cc730543",
+  "traceSampled": true
+ },
+ {
+  "insertId": "76fbe4fa-11z",
+  "timestamp": "2026-12-27T15:15:48.994143Z",
+  "receiveTimestamp": "2026-12-27T15:15:49.197810Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Placing order for usr_1d9b4cb3",
+   "user_id": "usr_1d9b4cb3",
+   "items": 4
+  },
+  "labels": {
+   "instanceId": "0013097a41da73060a4ad1a3"
+  },
+  "trace": "projects/northwind-prod-4481/traces/423515e9483e7001c4c2c43315708c7b",
+  "spanId": "8b644c8ddede57ef",
+  "traceSampled": true
+ },
+ {
+  "insertId": "d33e80ff-22s7",
+  "timestamp": "2026-12-27T15:23:47.784253Z",
+  "receiveTimestamp": "2026-12-27T15:23:48.484527Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/healthz",
+   "status": 200,
+   "requestSize": "1328",
+   "responseSize": "27115",
+   "userAgent": "GoogleHC/1.0",
+   "remoteIp": "203.0.113.111",
+   "serverIp": "10.8.1.91",
+   "latency": "0.176000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "007b3619bca379dc5328c661"
+  },
+  "trace": "projects/northwind-prod-4481/traces/ae31c5dfa12687bb6a0fc21ed8dd46a0",
+  "spanId": "13c0171675b555a4",
+  "traceSampled": true
+ },
+ {
+  "insertId": "76a428ee-10ss",
+  "timestamp": "2026-12-27T15:32:17.605291Z",
+  "receiveTimestamp": "2026-12-27T15:32:18.251441Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/spanner.googleapis.com%2Fquery_stats",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1",
+    "instance_config": "regional-europe-west1"
+   }
+  },
+  "jsonPayload": {
+   "message": "Query statistics",
+   "fingerprint": "5f60dfcad3fb6683",
+   "avg_latency_ms": 13,
+   "rows_scanned": 7113
+  }
+ },
+ {
+  "insertId": "96e1253e-11go",
+  "timestamp": "2026-12-27T15:41:26.948490Z",
+  "receiveTimestamp": "2026-12-27T15:41:27.006620Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/healthz",
+   "status": 200,
+   "requestSize": "308",
+   "responseSize": "32974",
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+   "remoteIp": "203.0.113.74",
+   "serverIp": "10.8.3.241",
+   "latency": "0.183000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "002cbffe38706016ef4f0dff"
+  },
+  "trace": "projects/northwind-prod-4481/traces/c6a574079a002b3d131d3c5818c53b51",
+  "spanId": "35094fe0552db6d8",
+  "traceSampled": true
+ },
+ {
+  "insertId": "74a7cb71-jgj",
+  "timestamp": "2026-12-27T15:50:20.783705Z",
+  "receiveTimestamp": "2026-12-27T15:50:20.851629Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-83982 is 187",
+   "sku": "NW-83982",
+   "warehouse": "lyo-4"
+  },
+  "labels": {
+   "instanceId": "008b44f775a1ca237d49571f"
+  }
+ },
+ {
+  "insertId": "6436d4b0-i3s",
+  "timestamp": "2026-12-27T15:59:45.706998Z",
+  "receiveTimestamp": "2026-12-27T15:59:46.351919Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "textPayload": "Polling subscription payments-capture",
+  "labels": {
+   "instanceId": "00312c33bdd9e9e5767f627b"
+  }
+ },
+ {
+  "insertId": "39fc96a9-1ocz",
+  "timestamp": "2026-12-27T16:08:42.259333Z",
+  "receiveTimestamp": "2026-12-27T16:08:42.436648Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/healthz",
+   "status": 200,
+   "requestSize": "583",
+   "responseSize": "14335",
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+   "remoteIp": "203.0.113.60",
+   "serverIp": "10.8.2.216",
+   "latency": "0.162000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00e831b4fc440359979b7033"
+  },
+  "trace": "projects/northwind-prod-4481/traces/fcbfd3c23f7b9b556a87445a98088325",
+  "spanId": "e765149223932c2d",
+  "traceSampled": true
+ },
+ {
+  "insertId": "5c4086d8-k35",
+  "timestamp": "2026-12-27T16:18:17.646314Z",
+  "receiveTimestamp": "2026-12-27T16:18:18.088586Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.96",
+   "latency": "0.627000s",
+   "responseSize": "31373"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/d0d532451d9fcc39b9acc3cc0e45b144",
+  "spanId": "04b9db895d9fd7d0"
+ },
+ {
+  "insertId": "5a2dd35c-1r00",
+  "timestamp": "2026-12-27T16:27:24.319656Z",
+  "receiveTimestamp": "2026-12-27T16:27:24.650749Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-52717 is 175",
+   "sku": "NW-52717",
+   "warehouse": "ham-1"
+  },
+  "labels": {
+   "instanceId": "00fd1d34c88fe1292cc3f5a4"
+  }
+ },
+ {
+  "insertId": "0ac3b971-1l91",
+  "timestamp": "2026-12-27T16:38:02.916201Z",
+  "receiveTimestamp": "2026-12-27T16:38:03.298849Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "jsonPayload": {
+   "message": "Order ord_9cefb14ac0 placed",
+   "order_id": "ord_9cefb14ac0",
+   "user_id": "usr_638e4a05",
+   "total": {
+    "currency": "EUR",
+    "amount": "226.02"
+   },
+   "spanner_ms": 51
+  },
+  "labels": {
+   "instanceId": "00ee55511090a230a9cdd00a"
+  },
+  "trace": "projects/northwind-prod-4481/traces/444eda8dd70dc825f0043c76317cf4b2",
+  "spanId": "9c28d18650d00acf",
+  "traceSampled": true
+ },
+ {
+  "insertId": "62df63fa-1w04",
+  "timestamp": "2026-12-27T16:47:42.673900Z",
+  "receiveTimestamp": "2026-12-27T16:47:42.925217Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "jsonPayload": {
+   "message": "Order ord_3c16c9fd3a placed",
+   "order_id": "ord_3c16c9fd3a",
+   "user_id": "usr_f7443e84",
+   "total": {
+    "currency": "EUR",
+    "amount": "349.40"
+   },
+   "spanner_ms": 46
+  },
+  "labels": {
+   "instanceId": "00d4cbff6784263bbf9ff1f6"
+  },
+  "trace": "projects/northwind-prod-4481/traces/1c1fb3170a0c810f1892bc163ab0a2a8",
+  "spanId": "b1ff76a7adf21091",
+  "traceSampled": true
+ },
+ {
+  "insertId": "dadb48b7-t1r",
+  "timestamp": "2026-12-27T16:57:19.015744Z",
+  "receiveTimestamp": "2026-12-27T16:57:19.486236Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-42830 is 158",
+   "sku": "NW-42830",
+   "warehouse": "ams-2"
+  },
+  "labels": {
+   "instanceId": "005041a3461ba0006b7018f9"
+  }
+ },
+ {
+  "insertId": "8dc6986d-19e8",
+  "timestamp": "2026-12-27T17:07:45.799400Z",
+  "receiveTimestamp": "2026-12-27T17:07:46.260310Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/products/lamp-brass-small",
+   "status": 200,
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.243",
+   "latency": "0.129000s",
+   "responseSize": "15365"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/348ccf167c85412c055252e3fcfcd6f0",
+  "spanId": "03c8081527476894"
+ },
+ {
+  "insertId": "e65ae9a0-1uin",
+  "timestamp": "2026-12-27T17:18:05.012310Z",
+  "receiveTimestamp": "2026-12-27T17:18:05.580536Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "gcs_bucket",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "bucket_name": "northwind-reports-4481",
+    "location": "eu"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "storage.googleapis.com",
+   "methodName": "storage.objects.list",
+   "resourceName": "projects/_/buckets/northwind-reports-4481/objects/daily/f8912b78.parquet",
+   "authenticationInfo": {
+    "principalEmail": "ci-deployer@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.232",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "storage.objects.get",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "01866b90-24ls",
+  "timestamp": "2026-12-27T17:28:29.762230Z",
+  "receiveTimestamp": "2026-12-27T17:28:29.897274Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Placing order for usr_9f283770",
+   "user_id": "usr_9f283770",
+   "items": 3
+  },
+  "labels": {
+   "instanceId": "008ec49b43932fdea4ae9f53"
+  },
+  "trace": "projects/northwind-prod-4481/traces/bee25adff3781559e82a69960ad983ca",
+  "spanId": "44b39ba5a2adc1cc",
+  "traceSampled": true
+ },
+ {
+  "insertId": "759e3c78-yvo",
+  "timestamp": "2026-12-27T17:38:06.998546Z",
+  "receiveTimestamp": "2026-12-27T17:38:07.239689Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/account/orders",
+   "status": 404,
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+   "remoteIp": "203.0.113.138",
+   "latency": "0.176000s",
+   "responseSize": "24634"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/795ee73dd56133f43e90fd5213c24a6a",
+  "spanId": "aa7a68dbdbe311ae"
+ },
+ {
+  "insertId": "f126be89-1hq9",
+  "timestamp": "2026-12-27T17:47:50.765771Z",
+  "receiveTimestamp": "2026-12-27T17:47:50.828428Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /products from cache",
+   "path": "/products",
+   "cache": "hit",
+   "render_ms": 9
+  },
+  "labels": {
+   "instanceId": "002e1a19e43cddb966a2a17e"
+  },
+  "trace": "projects/northwind-prod-4481/traces/c197a4a5fdb4f66ef0437ba21f11a93d",
+  "spanId": "0f11edc798e1e060",
+  "traceSampled": true
+ },
+ {
+  "insertId": "c06ff2ed-1pml",
+  "timestamp": "2026-12-27T17:58:49.433332Z",
+  "receiveTimestamp": "2026-12-27T17:58:49.786330Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.ExecuteStreamingSql",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "ci-deployer@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.233",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "5b33646d-1avn",
+  "timestamp": "2026-12-27T18:09:55.458454Z",
+  "receiveTimestamp": "2026-12-27T18:09:55.994713Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_job",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "job_name": "email-sender"
+   }
+  },
+  "labels": {
+   "run.googleapis.com/execution_name": "email-sender-adfd6",
+   "run.googleapis.com/task_index": "0"
+  },
+  "jsonPayload": {
+   "message": "Sent 338 order confirmations",
+   "queue": "order-confirmations",
+   "failed": 0
+  }
+ },
+ {
+  "insertId": "1f5a502b-1v6w",
+  "timestamp": "2026-12-27T18:21:00.028670Z",
+  "receiveTimestamp": "2026-12-27T18:21:00.894019Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /account/orders from cache",
+   "path": "/account/orders",
+   "cache": "hit",
+   "render_ms": 2
+  },
+  "labels": {
+   "instanceId": "00df4766583445156823b9c5"
+  },
+  "trace": "projects/northwind-prod-4481/traces/86edfd658d3b77b78c71e81bc55c9e3e",
+  "spanId": "7954ca7f27dbb807",
+  "traceSampled": true
+ },
+ {
+  "insertId": "e6a3842c-20tt",
+  "timestamp": "2026-12-27T18:33:33.543004Z",
+  "receiveTimestamp": "2026-12-27T18:33:34.296235Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://checkout-api.internal.northwind.example/v1/checkout",
+   "status": 201,
+   "requestSize": "2284",
+   "responseSize": "41135",
+   "userAgent": "northwind-storefront/3.14 (node-fetch)",
+   "remoteIp": "10.8.0.2",
+   "serverIp": "10.8.3.191",
+   "latency": "0.886000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00c658256b499149c94583c8"
+  },
+  "trace": "projects/northwind-prod-4481/traces/decc1aee22d6420aed6a410f1e0d9571",
+  "spanId": "37fe77524db826ec",
+  "traceSampled": true
+ },
+ {
+  "insertId": "22b472f5-5bw",
+  "timestamp": "2026-12-27T18:45:30.805736Z",
+  "receiveTimestamp": "2026-12-27T18:45:31.170436Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "jsonPayload": {
+   "message": "Order ord_a7166c8637 placed",
+   "order_id": "ord_a7166c8637",
+   "user_id": "usr_f1acbc32",
+   "total": {
+    "currency": "EUR",
+    "amount": "831.06"
+   },
+   "spanner_ms": 8
+  },
+  "labels": {
+   "instanceId": "005b04131b8f32dbd22c8d13"
+  },
+  "trace": "projects/northwind-prod-4481/traces/03244532eeb4d97d6c15630aea983ec6",
+  "spanId": "be1d216bbee436b8",
+  "traceSampled": true
+ },
+ {
+  "insertId": "9b622894-177k",
+  "timestamp": "2026-12-27T18:58:27.005273Z",
+  "receiveTimestamp": "2026-12-27T18:58:27.719592Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/cart",
+   "status": 200,
+   "userAgent": "GoogleHC/1.0",
+   "remoteIp": "203.0.113.13",
+   "latency": "0.046000s",
+   "responseSize": "23465"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/a35a33b7f646d7a7b2c4dc264cd22d3c",
+  "spanId": "ebb54215ecd4d583"
+ },
+ {
+  "insertId": "072ba649-1ttz",
+  "timestamp": "2026-12-27T19:12:47.631018Z",
+  "receiveTimestamp": "2026-12-27T19:12:47.712720Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.Commit",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "ci-deployer@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.132",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "b040a611-g4b",
+  "timestamp": "2026-12-27T19:27:01.277005Z",
+  "receiveTimestamp": "2026-12-27T19:27:01.939549Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-eb44c-228e0",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Built report daily-sales for 26 stores in 15 s",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-526cfd19"
+  }
+ },
+ {
+  "insertId": "0a167658-1po4",
+  "timestamp": "2026-12-27T19:42:35.247217Z",
+  "receiveTimestamp": "2026-12-27T19:42:35.375606Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Placing order for usr_70fa4e3c",
+   "user_id": "usr_70fa4e3c",
+   "items": 4
+  },
+  "labels": {
+   "instanceId": "0000515eb4f85bcd6d6848e9"
+  },
+  "trace": "projects/northwind-prod-4481/traces/7e6fe4d6e5668a1175a79654df80dfd4",
+  "spanId": "0de5fba307a2dc05",
+  "traceSampled": true
+ },
+ {
+  "insertId": "9ff16bf4-215o",
+  "timestamp": "2026-12-27T19:57:29.705932Z",
+  "receiveTimestamp": "2026-12-27T19:57:30.036715Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/static/site.9a2e.css",
+   "status": 200,
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.134",
+   "latency": "0.117000s",
+   "responseSize": "3834"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/66dddd1301193ccc4dc992932e155b04",
+  "spanId": "1477a26f269b3b7c"
+ },
+ {
+  "insertId": "dff855c8-21bd",
+  "timestamp": "2026-12-27T20:13:19.109715Z",
+  "receiveTimestamp": "2026-12-27T20:13:19.883017Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/products",
+   "status": 200,
+   "requestSize": "581",
+   "responseSize": "16604",
+   "userAgent": "GoogleHC/1.0",
+   "remoteIp": "203.0.113.119",
+   "serverIp": "10.8.1.111",
+   "latency": "0.171000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00efe54f748d303865a8fad0"
+  },
+  "trace": "projects/northwind-prod-4481/traces/40eb9bb2c41e218bd5b09c80a52168d2",
+  "spanId": "ac165adf7636665b",
+  "traceSampled": true
+ },
+ {
+  "insertId": "f27f668c-yvf",
+  "timestamp": "2026-12-27T20:30:47.981150Z",
+  "receiveTimestamp": "2026-12-27T20:30:48.024113Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "textPayload": "Polling subscription payments-capture",
+  "labels": {
+   "instanceId": "0026c7cc1c41f2828d03f67a"
+  }
+ },
+ {
+  "insertId": "126b50f4-rw7",
+  "timestamp": "2026-12-27T20:51:13.929693Z",
+  "receiveTimestamp": "2026-12-27T20:51:14.784242Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "requestSize": "1903",
+   "responseSize": "46632",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.188",
+   "serverIp": "10.8.1.126",
+   "latency": "0.847000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "006d506a05efeee8725076f9"
+  },
+  "trace": "projects/northwind-prod-4481/traces/d2d7735ea0c8d73fd4475f2109777683",
+  "spanId": "14eabb948f692851",
+  "traceSampled": true
+ },
+ {
+  "insertId": "d7874d7a-232h",
+  "timestamp": "2026-12-27T21:12:45.740934Z",
+  "receiveTimestamp": "2026-12-27T21:12:46.541152Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "gcs_bucket",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "bucket_name": "northwind-reports-4481",
+    "location": "eu"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "storage.googleapis.com",
+   "methodName": "storage.objects.list",
+   "resourceName": "projects/_/buckets/northwind-reports-4481/objects/daily/c00d5290.parquet",
+   "authenticationInfo": {
+    "principalEmail": "report-builder@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.208",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "storage.objects.get",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "9bea1bdf-hn3",
+  "timestamp": "2026-12-27T21:36:38.589148Z",
+  "receiveTimestamp": "2026-12-27T21:36:39.047140Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /products from cache",
+   "path": "/products",
+   "cache": "hit",
+   "render_ms": 1
+  },
+  "labels": {
+   "instanceId": "00a22c63b86bdc5374166d9e"
+  },
+  "trace": "projects/northwind-prod-4481/traces/fee39f37acca446e17f886a361e1b615",
+  "spanId": "6694a3c5f9c35d3b",
+  "traceSampled": true
+ },
+ {
+  "insertId": "e29b270f-isj",
+  "timestamp": "2026-12-27T22:08:16.521591Z",
+  "receiveTimestamp": "2026-12-27T22:08:16.934079Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-30130 is 230",
+   "sku": "NW-30130",
+   "warehouse": "ham-1"
+  },
+  "labels": {
+   "instanceId": "006878ea42cac2a6892f8cf2"
+  }
+ },
+ {
+  "insertId": "c5d2a46a-1wdc",
+  "timestamp": "2026-12-27T22:41:03.492144Z",
+  "receiveTimestamp": "2026-12-27T22:41:03.851964Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://checkout-api.internal.northwind.example/v1/checkout",
+   "status": 201,
+   "requestSize": "1010",
+   "responseSize": "6761",
+   "userAgent": "northwind-storefront/3.14 (node-fetch)",
+   "remoteIp": "10.8.0.146",
+   "serverIp": "10.8.3.60",
+   "latency": "0.396000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "009f135867f744c826d91801"
+  },
+  "trace": "projects/northwind-prod-4481/traces/c8749d351ce4fa2643bd3ac50705b7af",
+  "spanId": "def34413b071231c",
+  "traceSampled": true
+ },
+ {
+  "insertId": "45421b2c-1wg7",
+  "timestamp": "2026-12-27T23:13:16.907961Z",
+  "receiveTimestamp": "2026-12-27T23:13:17.493860Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00041-teb"
+   }
+  },
+  "jsonPayload": {
+   "message": "Order ord_c61eadfebd placed",
+   "order_id": "ord_c61eadfebd",
+   "user_id": "usr_797cfedf",
+   "total": {
+    "currency": "EUR",
+    "amount": "874.49"
+   },
+   "spanner_ms": 35
+  },
+  "labels": {
+   "instanceId": "0033ceaf5b6ba44af96a0227"
+  },
+  "trace": "projects/northwind-prod-4481/traces/0e747bef181dcb73198d4c44be2b1398",
+  "spanId": "4027c61ba0ceeb17",
+  "traceSampled": true
+ },
+ {
+  "insertId": "16ea5770-13eb",
+  "timestamp": "2026-12-27T23:44:09.366148Z",
+  "receiveTimestamp": "2026-12-27T23:44:09.762400Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-0c718-1255f",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Waiting for the next schedule",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-60e0c823"
+  }
+ },
+ {
+  "insertId": "6866d458-akb",
+  "timestamp": "2026-12-28T00:17:10.119037Z",
+  "receiveTimestamp": "2026-12-28T00:17:10.999967Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_3a726e4ff9",
+   "order_id": "ord_3a726e4ff9",
+   "provider": "paywise",
+   "provider_ref": "pw_8a34916dabc2fe",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "00f4587ded0548f332ca6816"
+  },
+  "trace": "projects/northwind-prod-4481/traces/256d140557c988568a42c230846000b1",
+  "spanId": "0294faf38acff15b",
+  "traceSampled": true
+ },
+ {
+  "insertId": "fdf3dade-rth",
+  "timestamp": "2026-12-28T00:48:16.212490Z",
+  "receiveTimestamp": "2026-12-28T00:48:16.871640Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/static/app.4f1c.js",
+   "status": 200,
+   "requestSize": "1896",
+   "responseSize": "1321",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.2",
+   "serverIp": "10.8.0.42",
+   "latency": "0.111000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00181ebad24b7ff07976c8bb"
+  },
+  "trace": "projects/northwind-prod-4481/traces/c06380dfdb74581d45f108e02c09eecf",
+  "spanId": "20dc6cc731101d8a",
+  "traceSampled": true
+ },
+ {
+  "insertId": "48c00765-aw0",
+  "timestamp": "2026-12-28T01:23:03.603367Z",
+  "receiveTimestamp": "2026-12-28T01:23:04.166486Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "textPayload": "level=info msg=\"reservation released\" sku=NW-86940 held_for=155s",
+  "labels": {
+   "instanceId": "007505f2f41fbdd23bd1b2e7"
+  }
+ },
+ {
+  "insertId": "4caf310c-nix",
+  "timestamp": "2026-12-28T01:58:51.513419Z",
+  "receiveTimestamp": "2026-12-28T01:58:52.062214Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.ExecuteStreamingSql",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "ci-deployer@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.157",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "fbe1bfae-1ezn",
+  "timestamp": "2026-12-28T02:32:50.333369Z",
+  "receiveTimestamp": "2026-12-28T02:32:51.085683Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-32b42-a0894",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Waiting for the next schedule",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-8bc91659"
+  }
+ },
+ {
+  "insertId": "192d71c2-t2a",
+  "timestamp": "2026-12-28T03:05:40.903894Z",
+  "receiveTimestamp": "2026-12-28T03:05:41.462698Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Placing order for usr_474cb98e",
+   "user_id": "usr_474cb98e",
+   "items": 5
+  },
+  "labels": {
+   "instanceId": "000fc05c36444ec82850a3c4"
+  },
+  "trace": "projects/northwind-prod-4481/traces/a2620e71730fb79bb27abf598263836b",
+  "spanId": "70a62fddc30277e3",
+  "traceSampled": true
+ },
+ {
+  "insertId": "66c4fb27-1rys",
+  "timestamp": "2026-12-28T03:38:13.403916Z",
+  "receiveTimestamp": "2026-12-28T03:38:13.466320Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.Commit",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "report-builder@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.180",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "41586af8-7gn",
+  "timestamp": "2026-12-28T04:13:42.388112Z",
+  "receiveTimestamp": "2026-12-28T04:13:42.802723Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/products",
+   "status": 200,
+   "requestSize": "1305",
+   "responseSize": "15232",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.20",
+   "serverIp": "10.8.2.76",
+   "latency": "0.041000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "006e6e95960d5431c619eeb1"
+  },
+  "trace": "projects/northwind-prod-4481/traces/cccc4e4fabc4e7b6328342b7182926cb",
+  "spanId": "8a6a3a3406b70ed9",
+  "traceSampled": true
+ },
+ {
+  "insertId": "832498b3-1gzx",
+  "timestamp": "2026-12-28T04:48:26.831470Z",
+  "receiveTimestamp": "2026-12-28T04:48:26.939747Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_bf41779e44",
+   "order_id": "ord_bf41779e44",
+   "provider": "paywise",
+   "provider_ref": "pw_04b1f6873b5e85",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "008e41d9fd03a35c325c3c2c"
+  },
+  "trace": "projects/northwind-prod-4481/traces/34f15c6704cda2ae205d3567d5177c8c",
+  "spanId": "58598b360c8c21bd",
+  "traceSampled": true
+ },
+ {
+  "insertId": "ae0c4ad6-1i2w",
+  "timestamp": "2026-12-28T05:20:05.115787Z",
+  "receiveTimestamp": "2026-12-28T05:20:05.425286Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/static/site.9a2e.css",
+   "status": 200,
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.185",
+   "latency": "0.057000s",
+   "responseSize": "34791"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/939bee70d0f02db1e16939a12a256b8c",
+  "spanId": "224bdeb6251b78ec"
+ },
+ {
+  "insertId": "7ba46fa3-82o",
+  "timestamp": "2026-12-28T05:47:29.303467Z",
+  "receiveTimestamp": "2026-12-28T05:47:29.897179Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+   "remoteIp": "203.0.113.211",
+   "latency": "0.382000s",
+   "responseSize": "15731"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/2f1fed98d2f5fa86a5b98edd187ef1f0",
+  "spanId": "20bc6720c748eeba"
+ },
+ {
+  "insertId": "06f08f6a-2ef",
+  "timestamp": "2026-12-28T06:10:15.159107Z",
+  "receiveTimestamp": "2026-12-28T06:10:15.327377Z",
+  "severity": "NOTICE",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Factivity",
+  "resource": {
+   "type": "service_account",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "email_id": "report-builder@northwind-prod-4481.iam.gserviceaccount.com",
+    "unique_id": "68854414823766760310"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "iam.googleapis.com",
+   "methodName": "google.iam.admin.v1.CreateServiceAccountKey",
+   "resourceName": "projects/northwind-prod-4481/serviceAccounts/report-builder@northwind-prod-4481.iam.gserviceaccount.com",
+   "authenticationInfo": {
+    "principalEmail": "priya.raman@northwind.example"
+   },
+   "requestMetadata": {
+    "callerIp": "203.0.113.123",
+    "callerSuppliedUserAgent": "google-cloud-sdk gcloud/548.0.0"
+   },
+   "status": {}
+  }
+ },
+ {
+  "insertId": "aea01cb9-1bkw",
+  "timestamp": "2026-12-28T06:31:20.070656Z",
+  "receiveTimestamp": "2026-12-28T06:31:20.636363Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_job",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "job_name": "email-sender"
+   }
+  },
+  "labels": {
+   "run.googleapis.com/execution_name": "email-sender-44112",
+   "run.googleapis.com/task_index": "0"
+  },
+  "jsonPayload": {
+   "message": "Sent 280 order confirmations",
+   "queue": "order-confirmations",
+   "failed": 0
+  }
+ },
+ {
+  "insertId": "7e83e1fb-194o",
+  "timestamp": "2026-12-28T06:49:08.458985Z",
+  "receiveTimestamp": "2026-12-28T06:49:08.761225Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-fbd5b-4462d",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Uploaded gs://northwind-reports-4481/daily/8c575d11.parquet (58 MB)",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-835fc802"
+  }
+ },
+ {
+  "insertId": "f44a5d1e-mzw",
+  "timestamp": "2026-12-28T07:05:33.209942Z",
+  "receiveTimestamp": "2026-12-28T07:05:33.403649Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/spanner.googleapis.com%2Fquery_stats",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1",
+    "instance_config": "regional-europe-west1"
+   }
+  },
+  "jsonPayload": {
+   "message": "Query statistics",
+   "fingerprint": "a098b93817d76e1a",
+   "avg_latency_ms": 38,
+   "rows_scanned": 6597
+  }
+ },
+ {
+  "insertId": "1fe0c3d4-f9w",
+  "timestamp": "2026-12-28T07:20:38.171090Z",
+  "receiveTimestamp": "2026-12-28T07:20:38.474388Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_job",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "job_name": "email-sender"
+   }
+  },
+  "labels": {
+   "run.googleapis.com/execution_name": "email-sender-19a56",
+   "run.googleapis.com/task_index": "0"
+  },
+  "jsonPayload": {
+   "message": "Sent 53 order confirmations",
+   "queue": "order-confirmations",
+   "failed": 3
+  }
+ },
+ {
+  "insertId": "0671f005-689",
+  "timestamp": "2026-12-28T07:35:09.888606Z",
+  "receiveTimestamp": "2026-12-28T07:35:10.629325Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-5f6b0-1e11c",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Built report daily-sales for 16 stores in 35 s",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-380c01cb"
+  }
+ },
+ {
+  "insertId": "2571c420-4e",
+  "timestamp": "2026-12-28T07:49:30.374224Z",
+  "receiveTimestamp": "2026-12-28T07:49:31.054673Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.51",
+   "latency": "0.472000s",
+   "responseSize": "13601"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/be7986727e27c0514a6be2400f03dc46",
+  "spanId": "f63644287ebccb05"
+ },
+ {
+  "insertId": "31ec2977-24me",
+  "timestamp": "2026-12-28T08:03:36.222653Z",
+  "receiveTimestamp": "2026-12-28T08:03:37.119629Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_7cda83052d",
+   "order_id": "ord_7cda83052d",
+   "provider": "paywise",
+   "provider_ref": "pw_89428e30b8a20e",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "008ad76368ef287ebcae390e"
+  },
+  "trace": "projects/northwind-prod-4481/traces/c534af2d1cbcd7210a9a05c6c180d0d6",
+  "spanId": "8d9aacf9d1892e17",
+  "traceSampled": true
+ },
+ {
+  "insertId": "b0e9ba1f-dri",
+  "timestamp": "2026-12-28T08:16:42.201283Z",
+  "receiveTimestamp": "2026-12-28T08:16:42.562932Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/cart",
+   "status": 304,
+   "requestSize": "1090",
+   "responseSize": "18383",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.116",
+   "serverIp": "10.8.3.236",
+   "latency": "0.214000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "0012bb707e6e66ba1c8229ca"
+  },
+  "trace": "projects/northwind-prod-4481/traces/b541f6727d50cb876e0d70cd5415bcf9",
+  "spanId": "c01cc177cd42cc23",
+  "traceSampled": true
+ },
+ {
+  "insertId": "8c16c7b3-1abj",
+  "timestamp": "2026-12-28T08:30:44.952965Z",
+  "receiveTimestamp": "2026-12-28T08:30:45.817520Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/requests",
+  "resource": {
+   "type": "http_load_balancer",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "forwarding_rule_name": "storefront-https",
+    "url_map_name": "storefront-lb",
+    "backend_service_name": "storefront-web-backend",
+    "target_proxy_name": "storefront-https-proxy",
+    "zone": "global"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+   "remoteIp": "203.0.113.73",
+   "latency": "0.233000s",
+   "responseSize": "32121"
+  },
+  "jsonPayload": {
+   "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+   "statusDetails": "response_sent_by_backend",
+   "backendTargetProjectNumber": "projects/448100001234"
+  },
+  "trace": "projects/northwind-prod-4481/traces/142756e039921a3976904a40f06ba23d",
+  "spanId": "544cc29eb6402b97"
+ },
+ {
+  "insertId": "ebff6b03-mdo",
+  "timestamp": "2026-12-28T08:42:10.673957Z",
+  "receiveTimestamp": "2026-12-28T08:42:11.506969Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "textPayload": "level=info msg=\"reservation released\" sku=NW-26560 held_for=468s",
+  "labels": {
+   "instanceId": "003c3549ccfed1ce48b4c4d6"
+  }
+ },
+ {
+  "insertId": "ed39621e-243u",
+  "timestamp": "2026-12-28T08:53:45.196695Z",
+  "receiveTimestamp": "2026-12-28T08:53:46.020592Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "requestSize": "1673",
+   "responseSize": "46555",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.133",
+   "serverIp": "10.8.1.223",
+   "latency": "0.283000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "005ba619b1c1d747d53e3ff9"
+  },
+  "trace": "projects/northwind-prod-4481/traces/86c6a5a2513f7ddab64aed9d1e9eca82",
+  "spanId": "1f3b9fc9512009de",
+  "traceSampled": true
+ },
+ {
+  "insertId": "fc84cd14-14ju",
+  "timestamp": "2026-12-28T09:04:20.199297Z",
+  "receiveTimestamp": "2026-12-28T09:04:20.994645Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.ExecuteStreamingSql",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "ci-deployer@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.227",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "86454225-1kd9",
+  "timestamp": "2026-12-28T09:15:44.147906Z",
+  "receiveTimestamp": "2026-12-28T09:15:44.716203Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/stdout",
+  "resource": {
+   "type": "k8s_container",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1-b",
+    "cluster_name": "batch-cluster",
+    "namespace_name": "reports",
+    "pod_name": "report-builder-dd3c6-12484",
+    "container_name": "report-builder"
+   }
+  },
+  "textPayload": "Waiting for the next schedule",
+  "labels": {
+   "k8s-pod/app": "report-builder",
+   "compute.googleapis.com/resource_name": "gke-batch-cluster-pool-1-2aaec5f6"
+  }
+ },
+ {
+  "insertId": "7aa0c162-11gr",
+  "timestamp": "2026-12-28T09:26:33.128149Z",
+  "receiveTimestamp": "2026-12-28T09:26:33.486964Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "textPayload": "level=info msg=\"reservation released\" sku=NW-55774 held_for=316s",
+  "labels": {
+   "instanceId": "002d1e352261248a2dce5498"
+  }
+ },
+ {
+  "insertId": "2923e3f6-fzg",
+  "timestamp": "2026-12-28T09:36:47.218209Z",
+  "receiveTimestamp": "2026-12-28T09:36:47.340702Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "jsonPayload": {
+   "message": "Captured payment for ord_8a2b046917",
+   "order_id": "ord_8a2b046917",
+   "provider": "paywise",
+   "provider_ref": "pw_5201acc2f05a6a",
+   "attempt": 1
+  },
+  "labels": {
+   "instanceId": "00371e1bfe46cc748d195dda"
+  },
+  "trace": "projects/northwind-prod-4481/traces/4bcb4a7627c924ddefbce2e81f4ee01b",
+  "spanId": "53786f162c4128bc",
+  "traceSampled": true
+ },
+ {
+  "insertId": "512e01a9-rak",
+  "timestamp": "2026-12-28T09:46:14.863260Z",
+  "receiveTimestamp": "2026-12-28T09:46:15.682394Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-77373 is 214",
+   "sku": "NW-77373",
+   "warehouse": "lyo-4"
+  },
+  "labels": {
+   "instanceId": "00c5bd4826940d22e8f89062"
+  }
+ },
+ {
+  "insertId": "4888b36e-ywt",
+  "timestamp": "2026-12-28T09:56:35.933339Z",
+  "receiveTimestamp": "2026-12-28T09:56:36.501791Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "inventory-api",
+    "configuration_name": "inventory-api",
+    "revision_name": "inventory-api-00058-zid"
+   }
+  },
+  "jsonPayload": {
+   "message": "Stock for NW-24287 is 297",
+   "sku": "NW-24287",
+   "warehouse": "ams-2"
+  },
+  "labels": {
+   "instanceId": "00f589aa092d4b62297f321b"
+  }
+ },
+ {
+  "insertId": "c1afad55-1kcz",
+  "timestamp": "2026-12-28T10:06:10.734975Z",
+  "receiveTimestamp": "2026-12-28T10:06:11.318630Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/search?q=table",
+   "status": 304,
+   "requestSize": "367",
+   "responseSize": "16444",
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+   "remoteIp": "203.0.113.224",
+   "serverIp": "10.8.1.27",
+   "latency": "0.172000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "0004a2fcf6836170a07d16e3"
+  },
+  "trace": "projects/northwind-prod-4481/traces/f991275a6884edb37bf877e22f9b68d4",
+  "spanId": "31bc33cd8552fced",
+  "traceSampled": true
+ },
+ {
+  "insertId": "f67c1721-5v0",
+  "timestamp": "2026-12-28T10:15:52.448806Z",
+  "receiveTimestamp": "2026-12-28T10:15:52.986083Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Rendered /products/garden-chair-oak from cache",
+   "path": "/products/garden-chair-oak",
+   "cache": "hit",
+   "render_ms": 7
+  },
+  "labels": {
+   "instanceId": "00f66fbc9e43ebe123e6aeb4"
+  },
+  "trace": "projects/northwind-prod-4481/traces/5f5a2ded4d3042c0832196e6b2a292a3",
+  "spanId": "3edfcee49dccbd6a",
+  "traceSampled": true
+ },
+ {
+  "insertId": "8ea612aa-13e5",
+  "timestamp": "2026-12-28T10:25:22.640816Z",
+  "receiveTimestamp": "2026-12-28T10:25:22.865049Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.ExecuteStreamingSql",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "report-builder@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.154",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "347959f0-sek",
+  "timestamp": "2026-12-28T10:34:37.304419Z",
+  "receiveTimestamp": "2026-12-28T10:34:37.529204Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/search?q=table",
+   "status": 200,
+   "requestSize": "280",
+   "responseSize": "11558",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.199",
+   "serverIp": "10.8.3.125",
+   "latency": "0.129000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "009f664b3cd939194830195c"
+  },
+  "trace": "projects/northwind-prod-4481/traces/c2b149ae08dfb03f2ca9fad33bdf3164",
+  "spanId": "6505668b7b6ee563",
+  "traceSampled": true
+ },
+ {
+  "insertId": "4b53d2dc-39q",
+  "timestamp": "2026-12-28T10:43:22.245907Z",
+  "receiveTimestamp": "2026-12-28T10:43:22.837809Z",
+  "severity": "DEBUG",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "payments-worker",
+    "configuration_name": "payments-worker",
+    "revision_name": "payments-worker-00023-lom"
+   }
+  },
+  "textPayload": "Polling subscription payments-capture",
+  "labels": {
+   "instanceId": "001857e357c91f1098c8a5e9"
+  }
+ },
+ {
+  "insertId": "c6cb458a-imn",
+  "timestamp": "2026-12-28T10:53:07.729586Z",
+  "receiveTimestamp": "2026-12-28T10:53:07.979874Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "POST",
+   "requestUrl": "https://shop.northwind.example/checkout",
+   "status": 201,
+   "requestSize": "958",
+   "responseSize": "43221",
+   "userAgent": "northwind-mobile/5.2.0 (Android 16)",
+   "remoteIp": "203.0.113.197",
+   "serverIp": "10.8.3.147",
+   "latency": "0.374000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "001c66aefc2eaa389e59899e"
+  },
+  "trace": "projects/northwind-prod-4481/traces/239252144b9eb13f1f11a84942d36082",
+  "spanId": "f588574954fd5354",
+  "traceSampled": true
+ },
+ {
+  "insertId": "5e275c61-wtx",
+  "timestamp": "2026-12-28T11:01:47.020918Z",
+  "receiveTimestamp": "2026-12-28T11:01:47.833838Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Frequests",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "httpRequest": {
+   "requestMethod": "GET",
+   "requestUrl": "https://shop.northwind.example/cart",
+   "status": 200,
+   "requestSize": "1804",
+   "responseSize": "30981",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+   "remoteIp": "203.0.113.49",
+   "serverIp": "10.8.3.142",
+   "latency": "0.036000s",
+   "protocol": "HTTP/1.1"
+  },
+  "labels": {
+   "instanceId": "00344d2c25dc57755df3595d"
+  },
+  "trace": "projects/northwind-prod-4481/traces/55a7e6e68b6613b25c133b0d00b9c888",
+  "spanId": "28fb4a00ce6225d6",
+  "traceSampled": true
+ },
+ {
+  "insertId": "fb255cd9-9tz",
+  "timestamp": "2026-12-28T11:11:08.472114Z",
+  "receiveTimestamp": "2026-12-28T11:11:09.329890Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "storefront-web",
+    "configuration_name": "storefront-web",
+    "revision_name": "storefront-web-00117-qav"
+   }
+  },
+  "jsonPayload": {
+   "message": "Placing order for usr_be37b48e",
+   "user_id": "usr_be37b48e",
+   "items": 6
+  },
+  "labels": {
+   "instanceId": "0082ed955853d1e8fbb036c5"
+  },
+  "trace": "projects/northwind-prod-4481/traces/15483d11a0743941105a5ecd5a3b6ace",
+  "spanId": "3cf53901e7a8b75a",
+  "traceSampled": true
+ },
+ {
+  "insertId": "98554085-9bh",
+  "timestamp": "2026-12-28T11:19:53.297521Z",
+  "receiveTimestamp": "2026-12-28T11:19:54.089665Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "resource": {
+   "type": "spanner_instance",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "instance_id": "orders-main",
+    "location": "europe-west1"
+   }
+  },
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "serviceName": "spanner.googleapis.com",
+   "methodName": "google.spanner.v1.Spanner.Commit",
+   "resourceName": "projects/northwind-prod-4481/instances/orders-main/databases/orders",
+   "authenticationInfo": {
+    "principalEmail": "report-builder@northwind-prod-4481.iam.gserviceaccount.com"
+   },
+   "requestMetadata": {
+    "callerIp": "10.8.1.108",
+    "callerSuppliedUserAgent": "grpc-go/1.74.2"
+   },
+   "authorizationInfo": [
+    {
+     "resource": "projects/northwind-prod-4481",
+     "permission": "spanner.databases.write",
+     "granted": true
+    }
+   ],
+   "status": {}
+  }
+ },
+ {
+  "insertId": "6d0b98f2-nhm",
+  "timestamp": "2026-12-28T11:29:18.613982Z",
+  "receiveTimestamp": "2026-12-28T11:29:18.716413Z",
+  "severity": "INFO",
+  "logName": "projects/northwind-prod-4481/logs/run.googleapis.com%2Fstdout",
+  "resource": {
+   "type": "cloud_run_revision",
+   "labels": {
+    "project_id": "northwind-prod-4481",
+    "location": "europe-west1",
+    "service_name": "checkout-api",
+    "configuration_name": "checkout-api",
+    "revision_name": "checkout-api-00042-xuz"
+   }
+  },
+  "jsonPayload": {
+   "message": "Order ord_8a39aac313 placed",
+   "order_id": "ord_8a39aac313",
+   "user_id": "usr_ca65e383",
+   "total": {
+    "currency": "EUR",
+    "amount": "96.78"
+   },
+   "spanner_ms": 9
+  },
+  "labels": {
+   "instanceId": "00345721dbf3b6d7e2ffdd0c"
+  },
+  "trace": "projects/northwind-prod-4481/traces/98ac158c689012fd9e58a59d8f6d9c6d",
+  "spanId": "c82fb9776b215209",
+  "traceSampled": true
+ }
+]

@@ -1,0 +1,59 @@
+# The list of the logs: several lines, wrapping, closer rows, marks, columns, keys and a narrow window.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR AND "payment"
+key enter
+wait 2500
+!photo logging/list-marks
+click id:search-logs
+key cmd-a
+type severity>=ERROR
+key enter
+wait 2500
+!photo logging/list-lines
+click id:logs-view
+wait 500
+!snap logging/list-view-menu
+click label:"Wrap long lines"
+wait 800
+!photo logging/list-wrapped
+click id:logs-view
+wait 500
+click label:"Closer lines"
+wait 800
+!photo logging/list-closer
+click id:logs-view
+wait 500
+click label:"Wrap long lines"
+wait 800
+!photo logging/list-close-one-line
+click id:logs-view
+wait 500
+click label:"Wrap long lines"
+wait 800
+click id:logs-view
+wait 500
+click label:"Revision name · resource.labels.revision_name"
+wait 800
+!photo logging/list-column
+key down
+key down
+key cmd-c
+wait 300
+key enter
+!until 5 id:logs-panel
+wait 1000
+!photo logging/list-panel
+key escape
+key shift-f10
+wait 600
+!snap logging/list-row-menu
+key escape
+key ?
+wait 800
+!photo logging/list-keys
+key escape

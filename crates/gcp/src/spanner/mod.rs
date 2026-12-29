@@ -1,6 +1,6 @@
 //! Cloud Spanner over REST.
 
-mod parts;
+pub(crate) mod parts;
 
 use crate::transport::{Method, Request, Transport};
 use async_trait::async_trait;

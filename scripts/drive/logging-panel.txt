@@ -1,0 +1,79 @@
+# A line of the log in full: its fields, its JSON, the lines of its request and what is around it.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-4
+!until 20 id:logs-read
+click id:search-logs
+type severity>=ERROR
+key enter
+wait 2500
+key down
+key down
+key enter
+!until 5 id:logs-panel
+wait 1500
+!photo logging/panel-fields
+click id:fact-3
+wait 300
+click id:fact-menu-3
+wait 500
+!snap logging/panel-field-menu
+key escape
+wait 300
+scroll id:facts 0 -500
+wait 500
+!snap logging/panel-fields-more
+click label:"JSON"
+wait 800
+!photo logging/panel-json
+click id:json-fold-6
+wait 500
+!snap logging/panel-json-folded
+click id:json-value-1
+wait 500
+!snap logging/panel-json-menu
+key escape
+wait 300
+click id:request-link
+wait 1500
+!photo logging/panel-request
+click label:"Around it"
+wait 2500
+!photo logging/panel-around
+click label:"All sources"
+wait 2500
+!snap logging/panel-around-all
+click label:"Fields"
+wait 500
+click id:search-logs
+key cmd-a
+type severity=DEBUG
+key enter
+wait 2500
+!photo logging/panel-gone
+key escape
+click id:search-logs
+key cmd-a
+type resource.type=cloud_run_job
+key enter
+wait 2500
+key down
+key enter
+!until 5 id:logs-panel
+wait 1000
+!photo logging/panel-large
+click label:"JSON"
+wait 800
+!snap logging/panel-large-json
+click id:search-logs
+key cmd-a
+type httpRequest.status=200
+key enter
+wait 2500
+key down
+key enter
+wait 1500
+click id:request-link
+wait 1500
+!snap logging/panel-alone
