@@ -429,6 +429,16 @@ impl Things {
         }
     }
 
+    /// A column whose values are not to be kept, if there is one.
+    fn secret_head(&self) -> String {
+        let secret = |h: &&Head| cloud_core::copies::is_secret_name(&h.name);
+        self.heads
+            .iter()
+            .find(secret)
+            .map(|h| h.name.to_string())
+            .unwrap_or_default()
+    }
+
     fn line(&self, row: usize) -> String {
         // One column is one value, which is pasted as it is.
         if let [only] = &self.rows[row].items[..] {
@@ -651,6 +661,7 @@ impl TableDelegate for Things {
             .take()
             .and_then(|c| Some((self.heads.get(c)?.name.clone(), line.items[c].copied().to_string())));
         let whole = self.line(row);
+        let secret = self.secret_head();
         let menu = menu
             .when_some(cell.filter(|c| !c.1.is_empty()), |menu, (name, text)| {
                 menu.item(
@@ -666,7 +677,7 @@ impl TableDelegate for Things {
                 PopupMenuItem::new("Copy the row")
                     .icon(IconName::Copy)
                     .on_click(move |_, window, cx| {
-                        ui::copy("Row", whole.clone(), cx);
+                        ui::copy_field("Row", &secret, whole.clone(), cx);
                         ui::notice::done("Copied the row", window, cx);
                     }),
             )
@@ -988,7 +999,9 @@ impl Render for Listing {
             .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
                 let t = this.table.read(cx);
                 if let Some(row) = t.selected_row() {
-                    ui::copy("Row", t.delegate().line(row), cx);
+                    let d = t.delegate();
+                    let (secret, line) = (d.secret_head(), d.line(row));
+                    ui::copy_field("Row", &secret, line, cx);
                     ui::notice::done("Copied the row", window, cx);
                 }
             }))

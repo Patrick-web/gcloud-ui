@@ -573,6 +573,16 @@ impl Cells {
         }
     }
 
+    /// A column whose values are not to be kept, if the rows have one.
+    fn secret_column(&self) -> String {
+        let secret = |f: &&Field| cloud_core::copies::is_secret_name(&f.name);
+        self.fields
+            .iter()
+            .find(secret)
+            .map(|f| f.name.clone())
+            .unwrap_or_default()
+    }
+
     pub fn written(&self, rows: &[usize], format: Format) -> String {
         // As shown, except for statements, which need every column to be repeatable.
         let places: Vec<usize> = match format {
@@ -1238,7 +1248,8 @@ impl Grid {
             Ask::Copy(CopyAs::Value(column, t)) => ui::copy_field("Value", &column, t, cx),
             Ask::Copy(CopyAs::Rows(rows, format)) => {
                 let n = rows.len();
-                ui::copy("Rows", self.cells(cx).written(&rows, format), cx);
+                let (column, text) = (self.cells(cx).secret_column(), self.cells(cx).written(&rows, format));
+                ui::copy_field("Rows", &column, text, cx);
                 let text = format!("Copied {} as {}", plural(n as i128, "row", "rows"), format.label());
                 notice::done(text, window, cx);
             }
@@ -1373,7 +1384,8 @@ impl Grid {
             let pretty = object
                 .and_then(|o| serde_json::to_string_pretty(&o).ok())
                 .unwrap_or(text);
-            ui::copy("Row as JSON", pretty, cx);
+            let column = self.cells(cx).secret_column();
+            ui::copy_field("Row as JSON", &column, pretty, cx);
             notice::done("Copied the row as JSON", window, cx);
         } else {
             self.on_ask(Ask::Copy(CopyAs::Rows(rows, Format::Json)), window, cx);

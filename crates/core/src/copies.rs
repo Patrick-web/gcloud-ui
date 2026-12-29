@@ -160,7 +160,10 @@ pub fn is_secret_name(path: &str) -> bool {
         "cookie",
     ];
     path.split('.').any(|part| {
-        let part = part.to_ascii_lowercase().replace(['_', '-'], "");
+        // Quotes, spaces, signs and a place in a list are not part of the name.
+        let part: String = part.chars().filter(|c| c.is_alphanumeric()).collect();
+        let part = part.to_ascii_lowercase();
+        let part = part.trim_end_matches(|c: char| c.is_ascii_digit());
         part.ends_with("token") || NAMES.iter().any(|n| part.ends_with(n))
     })
 }
@@ -169,21 +172,24 @@ pub fn is_secret_name(path: &str) -> bool {
 fn has_a_secret_column(text: &str) -> bool {
     let insert = regex::Regex::new(r"(?is)\binsert\b[^(]{0,200}\(([^)]*)\)\s*values");
     let listed = insert.ok().and_then(|r| r.captures(text).map(|c| c[1].to_string()));
-    let mut lines = text.lines();
-    let head = match (lines.next(), lines.next()) {
-        (Some(head), Some(_)) => head,
-        _ => "",
+    if listed.is_some_and(|l| l.split(',').any(|c| is_secret_name(c.trim()))) {
+        return true;
+    }
+    // The first two rows. Prose seldom has as many commas in its second line as in its first.
+    let first = text.lines().next().unwrap_or_default();
+    let top: Vec<Vec<String>> = match ['\t', '|'].into_iter().find(|s| first.contains(*s)) {
+        Some(sign) => {
+            let cells = |l: &str| l.split(sign).map(str::to_string).collect();
+            text.lines().take(2).map(cells).collect()
+        }
+        None => rows(text, 2),
     };
-    let named = |line: &str| {
-        let cells: Vec<&str> = line
-            .split([',', '\t', '|'])
-            .map(|c| c.trim().trim_matches(['"', '`']))
-            .filter(|c| !c.is_empty())
-            .collect();
-        let names = |c: &&str| c.chars().all(|c| c.is_alphanumeric() || "_-.".contains(c));
-        cells.iter().all(names) && cells.iter().any(|c| is_secret_name(c))
+    let [head, second] = &top[..] else {
+        return false;
     };
-    named(head) || listed.is_some_and(|l| named(&l))
+    // One column is a header only when it is one word.
+    let one_word = head.len() > 1 || !head.iter().any(|c| c.trim().contains(' '));
+    head.len() == second.len() && one_word && head.iter().any(|c| is_secret_name(c))
 }
 
 fn looks_secret(text: &str) -> bool {
@@ -570,6 +576,7 @@ mod tests {
             "https://console.cloud.google.com/logs/query;query=password%3Dhunter22",
             r#"{"Query":{"sql":"SELECT * FROM t WHERE x = '{\"password\":\"hunter22\"}'"}}"#,
             "UserId,Password\n1,hunter22",
+            "User Id,email (work),Password\n1,ada@example.com,hunter22",
             "\"UserId\"\t\"api_key\"\n1\t8f3a9c",
             "| Id | client_secret |\n| --- | --- |\n| 1 | hunter22 |",
             "INSERT INTO `Users` (`Id`, `Password`) VALUES (1, 'hunter22');",
@@ -579,7 +586,16 @@ mod tests {
         }
         assert!(!is_secret("UserId,Name\n1,Ada"));
         assert!(!is_secret("Reset your token, then sign in.\nIt is quick."));
-        for name in ["Password", "api_key", "auth.client-secret", "headers.Authorization"] {
+        for name in [
+            "Password",
+            "api_key",
+            "auth.client-secret",
+            "headers.Authorization",
+            r#"jsonPayload.headers."x-api-key""#,
+            r#"labels."example.com/client-secret""#,
+            "Api Key",
+            "password[0]",
+        ] {
             assert!(is_secret_name(name), "{name}");
         }
         for name in ["Name", "secretId.version", "password_changed_at", ""] {
