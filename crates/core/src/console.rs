@@ -21,6 +21,25 @@ pub fn encode_keeping(text: &str, keep: &str) -> String {
     out
 }
 
+/// `%2F` and the like, as Google writes them inside names.
+pub fn decode(text: &str) -> String {
+    let (bytes, mut out, mut i) = (text.as_bytes(), vec![], 0);
+    while i < bytes.len() {
+        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+        match (bytes[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (byte, _) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 pub fn project_home(project: &str) -> String {
     format!("{BASE}/home/dashboard?project={}", encode(project))
 }

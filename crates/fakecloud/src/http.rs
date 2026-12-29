@@ -1,5 +1,5 @@
 use crate::faults::FaultKind;
-use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, spanner, storage};
+use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, spanner, storage};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -143,6 +143,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                         "DELETE" => "storage.objects.delete",
                         _ => "storage.objects.list",
                     },
+                    Some("artifactregistry") => "artifactregistry.repositories.list",
                     _ => "spanner.databases.select",
                 };
                 return forbidden(call, permission);
@@ -209,6 +210,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                 call,
                 match call.host.as_str() {
                     "storage.googleapis.com" => "storage.buckets.list",
+                    "artifactregistry.googleapis.com" => "artifactregistry.repositories.list",
                     _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     _ => "spanner.instances.list",
                 },
@@ -227,6 +229,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "iamcredentials.googleapis.com" => storage::sign(call),
         "policyanalyzer.googleapis.com" => iam::last_use(call),
         "logging.googleapis.com" => logging::handle(state, call),
+        "artifactregistry.googleapis.com" => registry::handle(call),
         _ => not_found("Unknown service"),
     }
 }

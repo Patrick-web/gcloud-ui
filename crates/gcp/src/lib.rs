@@ -4,6 +4,7 @@ mod auth;
 pub mod iam;
 pub mod logging;
 mod projects;
+pub mod registry;
 mod runtime;
 pub mod spanner;
 pub mod storage;
@@ -13,6 +14,7 @@ pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
 pub use iam::{IamApi, RestIam};
 pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
+pub use registry::{Missed, RegistryApi, Repositories, RestRegistry};
 pub use runtime::{Call, Runtime, pause};
 pub use spanner::{RestSpanner, SpannerApi};
 pub use storage::{RestStorage, StorageApi};
@@ -32,6 +34,7 @@ pub struct Cloud {
     pub storage: Arc<dyn StorageApi>,
     pub iam: Arc<dyn IamApi>,
     pub logging: Arc<dyn LoggingApi>,
+    pub registry: Arc<dyn RegistryApi>,
 }
 
 impl Cloud {
@@ -45,7 +48,8 @@ impl Cloud {
             spanner: Arc::new(RestSpanner::new(transport.clone())),
             storage: Arc::new(RestStorage::new(transport.clone())),
             iam: Arc::new(RestIam::new(transport.clone())),
-            logging: Arc::new(RestLogging::new(transport)),
+            logging: Arc::new(RestLogging::new(transport.clone())),
+            registry: Arc::new(RestRegistry::new(transport)),
         }
     }
 }

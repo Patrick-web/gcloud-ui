@@ -143,7 +143,7 @@ pub fn is_secret(text: &str) -> bool {
     // One can be inside another, so each way of writing is taken off in turn until nothing changes.
     let ways: [fn(&str) -> String; 3] = [
         |t| t.replace("\"\"", "\""),
-        super::logging::query::decoded,
+        super::console::decode,
         |t| t.replace("\\\"", "\"").replace("\\\\", "\\"),
     ];
     let mut plain = text.to_string();

@@ -11,6 +11,7 @@ pub mod fuzzy;
 pub mod iam;
 pub mod logging;
 pub mod projects;
+pub mod registry;
 pub mod remote;
 pub mod settings;
 pub mod spanner;

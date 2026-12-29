@@ -6,6 +6,7 @@ mod http;
 pub mod iam;
 pub mod logging;
 mod projects;
+pub mod registry;
 mod spanner;
 mod storage;
 pub use spanner::descriptors;

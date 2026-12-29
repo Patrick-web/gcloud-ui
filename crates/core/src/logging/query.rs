@@ -919,25 +919,6 @@ fn in_net(address: &str, net: &str) -> bool {
     address.1 == base.1 && cut(address.0) == cut(base.0)
 }
 
-/// `%2F` and the like, as a log name has them.
-pub(crate) fn decoded(text: &str) -> String {
-    let (bytes, mut out, mut i) = (text.as_bytes(), vec![], 0);
-    while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
-        match (bytes[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
-            (b'%', Some(byte)) => {
-                out.push(byte);
-                i += 3;
-            }
-            (byte, _) => {
-                out.push(byte);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 // ---- running it ----------------------------------------------------------------------------------
 
 /// One line of a log, as Google sent it, for a query to look at.
@@ -1192,7 +1173,8 @@ impl Node {
             Node::InNet(steps, net) => text(steps).is_some_and(|address| in_net(&address, net)),
             Node::LogId(id) => {
                 let name = entry.value.get("logName").and_then(Value::as_str).unwrap_or_default();
-                name.split_once("/logs/").is_some_and(|(_, log)| decoded(log) == *id)
+                name.split_once("/logs/")
+                    .is_some_and(|(_, log)| crate::console::decode(log) == *id)
             }
             Node::Sample(steps, share) => {
                 // The same lines every time, as at Google: the share is taken from the value.
