@@ -478,6 +478,16 @@ pub fn segments<T: Copy + PartialEq + 'static>(
     ways(bar, id, space::line_pad(space::SM), values, chosen, choose)
 }
 
+/// The parts of a tool, drawn as the tabs of documents are, at the left of a `header::Header`.
+pub fn folder_tabs<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    parts: impl IntoIterator<Item = (T, impl Into<Way>)>,
+    shown: T,
+    show: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    ways(TabBar::new("ways").folder(), id, space::SM, parts, shown, show)
+}
+
 /// The parts of one thing, such as its data and its schema. A line marks the one that is shown.
 pub fn views<T: Copy + PartialEq + 'static>(
     id: &'static str,

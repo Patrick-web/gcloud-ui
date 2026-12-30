@@ -147,7 +147,7 @@ fn every_kind_of_control_works_by_keyboard(cx: &mut TestAppContext) {
         ("piece-switch", "Off"),
         ("piece-error-action", "Again"),
     ] {
-        for _ in 0..140 {
+        for _ in 0..160 {
             if ui.find(id).unwrap().focused() == Some(true) {
                 break;
             }
@@ -293,6 +293,43 @@ fn a_long_name_pushes_nothing_away_also_when_the_text_is_large(cx: &mut TestAppC
         holds(&mut ui, "field-id", "copy-field");
         holds(&mut ui, "Settings", "piece-change");
         holds(&mut ui, "note-warning", "note-help");
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_header_has_its_tabs_left_its_search_in_the_middle_and_its_actions_right(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let whole = place(&mut ui, "piece-header-tabs");
+    let tabs = place(&mut ui, "piece-tabs");
+    let search = place(&mut ui, "piece-header-search");
+    let action = place(&mut ui, "piece-header-export");
+    assert!(tabs.right() <= search.left(), "{tabs:?} {search:?}");
+    assert!(search.right() <= action.left(), "{search:?} {action:?}");
+    let off = search.center().x - whole.center().x;
+    assert!(off.abs() < px(2.), "the search is {off:?} off the middle");
+    // Tabs stand on the line below the header.
+    assert!(whole.bottom() - tabs.bottom() <= px(2.), "{tabs:?} in {whole:?}");
+    ui.click_role(Role::Tab, "Queues");
+    assert_eq!(said(&mut ui), "Tab 1");
+}
+
+#[gpui_kit::test]
+fn a_page_header_without_tabs_names_the_page_with_the_count_below(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for large in [false, true] {
+        if large {
+            for _ in 0..8 {
+                ui.press("cmd-=");
+            }
+        }
+        let title = place(&mut ui, "piece-header-title-name");
+        let count = place(&mut ui, "piece-header-count");
+        assert!(count.top() >= title.bottom(), "{count:?} is not below {title:?}");
+        assert_eq!(count.left(), title.left());
+        let search = place(&mut ui, "piece-header-find");
+        assert!(title.right() <= search.left(), "{title:?} {search:?}");
+        holds(&mut ui, "piece-header-title", "piece-header-title-name");
+        holds(&mut ui, "piece-header-title", "piece-header-find");
     }
 }
 

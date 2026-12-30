@@ -90,6 +90,10 @@ pub mod height {
     pub fn toolbar() -> Rems {
         roomier(TOOLBAR)
     }
+    /// The top of a page.
+    pub fn header() -> Rems {
+        roomier(HEADER)
+    }
     /// A button or a field in a bar.
     pub fn field() -> Rems {
         roomier(pixels(24.))
@@ -113,6 +117,7 @@ pub mod height {
     /// A line with a second line below its name, or on a page with a list.
     pub const TALL_ROW: Rems = pixels(44.);
     pub const TOOLBAR: Rems = pixels(46.);
+    pub const HEADER: Rems = pixels(56.);
     /// The bar at the top, and the rail's width.
     pub const TOP_BAR: Rems = pixels(48.);
 
@@ -127,12 +132,13 @@ pub mod height {
     /// The picture of the one file that a question is about.
     pub const PICTURE: Rems = pixels(220.);
 
-    pub const ALL: [(&str, Rems); 14] = [
+    pub const ALL: [(&str, Rems); 15] = [
         ("LINE", LINE),
         ("CLOSE_ROW", CLOSE_ROW),
         ("SIDE_ROW", SIDE_ROW),
         ("ROW", ROW),
         ("TALL_ROW", TALL_ROW),
+        ("HEADER", HEADER),
         ("TOOLBAR", TOOLBAR),
         ("TOP_BAR", TOP_BAR),
         ("TWO_LINE_ROW", TWO_LINE_ROW),

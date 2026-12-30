@@ -8,8 +8,8 @@ use crate::ui::access::{self, Report};
 use crate::ui::cards;
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
-    Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, icon_button, line_icon, offer_list,
-    open_chip, production, search_buttons, search_field, segments, tight_views, views, write_chips,
+    Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, folder_tabs, icon_button, line_icon,
+    offer_list, open_chip, production, search_buttons, search_field, segments, tight_views, views, write_chips,
 };
 use crate::ui::desk;
 use crate::ui::details::{self, Field, Head, Value};
@@ -18,6 +18,7 @@ use crate::ui::fact_list::{FactLine, FactList, Followed, Picked};
 use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
+use crate::ui::header::Header;
 use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
 use crate::ui::page::{Page, Section, Setting};
@@ -86,12 +87,15 @@ fn film_files(n: usize) -> Vec<FileLine> {
 pub struct Components {
     focus: FocusHandle,
     search: Entity<InputState>,
+    /// One for each header: two boxes on one state would trap the Tab key.
+    finds: [Entity<InputState>; 2],
     field: Entity<InputState>,
     chips: Entity<TextareaState>,
     offers: ScrollHandle,
     way: usize,
     filter: Option<usize>,
     part: usize,
+    tab: usize,
     row: usize,
     ticked: [bool; 3],
     selected: bool,
@@ -231,6 +235,8 @@ impl Components {
             way: 0,
             filter: None,
             part: 0,
+            tab: 0,
+            finds: [0, 1].map(|_| cx.new(|cx| InputState::new(window, cx))),
             row: 1,
             ticked: [false; 3],
             selected: false,
@@ -691,6 +697,40 @@ impl Components {
             }));
         Section::new("Toolbar")
             .about("Something selected turns the bar into what can be done with it. Nothing below moves.")
+            .child(
+                specimen("header::Header", cx)
+                    .child(
+                        Header::new("piece-header-tabs")
+                            .tabs(folder_tabs(
+                                "piece-tabs",
+                                ["Jobs", "Queues"].into_iter().enumerate(),
+                                self.tab,
+                                cx.listener(|this, tab: &usize, _, cx| {
+                                    this.tab = *tab;
+                                    this.say(format!("Tab {tab}"), cx);
+                                }),
+                            ))
+                            .search(div().id("piece-header-search").test_support().child(search_field(
+                                &self.finds[0],
+                                "Find a job",
+                                cx,
+                            )))
+                            .right(div().id("piece-header-export").test_support().child(act(
+                                "piece-export",
+                                "Export",
+                                cx,
+                            ))),
+                    )
+                    .child(
+                        Header::new("piece-header-title")
+                            .title("Repositories", ("piece-header-count", Some("7 repositories".into())))
+                            .search(div().id("piece-header-find").test_support().child(search_field(
+                                &self.finds[1],
+                                "Find a repository",
+                                cx,
+                            ))),
+                    ),
+            )
             .child(
                 specimen("Toolbar", cx).child(
                     Toolbar::new("piece-toolbar")

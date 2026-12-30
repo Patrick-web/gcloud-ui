@@ -16,6 +16,7 @@ pub mod fact_list;
 pub mod facts;
 pub mod files;
 pub mod form;
+pub mod header;
 pub mod icons;
 pub mod listing;
 pub mod note;
