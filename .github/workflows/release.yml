@@ -184,8 +184,12 @@ jobs:
   signer:
     name: Build the signing tool
     runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.print.outputs.sha256 }}
     steps:
       - run: cargo install rsign2 --version "$RSIGN" --locked --root signer
+      - id: print
+        run: echo "sha256=$(sha256sum signer/bin/rsign | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: signer
@@ -211,9 +215,16 @@ jobs:
         with:
           name: signer
           path: ${{ runner.temp }}/signer
-      - run: |
-          chmod +x "$RUNNER_TEMP/signer/bin/rsign"
-          echo "$RUNNER_TEMP/signer/bin" >> "$GITHUB_PATH"
+      # Only the signer job can set this fingerprint; any job could have uploaded a file of that name.
+      - name: Check the signing tool
+        env:
+          SHA256: ${{ needs.signer.outputs.sha256 }}
+        run: |
+          mkdir "$RUNNER_TEMP/tool"
+          cp "$RUNNER_TEMP/signer/bin/rsign" "$RUNNER_TEMP/tool/rsign"
+          echo "$SHA256  $RUNNER_TEMP/tool/rsign" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/tool/rsign"
+          echo "$RUNNER_TEMP/tool" >> "$GITHUB_PATH"
       - name: Sign with a key of this run
         run: |
           rsign generate -W -f -p "$RUNNER_TEMP/test.pub" -s "$RUNNER_TEMP/test.key" >/dev/null
@@ -249,9 +260,16 @@ jobs:
         with:
           name: signer
           path: ${{ runner.temp }}/signer
-      - run: |
-          chmod +x "$RUNNER_TEMP/signer/bin/rsign"
-          echo "$RUNNER_TEMP/signer/bin" >> "$GITHUB_PATH"
+      # Only the signer job can set this fingerprint; any job could have uploaded a file of that name.
+      - name: Check the signing tool
+        env:
+          SHA256: ${{ needs.signer.outputs.sha256 }}
+        run: |
+          mkdir "$RUNNER_TEMP/tool"
+          cp "$RUNNER_TEMP/signer/bin/rsign" "$RUNNER_TEMP/tool/rsign"
+          echo "$SHA256  $RUNNER_TEMP/tool/rsign" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/tool/rsign"
+          echo "$RUNNER_TEMP/tool" >> "$GITHUB_PATH"
       - name: Sign the downloads and write the update index
         env:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}

@@ -22,5 +22,5 @@ Don't mark a release as a pre-release: the app looks for the latest release, and
 ## How the workflow keeps the keys safe
 
 - Tag builds restore no cache.
-- The signing tool is built in a job that holds nothing.
+- The signing tool is built in a job that holds nothing, and is run only if its fingerprint matches the one that job gave.
 - The job with the update key builds nothing and can't write to the repository; the job that publishes has no key.
