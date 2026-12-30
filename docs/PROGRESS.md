@@ -436,6 +436,9 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 285. (Scheduler) A tool with no pages of its own in Cmd+K (this one) lists its own "Task queues" or "Scheduled jobs" first, and then "Switch project".
 286. (Scheduler) Shown secrets hide again after 30 seconds.
 287. (Lists) In the job and queue lists, Enter in the find box opens the first match.
+285. (Welcome) It shows only to somebody new: no settings yet and no project ever opened. People who already use the app don't get it after an update.
+286. (Welcome) "Try with sample data" restarts the app with `--sample-data`. It runs the stand-in cloud inside the app, keeps its settings apart in `sample-data/`, and never reads your Google login. So the stand-in (`fakecloud`) now ships inside the app.
+287. (Welcome) Version 0.0.1 opens with five steps. Skip leaves at any point, and it never comes back.
 
 ## Open problems
 
@@ -469,3 +472,4 @@ None of them loses data:
 282. (Palette) With nothing typed it now shows up to 100 rows, not 60. With Artifact Registry open, 60 cut the last projects off the list.
 283. (Scheduler) Google gives only a status code for the last run of a job, not the HTTP line or how long it took as the mock-up shows. The app says "Succeeded" or "Failed: <name of the status>".
 284. (Tables) A cell of the shared table can now have a quiet second line, used for the description of a job, its cron line and the target of a task.
+11. The app does not yet read the "Reduce motion" setting of the Mac. The animations obey the switch inside the toolkit, but nothing sets it, so they always move.

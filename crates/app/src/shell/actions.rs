@@ -28,6 +28,8 @@ actions!(
         ClosePage,
         CardNext,
         CardPrevious,
+        WelcomeNext,
+        WelcomeBack,
         Quit,
     ]
 );
@@ -108,6 +110,9 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("down", CardNext, Some("Cards")),
         crate::ui::keys::bind("up", CardPrevious, Some("Cards")),
         crate::ui::keys::bind("shift-/", WhatIsThis, Some("!Input")),
+        crate::ui::keys::bind("enter", WelcomeNext, Some("Welcome")),
+        crate::ui::keys::bind("right", WelcomeNext, Some("Welcome")),
+        crate::ui::keys::bind("left", WelcomeBack, Some("Welcome")),
         crate::ui::keys::bind("cmd-q", Quit, None),
     ]);
     const DIGITS: [&str; 9] = [

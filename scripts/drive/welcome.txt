@@ -1,0 +1,19 @@
+# The welcome that a new person sees once. Run with GCLOUD_UI_ONBOARDING=1.
+!until 10 id:welcome-next
+wait 600
+!photo welcome/1-start
+click id:welcome-next
+wait 600
+!photo welcome/2-look
+click id:welcome-next
+!until 10 id:welcome-account
+wait 600
+!photo welcome/3-login
+click id:welcome-next
+wait 600
+!photo welcome/4-keys
+click id:welcome-next
+wait 600
+!photo welcome/5-ready
+click id:welcome-next
+!until 10 id:account

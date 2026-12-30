@@ -1,0 +1,31 @@
+# Faults that the tests of the welcome must notice.
+[[mutant]]
+tests = ["who_has_seen_it_is_not_welcomed_again", "who_used_the_app_before_there_was_a_welcome_is_not_welcomed"]
+file = "crates/app/src/shell/welcome.rs"
+find = "cx.has_global::<FirstLaunch>() && !settings.onboarded && settings.last_project.is_none()"
+replace = "cx.has_global::<FirstLaunch>()"
+
+[[mutant]]
+tests = ["a_new_person_is_welcomed_step_by_step_and_then_uses_the_app", "the_welcome_can_be_skipped"]
+file = "crates/app/src/shell/welcome.rs"
+find = """        self.welcome = None;
+        AppState::edit_settings(cx, |s| s.onboarded = true);"""
+replace = """        self.welcome = None;"""
+
+[[mutant]]
+tests = ["the_keys_of_the_app_do_nothing_behind_the_welcome"]
+file = "crates/app/src/shell/view.rs"
+find = "if s.welcome.is_none() || TypeId::of::<A>() == TypeId::of::<Quit>() {"
+replace = "if true {"
+
+[[mutant]]
+tests = ["real_data_says_nothing_about_samples"]
+file = "crates/app/src/shell/view.rs"
+find = ".when(demo::showing(cx), |col| col.child(sample_note()))"
+replace = ".when(demo::offered(cx), |col| col.child(sample_note()))"
+
+[[mutant]]
+tests = ["whoever_is_signed_in_is_told_as_whom"]
+file = "crates/app/src/shell/welcome.rs"
+find = """Some(email) => format!("Signed in as {email}"),"""
+replace = """Some(_) => "Signed in".to_string(),"""

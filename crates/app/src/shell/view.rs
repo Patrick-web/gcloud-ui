@@ -7,6 +7,7 @@ use super::settings_view::Settings;
 use super::state::{Screen, ShellState};
 use super::switcher::Switcher;
 use super::{questions, setup, shortcuts};
+use crate::demo;
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
 use crate::ui::cards;
@@ -27,6 +28,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyView, App, Context, Entity, FocusHandle, Focusable, Role, Subscription, Task, TestSupportExt as _, Window, div,
 };
+use std::any::TypeId;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -57,6 +59,8 @@ pub struct Shell {
     pub(super) rail: FocusHandle,
     /// The pointer is over it.
     pub(super) rail_open: bool,
+    /// The step of the welcome, while it is on screen.
+    pub(super) welcome: Option<usize>,
     messages: Entity<notice::Messages>,
     _subscriptions: Vec<Subscription>,
 }
@@ -88,7 +92,12 @@ impl Shell {
             cx.observe_keystrokes(|this, e, window, cx| {
                 let key = &e.keystroke;
                 let command = key.modifiers.secondary(cx) || (key.modifiers.control && key.key == "tab");
-                if command && !this.passing_on && e.action.is_none() && this.outside_the_tool(window, cx) {
+                if command
+                    && this.welcome.is_none()
+                    && !this.passing_on
+                    && e.action.is_none()
+                    && this.outside_the_tool(window, cx)
+                {
                     // The shortcuts of the tool work from the title bar as well.
                     let key = key.clone();
                     cx.defer_in(window, move |this, window, cx| {
@@ -106,6 +115,9 @@ impl Shell {
             cx.on_focus_lost(window, |_, window, cx| {
                 let lost = window.focused(cx);
                 cx.defer_in(window, move |this, window, cx| {
+                    if this.welcome.is_some() {
+                        return this.focus.focus(window, cx);
+                    }
                     // Unless somebody gave the keyboard a new place meanwhile.
                     if window.focused(cx) != lost || window.has_active_dialog(cx) {
                         return;
@@ -158,6 +170,7 @@ impl Shell {
             page: None,
             rail: cx.focus_handle(),
             rail_open: false,
+            welcome: super::welcome::due(AppState::settings(cx), cx).then_some(0),
             messages: notice::Messages::install(cx),
             _subscriptions: subscriptions,
         };
@@ -195,7 +208,7 @@ impl Shell {
     /// Layers sit beside the shell, not inside it. Commands that also work while one is open
     /// are therefore heard by the app.
     fn listen_everywhere(window: &Window, cx: &mut Context<Self>) {
-        fn on<A: gpui_kit::Action>(
+        fn on<A: gpui_kit::Action + 'static>(
             window: &Window,
             cx: &mut Context<Shell>,
             run: fn(&mut Shell, &mut Window, &mut Context<Shell>),
@@ -207,7 +220,14 @@ impl Shell {
                 // The window is still busy with the key press.
                 cx.defer(move |cx| {
                     handle
-                        .update(cx, |_, window, cx| shell.update(cx, |s, cx| run(s, window, cx)))
+                        .update(cx, |_, window, cx| {
+                            shell.update(cx, |s, cx| {
+                                // Behind the welcome only quitting makes sense.
+                                if s.welcome.is_none() || TypeId::of::<A>() == TypeId::of::<Quit>() {
+                                    run(s, window, cx)
+                                }
+                            })
+                        })
                         .ok();
                 });
             });
@@ -930,6 +950,9 @@ impl Render for Shell {
         } else if nowhere {
             self.focus.focus(window, cx);
         }
+        if let Some(step) = self.welcome {
+            return self.render_welcome(step, cx);
+        }
         self.remember_visit(cx);
         let work_area = self.render_work_area(window, cx);
         v_flex()
@@ -961,6 +984,7 @@ impl Render for Shell {
                         v_flex()
                             .flex_1()
                             .min_w_0()
+                            .when(demo::showing(cx), |col| col.child(sample_note()))
                             .when(self.screen() == Screen::Tool, |col| {
                                 col.children(self.render_trouble(cx))
                             })
@@ -969,5 +993,16 @@ impl Render for Shell {
                     .when(self.has_rail(), |row| row.child(self.render_rail(window, cx))),
             )
             .child(self.messages.clone())
+            .into_any_element()
     }
+}
+
+/// Said all the time, so that nobody takes the samples for their own.
+fn sample_note() -> Note {
+    let text = "Sample data: nothing here is real. Your Google Cloud account is not touched.";
+    let own = Button::new("leave-sample-data")
+        .fitted()
+        .label("Use your own account")
+        .on_click(|_, _, cx| demo::switch(false, cx));
+    Note::new("sample-data-note", Tone::Quiet, text).strip().button(own)
 }

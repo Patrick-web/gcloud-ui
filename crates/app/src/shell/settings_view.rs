@@ -16,7 +16,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, ClickEvent, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div};
+use gpui_kit::{
+    App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div,
+};
 
 use super::update_section;
 
@@ -42,6 +44,23 @@ fn set_size(steps: Option<i32>, cx: &mut App) {
         None => s.font_size = DEFAULT_FONT_SIZE,
     });
     follow_settings(cx);
+}
+
+pub(super) fn appearance_choice(cx: &App) -> Div {
+    let choices = [
+        (Appearance::System, "System"),
+        (Appearance::Light, "Light"),
+        (Appearance::Dark, "Dark"),
+    ];
+    let chosen = AppState::settings(cx).appearance;
+    segments("appearance", choices, chosen, |value, _, cx| set_appearance(*value, cx))
+}
+
+pub(super) fn theme_choice(cx: &App) -> Div {
+    let dark = cx.theme().mode.is_dark();
+    let themes = ACCENTS.map(|(value, label, ..)| (value, Way::marked(label, accent_colour(value, dark, false))));
+    let chosen = AppState::settings(cx).accent;
+    segments("accent", themes, chosen, |value, _, cx| set_accent(*value, cx))
 }
 
 pub struct Settings {
@@ -144,17 +163,7 @@ impl Settings {
 
     fn look(&self, cx: &App) -> Section {
         let s = AppState::settings(cx);
-        let choices = [
-            (Appearance::System, "System"),
-            (Appearance::Light, "Light"),
-            (Appearance::Dark, "Dark"),
-        ];
-        let appearance = segments("appearance", choices, s.appearance, |value, _, cx| {
-            set_appearance(*value, cx)
-        });
-        let dark = cx.theme().mode.is_dark();
-        let themes = ACCENTS.map(|(value, label, ..)| (value, Way::marked(label, accent_colour(value, dark, false))));
-        let themes = segments("accent", themes, s.accent, |value, _, cx| set_accent(*value, cx));
+        let (appearance, themes) = (appearance_choice(cx), theme_choice(cx));
         let densities = [
             (Density::Standard, "Standard"),
             (Density::Comfortable, "Comfortable"),

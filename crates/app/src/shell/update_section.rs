@@ -129,16 +129,20 @@ pub(super) fn section(cx: &App) -> Section {
     if !updates::works(cx) {
         return section;
     }
-    let automatic = Switch::new("auto-update")
+    section.child(automatic(cx))
+}
+
+pub(super) fn automatic(cx: &App) -> Setting {
+    let switch = Switch::new("auto-update")
         .accessibility_label("Update automatically")
         .checked(!AppState::settings(cx).manual_updates)
         .on_change(|next, _, cx| {
             let manual = !*next;
             AppState::edit_settings(cx, |s| s.manual_updates = manual);
         });
-    section.child(Setting::new(
+    Setting::new(
         "Update automatically",
         "Looks every few hours and downloads in the background. The app never restarts by itself.",
-        automatic,
-    ))
+        switch,
+    )
 }

@@ -1,0 +1,184 @@
+//! The welcome that a new person sees once, and the sample data it offers.
+
+use crate::support::{Ui, gcloud, settings_for};
+use cloud_core::settings::{Accent, Appearance, Settings};
+use fakecloud::{FakeCloud, PROD};
+use gcloud_ui::shell::welcome;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{App, TestAppContext};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+/// The app as `main` starts it.
+fn open<'a>(settings: Settings, tool: Option<PathBuf>, cx: &'a mut TestAppContext) -> Ui<'a> {
+    open_after(settings, tool, |_| {}, cx)
+}
+
+fn open_after<'a>(
+    settings: Settings,
+    tool: Option<PathBuf>,
+    before: impl FnOnce(&mut App),
+    cx: &'a mut TestAppContext,
+) -> Ui<'a> {
+    let dir = tempfile::tempdir().unwrap();
+    gcloud_ui::store::save(dir.path(), &settings).unwrap();
+    let before = |cx: &mut App| {
+        welcome::on_first_launch(cx);
+        before(cx);
+    };
+    Ui::start_after(dir, tool, FakeCloud::start(), before, cx)
+}
+
+fn step(ui: &mut Ui) -> String {
+    let step = ui.find("welcome-step").expect("the welcome is on screen");
+    step.label().unwrap_or_default().to_string()
+}
+
+fn on(ui: &mut Ui, times: usize) {
+    for _ in 0..times {
+        ui.click("welcome-next");
+    }
+}
+
+#[gpui_kit::test]
+fn a_new_person_is_welcomed_step_by_step_and_then_uses_the_app(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    assert_eq!(step(&mut ui), "Step 1 of 5");
+    assert!(ui.shows("Google Cloud, without the waiting"));
+    assert!(ui.find("welcome-back").is_none(), "there is nothing before the first");
+    on(&mut ui, 4);
+    assert_eq!(step(&mut ui), "Step 5 of 5");
+    ui.click("welcome-back");
+    assert_eq!(step(&mut ui), "Step 4 of 5");
+    on(&mut ui, 2);
+    assert!(ui.find("welcome-step").is_none());
+    assert!(ui.settings().onboarded);
+}
+
+#[gpui_kit::test]
+fn the_welcome_can_be_skipped(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    ui.click("welcome-skip");
+    assert!(ui.find("welcome-step").is_none());
+    assert!(ui.settings().onboarded);
+}
+
+#[gpui_kit::test]
+fn who_has_seen_it_is_not_welcomed_again(cx: &mut TestAppContext) {
+    let seen = Settings {
+        onboarded: true,
+        ..Settings::default()
+    };
+    let mut ui = open(seen, None, cx);
+    assert!(ui.find("welcome-step").is_none());
+}
+
+#[gpui_kit::test]
+fn who_used_the_app_before_there_was_a_welcome_is_not_welcomed(cx: &mut TestAppContext) {
+    let mut ui = open(settings_for(PROD), None, cx);
+    assert!(ui.find("welcome-step").is_none());
+}
+
+#[gpui_kit::test]
+fn the_keys_of_the_app_do_nothing_behind_the_welcome(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    ui.press("cmd-k");
+    ui.settle();
+    assert!(!ui.with(|w, cx| w.has_active_dialog(cx)), "the search stays shut");
+    ui.press("cmd-,");
+    ui.click("welcome-skip");
+    assert!(!ui.shows("Keep query history"), "Settings did not open behind it");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_walks_through_it(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    ui.press("enter");
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 3 of 5");
+    ui.press("left");
+    assert_eq!(step(&mut ui), "Step 2 of 5");
+}
+
+#[gpui_kit::test]
+fn the_look_is_picked_on_the_way(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    on(&mut ui, 1);
+    ui.click_label("Dark");
+    ui.click_label("Blue");
+    assert_eq!(ui.settings().appearance, Appearance::Dark);
+    assert_eq!(ui.settings().accent, Accent::Blue);
+}
+
+#[gpui_kit::test]
+fn whoever_is_signed_in_is_told_as_whom(cx: &mut TestAppContext) {
+    let (_, install) = switching(false);
+    let mut ui = open_after(Settings::default(), None, install, cx);
+    on(&mut ui, 2);
+    ui.until_text("Signed in as ada@example.com");
+    assert!(ui.find("sample-data").is_some());
+}
+
+#[gpui_kit::test]
+fn without_gcloud_it_says_how_to_get_it(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = tools.path().join("gcloud");
+    let (_, install) = switching(false);
+    let mut ui = open_after(Settings::default(), Some(path), install, cx);
+    on(&mut ui, 2);
+    ui.until_text("gcloud is not installed");
+    ui.click("copy-command");
+    assert!(ui.find("check-again").is_some());
+    assert!(ui.find("sample-data").is_some());
+}
+
+#[gpui_kit::test]
+fn signing_in_from_the_welcome_stays_in_the_welcome(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "out");
+    let mut ui = open(Settings::default(), Some(path), cx);
+    on(&mut ui, 2);
+    ui.until_label("Sign in with your browser");
+    ui.click("sign-in");
+    ui.until_text("Signed in as ada@example.com");
+    assert_eq!(step(&mut ui), "Step 3 of 5");
+}
+
+/// What the app was asked to start again with.
+type Asked = Rc<RefCell<Vec<bool>>>;
+
+fn switching(sample: bool) -> (Asked, impl FnOnce(&mut App)) {
+    let asked = Asked::default();
+    let heard = asked.clone();
+    (asked, move |cx| {
+        gcloud_ui::demo::install(sample, Rc::new(move |sample, _| heard.borrow_mut().push(sample)), cx)
+    })
+}
+
+#[gpui_kit::test]
+fn the_sample_data_can_be_tried_from_the_welcome(cx: &mut TestAppContext) {
+    let (asked, install) = switching(false);
+    let mut ui = open_after(Settings::default(), None, install, cx);
+    on(&mut ui, 2);
+    ui.click("sample-data");
+    assert_eq!(*asked.borrow(), [true]);
+    let saved = gcloud_ui::store::load(ui.dir.path());
+    assert!(saved.0.onboarded, "saved at once: the app is about to close");
+}
+
+#[gpui_kit::test]
+fn sample_data_says_so_all_the_time_and_can_be_left(cx: &mut TestAppContext) {
+    let (asked, install) = switching(true);
+    let mut ui = open_after(settings_for(PROD), None, install, cx);
+    assert!(ui.shows("Sample data: nothing here is real"));
+    ui.click("leave-sample-data");
+    assert_eq!(*asked.borrow(), [false]);
+}
+
+#[gpui_kit::test]
+fn real_data_says_nothing_about_samples(cx: &mut TestAppContext) {
+    let (_, install) = switching(false);
+    let mut ui = open_after(settings_for(PROD), None, install, cx);
+    assert!(ui.find("leave-sample-data").is_none());
+}

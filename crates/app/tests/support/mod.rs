@@ -92,6 +92,17 @@ impl<'a> Ui<'a> {
         fake: FakeCloud,
         cx: &'a mut TestAppContext,
     ) -> Self {
+        Self::start_after(dir, gcloud, fake, |_| {}, cx)
+    }
+
+    /// As `start_in`, with something done between the start of the app and the opening of its window.
+    pub fn start_after(
+        dir: tempfile::TempDir,
+        gcloud: Option<PathBuf>,
+        fake: FakeCloud,
+        before: impl FnOnce(&mut App),
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         share();
         cx.executor().allow_parking();
         let auth: Arc<dyn TokenSource> = match gcloud {
@@ -101,6 +112,7 @@ impl<'a> Ui<'a> {
         let cloud = Cloud::new(Endpoint::local(&fake.url()).unwrap(), auth);
         let path = dir.path().to_path_buf();
         cx.update(|cx| gcloud_ui::init(cloud, path, cx));
+        cx.update(before);
         let opening = cx.update(gcloud_ui::open_main_window);
         let (window, shell) = cx.foreground_executor().block_test(opening).unwrap();
         let mut ui = Self {

@@ -19,6 +19,8 @@ jiff = "0.2"
 anyhow = "1"
 cloud-core.workspace = true
 cloud-gcp.workspace = true
+# The sample data of the welcome runs inside the app.
+fakecloud.workspace = true
 futures.workspace = true
 # New versions: found in the releases, checked for their signature, put in place.
 gpui-updater-core.workspace = true
@@ -59,7 +61,6 @@ objc2-image-io = "0.3.2"
 [dev-dependencies]
 # The same as the updater uses, to see that the release key can be read.
 minisign-verify = "=0.2.5"
-fakecloud.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 log = "0.4"
 tempfile = "3"

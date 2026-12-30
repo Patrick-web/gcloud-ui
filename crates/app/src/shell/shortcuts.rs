@@ -122,7 +122,7 @@ impl Render for Shortcuts {
     }
 }
 
-fn keys(keys: &'static str) -> Option<Kbd> {
+pub(super) fn keys(keys: &'static str) -> Option<Kbd> {
     if keys == "escape" {
         // Its symbol is one that few people know.
         return Some(Kbd::label("esc"));

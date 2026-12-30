@@ -18,5 +18,6 @@ mod switcher;
 mod title_bar;
 mod update_section;
 mod view;
+pub mod welcome;
 
 pub use view::Shell;

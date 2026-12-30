@@ -198,6 +198,8 @@ How every question is built, from top to bottom (`ui::dialog`, `ui::facts`, `ui:
 
 **Movement.** 150 ms for menus and questions, 200 ms for colours. Nothing moves when the Mac asks for less movement.
 
+**The first launch** (`shell/welcome.rs`). Five short steps in place of the app, once: what is in it, the look, the Google Cloud login, four keys, ready. Skip is always there, and Enter, Right and Left move. A wash of the chosen theme falls from the top, so picking a theme is seen at once. Each step rises in, and the tiles of the tools follow each other. "Try with sample data" opens made-up projects inside the app, with a strip that says so for as long as it lasts.
+
 ## 6. What we leave out
 
 - 12px text and 26px buttons: too small for daily use.

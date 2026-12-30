@@ -117,7 +117,8 @@ mod tests {
         let signature = include_str!("../../tests/fixtures/update.txt.minisig");
         let signature = minisign_verify::Signature::decode(signature).expect("a signature that can be read");
         let signed = include_bytes!("../../tests/fixtures/update.txt");
-        key.verify(signed, &signature, false).expect("signed by the release key");
+        key.verify(signed, &signature, false)
+            .expect("signed by the release key");
         assert!(key.verify(b"something else", &signature, false).is_err());
         assert!(include_str!("../../../../assets/update-key.pub").contains(PUBLIC_KEY));
     }

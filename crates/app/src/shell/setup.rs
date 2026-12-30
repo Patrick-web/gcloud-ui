@@ -9,10 +9,10 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Role, TestSupportExt as _, div};
+use gpui_kit::{App, Context, Role, TestSupportExt as _, div};
 
 pub const INSTALL_URL: &str = "https://cloud.google.com/sdk/docs/install";
-const INSTALL_COMMAND: &str = "brew install --cask gcloud-cli";
+pub(super) const INSTALL_COMMAND: &str = "brew install --cask gcloud-cli";
 const LOGIN_COMMAND: &str = "gcloud auth login";
 
 pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
@@ -61,24 +61,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                         .child(div().text_title().child(title))
                         .child(div().text_color(theme.muted_foreground).child(text)),
                 )
-                .when(!signing_in, |col| {
-                    col.child(
-                        h_flex()
-                            .justify_between()
-                            .px(space::MD)
-                            .py(space::SM)
-                            .rounded(theme.radius)
-                            .bg(theme.muted)
-                            .font_family(theme.mono_font_family.clone())
-                            .text_body()
-                            .child(command)
-                            .child(
-                                Clipboard::new("copy-command")
-                                    .value(command)
-                                    .accessibility_label("Copy the command"),
-                            ),
-                    )
-                })
+                .when(!signing_in, |col| col.child(self::command(command, cx)))
                 .child(h_flex().gap(space::SM).map(|row| {
                     if signing_in {
                         row.child(
@@ -121,5 +104,26 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                         )
                     }
                 })),
+        )
+}
+
+/// A command to run in a terminal, with a button that copies it.
+pub(super) fn command(command: &'static str, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    h_flex()
+        .w_full()
+        .justify_between()
+        .gap(space::MD)
+        .px(space::MD)
+        .py(space::SM)
+        .rounded(theme.radius)
+        .bg(theme.muted)
+        .font_family(theme.mono_font_family.clone())
+        .text_body()
+        .child(command)
+        .child(
+            Clipboard::new("copy-command")
+                .value(command)
+                .accessibility_label("Copy the command"),
         )
 }

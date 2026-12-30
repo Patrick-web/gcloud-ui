@@ -1,7 +1,7 @@
 //! What a colour is for, where the toolkit has no name for it. The values stand in `theme.json`.
 
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::{App, Global, Hsla};
+use gpui_kit::{App, Background, Global, Hsla, linear_color_stop, linear_gradient};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Roles {
@@ -34,6 +34,16 @@ impl Global for BothRoles {}
 /// For what is painted by hand: it stands back while something else is chosen.
 pub fn stand_back(colour: Hsla) -> Hsla {
     colour.opacity(0.45)
+}
+
+/// A wash of the chosen theme that falls from the top of a page.
+pub fn wash(cx: &App) -> Background {
+    let theme = cx.theme();
+    linear_gradient(
+        180.,
+        linear_color_stop(theme.background.blend(theme.primary.opacity(0.14)), 0.),
+        linear_color_stop(theme.background, 0.6),
+    )
 }
 
 pub fn roles(cx: &App) -> &Roles {

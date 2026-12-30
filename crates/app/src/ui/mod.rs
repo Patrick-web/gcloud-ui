@@ -11,6 +11,7 @@ pub mod desk;
 pub mod details;
 pub mod dialog;
 pub mod disk;
+pub mod entrance;
 pub mod export;
 pub mod fact_list;
 pub mod facts;

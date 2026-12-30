@@ -155,6 +155,8 @@ pub mod height {
 pub mod width {
     use super::{Rems, pixels};
 
+    /// The icon of the app, where it greets somebody.
+    pub const LOGO: Rems = pixels(96.);
     /// The names of the facts in a question.
     pub const FACT: Rems = pixels(88.);
     /// The small map of a large drawing.
