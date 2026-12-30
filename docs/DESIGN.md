@@ -4,7 +4,8 @@
 
 - The app follows the design system of the Supabase dashboard: flat, quiet, thin lines, and one accent colour.
 - You always see where you are at the top: project, then database or bucket. Click a name to go there, or the arrows beside it to switch.
-- A row or a file opens in a panel beside the list. A thing with parts of its own, such as a bucket, opens as a page.
+- Where you drill down (Storage, Artifact Registry, Scheduler, Task queues) each level is a column, and what you picked fills the rest. Elsewhere a row opens in a panel beside the list.
+- Every page has one header: tabs or the page's name on the left, search in the middle, actions on the right.
 - The user can pick light or dark, and an accent colour. Red always means production or danger, in every theme.
 - Status: agreed with the user on 26 December 2026. The app is being rebuilt to follow it.
 
@@ -20,8 +21,8 @@ Sources: the live dashboard, tried out on 26 December 2026 (query editor, storag
 | Rail | One icon per tool. It widens over the page on hover, with names and shortcuts. Settings at the bottom |
 | Side column | What is inside the tool, in groups with a small heading. Spanner: Tables, Views, Queries, Manage. Storage has none |
 | Tabs | Open tables and queries together |
-| Toolbar | Views of this thing on the left, actions on the right, the main action last |
-| Below a list | How much is loaded, how fresh it is |
+| Page header | One strip, 56px. Left: folder tabs, or else the page's name with its count on a line below and nothing beside it. Middle: search. Right: actions, the main one last. It never takes a second line: in a small window the search gives way |
+| Below a list | How much is loaded (on a page with tabs, the count too), how fresh it is |
 
 What this changed from the app before:
 
@@ -37,6 +38,11 @@ What this changed from the app before:
 |---|---|
 | Something with parts of its own: bucket, instance, settings | A page |
 | One of many: row, file, log line | A panel on the right. The list stays usable, and the up and down keys move through it |
+| Something you drill down to, in columns | The last column, which takes all the room that is left |
+
+### Columns
+
+Cloud Storage, Artifact Registry, Scheduler and Task queues open in columns. One click on a line shows what is in it in the next one, the way taken stays marked, and the details fill what is left. The list, with sorting and resizing, is one click away in the header, and the choice is kept per project and tool. Columns that don't fit are scrolled to the one being read, and are never drawn under the details.
 | A long form | A panel over the page, with the buttons fixed at the bottom |
 | A short form or a decision | A question in the middle |
 
@@ -197,5 +203,4 @@ How every question is built, from top to bottom (`ui::dialog`, `ui::facts`, `ui:
 - 12px text and 26px buttons: too small for daily use.
 - The row as a form, and darkening the page to read one cell.
 - Promotions and notices floating over the work.
-- Folders as columns side by side: a table shows size, date and type at once.
 - A separate tool for tables and for queries: ours share their tabs.

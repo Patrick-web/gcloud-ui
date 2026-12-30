@@ -32,7 +32,8 @@ The path bar says where you are: `Project / Repository / Package`. A package nam
   - *Packages:* name, versions, size, last push. The column is called "Image" in a Docker repository. npm, Go and other formats have no sizes or counts, so only name and last push.
   - *Settings:* format, location, size, address, description, cleanup in words.
 - **One package:** versions, the newest first: tags (or "untagged"), digest (first 12 characters), size, pushed. Other formats: version, tags, pushed.
-- **Version panel** (on the right): for Docker "By tag" or "By digest", the command, "Copy pull command" or "Copy install command", and the details with the full digest. Arrows move to the next version while the panel is open.
+- **Columns** (the default): repositories, packages and versions side by side, then the version filling the rest. The table views above are what "List" in the header shows.
+- **Version panel** (the last column, or on the right beside the list): for Docker "By tag" or "By digest", the command, "Copy pull command" or "Copy install command", and the details with the full digest. Arrows move to the next version while the panel is open.
 
 Below each list: how many, and when it was read. "This tool only reads."
 

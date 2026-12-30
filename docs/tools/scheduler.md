@@ -27,6 +27,7 @@ The approved mock-up is `../prototypes/schedule.html`. The plan is `registry-sch
 
 Two views in one tool: "Scheduled jobs" and "Task queues". The path bar says where you are: `Project / Task queues / Queue`.
 
+- **Columns** (the default): jobs, or queues then tasks, with the details filling the rest. "List" in the header shows the tables below.
 - **Jobs:** name with its description below; the schedule in words with the cron line and time zone below; next run; last run (result and how long ago); state. Failed jobs first.
 - **Job panel:** "Run now", "Pause" or "Resume"; the last run with result, answer and start; "Earlier runs in Logs"; the schedule; what it sends.
 - **Queues:** name, waiting, oldest task, sends at most, at once, state.
