@@ -6,8 +6,8 @@ use std::sync::{LazyLock, Mutex};
 
 /// What `keys` is on a system without a command key.
 fn translate(keys: &str) -> String {
-    // Ctrl and Cmd together would leave one key, so the second becomes Alt.
-    keys.replace("ctrl-cmd-", "ctrl-alt-").replace("cmd-", "ctrl-")
+    // Ctrl and Cmd together would leave one key. Alt-Cmd is already Ctrl-Alt, so Shift comes too.
+    keys.replace("ctrl-cmd-", "ctrl-alt-shift-").replace("cmd-", "ctrl-")
 }
 
 /// `keys` as this system writes it.
@@ -33,7 +33,8 @@ mod tests {
     #[test]
     fn the_command_key_is_ctrl_elsewhere() {
         assert_eq!(translate("cmd-shift-k"), "ctrl-shift-k");
-        assert_eq!(translate("ctrl-cmd-enter"), "ctrl-alt-enter");
+        assert_eq!(translate("ctrl-cmd-enter"), "ctrl-alt-shift-enter");
+        assert_ne!(translate("ctrl-cmd-enter"), translate("alt-cmd-enter"));
         assert_eq!(translate("ctrl-tab"), "ctrl-tab");
     }
 }
