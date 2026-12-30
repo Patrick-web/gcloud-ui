@@ -34,10 +34,10 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 if [[ -n ${PROGRAM:-} ]]; then
   bin=$PROGRAM
 elif [[ -n $target ]]; then
-  cargo build --release -p gcloud-ui --target "$target"
+  cargo build --release --locked -p gcloud-ui --target "$target"
   bin=target/$target/release/gcloud-ui
 else
-  cargo build --release -p gcloud-ui
+  cargo build --release --locked -p gcloud-ui
   bin=target/release/gcloud-ui
 fi
 
