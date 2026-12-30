@@ -438,7 +438,7 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 287. (Lists) In the job and queue lists, Enter in the find box opens the first match.
 289. (Welcome) It shows only to somebody new: no settings yet and no project ever opened. People who already use the app don't get it after an update.
 290. (Welcome) "Try with sample data" restarts the app with `--sample-data`. It runs the stand-in cloud inside the app, keeps its settings apart in `sample-data/`, and never reads your Google login. So the stand-in (`fakecloud`) now ships inside the app.
-291. (Welcome) Version 0.0.1 opens with five steps. Skip leaves at any point, and it never comes back.
+291. (Welcome) Version 0.0.1 opens with five steps. Skip leaves from any step but the last, whose button opens the app, and it never comes back.
 292. (Reports) A crash leaves a note with the version, the system and the place in the code, never the message, which could hold data. "Report a problem" opens a filled-in GitHub issue in the browser; nothing is sent by the app.
 293. (What's new) After an update the notes of the new version show once, from `docs/releases/v<version>.md`. A first start shows none.
 294. (Sample data) The stand-in inside the app answers only requests with a random secret of that run, keeps its seed files in a private folder, and its database can open no other file. An automated security review found the gap.
@@ -450,6 +450,16 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 300. (Updates) Updates have their own section at the bottom of Settings.
 301. (Windows) The Windows program is not signed, so Windows warns before the first start. Copied gcloud commands are quoted for Mac and Linux shells only (open problem 12).
 302. (Website) The website and README show the Mac app with invented data, taken by `scripts/site-shots.sh`. Downloads link to the latest release page.
+303. (Reports) The problem report starts on "Cancel", so one Enter never opens the browser.
+304. (Sample data) Switching to it or back restarts the app, so it asks first when something is not saved or still running, as quitting does.
+305. (Search) Two or more words from inside a command's name put that command first.
+306. (Sample data) It takes the look, the text size and how updates come from your own settings, each time it starts. A change of those made inside sample data is not carried back.
+
+## Review of the release additions
+
+Four rounds (`docs/reviews/release-1.md` to `release-4.md`). Round 4, the last allowed, gave 4 on every score but Safety, which got 3: sample data reset the update and look settings, and it did not ask while a new version was downloading. Those and its three small findings are fixed, with tests. **No independent review has seen these last fixes**, so Safety stays open until one does.
+
+Not checked by any round: the real updater against a published release, the signed Mac app, the Mac menu bar, and Windows and Linux by hand.
 
 ## Open problems
 

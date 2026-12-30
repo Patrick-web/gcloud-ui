@@ -124,6 +124,13 @@ fn after_a_crash_the_app_says_so_once_and_offers_the_report(cx: &mut TestAppCont
     assert!(ui.shows("Something went wrong last time"));
     ui.click_label("Report a problem");
     assert!(ui.shows("The last crash"));
+    ui.settle();
+    let all = ui.find("confirm-code").expect("the box").bounds();
+    let words = ui.find("confirm-code-text").expect("the report").bounds();
+    assert!(
+        words.bottom() <= all.bottom(),
+        "the last lines are cut off: {words:?} in {all:?}"
+    );
     ui.click("confirm-ok");
     let url = ui.cx.opened_url().expect("a page was opened");
     assert!(url.contains("app%2Fsrc%2Fshell%2Fview.rs%3A42"), "{url}");

@@ -92,6 +92,8 @@ pub struct Confirm {
     count: usize,
     stills: Option<Entity<Stills>>,
     code: Option<SharedString>,
+    /// The code is all there is to read, so it gets more room.
+    long: bool,
     typed: Option<SharedString>,
     action: SharedString,
     cancel: SharedString,
@@ -114,6 +116,7 @@ impl Confirm {
             count: 0,
             stills: None,
             code: None,
+            long: false,
             typed: None,
             action: action.into(),
             cancel: "Cancel".into(),
@@ -170,6 +173,12 @@ impl Confirm {
     pub fn code(mut self, code: impl Into<SharedString>) -> Self {
         self.code = Some(code.into());
         self
+    }
+
+    /// Text to read through before going on, shown whole.
+    pub fn read(mut self, text: impl Into<SharedString>) -> Self {
+        self.long = true;
+        self.code(text)
     }
 
     /// Only goes on after this was typed.
@@ -304,7 +313,11 @@ impl Confirm {
                 .iter()
                 .enumerate()
                 .map(|(i, t)| line(("confirm-text", i).into(), t.clone()));
-            let code = self.code.clone().map(|c| dialog::code("confirm-code", c, rems(14.)));
+            let long = self.long;
+            let code = self
+                .code
+                .clone()
+                .map(|c| dialog::code("confirm-code", c, rems(if long { 20. } else { 14. })));
             let ask_name = self.typed.as_ref().map(|name| {
                 let label = format!("Type {name} to go on");
                 dialog::field(label.clone(), Input::new(&field).in_form().aria_label(label))

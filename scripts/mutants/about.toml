@@ -123,3 +123,21 @@ file = 'crates/app/src/shell/palette.rs'
 find = '''groups.insert(0, actions);'''
 replace = '''groups.push(actions);'''
 tests = ['words_from_the_middle_of_a_command']
+
+[[mutant]]
+file = 'crates/app/src/demo.rs'
+find = '''there.manual_updates = mine.manual_updates;'''
+replace = ''''''
+tests = ['sample_data_keeps_the_look']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''running.push(format!("Download of version {}", found.version));'''
+replace = '''let _ = (&mut running, found);'''
+tests = ['sample_data_asks_first_while_a_new_version']
+
+[[mutant]]
+file = 'crates/app/src/ui/prompt.rs'
+find = '''if long { 20. } else { 14. }'''
+replace = '''if long { 14. } else { 14. }'''
+tests = ['after_a_crash_the_app_says_so']

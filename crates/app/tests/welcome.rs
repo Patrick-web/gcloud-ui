@@ -146,9 +146,9 @@ fn signing_in_from_the_welcome_stays_in_the_welcome(cx: &mut TestAppContext) {
 }
 
 /// What the app was asked to start again with.
-type Asked = Rc<RefCell<Vec<bool>>>;
+pub(crate) type Asked = Rc<RefCell<Vec<bool>>>;
 
-fn switching(sample: bool) -> (Asked, impl FnOnce(&mut App)) {
+pub(crate) fn switching(sample: bool) -> (Asked, impl FnOnce(&mut App)) {
     let asked = Asked::default();
     let heard = asked.clone();
     (asked, move |cx| {
@@ -330,4 +330,35 @@ fn words_from_the_middle_of_a_command_find_it_before_what_a_tool_holds(cx: &mut 
     ui.until_text("legacy-export");
     ui.press("enter");
     ui.until("the switch", move |_, _| *asked.borrow() == [false]);
+}
+
+/// The sample data has settings of its own, but the choices about the app itself go along.
+#[test]
+fn sample_data_keeps_the_look_and_how_updates_come() {
+    let dir = tempfile::tempdir().unwrap();
+    let (real, sample) = (dir.path().join("real"), dir.path().join("real/sample-data"));
+    let mut mine = Settings {
+        manual_updates: true,
+        appearance: Appearance::Dark,
+        font_size: 17.,
+        favourites: vec!["ithaca-prod-1".into()],
+        ..Settings::default()
+    };
+    gcloud_ui::store::save(&real, &mine).unwrap();
+    gcloud_ui::demo::seed(&real, &sample, PROD);
+    let (mut there, _) = gcloud_ui::store::load(&sample);
+    assert!(there.manual_updates && there.onboarded);
+    assert_eq!((there.appearance, there.font_size), (Appearance::Dark, 17.));
+    assert_eq!(there.last_project.as_deref(), Some(PROD));
+    assert!(there.favourites.is_empty(), "nothing of the own projects");
+
+    // What was done in the sample data stays, and a newer choice of the look still arrives.
+    there.favourites = vec![PROD.into()];
+    gcloud_ui::store::save(&sample, &there).unwrap();
+    mine.appearance = Appearance::Light;
+    gcloud_ui::store::save(&real, &mine).unwrap();
+    gcloud_ui::demo::seed(&real, &sample, PROD);
+    let (there, _) = gcloud_ui::store::load(&sample);
+    assert_eq!(there.appearance, Appearance::Light);
+    assert_eq!(there.favourites, [PROD]);
 }

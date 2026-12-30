@@ -255,3 +255,19 @@ fn in_a_small_window_the_menu_stays_whole_when_an_update_waits(cx: &mut TestAppC
     let menu = ui.find("more").unwrap().bounds();
     assert!(menu.right() <= gpui_kit::px(1000.), "the menu is at {menu:?}");
 }
+
+#[gpui_kit::test]
+fn sample_data_asks_first_while_a_new_version_downloads(cx: &mut TestAppContext) {
+    let feed = Feed::with_news();
+    let _go = feed.held();
+    let mut ui = app(&feed, true, cx);
+    let (asked, install) = crate::welcome::switching(false);
+    ui.cx.update(install);
+    wait_for_the_first_look(&mut ui);
+    ui.press("cmd-k");
+    ui.input("try with sample data");
+    ui.press("enter");
+    ui.until_text("Stop and restart?");
+    ui.until_text("Download of version 0.0.2");
+    assert!(asked.borrow().is_empty(), "not before the answer");
+}

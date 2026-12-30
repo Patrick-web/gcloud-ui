@@ -1,7 +1,6 @@
 // No terminal window behind the app on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use cloud_core::settings::Settings;
 use cloud_gcp::Endpoint;
 use gcloud_ui::config::{Config, Login};
 use gpui_kit::TaskExt as _;
@@ -54,18 +53,12 @@ const SAMPLE: &str = "--sample-data";
 
 /// Points the app at a stand-in of its own, with settings of its own: the real ones are not touched.
 fn sample_data(config: &mut Config) -> fakecloud::FakeCloud {
-    config.data_dir = config.data_dir.join("sample-data");
+    let own = config.data_dir.clone();
+    config.data_dir = own.join("sample-data");
     let (stand_in, secret) = fakecloud::FakeCloud::start_private(config.data_dir.join("seeds"));
     config.endpoint = Endpoint::local(&stand_in.url()).expect("an address on this computer");
     config.login = Login::Secret(secret);
-    if !config.data_dir.join("settings.json").exists() {
-        let mut settings = Settings {
-            onboarded: true,
-            ..Settings::default()
-        };
-        settings.visit(fakecloud::PROD);
-        gcloud_ui::store::save(&config.data_dir, &settings).ok();
-    }
+    gcloud_ui::demo::seed(&own, &config.data_dir, fakecloud::PROD);
     stand_in
 }
 

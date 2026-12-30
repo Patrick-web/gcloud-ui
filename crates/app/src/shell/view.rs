@@ -257,7 +257,7 @@ impl Shell {
             let text = report::text(AppState::data_dir(cx));
             let ask = Confirm::new("Report a problem", "Open on GitHub")
                 .text("Your browser opens with this text, for you to finish and send. Anyone can read it once it is sent.")
-                .code(text.clone());
+                .read(text.clone());
             ask.ask(move |_, cx| cx.open_url(&report::issue(&text)), window, cx);
         });
         on::<TrySampleData>(window, cx, |s, window, cx| s.try_sample_data(window, cx));
@@ -302,7 +302,11 @@ impl Shell {
     /// Asks first when something is not saved, in whichever project it is.
     pub(super) fn leave(&mut self, how: Leaving, window: &mut Window, cx: &mut Context<Self>) {
         let unsaved: Vec<String> = self.tools.values().flat_map(|t| t.unsaved(cx)).collect();
-        let running: Vec<String> = self.tools.values().flat_map(|t| t.running(cx)).collect();
+        let mut running: Vec<String> = self.tools.values().flat_map(|t| t.running(cx)).collect();
+        // A restart for an update only happens once it is here. Starting again for other data does not wait.
+        if let (Leaving::Sample(_), updates::State::Downloading(found, _)) = (how, updates::state(cx)) {
+            running.push(format!("Download of version {}", found.version));
+        }
         let word = match how {
             Leaving::Quit => "quit",
             Leaving::Restart | Leaving::Sample(_) => "restart",

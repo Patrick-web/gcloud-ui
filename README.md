@@ -62,7 +62,7 @@ It is written in Rust and draws with [GPUI](https://www.gpui.rs) through [GPUI K
 
 The Mac app needs macOS 13 or later. The Windows app isn't signed yet: if Windows stops it, choose **More info**, then **Run anyway**. Linux needs Vulkan. Windows and Linux have had much less use than the Mac.
 
-The app looks for new versions and offers to install them. You can change that in Settings, under Updates.
+The app looks for new versions, downloads and installs them by itself, and starts the new one when you restart it. You can change that in Settings, under Updates.
 
 ## Keyboard
 
