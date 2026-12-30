@@ -1,10 +1,12 @@
-# Builds GCloud UI for Linux and Windows. The Mac apps are built, and the release is
-# published, on the maintainer's Mac: scripts/release.sh.
+# Builds GCloud UI for macOS (Apple Silicon and Intel), Linux and Windows.
 #
-# - Push a tag like v0.0.1, then run scripts/release.sh on the Mac: it takes these builds.
-# - Run it by hand (Actions → Release → Run workflow) to check that the builds work.
+# - Push a tag like v0.0.1: every build runs, the Mac app is signed and notarised, and
+#   the downloads go to a GitHub release with their signatures and latest.json.
+# - Run it by hand (Actions → Release → Run workflow): the same builds and the same
+#   index, signed with a key made for that run, kept as artifacts only.
 #
-# This holds no secrets and can't write to the repository. See docs/releasing.md.
+# The secrets are in the "release" environment, which only v* tags can use (set up once
+# with scripts/release-secrets.sh). See docs/releasing.md.
 name: Release
 
 on:
@@ -19,6 +21,8 @@ env:
   CARGO_TERM_COLOR: always
   # Release builds update themselves (crates/app/src/updates/releases.rs).
   GCLOUD_UI_UPDATES: "1"
+  # The signing tool that wrote the update key.
+  RSIGN: "0.6.3"
 
 jobs:
   build:
@@ -28,6 +32,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # One Mac job builds both: Mac runners are scarce.
+          - { name: macOS, os: macos-15, targets: aarch64-apple-darwin x86_64-apple-darwin }
           - { name: Linux, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
           - { name: Windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     steps:
@@ -64,6 +70,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan-dev \
             libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libzstd-dev
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p out programs
+          python3 scripts/notices.py programs/THIRD-PARTY.txt
+          for t in ${{ matrix.targets }}; do
+            NOTICES=programs/THIRD-PARTY.txt TARGET=$t scripts/package.sh
+            mv dist/*.dmg out/
+            cp "target/$t/release/gcloud-ui" "programs/$t"
+          done
 
       - name: Build (Linux)
         if: runner.os == 'Linux'
@@ -134,3 +151,197 @@ jobs:
           name: ${{ runner.os }}
           path: out/*
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: runner.os == 'macOS'
+        with:
+          name: mac-programs
+          path: programs/*
+          if-no-files-found: error
+
+  # Signing has its own job, so the certificate is never on a machine that has run
+  # third-party build code. It only packages what was built above.
+  sign-mac:
+    name: Sign and notarise the Mac app
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    environment: release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: mac-programs
+          path: programs
+      - name: Signing certificate and Apple login
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            echo "No signing secrets: run scripts/release-secrets.sh (docs/releasing.md)" >&2
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf %s "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" \
+            -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          xcrun notarytool store-credentials gcloud-ui --apple-id "$APPLE_ID" \
+            --team-id Q79K8A6H7U --password "$APPLE_APP_PASSWORD" --keychain "$keychain"
+      - name: Package, sign and notarise
+        env:
+          REQUIRE_NOTARISED: "1"
+        run: |
+          export NOTARY_KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          mkdir -p out
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            NOTICES=programs/THIRD-PARTY.txt TARGET=$t PROGRAM="programs/$t" scripts/package.sh
+            mv dist/*.dmg out/
+          done
+      - name: Remove the certificate
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mac-signed
+          path: out/*
+          if-no-files-found: error
+
+  # The signing tool is third-party code: it is built here, where there is nothing to take.
+  signer:
+    name: Build the signing tool
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.print.outputs.sha256 }}
+    steps:
+      - run: cargo install rsign2 --version "$RSIGN" --locked --root signer
+      - id: print
+        run: echo "sha256=$(sha256sum signer/bin/rsign | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signer
+          path: signer
+          if-no-files-found: error
+
+  # A run by hand goes through the signing of the index too, with a key that is thrown away.
+  rehearse:
+    name: Rehearse the update index
+    needs: [build, signer]
+    if: "!startsWith(github.ref, 'refs/tags/v')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          pattern: "{macOS,Linux,Windows}"
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: signer
+          path: ${{ runner.temp }}/signer
+      # Only the signer job can set this fingerprint; any job could have uploaded a file of that name.
+      - name: Check the signing tool
+        env:
+          SHA256: ${{ needs.signer.outputs.sha256 }}
+        run: |
+          mkdir "$RUNNER_TEMP/tool"
+          cp "$RUNNER_TEMP/signer/bin/rsign" "$RUNNER_TEMP/tool/rsign"
+          echo "$SHA256  $RUNNER_TEMP/tool/rsign" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/tool/rsign"
+          echo "$RUNNER_TEMP/tool" >> "$GITHUB_PATH"
+      - name: Sign with a key of this run
+        run: |
+          rsign generate -W -f -p "$RUNNER_TEMP/test.pub" -s "$RUNNER_TEMP/test.key" >/dev/null
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          SIGNING_KEY_FILE="$RUNNER_TEMP/test.key" PUBLIC_KEY="$(tail -1 "$RUNNER_TEMP/test.pub")" \
+            scripts/release-index.sh out "$version"
+          cp "$RUNNER_TEMP/test.pub" out/test-key.pub
+          cat out/SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: rehearsal
+          path: out/*
+          if-no-files-found: error
+
+  # The only job with the update key. It builds nothing and can't write to the repository.
+  sign-index:
+    name: Sign the downloads
+    needs: [build, sign-mac, signer]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          # Not the build job's Mac files: those are signed ad hoc.
+          pattern: "{Linux,Windows,mac-signed}"
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: signer
+          path: ${{ runner.temp }}/signer
+      # Only the signer job can set this fingerprint; any job could have uploaded a file of that name.
+      - name: Check the signing tool
+        env:
+          SHA256: ${{ needs.signer.outputs.sha256 }}
+        run: |
+          mkdir "$RUNNER_TEMP/tool"
+          cp "$RUNNER_TEMP/signer/bin/rsign" "$RUNNER_TEMP/tool/rsign"
+          echo "$SHA256  $RUNNER_TEMP/tool/rsign" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/tool/rsign"
+          echo "$RUNNER_TEMP/tool" >> "$GITHUB_PATH"
+      - name: Sign the downloads and write the update index
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/minisign.key"
+          SIGNING_KEY_FILE="$RUNNER_TEMP/minisign.key" scripts/release-index.sh out "${GITHUB_REF_NAME#v}"
+          rm "$RUNNER_TEMP/minisign.key"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-files
+          path: out/*
+          if-no-files-found: error
+
+  # The only job that can write to the repository. It has no key.
+  release:
+    name: Publish the release
+    needs: sign-index
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: release-files
+          path: out
+      # Not a pre-release: the app looks for the latest release, which leaves those out.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag \
+            --title "GCloud UI ${GITHUB_REF_NAME#v} (alpha)" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

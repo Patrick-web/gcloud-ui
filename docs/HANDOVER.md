@@ -11,7 +11,7 @@
 - Artifact Registry is new: repositories, packages, versions and the commands to pull or install them. It only reads. It passed its fourth review.
 - Cloud Scheduler and Cloud Tasks are new: jobs and queues, with run, pause and resume. Editing is off until you switch it on, and production asks for the project name. They passed their third review.
 - No agent has tried anything against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
-- Version 0.0.1 is being prepared for release: Mac, Windows and Linux builds, updates, a welcome, sample data and a website. The release itself waits for the Apple notarisation login on this Mac (only you can save it), then the tag `v0.0.1` and `scripts/release.sh`: see `docs/releasing.md`.
+- Version 0.0.1 is being prepared for release: Mac, Windows and Linux builds, updates, a welcome, sample data and a website. The release itself waits for `scripts/release-secrets.sh` (only you can run it) and then the tag `v0.0.1`: see `docs/releasing.md`.
 - The next agent starts with `AGENTS.md`, then this page.
 
 ## Next: the approved plan
