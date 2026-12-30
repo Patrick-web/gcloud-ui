@@ -223,6 +223,16 @@ impl Palette {
                 groups.push(group);
             }
         }
+        // Several words from inside a command's name mean that command, not a thing with similar letters.
+        let inside = format!(" {query}");
+        let meant = |e: &PaletteEntry| query.contains(' ') && e.label.to_lowercase().contains(&inside);
+        if !groups.iter().any(named)
+            && let Some(at) = groups.iter().position(|g| g.0 == ACTIONS && g.1.iter().any(meant))
+        {
+            let mut actions = groups.remove(at);
+            actions.1.sort_by_key(|e| !meant(e));
+            groups.insert(0, actions);
+        }
         groups
     }
 }

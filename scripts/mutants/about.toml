@@ -105,3 +105,21 @@ file = 'crates/app/src/shell/welcome.rs'
 find = '''when(step + 1 < STEPS,'''
 replace = '''when(true,'''
 tests = ['the_last_step_has_nothing_left_to_skip']
+
+[[mutant]]
+file = 'crates/app/src/shell/welcome.rs'
+find = '''self.leave(Leaving::Sample(true), window, cx);'''
+replace = '''let _ = window; demo::switch(true, cx);'''
+tests = ['switching_to_sample_data_asks_first']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''s.leave(Leaving::Sample(false), window, cx)'''
+replace = '''{ let _ = (s, window); demo::switch(false, cx) }'''
+tests = ['leaving_sample_data_asks_first']
+
+[[mutant]]
+file = 'crates/app/src/shell/palette.rs'
+find = '''groups.insert(0, actions);'''
+replace = '''groups.push(actions);'''
+tests = ['words_from_the_middle_of_a_command']

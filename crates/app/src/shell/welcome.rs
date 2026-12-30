@@ -2,7 +2,7 @@
 //! worth knowing. Nothing has to be answered: Skip is there until the last step.
 
 use super::actions::{WelcomeBack, WelcomeEnter, WelcomeNext};
-use super::view::Shell;
+use super::view::{Leaving, Shell};
 use super::{settings_view, setup, shortcuts, state::Screen, update_section};
 use crate::state::AppState;
 use crate::tools::TOOLS;
@@ -21,7 +21,7 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Global, Image, ImageFormat, Role, SharedString, TestSupportExt as _, div, img,
+    AnyElement, App, Context, Global, Image, ImageFormat, Role, SharedString, TestSupportExt as _, Window, div, img,
     transparent_black,
 };
 use std::sync::Arc;
@@ -63,11 +63,11 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn try_sample_data(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn try_sample_data(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         AppState::edit_settings(cx, |s| s.onboarded = true);
         // The app closes in a moment, before the usual save.
         AppState::save_now(cx);
-        demo::switch(true, cx);
+        self.leave(Leaving::Sample(true), window, cx);
     }
 
     pub(super) fn render_welcome(&mut self, step: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -97,7 +97,7 @@ impl Shell {
             ),
             _ => (
                 "You're ready",
-                "No tracking. Only Google Cloud, and GitHub for new versions, hear from the app.",
+                "No tracking. The app talks only to Google Cloud, and to GitHub for new versions.",
                 ready(cx),
             ),
         };
@@ -304,7 +304,7 @@ impl Shell {
                             Button::new("sample-data")
                                 .outline()
                                 .label("Try with sample data")
-                                .on_click(cx.listener(|this, _, _, cx| this.try_sample_data(cx))),
+                                .on_click(cx.listener(|this, _, window, cx| this.try_sample_data(window, cx))),
                         )
                         .child(
                             div()

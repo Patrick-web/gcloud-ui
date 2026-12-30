@@ -68,10 +68,12 @@ pub struct Shell {
 }
 
 #[derive(Clone, Copy)]
-enum Leaving {
+pub(super) enum Leaving {
     Quit,
     /// Into the version that was just installed.
     Restart,
+    /// The app starts again, with sample data or with the user's own account.
+    Sample(bool),
 }
 
 impl Leaving {
@@ -79,6 +81,7 @@ impl Leaving {
         match self {
             Self::Quit => cx.quit(),
             Self::Restart => updates::restart(cx),
+            Self::Sample(sample) => demo::switch(sample, cx),
         }
     }
 }
@@ -257,8 +260,8 @@ impl Shell {
                 .code(text.clone());
             ask.ask(move |_, cx| cx.open_url(&report::issue(&text)), window, cx);
         });
-        on::<TrySampleData>(window, cx, |s, _, cx| s.try_sample_data(cx));
-        on::<LeaveSampleData>(window, cx, |_, _, cx| demo::switch(false, cx));
+        on::<TrySampleData>(window, cx, |s, window, cx| s.try_sample_data(window, cx));
+        on::<LeaveSampleData>(window, cx, |s, window, cx| s.leave(Leaving::Sample(false), window, cx));
         on::<RestartToUpdate>(window, cx, |s, window, cx| s.leave(Leaving::Restart, window, cx));
         on::<OpenGuide>(window, cx, Self::open_guide);
         on::<WhatIsThis>(window, cx, |_, window, cx| cards::ask(!cards::asking(cx), window, cx));
@@ -297,12 +300,12 @@ impl Shell {
     }
 
     /// Asks first when something is not saved, in whichever project it is.
-    fn leave(&mut self, how: Leaving, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn leave(&mut self, how: Leaving, window: &mut Window, cx: &mut Context<Self>) {
         let unsaved: Vec<String> = self.tools.values().flat_map(|t| t.unsaved(cx)).collect();
         let running: Vec<String> = self.tools.values().flat_map(|t| t.running(cx)).collect();
         let word = match how {
             Leaving::Quit => "quit",
-            Leaving::Restart => "restart",
+            Leaving::Restart | Leaving::Sample(_) => "restart",
         };
         let action = match (unsaved.is_empty(), running.is_empty()) {
             (true, true) => {
@@ -319,7 +322,7 @@ impl Shell {
         if !unsaved.is_empty() {
             ask = ask.fact("Not saved", unsaved.join("\n")).text(match how {
                 Leaving::Quit => "Quitting undoes the changes that are not saved.",
-                Leaving::Restart => "Restarting undoes the changes that are not saved.",
+                Leaving::Restart | Leaving::Sample(_) => "Restarting undoes the changes that are not saved.",
             });
         }
         if !running.is_empty() {
@@ -1056,6 +1059,6 @@ fn sample_note() -> Note {
     let own = Button::new("leave-sample-data")
         .fitted()
         .label("Use your own account")
-        .on_click(|_, _, cx| demo::switch(false, cx));
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(LeaveSampleData), cx));
     Note::new("sample-data-note", Tone::Quiet, text).strip().button(own)
 }

@@ -280,3 +280,54 @@ fn the_sample_data_can_be_tried_where_there_is_no_login(cx: &mut TestAppContext)
     ui.click("sample-data");
     assert_eq!(*asked.borrow(), [true]);
 }
+
+/// Switching the data starts the app again, so it asks as a restart does.
+#[gpui_kit::test]
+fn switching_to_sample_data_asks_first_while_work_is_running(cx: &mut TestAppContext) {
+    let mut ui = crate::storage::folder("northwind-data-lake-raw", "models/", cx);
+    let (asked, install) = switching(false);
+    ui.cx.update(install);
+    ui.fake
+        .fault(fakecloud::Fault::new("alt=media", fakecloud::FaultKind::Drip(40)));
+    crate::storage::select(&mut ui, "berth-forecast.bin");
+    ui.press("cmd-d");
+    ui.until_text("of 24.0 MB");
+    ui.press("cmd-k");
+    ui.input("try with sample data");
+    ui.press("enter");
+    ui.until_text("Stop and restart?");
+    assert!(asked.borrow().is_empty(), "not before the answer");
+    ui.press("escape");
+    ui.until_gone("Stop and restart?");
+    assert!(asked.borrow().is_empty());
+}
+
+#[gpui_kit::test]
+fn leaving_sample_data_asks_first_while_work_is_running(cx: &mut TestAppContext) {
+    let mut ui = crate::storage::folder("northwind-data-lake-raw", "models/", cx);
+    let (asked, install) = switching(true);
+    ui.cx.update(install);
+    ui.fake
+        .fault(fakecloud::Fault::new("alt=media", fakecloud::FaultKind::Drip(40)));
+    crate::storage::select(&mut ui, "berth-forecast.bin");
+    ui.press("cmd-d");
+    ui.until_text("of 24.0 MB");
+    ui.click("leave-sample-data");
+    ui.until_text("Stop and restart?");
+    assert!(asked.borrow().is_empty(), "not before the answer");
+    ui.click("confirm-ok");
+    ui.until("the switch", move |_, _| *asked.borrow() == [false]);
+}
+
+#[gpui_kit::test]
+fn words_from_the_middle_of_a_command_find_it_before_what_a_tool_holds(cx: &mut TestAppContext) {
+    let project = "northwind-prod-4481";
+    let mut ui = crate::iam::access(project, fakecloud::FakeCloud::start(), cx);
+    let (asked, install) = switching(true);
+    ui.cx.update(install);
+    ui.press("cmd-k");
+    ui.input("own account");
+    ui.until_text("legacy-export");
+    ui.press("enter");
+    ui.until("the switch", move |_, _| *asked.borrow() == [false]);
+}

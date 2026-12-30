@@ -30,7 +30,7 @@
 |---|---|
 | **Spanner** | Browse tables, follow interleaved rows, run SQL, keep queries, change rows with a review step |
 | **Cloud Storage** | Walk through buckets, preview files, upload and download |
-| **IAM** | See who has access to what, spot public or outside access, change it with care |
+| **IAM** | See who has access to what, spot public or outside access, see what changed |
 | **Logs** | Search, follow live, narrow by level, source and time |
 | **Artifact Registry** | Repositories, packages and versions |
 | **Scheduler and Tasks** | Jobs, queues, why the last run failed |
