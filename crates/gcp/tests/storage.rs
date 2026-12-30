@@ -664,6 +664,8 @@ fn files_on_this_mac_keep_their_folders() {
     for f in ["index.html", ".DS_Store", "css/a.css", "css/deep/b.css"] {
         std::fs::write(root.join(f), f).unwrap();
     }
+    // Windows lets only some users make links.
+    #[cfg(unix)]
     std::os::unix::fs::symlink(Path::new("/etc"), root.join("link")).unwrap();
     let names: Vec<_> = files_on_disk(&[root], "web/")
         .unwrap()
