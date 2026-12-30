@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="site/img/banner.png" alt="GCloud UI, a fast desktop app for Google Cloud. Screens of the app on a dark background.">
+  <img src="site/img/banner.png" alt="GCloud UI. The everyday parts of Google Cloud, made simple. Screens of the app on a dark background.">
 </p>
 
 <p align="center">
-  A fast, native app for Google Cloud. For Mac, Windows and Linux.<br>
-  Read-only until you switch editing on.
+  <b>The everyday parts of Google Cloud, made simple.</b><br>
+  A fast, native app for Mac, Windows and Linux. Read-only until you switch editing on.
 </p>
 
 <p align="center">

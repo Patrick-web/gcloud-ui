@@ -46,7 +46,7 @@ fn a_new_person_is_welcomed_step_by_step_and_then_uses_the_app(cx: &mut TestAppC
     let mut ui = open(Settings::default(), None, cx);
     assert_eq!(step(&mut ui), "Step 1 of 5");
     assert!(ui.shows("GCloud UI"));
-    assert!(ui.shows("A desktop app for Google Cloud."));
+    assert!(ui.shows("The everyday parts of Google Cloud, made simple."));
     assert!(ui.find("welcome-back").is_none(), "there is nothing before the first");
     on(&mut ui, 4);
     assert_eq!(step(&mut ui), "Step 5 of 5");

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=GCloud UI
-Comment=A fast, native app for Google Cloud
+Comment=The everyday parts of Google Cloud, made simple
 Exec=gcloud-ui
 Icon=gcloud-ui
 Categories=Development;

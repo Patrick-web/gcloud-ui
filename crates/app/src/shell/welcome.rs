@@ -71,7 +71,11 @@ impl Shell {
 
     pub(super) fn render_welcome(&mut self, step: usize, cx: &mut Context<Self>) -> AnyElement {
         let (title, about, content): (&str, &str, AnyElement) = match step {
-            0 => ("GCloud UI", "A desktop app for Google Cloud.", tools(cx)),
+            0 => (
+                "GCloud UI",
+                "The everyday parts of Google Cloud, made simple.",
+                tools(cx),
+            ),
             1 => (
                 "Make it yours",
                 "You can change this at any time in Settings.",
