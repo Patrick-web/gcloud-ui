@@ -485,7 +485,9 @@ pub fn folder_tabs<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    carded(TabBar::new("ways").folder(), id, space::SM, parts, shown, show)
+    // The toolkit paints the bar grey, which shows as a box around the tabs in a header.
+    let bar = TabBar::new("ways").folder().bg(gpui_kit::transparent_black());
+    carded(bar, id, space::SM, parts, shown, show)
 }
 
 /// The parts of one thing, such as its data and its schema. A line marks the one that is shown.
