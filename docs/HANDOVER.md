@@ -8,6 +8,8 @@
 - Cloud Storage does everything with files: finding, looking, downloading, uploading, copying, moving, deleting, links, older versions and bringing deleted files back, and it shows and changes the settings of a bucket. Every listed behaviour is proven.
 - Five ideas from Supabase that the user chose are built: messages that form a deck, Restore after a delete, a path where every name can be opened and switched, a palette with second pages, and a picture of the schema. Nobody has reviewed them yet.
 - Logs is new and all its features are built: the list, search, time and chart, one line in a side panel, following new lines, copying and export, columns and keys, and clear messages when something cannot be read. It only reads. Every listed behaviour is proven. Two independent reviews did not pass; what they found is fixed, and a third is next.
+- Artifact Registry is new: repositories, packages, versions and the commands to pull or install them. It only reads. It passed its fourth review.
+- Cloud Scheduler and Cloud Tasks are new: jobs and queues, with run, pause and resume. Editing is off until you switch it on, and production asks for the project name. They passed their third review.
 - No agent has tried anything against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - The next agent starts with `AGENTS.md`, then this page.
 
@@ -32,6 +34,8 @@ The photos are only on this Mac, not in Git. In a fresh clone, make them with th
 | Spanner | New look, findings fixed, not reviewed again | `docs/reviews/spanner-6.md`: Clarity 3 before the fixes, the rest 4 | `docs/screens/spanner/query-result-light-1440.png` |
 | IAM | All parts built, last findings fixed, not reviewed again | `docs/reviews/iam-4.md`: States 3 before the fixes, the rest 4 or 5 | `docs/screens/iam/access-light-1440.png` |
 | Logs | All features built and proven, review round 3 is next | `docs/reviews/logging-2.md`: Keyboard 3, Look 3 before the fixes | `docs/screens/logging/` |
+| Artifact Registry | New, passed; small findings open | `docs/reviews/registry-4.md`: 4 or more | `docs/screens/registry/` |
+| Scheduler and Tasks | New, passed; its medium findings fixed since | `docs/reviews/scheduler-3.md`: 4 everywhere | `docs/screens/scheduler/` |
 | Cloud Storage | New look, passed, small findings fixed since | `docs/reviews/storage-5.md`: 4 everywhere | `docs/screens/storage/toolbar-light-1440.png` |
 
 The fixes were made after those reviews. Tests and breaks cover them, and all new photos were looked at, but no reviewer has seen the fixes. The rule was four rounds, so there is no further one, and the full check therefore still ends with "CHECK FAIL" for the three old scores. `docs/PROGRESS.md` has the next steps in order. Its rules are in `docs/DESIGN.md`, and the work is on the branch `supabase-style`, which was never pushed.
@@ -73,7 +77,7 @@ Written by `python3 scripts/handover.py`. Run it again after recording proof.
 
 <!-- open -->
 
-### Foundation: 76 of 76 recorded as passing
+### Foundation: 82 of 82 recorded as passing
 
 Nothing open.
 
@@ -81,15 +85,35 @@ Nothing open.
 
 Nothing open.
 
-### Cloud Storage: 146 of 146 recorded as passing
+### Cloud Storage: 156 of 156 recorded as passing
 
 Nothing open.
 
-### IAM: 86 of 86 recorded as passing
+### IAM: 90 of 90 recorded as passing
 
 Nothing open.
 
-### Logging: 75 of 75 recorded as passing
+### Logging: 84 of 84 recorded as passing
+
+Nothing open.
+
+### Copies: 10 of 10 recorded as passing
+
+Nothing open.
+
+### Cards: 8 of 8 recorded as passing
+
+Nothing open.
+
+### Shell: 1 of 1 recorded as passing
+
+Nothing open.
+
+### Artifact Registry: 24 of 24 recorded as passing
+
+Nothing open.
+
+### Scheduler and Tasks: 31 of 31 recorded as passing
 
 Nothing open.
 

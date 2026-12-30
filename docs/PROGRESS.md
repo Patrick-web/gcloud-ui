@@ -83,7 +83,7 @@
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
 | registry | built, every behaviour proven, passed review 4 |
-| scheduler | built, every behaviour proven; independent review is next |
+| scheduler | built, every behaviour proven, passed review 3, its two medium findings fixed since |
 
 ## Artifact Registry (2026-12-30)
 
@@ -132,6 +132,12 @@ Scores were 4 everywhere but Safety (3).
 ### After the user saw the queue page
 
 Too much text above the tasks. The queue's settings are behind "Details", the count is just "3 tasks", and the read-only sentence is a tip on the buttons that are off (also in the job and task panels), because the top bar already says "Read-only".
+
+### After review 3 (docs/reviews/scheduler-3.md)
+
+**Passed: every score is 4.** Fixed after it, each with a test: Tab no longer leaves the "Details" box stuck open; a paused queue with no tasks says it is paused.
+
+Open (small): after "Run now" is confirmed with the mouse the focus is in "Find a job"; long schedules and descriptions are cut at 1000 wide or beside a panel; Tab skips buttons that are off, so their reason can only be read by pointing at them.
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 

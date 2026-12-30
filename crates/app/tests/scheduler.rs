@@ -193,7 +193,11 @@ fn a_queue_lists_its_tasks_next_first(cx: &mut TestAppContext) {
     ui.click("queue-details");
     ui.settle();
     assert!(ui.shows("10 per second") && ui.shows("Up to 20"), "{:#?}", ui.labels());
+    // Tab does not leave the box open behind: Escape still closes it.
+    ui.press("tab");
     ui.press("escape");
+    ui.until_faded();
+    assert!(!ui.shows("10 per second"), "the box is stuck open");
     assert!(ui.find("path-queue").is_some());
     ui.input("77188");
     ui.until("the search", |w, _| {
@@ -662,7 +666,7 @@ fn numbers_of_a_queue_are_said_the_short_way(cx: &mut TestAppContext) {
     let mut ui = queues(PROD, FakeCloud::start(), cx);
     enter(&mut ui, "reindex");
     until_id(&mut ui, "task-count");
-    assert_eq!(says(&mut ui, "task-count"), "No tasks");
+    assert_eq!(says(&mut ui, "task-count"), "No tasks, paused");
     ui.click("queue-details");
     ui.settle();
     assert!(ui.shows("1,000"), "{:#?}", ui.labels());

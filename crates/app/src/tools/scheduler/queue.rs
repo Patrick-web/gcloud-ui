@@ -22,6 +22,7 @@ use cloud_core::format::{count, date_time, parse_time, plural};
 use cloud_core::iam::file::table;
 use cloud_core::scheduling::{Outcome, Queue, State, Task};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::FocusTrapElement as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::v_flex;
@@ -33,6 +34,8 @@ const FIND: &str = "Find a task";
 const HEADS: [&str; 4] = ["Task", "Next try", "Tries", "Answer"];
 
 pub struct QueuePage {
+    /// Holds the keyboard while the box of the settings is open.
+    held: FocusHandle,
     project: String,
     /// "location/name".
     pub key: String,
@@ -94,6 +97,7 @@ impl QueuePage {
             desk::Page::arrange(this, cx)
         }));
         let mut this = Self {
+            held: cx.focus_handle(),
             project,
             key,
             queue,
@@ -205,10 +209,10 @@ impl QueuePage {
         let read = self.tasks.get()?.len();
         let shown = self.desk.listing.read(cx).len(cx);
         // Every page was read, so this counts them all. The queue's own number may be behind.
-        if read == 0 {
-            return Some("No tasks".to_string());
-        }
-        let mut words = plural(read as i128, "task", "tasks");
+        let mut words = match read {
+            0 => "No tasks".to_string(),
+            _ => plural(read as i128, "task", "tasks"),
+        };
         if shown < read {
             words = format!("{} of {words}", count(shown as i128));
         }
@@ -221,15 +225,24 @@ impl QueuePage {
     /// What the queue is set to, when it is asked for.
     fn details(&self) -> impl IntoElement + use<> {
         let settings = state::settings(&self.queue);
+        let held = self.held.clone();
         let trigger = Button::new("queue-details")
             .fitted()
             .ghost()
             .icon(IconName::Info)
             .label("Details");
-        Popover::new("queue-settings").trigger(trigger).content(move |_, _, _| {
-            let add = |facts: Facts, (name, value): &(&'static str, String)| facts.fact(*name, value.clone());
-            div().w(width::PANEL).child(settings.iter().fold(Facts::default(), add))
-        })
+        Popover::new("queue-settings")
+            .track_focus(&self.held)
+            .trigger(trigger)
+            .content(move |_, _, _| {
+                let add = |facts: Facts, (name, value): &(&'static str, String)| facts.fact(*name, value.clone());
+                // Tab stays in the box, so that Escape still closes it.
+                let facts = settings.iter().fold(Facts::default(), add);
+                div()
+                    .w(width::PANEL)
+                    .child(facts)
+                    .focus_trap("queue-settings-trap", &held)
+            })
     }
 }
 
