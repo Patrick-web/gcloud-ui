@@ -2,7 +2,7 @@
 
 use crate::ui;
 use crate::ui::roles::roles;
-use crate::ui::tokens::{TextStyle as _, height, space};
+use crate::ui::tokens::{TextStyle as _, height, space, width};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
@@ -78,6 +78,23 @@ pub fn item(
         .when(opens, |row| {
             row.child(Icon::new(IconName::ChevronRight).xsmall().flex_none().text_color(muted))
         })
+}
+
+/// How wide `column`s of these widths are side by side, each with its line.
+pub fn taken(widths: impl IntoIterator<Item = Rems>) -> Rems {
+    widths
+        .into_iter()
+        .fold(Rems(0.), |all, w| Rems(all.0 + w.0 + space::XS.0))
+}
+
+/// The columns at their own width, and after them what was picked, which takes all that is left.
+/// Columns that don't fit are scrolled, so that the last one is never narrow.
+pub fn then_last(columns: Rems, work: impl IntoElement, last: impl IntoElement) -> Div {
+    h_flex()
+        .size_full()
+        .items_stretch()
+        .child(div().w(columns).min_w_0().h_full().child(work))
+        .child(div().flex_1().min_w(width::DETAIL).h_full().child(last))
 }
 
 #[derive(Clone)]

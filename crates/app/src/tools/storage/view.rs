@@ -17,6 +17,7 @@ use super::transfers::{Transfers, TransfersEvent};
 use crate::state::AppState;
 use crate::tools::{PathPart, Switch};
 use crate::ui::cards;
+use crate::ui::columns;
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, Way, icon_button, search_field, segments, views};
 use crate::ui::roles::roles;
@@ -1279,6 +1280,11 @@ impl StorageView {
             return self.render_work(cx);
         }
         let work = self.render_work(cx);
+        // Beside columns the details are one more column, and take all the room that is left.
+        if self.files.read(cx).in_columns() {
+            let columns = self.files.update(cx, |f, cx| f.columns_width(cx));
+            return columns::then_last(columns, work, self.details.clone()).into_any_element();
+        }
         let span = Span {
             first: self.memory.details_width,
             range: 20.0..80.,

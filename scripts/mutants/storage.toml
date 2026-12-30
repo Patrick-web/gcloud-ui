@@ -694,3 +694,11 @@ file = "crates/app/src/tools/storage/ask.rs"
 find = '''if path.split('/').any(|part| part == "gs:") {'''
 replace = '''if path.is_empty() && path == "gs:" {'''
 tests = ["an_address_pasted_into_move_takes_the_place_of_the_old_one"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''if self.files.read(cx).in_columns() {
+            let columns'''
+replace = '''if false {
+            let columns'''
+tests = ["the_details_are_the_last_column_and_fill_what_is_left"]

@@ -165,6 +165,8 @@ pub mod width {
     pub const PANEL: Rems = pixels(304.);
     /// A few lines of explanation.
     pub const TEXT: Rems = pixels(384.);
+    /// The least that the last of several columns is given: what was picked, in full.
+    pub const DETAIL: Rems = pixels(420.);
     /// A question with one field.
     pub const PROMPT: Rems = pixels(416.);
     /// A question or a form.
@@ -176,12 +178,13 @@ pub mod width {
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 10] = [
+    pub const ALL: [(&str, Rems); 11] = [
         ("FACT", FACT),
         ("MAP", MAP),
         ("FIELD", FIELD),
         ("PANEL", PANEL),
         ("TEXT", TEXT),
+        ("DETAIL", DETAIL),
         ("PROMPT", PROMPT),
         ("DIALOG", DIALOG),
         ("LAYER", LAYER),

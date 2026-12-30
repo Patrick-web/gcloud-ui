@@ -4189,6 +4189,25 @@ fn a_file_in_a_column_opens_on_the_right(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_details_are_the_last_column_and_fill_what_is_left(cx: &mut TestAppContext) {
+    let mut ui = columns(INVOICES, "2026/", cx);
+    ui.until_label("export.json");
+    ui.click_label("export.json");
+    ui.until("the details", |w, _| w.try_find("details").is_some());
+    ui.settle();
+    let grip = ui.find("column-grip-1").unwrap().bounds();
+    let details = ui.find("details").unwrap().bounds();
+    let window = ui.with(|w, _| w.viewport_size());
+    let gap = details.left() - grip.right();
+    assert!(
+        gap >= gpui_kit::px(0.) && gap < gpui_kit::px(2.),
+        "{gap:?} between the columns and the details"
+    );
+    let rest = window.width - details.right();
+    assert!(rest < gpui_kit::px(2.), "{rest:?} left empty");
+}
+
+#[gpui_kit::test]
 fn cmd_and_shift_select_within_a_column(cx: &mut TestAppContext) {
     let mut ui = columns(INVOICES, "2026/01/", cx);
     ui.until_label("invoice-001000.pdf");

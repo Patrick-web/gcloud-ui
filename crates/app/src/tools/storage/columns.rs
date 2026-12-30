@@ -7,7 +7,7 @@ use super::reads;
 use super::state::{Line, Rows, Spot};
 use crate::load::{self, Load};
 use crate::ui;
-use crate::ui::columns::{Mark, column, item};
+use crate::ui::columns::{Mark, column, item, taken};
 use crate::ui::text::{TEXT, ends, measure};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::storage::kind::kind;
@@ -242,12 +242,27 @@ impl Files {
         }
     }
 
-    pub fn render_columns(&mut self, nothing: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+    /// The folders that stand side by side, from the top of the bucket.
+    fn shown_folders(&self, cx: &Context<Self>) -> Vec<String> {
         let folder = self.spot.place.folder.clone();
         let mut folders = way(&folder);
-        let here = folders.len();
-        folders.push(folder.clone());
+        folders.push(folder);
         folders.extend(self.peeked(cx));
+        folders
+    }
+
+    fn column_width(&self, level: usize) -> Rems {
+        self.columns.widths.get(&level).map_or(width::FIELD, |w| rems(*w))
+    }
+
+    /// How wide all the columns are together.
+    pub fn columns_width(&self, cx: &Context<Self>) -> Rems {
+        taken((0..self.shown_folders(cx).len()).map(|level| self.column_width(level)))
+    }
+
+    pub fn render_columns(&mut self, nothing: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+        let here = way(&self.spot.place.folder).len();
+        let folders = self.shown_folders(cx);
         let mut across = h_flex()
             .id("columns")
             .size_full()
@@ -256,7 +271,7 @@ impl Files {
             .track_scroll(&self.columns.across);
         let mut nothing = nothing;
         for (level, name) in folders.iter().enumerate() {
-            let wide = self.columns.widths.get(&level).map_or(width::FIELD, |w| rems(*w));
+            let wide = self.column_width(level);
             let content = match nothing.take_if(|_| level == here) {
                 Some(n) => div().size_full().child(n).into_any_element(),
                 None => {
