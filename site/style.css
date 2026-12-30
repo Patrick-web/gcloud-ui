@@ -1,0 +1,51 @@
+@font-face { font-family: "Google Sans Flex"; src: url(fonts/GoogleSansFlex-Regular.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Google Sans Flex"; src: url(fonts/GoogleSansFlex-SemiBold.ttf) format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Google Sans Flex"; src: url(fonts/GoogleSansFlex-Bold.ttf) format("truetype"); font-weight: 700; font-display: swap; }
+:root {
+  /* The app's own colours (crates/app/src/theme.json). */
+  --page: #fdfdfd; --card: #fff; --text: #030303; --muted: #464646; --line: #00000015;
+  --accent: #3ecf8e; --on-accent: #052e1c; --link: #017a4a; --well: #00000009;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #131413; --card: #181a19; --text: #edefee; --muted: #bcbdbc; --line: #f2f2f218; --link: #4acd8b; --well: #dfdfdf0c; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--page); color: var(--text); font: 400 1.0625rem/1.6 "Google Sans Flex", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+.page { max-width: 1120px; margin-inline: auto; padding-inline: 24px; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: clamp(1.5rem, 3.2vw, 2.1rem); line-height: 1.2; letter-spacing: -.01em; }
+h3 { font-size: 1.0625rem; font-weight: 600; }
+p { text-wrap: pretty; }
+a { color: var(--link); text-underline-offset: .18em; }
+code { font: .9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--well); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-block: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; color: inherit; font-weight: 600; text-decoration: none; }
+nav { display: flex; gap: 22px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+.hero { text-align: center; padding-top: clamp(40px, 8vw, 88px); }
+.tag { display: inline-block; border: 1px solid var(--line); border-radius: 99px; padding: 3px 14px; color: var(--muted); font-size: .875rem; margin-bottom: 22px; }
+.lead { max-width: 34em; margin: 20px auto 0; color: var(--muted); font-size: 1.1875rem; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+.button { display: inline-block; background: var(--accent); color: var(--on-accent); border: 1px solid transparent; border-radius: 8px; padding: 10px 20px; font-weight: 600; text-decoration: none; }
+.button.quiet { background: var(--card); color: var(--text); border-color: var(--line); }
+.button:hover { filter: brightness(.95); }
+picture { display: block; }
+img { max-width: 100%; height: auto; }
+picture img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px -30px #00000055; }
+.hero picture { margin-top: 52px; }
+.note { margin-top: 14px; color: var(--muted); font-size: .9375rem; text-align: center; }
+#safety, #install, .tool { padding-top: clamp(72px, 10vw, 120px); }
+.head { margin-bottom: 28px; }
+.head p { max-width: 38em; margin-top: 10px; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; list-style: none; }
+.grid li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+.grid p { margin-top: 6px; color: var(--muted); font-size: 1rem; }
+footer { margin-top: clamp(72px, 10vw, 120px); padding-bottom: 48px; color: var(--muted); font-size: .9375rem; }
+footer p + p { margin-top: 10px; }
+/* The line is as wide as the content, not as the page with its padding. */
+footer::before { content: ""; display: block; border-top: 1px solid var(--line); margin-bottom: 32px; }

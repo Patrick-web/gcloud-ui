@@ -11,11 +11,12 @@
 - Artifact Registry is new: repositories, packages, versions and the commands to pull or install them. It only reads. It passed its fourth review.
 - Cloud Scheduler and Cloud Tasks are new: jobs and queues, with run, pause and resume. Editing is off until you switch it on, and production asks for the project name. They passed their third review.
 - No agent has tried anything against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
+- Version 0.0.1 is being prepared for release: Mac, Windows and Linux builds, updates, a welcome, sample data and a website. The release itself waits for `scripts/release-secrets.sh` (only you can run it) and then the tag `v0.0.1`: see `docs/releasing.md`.
 - The next agent starts with `AGENTS.md`, then this page.
 
 ## Next: the approved plan
 
-`docs/ui-improvements-plan.md` is built, committed on `main` and checked. Logs, Storage and Copies were each reviewed again and none passed: `docs/reviews/logging-5.md`, `storage-6.md` and `copies-1.md`. Their serious findings and most medium ones are fixed and tested since, but no reviewer has seen the fixes. What is left open is decision 272 in `docs/PROGRESS.md`. `scripts/check.sh` fails only on review scores. Commit as you work (the user's decision, 29 December 2026); never push.
+`docs/ui-improvements-plan.md` is built, committed on `main` and checked. Logs, Storage and Copies were each reviewed again and none passed: `docs/reviews/logging-5.md`, `storage-6.md` and `copies-1.md`. Their serious findings and most medium ones are fixed and tested since, but no reviewer has seen the fixes. What is left open is decision 272 in `docs/PROGRESS.md`. `scripts/check.sh` fails only on review scores. Commit as you work (the user's decision, 29 December 2026); the repository is now public and checked work is pushed (30 December 2026).
 
 ## How to run it
 

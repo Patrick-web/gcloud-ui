@@ -443,6 +443,13 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 293. (What's new) After an update the notes of the new version show once, from `docs/releases/v<version>.md`. A first start shows none.
 294. (Sample data) The stand-in inside the app answers only requests with a random secret of that run, keeps its seed files in a private folder, and its database can open no other file. An automated security review found the gap.
 295. (Licence) MIT, copyright "Patrick-web". Notices are in `docs/NOTICES.md`.
+296. (Publishing) The history was rewritten to take real names out. The old repository is kept, private, as `gcloud-ui-private`; `gcloud-ui` is new and public. A backup copy is in `../gcloud-ui-backup.git`. Delete both when you are sure.
+297. (Signing) A new update key is in `~/.config/gcloud-ui-release/minisign.key`, without a password. Back it up. Without it, installed copies can't be updated.
+298. (Signing) `rsign2` 0.6.3 signs releases, because newer signing tools write signatures the app can't read. The same may be true for Tuesday; not checked.
+299. (Updates) A release is never marked as a pre-release, although it is an alpha: the app looks for the latest release, which leaves those out.
+300. (Updates) Updates have their own section at the bottom of Settings.
+301. (Windows) The Windows program is not signed, so Windows warns before the first start. Copied gcloud commands are quoted for Mac and Linux shells only (open problem 12).
+302. (Website) The website and README show the Mac app with invented data, taken by `scripts/site-shots.sh`. Downloads link to the latest release page.
 
 ## Open problems
 

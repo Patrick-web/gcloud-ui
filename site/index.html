@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCloud UI: a fast, native app for Google Cloud</title>
+<meta name="description" content="Spanner, Cloud Storage, IAM, Logs, Artifact Registry, Scheduler and Tasks in one native app for Mac, Windows and Linux. Read-only until you say otherwise.">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://patrick-web.github.io/gcloud-ui/">
+<meta property="og:title" content="GCloud UI">
+<meta property="og:description" content="A fast, native app for Google Cloud. Open source, alpha.">
+<meta property="og:image" content="https://patrick-web.github.io/gcloud-ui/img/share.jpg">
+<meta property="og:url" content="https://patrick-web.github.io/gcloud-ui/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="page top">
+  <a class="brand" href="./"><img src="img/icon.svg" alt="" width="32" height="32">GCloud UI</a>
+  <nav><a href="#install">Install</a><a href="#safety">Safety</a><a href="https://github.com/Patrick-web/gcloud-ui">GitHub</a></nav>
+</header>
+
+<main>
+<section class="page hero">
+  <p class="tag">Alpha · free and open source</p>
+  <h1>Google Cloud, without the waiting</h1>
+  <p class="lead">A native app for the things you open the console for. It uses the login of your <code>gcloud</code> command line, and it is read-only until you switch editing on.</p>
+  <p class="actions">
+    <a class="button" id="get" href="https://github.com/Patrick-web/gcloud-ui/releases/latest">Download</a>
+    <a class="button quiet" href="#install">Mac, Windows and Linux</a>
+  </p>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/spanner-dark.webp">
+  <img src="img/spanner-light.webp" width="1440" height="900" alt="Spanner: the rows of an Orders table beside the list of tables." class="shot" fetchpriority="high">
+</picture>
+  <p class="note">Every picture here shows an invented company and invented data.</p>
+</section>
+
+<div class="page">
+<section class="tool">
+  <div class="head"><h2>Storage</h2><p>Walk through buckets like folders, see pictures, text, sound and film without downloading, and move files both ways.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/storage-dark.webp">
+  <img src="img/storage-light.webp" width="1440" height="900" alt="Cloud Storage: folders in columns with a picture previewed." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>IAM</h2><p>One list of who has access to what. It marks what deserves a look: public access, outsiders, powerful service accounts.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/iam-dark.webp">
+  <img src="img/iam-light.webp" width="1440" height="900" alt="IAM: every account with its role, and warnings on top." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Logs</h2><p>Search, follow live and narrow down by level, source and time. The bars show where the errors are.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/logging-dark.webp">
+  <img src="img/logging-light.webp" width="1440" height="900" alt="Logs: a chart of errors over time above the log lines." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Scheduler</h2><p>See every job and queue, why the last run failed, and when the next one is.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/scheduler-dark.webp">
+  <img src="img/scheduler-light.webp" width="1440" height="900" alt="Cloud Scheduler: a failed job and its schedule." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Find anything</h2><p>One box for tables, buckets, jobs, queues, accounts and actions.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/palette-dark.webp">
+  <img src="img/palette-light.webp" width="1440" height="900" alt="The search box listing jobs and queues." loading="lazy">
+</picture>
+</section>
+</div>
+
+<section class="page" id="safety">
+  <div class="head"><h2>Careful with your cloud</h2></div>
+  <ul class="grid">
+    <li><h3>Read-only at first</h3><p>Nothing can be changed until you switch editing on for a project.</p></li>
+    <li><h3>Production stands out</h3><p>Mark a project as production, and a dangerous change asks you to type its name.</p></li>
+    <li><h3>No tracking</h3><p>The app talks to Google Cloud and, for updates, to GitHub. Nothing else.</p></li>
+    <li><h3>Updates are signed</h3><p>An update is only installed if its signature matches the key built into the app.</p></li>
+    <li><h3>Nothing secret is saved</h3><p>Tokens, query results and secret values are never written to disk.</p></li>
+    <li><h3>Try it without an account</h3><p>Choose “Try with sample data” on the first screen.</p></li>
+  </ul>
+</section>
+
+<section class="page" id="install">
+  <div class="head"><h2>Install</h2><p>You need the <a href="https://cloud.google.com/sdk/docs/install">Google Cloud CLI</a>, signed in with <code>gcloud auth login</code>. The sample data works without it.</p></div>
+  <ul class="grid">
+    <li><h3>Mac</h3><p>macOS 13 or later. Take <code>macos-arm64.dmg</code> (Apple chip) or <code>macos-x86_64.dmg</code> (Intel), and drag GCloud UI to Applications.</p></li>
+    <li><h3>Windows</h3><p>Take <code>windows-x86_64.zip</code>, unpack it and open <code>GCloud UI.exe</code>. It isn’t signed yet: if Windows stops it, choose <b>More info</b>, then <b>Run anyway</b>.</p></li>
+    <li><h3>Linux</h3><p>Take <code>linux-x86_64.tar.gz</code>, unpack it and run <code>./gcloud-ui</code>. Needs Vulkan.</p></li>
+  </ul>
+  <p class="actions"><a class="button" href="https://github.com/Patrick-web/gcloud-ui/releases/latest">All downloads</a></p>
+  <p class="note">This is an early alpha. The Mac version has had the most use; Windows and Linux have had much less. <a href="https://github.com/Patrick-web/gcloud-ui/issues">Tell us what breaks.</a></p>
+</section>
+</main>
+
+<footer class="page">
+  <p>GCloud UI is an independent project. It is not affiliated with, sponsored by or endorsed by Google. Google Cloud and its product names are trademarks of Google LLC.</p>
+  <p><a href="https://github.com/Patrick-web/gcloud-ui">Source</a> · <a href="https://github.com/Patrick-web/gcloud-ui/blob/main/LICENSE">MIT licence</a> · <a href="https://github.com/Patrick-web/gcloud-ui/blob/main/docs/NOTICES.md">Notices and privacy</a></p>
+</footer>
+<script src="page.js"></script>
+</body>
+</html>

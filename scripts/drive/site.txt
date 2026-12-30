@@ -1,0 +1,47 @@
+# The pictures of the home page and the README (scripts/site-shots.sh). Invented data only.
+!project northwind-prod-4481
+!login in
+!until 20 label:"orders in Commerce main"
+click label:"orders in Commerce main"
+!until 10 id:table-Orders
+click id:table-Orders
+!until 10 role:GridCell label:"ORD-1000001"
+click id:card-strip-dismiss
+wait 800
+!photo site/spanner
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-f
+type gs://northwind-media-assets/photos/pier.jpg
+key enter
+!until 10 id:path-bucket
+wait 1000
+click id:card-strip-dismiss
+key enter
+wait 3000
+!photo site/storage
+key cmd-3
+!until 20 id:access-count
+!gone 20 id:above-reading
+!gone 20 id:refreshing
+click id:card-strip-dismiss
+key escape
+wait 800
+!photo site/iam
+key cmd-4
+!until 20 id:logs-read
+wait 2500
+!photo site/logging
+key cmd-6
+!until 20 id:job-count
+wait 800
+key down
+key enter
+!until 5 id:job-logs
+wait 800
+!photo site/scheduler
+key escape
+wait 300
+key cmd-k
+wait 500
+!photo site/palette
