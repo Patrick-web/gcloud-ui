@@ -73,7 +73,11 @@ impl Learn {
             .child(
                 Section::new(COURSE)
                     .about("IAM is Identity and Access Management: the rules for who can do what.")
-                    .child(Setting::new(LESSON, format!("About 2 minutes. {progress}"), open)),
+                    .child(Setting::new(
+                        LESSON,
+                        format!("{STEPS} steps, about 2 minutes. {progress}"),
+                        open,
+                    )),
             )
             .into_any_element()
     }
@@ -85,6 +89,8 @@ impl Learn {
                 .outline()
                 .selected(lesson.picked() == Some(i))
                 .label(choice.name)
+                // Told by a mark too, not by the shade alone.
+                .when(lesson.picked() == Some(i), |b| b.icon(IconName::Check))
                 .on_click(cx.listener(move |this, _, window, cx| this.change(|l| l.pick(i), window, cx)))
         });
         h_flex().flex_wrap().justify_center().gap(space::SM).children(choices)
@@ -177,7 +183,7 @@ impl Learn {
                                 div()
                                     .text_small()
                                     .text_color(muted)
-                                    .child("Arrow keys: next and back. Escape: all lessons."),
+                                    .child("Arrows: next, back. Tab and Enter: choose. Escape: leave."),
                             )
                             .child(story::dashes("learn-step", lesson.step(), STEPS, cx)),
                     )

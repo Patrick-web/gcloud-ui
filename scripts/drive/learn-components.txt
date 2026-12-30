@@ -7,6 +7,9 @@ type components
 wait 500
 key enter
 !until 5 id:components
-scroll id:components 0 -5200
+scroll id:components 0 -7600
 wait 500
-!snap learn/components
+!snap learn/components-1
+scroll id:components 0 -1100
+wait 500
+!snap learn/components-2

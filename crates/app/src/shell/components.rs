@@ -845,10 +845,16 @@ impl Components {
                         .child(story::gate(Gate::Shut, cx))
                         .child(story::gate(Gate::Open, cx))
                         .child(story::gate(Gate::TooWide, cx))
-                        .child(story::key("Read a file", cx)),
+                        .child(story::key("Read a file", true, cx)),
                 ),
             )
-            .child(specimen("bunch", cx).child(story::bunch(Some(ROLES[0].choice.name), ROLES[0].keys, "A role", cx)))
+            .child(specimen("bunch", cx).child(story::bunch(
+                Some(ROLES[0].choice.name),
+                ROLES[0].keys,
+                "A role",
+                true,
+                cx,
+            )))
             .child(specimen("Stage, stopped", cx).child(story::Stage::new(
                 "story-stopped",
                 "Sam",

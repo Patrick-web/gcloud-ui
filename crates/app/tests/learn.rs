@@ -97,7 +97,7 @@ fn every_guess_is_answered_and_next_waits_for_one(cx: &mut TestAppContext) {
         ("learn-choice-2", "Not this one. Sam asked for the right file."),
         (
             "learn-choice-1",
-            "Right. Yes. Google Cloud says no unless something says yes.",
+            "Right. Google Cloud says no unless something says yes.",
         ),
     ] {
         ui.click(choice);
@@ -115,12 +115,12 @@ fn only_the_smallest_role_that_works_goes_on(cx: &mut TestAppContext) {
     for (choice, answer, picture) in [
         (
             "learn-choice-1",
-            "Not this one. It works, but Sam can now delete everything. Too much.",
+            "Not this one. It works, but Sam can now delete the bucket and every file in it. Too much.",
             "The gate is open.",
         ),
         (
             "learn-choice-2",
-            "Not this one. These keys are for tables, not files. Still locked.",
+            "Not this one. This role only adds files. Sam still can’t read one.",
             "The gate is shut.",
         ),
     ] {
@@ -172,17 +172,18 @@ fn the_picture_says_in_words_what_it_shows(cx: &mut TestAppContext) {
         }
     }
     let scene = "Sam, a person. Google Cloud, a gate. northwind-invoices, a bucket with a file.";
+    let stopped = format!("{scene} Sam's request stops at the gate. The gate is shut.");
     assert_eq!(
         seen,
         [
-            format!("{scene} Sam's request stops at the gate. The gate is shut."),
-            format!("{scene} The gate is shut."),
-            format!("{scene} The gate is shut. Key: Read a file. Sam does not have this key."),
+            format!("{stopped} Sam has no role yet."),
+            format!("{stopped} Sam has no role yet."),
+            format!("{stopped} Key: Read a file. Sam does not have this key."),
             format!(
-                "{scene} The gate is shut. Storage Object Viewer, a role: See the list of files, Read a file. \
+                "{stopped} Storage Object Viewer, a role: See the list of files, Read a file. \
                  A role. Sam does not have it yet."
             ),
-            format!("{scene} The gate is shut."),
+            format!("{stopped} Sam has no role yet."),
             format!(
                 "{scene} Sam's request reaches the bucket. The gate is open. \
                  Storage Object Viewer, a role: See the list of files, Read a file. \
@@ -216,6 +217,19 @@ fn escape_goes_back_to_the_list_and_then_closes(cx: &mut TestAppContext) {
     assert!(ui.find("learn-lesson-1").is_some());
     ui.press("escape");
     assert!(ui.find("learn").is_none());
+}
+
+#[gpui_kit::test]
+fn the_arrows_still_move_after_the_palette_is_closed(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    ui.press("tab");
+    ui.press("cmd-k");
+    ui.input("Learn");
+    // The first clears the search, the second closes the palette.
+    ui.press("escape");
+    ui.press("escape");
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 2 of 6");
 }
 
 #[gpui_kit::test]

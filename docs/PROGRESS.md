@@ -147,7 +147,11 @@ Fixed on the way: the welcome step about the look had no icon ("Palette" was nev
 
 Review round 1 (`docs/reviews/learn-1.md`) did not pass: Depth, Clarity, Keyboard and Look were 3. Fixed since: Sam's role stands over Sam, the gate is a door with a name, the bigger role shows that it can list too, wrong answers are explained, Back and Next stay put, the last step ends with "Done", and the arrow and Escape keys are named on the lesson.
 
-Next action: review round 2 by a fresh agent.
+Review round 2 (`docs/reviews/learn-2.md`) did not pass: Keyboard and Look were 3. Fixed since: keys Sam lacks are grey in a dashed frame, a held role is joined to Sam by a line, an empty place says "Sam has no role yet", the BigQuery role is replaced by "Storage Object Creator", the chosen answer has a tick, the hint says how to choose, the list says how many steps, and there are photos of keyboard focus, of "Learn" in Cmd+K and of the lesson pieces on the Components screen.
+
+Still open from round 2: the disabled "Next" is hard to read in dark (the toolkit's own style), and the end of the lesson offers no way to the IAM tool.
+
+Next action: review round 3 by a fresh agent.
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 

@@ -20,7 +20,7 @@ const SIDE: Rems = rems(11.);
 /// A figure.
 const FIGURE_WIDE: Rems = rems(5.);
 const FIGURE_HIGH: Rems = rems(5.5);
-/// The room above the figures for the keys: the longest bunch has three.
+/// The room above the figures for the keys: the longest bunch has four.
 const BUNCH: Rems = rems(11.5);
 /// The request.
 const DOT: Rems = rems(1.);
@@ -169,11 +169,9 @@ pub fn bucket(name: impl Into<SharedString>, about: impl Into<SharedString>, cx:
         pen.stroke(window, (47., 18.), (57., 18.));
         pen.stroke(window, (33., 24.), (49., 24.));
         pen.stroke(window, (33., 32.), (49., 32.));
-        pen.polygon(inks.shade, window, &[(10., 40.), (70., 40.), (62., 84.), (18., 84.)]);
-        pen.stroke(window, (10., 40.), (18., 20.));
-        pen.stroke(window, (18., 20.), (27., 14.));
-        pen.stroke(window, (70., 40.), (64., 22.));
-        pen.stroke(window, (64., 22.), (57., 16.));
+        // A pail: a wide rim, and a body that narrows.
+        pen.polygon(inks.shade, window, &[(14., 50.), (66., 50.), (59., 86.), (21., 86.)]);
+        pen.polygon(inks.shade, window, &[(8., 40.), (72., 40.), (72., 50.), (8., 50.)]);
     });
     named(body, name.into(), about.into(), cx).into_any_element()
 }
@@ -191,7 +189,7 @@ pub fn gate(state: Gate, cx: &App) -> AnyElement {
     let door = figure(cx, move |pen, inks, window| {
         if shut {
             pen.polygon(inks.shade, window, &[(22., 24.), (58., 24.), (58., 86.), (22., 86.)]);
-            pen.stroke(window, (48., 56.), (52., 56.));
+            pen.polygon(inks.line, window, &[(48., 54.), (52., 54.), (52., 58.), (48., 58.)]);
         } else {
             pen.stroke(window, (22., 24.), (58., 24.));
             pen.stroke(window, (58., 24.), (58., 86.));
@@ -210,16 +208,32 @@ pub fn gate(state: Gate, cx: &App) -> AnyElement {
 }
 
 /// One permission: a key with what it lets somebody do.
-pub fn key(label: impl Into<SharedString>, cx: &App) -> AnyElement {
+pub fn key(label: impl Into<SharedString>, held: bool, cx: &App) -> AnyElement {
+    let colour = if held {
+        roles(cx).accent
+    } else {
+        cx.theme().muted_foreground
+    };
     h_flex()
         .gap(space::SM)
-        .child(
-            Icon::new(IconName::KeyRound)
-                .size(space::LG)
-                .text_color(roles(cx).accent),
-        )
+        .child(Icon::new(IconName::KeyRound).size(space::LG).text_color(colour))
         .child(div().text_body().child(label.into()))
         .into_any_element()
+}
+
+/// The empty place over somebody, where their role will stand.
+fn no_role(who: &str, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    div()
+        .px(space::MD)
+        .py(space::LG)
+        .border_2()
+        .border_dashed()
+        .border_color(theme.border)
+        .rounded(theme.radius_lg)
+        .text_small()
+        .text_color(theme.muted_foreground)
+        .child(format!("{who} has no role yet"))
 }
 
 /// Keys, and when they are a role, a frame with its name around them.
@@ -227,17 +241,21 @@ pub fn bunch(
     role: Option<&'static str>,
     keys: &[&'static str],
     caption: &'static str,
+    held: bool,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let list = v_flex().gap(space::XS).children(keys.iter().map(|k| key(*k, cx)));
+    let list = v_flex().gap(space::XS).children(keys.iter().map(|k| key(*k, held, cx)));
     let under = div().text_small().text_color(theme.muted_foreground).child(caption);
     let Some(role) = role else {
         return v_flex().items_center().gap(space::XS).child(list).child(under);
     };
+    // A held role has its caption over it, so the line under it reaches the frame.
+    let (over, under) = if held { (Some(under), None) } else { (None, Some(under)) };
     v_flex()
         .items_center()
         .gap(space::XS)
+        .children(over)
         .child(
             v_flex()
                 .px(space::LG)
@@ -245,11 +263,12 @@ pub fn bunch(
                 .gap(space::XS)
                 .border_2()
                 .border_color(theme.muted_foreground)
+                .when(!held, |frame| frame.border_dashed())
                 .rounded(theme.radius_lg)
                 .child(div().text_heading().whitespace_nowrap().child(role))
                 .child(list),
         )
-        .child(under)
+        .children(under)
 }
 
 /// The person, the gate and the bucket in a row, with the keys above and the request on its way.
@@ -264,6 +283,23 @@ pub struct Stage {
 impl Stage {
     pub fn new(id: &'static str, who: &'static str, bucket: &'static str, scene: Scene) -> Self {
         Self { id, who, bucket, scene }
+    }
+
+    /// What stands over the figures: the role somebody has, the keys they lack, or an empty place.
+    fn above(&self, cx: &App) -> AnyElement {
+        let scene = &self.scene;
+        // As wide as the figure it stands over.
+        let room = v_flex().min_w(SIDE).items_center();
+        if scene.keys.is_empty() {
+            return room.child(no_role(self.who, cx)).into_any_element();
+        }
+        room.child(bunch(scene.role, scene.keys, scene.caption, scene.given, cx))
+            // A line down to whoever holds it.
+            .when(scene.given, |room| {
+                let line = cx.theme().muted_foreground;
+                room.child(div().h(space::MD).border_l_2().border_color(line))
+            })
+            .into_any_element()
     }
 
     /// The dashed way from the person to the bucket, with the request on it.
@@ -312,18 +348,14 @@ impl RenderOnce for Stage {
             .gap(space::SM)
             .child(
                 // As high without keys, so that the figures never move.
-                h_flex()
+                v_flex()
                     .h(BUNCH)
-                    .items_end()
-                    .map(|row| match self.scene.given {
-                        true => row.justify_start(),
-                        false => row.justify_center(),
+                    .justify_end()
+                    .map(|room| match self.scene.given || self.scene.keys.is_empty() {
+                        true => room.items_start(),
+                        false => room.items_center(),
                     })
-                    .when(!self.scene.keys.is_empty(), |row| {
-                        let keys = bunch(self.scene.role, self.scene.keys, self.scene.caption, cx);
-                        // As wide as the figure it stands over.
-                        row.child(v_flex().min_w(SIDE).items_center().child(keys))
-                    }),
+                    .child(self.above(cx)),
             )
             .child(
                 h_flex()

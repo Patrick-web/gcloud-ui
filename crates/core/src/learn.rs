@@ -49,9 +49,9 @@ pub const GUESSES: [Choice; 3] = [
         answer: "The file is fine. Other people can read it.",
     },
     Choice {
-        name: "Sam is not allowed to",
+        name: "Sam is not allowed to open it",
         right: true,
-        answer: "Yes. Google Cloud says no unless something says yes.",
+        answer: "Google Cloud says no unless something says yes.",
     },
     Choice {
         name: "Sam asked for the wrong file",
@@ -81,18 +81,18 @@ pub const ROLES: [Role; 3] = [
         choice: Choice {
             name: "Storage Admin",
             right: false,
-            answer: "It works, but Sam can now delete everything. Too much.",
+            answer: "It works, but Sam can now delete the bucket and every file in it. Too much.",
         },
         keys: &[SEE, READ, "Delete a file", "Delete the bucket"],
         opens: true,
     },
     Role {
         choice: Choice {
-            name: "BigQuery Data Viewer",
+            name: "Storage Object Creator",
             right: false,
-            answer: "These keys are for tables, not files. Still locked.",
+            answer: "This role only adds files. Sam still can’t read one.",
         },
-        keys: &["Read a table"],
+        keys: &["Add a file"],
         opens: false,
     },
 ];
@@ -144,7 +144,7 @@ impl Scene {
         match self.role {
             Some(role) => said.push_str(&format!(" {role}, a role: {keys}.")),
             None if !self.keys.is_empty() => said.push_str(&format!(" Key: {keys}.")),
-            None => {}
+            None => said.push_str(" Sam has no role yet."),
         }
         if !self.caption.is_empty() {
             said.push_str(&format!(" {}.", self.caption));
@@ -252,11 +252,12 @@ impl Lesson {
             caption: "Given to Sam, on this bucket",
             given: true,
         };
+        // Until a role is given, the request waits at the gate.
+        let shut = Scene {
+            request: Some(Request::Stopped),
+            ..shut
+        };
         match self.step {
-            0 => Scene {
-                request: Some(Request::Stopped),
-                ..shut
-            },
             2 => Scene {
                 keys: &[READ],
                 caption: "Sam does not have this key",
