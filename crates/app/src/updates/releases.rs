@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The list of the newest downloads. Each release writes its own.
 const FEED: &str = "https://github.com/Patrick-web/gcloud-ui/releases/latest/download/latest.json";
 /// The public half of the key that signs every download: the second line of `assets/update-key.pub`.
-const PUBLIC_KEY: &str = "U0yaXmtKunNR/IYoWwD0ACoaPGCnJvUJgE6su4E5BXtBDQ737jXhUh8q";
+const PUBLIC_KEY: &str = "RWSMXDv8x4m7Rtvc+rCmY78kKQHmsfeyJA9blRG33XowpZI4qrFuoE29";
 /// Who a Mac build must be signed by.
 const TEAM: &str = "Q79K8A6H7U";
 
@@ -102,5 +102,23 @@ impl Updater for Releases {
             cx.set_restart_path(path);
         }
         cx.restart();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A key that the verifier can't read, or one that doesn't match the signing key, would leave every
+    /// copy of the app without updates for good. The fixture is signed with the release key.
+    #[test]
+    fn what_the_release_key_signs_is_accepted() {
+        let key = minisign_verify::PublicKey::from_base64(PUBLIC_KEY).expect("a key that can be read");
+        let signature = include_str!("../../tests/fixtures/update.txt.minisig");
+        let signature = minisign_verify::Signature::decode(signature).expect("a signature that can be read");
+        let signed = include_bytes!("../../tests/fixtures/update.txt");
+        key.verify(signed, &signature, false).expect("signed by the release key");
+        assert!(key.verify(b"something else", &signature, false).is_err());
+        assert!(include_str!("../../../../assets/update-key.pub").contains(PUBLIC_KEY));
     }
 }

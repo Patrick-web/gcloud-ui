@@ -57,6 +57,8 @@ objc2-foundation = "0.3.2"
 objc2-image-io = "0.3.2"
 
 [dev-dependencies]
+# The same as the updater uses, to see that the release key can be read.
+minisign-verify = "=0.2.5"
 fakecloud.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 log = "0.4"
