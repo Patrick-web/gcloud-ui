@@ -3,6 +3,7 @@
 
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, space};
+use cloud_core::learn::Gate;
 use cloud_core::learn::{Request, Scene};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
@@ -20,12 +21,11 @@ const SIDE: Rems = rems(11.);
 const FIGURE_WIDE: Rems = rems(5.);
 const FIGURE_HIGH: Rems = rems(5.5);
 /// The room above the figures for the keys: the longest bunch has three.
-const BUNCH: Rems = rems(10.);
+const BUNCH: Rems = rems(11.5);
 /// The request.
 const DOT: Rems = rems(1.);
-const GATE_WIDE: Rems = rems(0.875);
 /// How far along the way the gate stops the request.
-const AT_THE_GATE: f32 = 0.43;
+const AT_THE_GATE: f32 = 0.40;
 const TRAVEL: Duration = Duration::from_millis(600);
 
 /// What the figures are drawn on: a plain box of this many units, scaled to its place.
@@ -125,7 +125,13 @@ fn named(drawing: impl IntoElement, name: SharedString, about: SharedString, cx:
         .gap(space::XS)
         .child(drawing)
         .child(div().text_body().child(name))
-        .child(div().text_small().text_color(cx.theme().muted_foreground).child(about))
+        .child(
+            div()
+                .text_small()
+                .text_center()
+                .text_color(cx.theme().muted_foreground)
+                .child(about),
+        )
         .into_any_element()
 }
 
@@ -154,42 +160,53 @@ pub fn person(name: impl Into<SharedString>, about: impl Into<SharedString>, cx:
 /// With one file in it.
 pub fn bucket(name: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> AnyElement {
     let body = figure(cx, |pen, inks, window| {
-        pen.polygon(inks.shade, window, &[(8., 20.), (72., 20.), (64., 84.), (16., 84.)]);
-        pen.polygon(inks.light, window, &[(4., 10.), (76., 10.), (76., 20.), (4., 20.)]);
         pen.polygon(
             inks.light,
             window,
-            &[(27., 32.), (45., 32.), (55., 42.), (55., 72.), (27., 72.)],
+            &[(27., 8.), (47., 8.), (57., 18.), (57., 50.), (27., 50.)],
         );
-        pen.stroke(window, (45., 32.), (45., 42.));
-        pen.stroke(window, (45., 42.), (55., 42.));
-        pen.stroke(window, (33., 52.), (49., 52.));
-        pen.stroke(window, (33., 61.), (49., 61.));
+        pen.stroke(window, (47., 8.), (47., 18.));
+        pen.stroke(window, (47., 18.), (57., 18.));
+        pen.stroke(window, (33., 24.), (49., 24.));
+        pen.stroke(window, (33., 32.), (49., 32.));
+        pen.polygon(inks.shade, window, &[(10., 40.), (70., 40.), (62., 84.), (18., 84.)]);
+        pen.stroke(window, (10., 40.), (18., 20.));
+        pen.stroke(window, (18., 20.), (27., 14.));
+        pen.stroke(window, (70., 40.), (64., 22.));
+        pen.stroke(window, (64., 22.), (57., 16.));
     });
     named(body, name.into(), about.into(), cx).into_any_element()
 }
 
-/// Shut, its bar is down and a red cross stands above it. Open, the bar is up and the tick is green.
-pub fn gate(open: bool, cx: &App) -> impl IntoElement + use<> {
+/// Google Cloud, as the door between somebody and a thing. Shut, the door fills its frame. Open, it
+/// has swung aside, and a mark above says whether that is good.
+pub fn gate(state: Gate, cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let inks = inks(cx);
-    let (icon, colour) = match open {
-        true => (IconName::Check, theme.success),
-        false => (IconName::X, theme.danger),
+    let (icon, colour) = match state {
+        Gate::Open => (IconName::Check, theme.success),
+        Gate::TooWide => (IconName::TriangleAlert, theme.warning),
+        Gate::Shut => (IconName::X, theme.danger),
     };
-    // Shut, one bar from top to bottom. Open, two stubs with the way free between them.
-    let piece = || div().w(GATE_WIDE).border_1().border_color(inks.line).bg(inks.shade);
-    let bar = v_flex().flex_1().justify_between();
-    let bar = match open {
-        true => bar.child(piece().h(space::LG)).child(piece().h(space::LG)),
-        false => bar.child(piece().flex_1()),
-    };
-    v_flex()
-        .h(FIGURE_HIGH)
-        .flex_none()
-        .items_center()
-        .child(Icon::new(icon).size(space::XL).text_color(colour))
-        .child(bar)
+    let shut = state == Gate::Shut;
+    let door = figure(cx, move |pen, inks, window| {
+        if shut {
+            pen.polygon(inks.shade, window, &[(22., 24.), (58., 24.), (58., 86.), (22., 86.)]);
+            pen.stroke(window, (48., 56.), (52., 56.));
+        } else {
+            pen.stroke(window, (22., 24.), (58., 24.));
+            pen.stroke(window, (58., 24.), (58., 86.));
+            pen.polygon(inks.shade, window, &[(22., 24.), (33., 32.), (33., 80.), (22., 86.)]);
+        }
+    });
+    let drawing = div().relative().child(door).child(
+        h_flex()
+            .absolute()
+            .top_0()
+            .w_full()
+            .justify_center()
+            .child(Icon::new(icon).size(space::XL).text_color(colour)),
+    );
+    named(drawing, "Google Cloud".into(), "checks every request".into(), cx)
 }
 
 /// One permission: a key with what it lets somebody do.
@@ -206,11 +223,17 @@ pub fn key(label: impl Into<SharedString>, cx: &App) -> AnyElement {
 }
 
 /// Keys, and when they are a role, a frame with its name around them.
-pub fn bunch(role: Option<&'static str>, keys: &[&'static str], cx: &App) -> impl IntoElement + use<> {
+pub fn bunch(
+    role: Option<&'static str>,
+    keys: &[&'static str],
+    caption: &'static str,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let list = v_flex().gap(space::XS).children(keys.iter().map(|k| key(*k, cx)));
+    let under = div().text_small().text_color(theme.muted_foreground).child(caption);
     let Some(role) = role else {
-        return list;
+        return v_flex().items_center().gap(space::XS).child(list).child(under);
     };
     v_flex()
         .items_center()
@@ -221,12 +244,12 @@ pub fn bunch(role: Option<&'static str>, keys: &[&'static str], cx: &App) -> imp
                 .py(space::SM)
                 .gap(space::XS)
                 .border_2()
-                .border_color(roles(cx).accent)
+                .border_color(theme.muted_foreground)
                 .rounded(theme.radius_lg)
-                .child(div().text_heading().child(role))
+                .child(div().text_heading().whitespace_nowrap().child(role))
                 .child(list),
         )
-        .child(div().text_small().text_color(theme.muted_foreground).child("a role"))
+        .child(under)
 }
 
 /// The person, the gate and the bucket in a row, with the keys above and the request on its way.
@@ -292,9 +315,14 @@ impl RenderOnce for Stage {
                 h_flex()
                     .h(BUNCH)
                     .items_end()
-                    .justify_center()
+                    .map(|row| match self.scene.given {
+                        true => row.justify_start(),
+                        false => row.justify_center(),
+                    })
                     .when(!self.scene.keys.is_empty(), |row| {
-                        row.child(bunch(self.scene.role, self.scene.keys, cx))
+                        let keys = bunch(self.scene.role, self.scene.keys, self.scene.caption, cx);
+                        // As wide as the figure it stands over.
+                        row.child(v_flex().min_w(SIDE).items_center().child(keys))
                     }),
             )
             .child(
@@ -305,8 +333,8 @@ impl RenderOnce for Stage {
                     .justify_between()
                     .child(way)
                     .child(person(self.who, "a person", cx))
-                    .child(gate(self.scene.open, cx))
-                    .child(bucket(self.bucket, "a bucket, a folder for files", cx)),
+                    .child(gate(self.scene.gate, cx))
+                    .child(bucket(self.bucket, "a bucket holding invoice-0412.pdf", cx)),
             )
     }
 }

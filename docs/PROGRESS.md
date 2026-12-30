@@ -145,7 +145,9 @@ Built from the approved plan `docs/tools/learn-plan.md`: the Learn place in the 
 
 Fixed on the way: the welcome step about the look had no icon ("Palette" was never added to `scripts/phosphor.py`). `the_shell_works_without_a_mouse` presses Tab 13 times, not 12, because the rail has one more button.
 
-Next action: an independent review by a fresh agent (`docs/reviews/README.md`).
+Review round 1 (`docs/reviews/learn-1.md`) did not pass: Depth, Clarity, Keyboard and Look were 3. Fixed since: Sam's role stands over Sam, the gate is a door with a name, the bigger role shows that it can list too, wrong answers are explained, Back and Next stay put, the last step ends with "Done", and the arrow and Escape keys are named on the lesson.
+
+Next action: review round 2 by a fresh agent.
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 

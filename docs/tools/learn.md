@@ -41,7 +41,7 @@ Ways in: "Learn" at the foot of the left rail, "Learn" in Cmd+K, "Learn the basi
 | 3 | Each action needs its own key | One key appears |
 | 4 | Keys come in bunches | A second key, and a frame named as the role |
 | 5 | Now you fix it | Give one of three roles. Only the smallest that works goes on |
-| 6 | Keep this one idea | The answer as a table, and "Start again" |
+| 6 | Keep this one idea | The answer as a table, "Done" (back to the lessons) and "Start again" |
 
 ## States
 

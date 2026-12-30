@@ -11,7 +11,10 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Role, TestSupportExt as _, Window, div};
+use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Rems, Role, TestSupportExt as _, Window, div, rems};
+
+/// As high as three choices and their answer.
+const ANSWER: Rems = rems(5.5);
 
 pub struct Learn {
     /// The open lesson. Without one, the list of courses.
@@ -67,7 +70,11 @@ impl Learn {
         Page::new("learn", "Learn")
             .about("Google Cloud in short lessons. They work offline, and nothing here touches your projects.")
             .closes(&self.focus)
-            .child(Section::new(COURSE).child(Setting::new(LESSON, progress, open)))
+            .child(
+                Section::new(COURSE)
+                    .about("IAM is Identity and Access Management: the rules for who can do what.")
+                    .child(Setting::new(LESSON, format!("About 2 minutes. {progress}"), open)),
+            )
             .into_any_element()
     }
 
@@ -94,10 +101,25 @@ impl Learn {
         let next = Button::new("learn-next")
             .fitted()
             .primary()
-            .label(if lesson.is_last() { "Start again" } else { "Next" })
+            .label(if lesson.is_last() { "Done" } else { "Next" })
             .disabled(!lesson.can_go_on())
-            .on_click(cx.listener(|this, _, window, cx| this.change(Lesson::on, window, cx)));
-        h_flex().justify_between().child(div().children(back)).child(next)
+            .on_click(cx.listener(
+                |this, _, window, cx| match this.lesson.as_ref().is_some_and(Lesson::is_last) {
+                    true => this.leave(window, cx),
+                    false => this.change(Lesson::on, window, cx),
+                },
+            ));
+        let again = lesson.is_last().then(|| {
+            Button::new("learn-again")
+                .fitted()
+                .ghost()
+                .label("Start again")
+                .on_click(cx.listener(|this, _, window, cx| this.change(Lesson::on, window, cx)))
+        });
+        h_flex()
+            .justify_between()
+            .child(div().children(back))
+            .child(h_flex().gap(space::SM).children(again).child(next))
     }
 
     fn lesson(&self, lesson: &Lesson, cx: &mut Context<Self>) -> AnyElement {
@@ -147,12 +169,18 @@ impl Learn {
                     .max_w(width::SETTINGS)
                     .p(space::XL)
                     .gap(space::LG)
-                    .child(h_flex().justify_between().child(all).child(story::dashes(
-                        "learn-step",
-                        lesson.step(),
-                        STEPS,
-                        cx,
-                    )))
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .child(all)
+                            .child(
+                                div()
+                                    .text_small()
+                                    .text_color(muted)
+                                    .child("Arrow keys: next and back. Escape: all lessons."),
+                            )
+                            .child(story::dashes("learn-step", lesson.step(), STEPS, cx)),
+                    )
                     .child(
                         v_flex()
                             .items_center()
@@ -161,9 +189,15 @@ impl Learn {
                             .child(words("learn-about", lesson.about()).text_body().text_color(muted)),
                     )
                     .child(story::Stage::new("learn-picture", WHO, BUCKET, lesson.scene()))
-                    .child(Self::choices(lesson, cx))
-                    .children(verdict)
-                    .children(table)
+                    // Held open, so that Back and Next stay where they are.
+                    .child(
+                        v_flex()
+                            .min_h(ANSWER)
+                            .gap(space::LG)
+                            .child(Self::choices(lesson, cx))
+                            .children(verdict)
+                            .children(table),
+                    )
                     .child(Self::moves(lesson, cx)),
             )
             .into_any_element()

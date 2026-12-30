@@ -15,9 +15,21 @@ wait 900
 click id:learn-choice-0
 wait 900
 !photo learn/step-2-answered
+click id:learn-choice-1
+wait 900
+!photo learn/step-2-right
 key right
 wait 900
 !photo learn/step-3
+key escape
+wait 500
+!photo learn/list-halfway
+key tab
+wait 300
+!photo learn/list-focused
+click id:learn-lesson-1
+!until 5 id:learn-title
+wait 900
 key right
 wait 900
 !photo learn/step-4

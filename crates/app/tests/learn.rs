@@ -134,7 +134,7 @@ fn only_the_smallest_role_that_works_goes_on(cx: &mut TestAppContext) {
     ui.click("learn-choice-0");
     assert_eq!(
         label(&mut ui, "learn-verdict"),
-        "Right. Sam can read the file, and nothing more. That is the right role."
+        "Right. Sam can list and read the files here, and change nothing. It is the smallest."
     );
     ui.click("learn-next");
     assert_eq!(step(&mut ui), "Step 6 of 6");
@@ -148,9 +148,17 @@ fn the_last_step_answers_as_a_table_and_starts_again(cx: &mut TestAppContext) {
         label(&mut ui, "learn-table"),
         "Who: Sam. Can do what (role): Storage Object Viewer. On which thing: northwind-invoices"
     );
-    assert_eq!(label(&mut ui, "learn-next"), "Start again");
-    ui.click("learn-next");
+    assert_eq!(label(&mut ui, "learn-next"), "Done");
+    ui.click("learn-again");
     assert_eq!(step(&mut ui), "Step 1 of 6");
+}
+
+#[gpui_kit::test]
+fn done_on_the_last_step_goes_back_to_the_list(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    on(&mut ui, 5);
+    ui.click("learn-next");
+    assert_eq!(label(&mut ui, "learn-lesson-1"), "Sam can’t open a file. Done");
 }
 
 #[gpui_kit::test]
@@ -163,18 +171,22 @@ fn the_picture_says_in_words_what_it_shows(cx: &mut TestAppContext) {
             on(&mut ui, 1);
         }
     }
-    let scene = "Sam, a person. A gate. northwind-invoices, a bucket with a file.";
+    let scene = "Sam, a person. Google Cloud, a gate. northwind-invoices, a bucket with a file.";
     assert_eq!(
         seen,
         [
             format!("{scene} Sam's request stops at the gate. The gate is shut."),
             format!("{scene} The gate is shut."),
-            format!("{scene} The gate is shut. Key: Read a file."),
-            format!("{scene} The gate is shut. Storage Object Viewer, a role: See the list of files, Read a file."),
+            format!("{scene} The gate is shut. Key: Read a file. Sam does not have this key."),
+            format!(
+                "{scene} The gate is shut. Storage Object Viewer, a role: See the list of files, Read a file. \
+                 A role. Sam does not have it yet."
+            ),
             format!("{scene} The gate is shut."),
             format!(
                 "{scene} Sam's request reaches the bucket. The gate is open. \
-                 Storage Object Viewer, a role: See the list of files, Read a file."
+                 Storage Object Viewer, a role: See the list of files, Read a file. \
+                 Given to Sam, on this bucket."
             ),
         ]
     );

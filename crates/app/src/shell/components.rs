@@ -34,7 +34,7 @@ use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, notice, states};
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::explain;
-use cloud_core::learn::{Lesson, ROLES, STEPS};
+use cloud_core::learn::{Gate, Lesson, ROLES, STEPS};
 use cloud_core::logging::read::Time;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -842,12 +842,13 @@ impl Components {
                         .gap(space::XL)
                         .child(story::person("Sam", "a person", cx))
                         .child(story::bucket("northwind-invoices", "a bucket", cx))
-                        .child(story::gate(false, cx))
-                        .child(story::gate(true, cx))
+                        .child(story::gate(Gate::Shut, cx))
+                        .child(story::gate(Gate::Open, cx))
+                        .child(story::gate(Gate::TooWide, cx))
                         .child(story::key("Read a file", cx)),
                 ),
             )
-            .child(specimen("bunch", cx).child(story::bunch(Some(ROLES[0].choice.name), ROLES[0].keys, cx)))
+            .child(specimen("bunch", cx).child(story::bunch(Some(ROLES[0].choice.name), ROLES[0].keys, "A role", cx)))
             .child(specimen("Stage, stopped", cx).child(story::Stage::new(
                 "story-stopped",
                 "Sam",
