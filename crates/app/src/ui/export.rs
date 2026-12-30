@@ -105,7 +105,7 @@ pub fn save<V: Exports>(view: &mut V, window: &mut Window, cx: &mut Context<V>) 
                     ),
                 };
                 // One message for the newest export: several would cover the end of the list.
-                notice::offer(EXPORTED.into(), said, ("Show in Finder", show), window, cx);
+                notice::offer(EXPORTED.into(), said, (cloud_core::platform::REVEAL, show), window, cx);
             }
             Err(e) => {
                 let text = format!(

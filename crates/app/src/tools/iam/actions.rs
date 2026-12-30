@@ -2,7 +2,7 @@
 
 use crate::shell::actions::Shortcut;
 pub use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbove, RowBelow, ShowPanel, Stop};
-use gpui_kit::{App, KeyBinding, actions};
+use gpui_kit::{App, actions};
 
 actions!(iam, [Back, CopyAddress, OpenPage]);
 
@@ -36,21 +36,21 @@ pub const SHORTCUTS: &[Shortcut] = &[
 pub fn bind_keys(cx: &mut App) {
     let tool = Some("Iam");
     cx.bind_keys([
-        KeyBinding::new("cmd-f", Find, tool),
-        KeyBinding::new("cmd-shift-c", CopyAddress, tool),
-        KeyBinding::new("cmd-shift-s", Export, tool),
-        KeyBinding::new("cmd-[", Back, tool),
-        KeyBinding::new("cmd-enter", OpenPage, tool),
+        crate::ui::keys::bind("cmd-f", Find, tool),
+        crate::ui::keys::bind("cmd-shift-c", CopyAddress, tool),
+        crate::ui::keys::bind("cmd-shift-s", Export, tool),
+        crate::ui::keys::bind("cmd-[", Back, tool),
+        crate::ui::keys::bind("cmd-enter", OpenPage, tool),
         // Before the field, which takes it for a new line.
-        KeyBinding::new("cmd-enter", OpenPage, Some("Iam > Input")),
-        KeyBinding::new("escape", Stop, tool),
-        KeyBinding::new("space", ShowPanel, Some("Iam > Listing")),
-        KeyBinding::new("alt-down", RowBelow, tool),
-        KeyBinding::new("alt-up", RowAbove, tool),
+        crate::ui::keys::bind("cmd-enter", OpenPage, Some("Iam > Input")),
+        crate::ui::keys::bind("escape", Stop, tool),
+        crate::ui::keys::bind("space", ShowPanel, Some("Iam > Listing")),
+        crate::ui::keys::bind("alt-down", RowBelow, tool),
+        crate::ui::keys::bind("alt-up", RowAbove, tool),
         // Before the table's own Escape, which only lets go of the selection.
-        KeyBinding::new("escape", Stop, Some("Iam > DataTable")),
-        KeyBinding::new("enter", OpenCursor, Some("Iam > Input")),
-        KeyBinding::new("up", CursorUp, Some("Iam > Input")),
-        KeyBinding::new("down", CursorDown, Some("Iam > Input")),
+        crate::ui::keys::bind("escape", Stop, Some("Iam > DataTable")),
+        crate::ui::keys::bind("enter", OpenCursor, Some("Iam > Input")),
+        crate::ui::keys::bind("up", CursorUp, Some("Iam > Input")),
+        crate::ui::keys::bind("down", CursorDown, Some("Iam > Input")),
     ]);
 }

@@ -326,7 +326,10 @@ impl Render for Switcher {
                     .id("switcher-help")
                     .test_support()
                     .role(Role::Note)
-                    .aria_label("Enter to open, Cmd+D to add or remove a favourite")
+                    .aria_label(cloud_core::platform::on_mac(
+                        "Enter to open, Cmd+D to add or remove a favourite",
+                        "Enter to open, Ctrl+D to add or remove a favourite",
+                    ))
                     .gap(space::LG)
                     .px(space::MD)
                     .py(space::SM)
@@ -335,7 +338,10 @@ impl Render for Switcher {
                     .text_body()
                     .text_color(cx.theme().muted_foreground)
                     .child("Enter to open")
-                    .child("⌘D to add or remove a favourite")
+                    .child(cloud_core::platform::on_mac(
+                        "⌘D to add or remove a favourite",
+                        "Ctrl+D to add or remove a favourite",
+                    ))
             });
         }
         for g in groups {

@@ -206,9 +206,10 @@ impl Order {
             },
             Kind::Audio | Kind::Video => {
                 let Some(dir) = &self.shelf else {
-                    return Err(CloudError::unexpected(
+                    return Err(CloudError::unexpected(cloud_core::platform::on_mac(
                         "There is no room for a temporary file on this Mac.",
-                    ));
+                        "There is no room for a temporary file on this computer.",
+                    )));
                 };
                 // macOS looks at the end of the name.
                 let end = match kind::content_type(&o.name) {

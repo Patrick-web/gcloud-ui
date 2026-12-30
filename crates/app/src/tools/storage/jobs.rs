@@ -299,7 +299,10 @@ impl Outcome {
         let existing = self.existing.iter().map(|e| {
             let there = e.there.is_some() || e.here.is_some();
             let why = match (e.changed, there) {
-                _ if is_folder(e) => "A folder on this Mac has this name.",
+                _ if is_folder(e) => cloud_core::platform::on_mac(
+                    "A folder on this Mac has this name.",
+                    "A folder on this computer has this name.",
+                ),
                 (false, _) => "exists already",
                 (true, true) => "The file there changed meanwhile, so it was kept.",
                 (true, false) => "The file there went away meanwhile.",

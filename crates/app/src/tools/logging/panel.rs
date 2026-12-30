@@ -644,12 +644,22 @@ impl Render for Panel {
         let head = Head::new("panel-title", self.title.clone())
             .icon(self.icon)
             .button(
-                button("row-before", IconName::ChevronUp, "The line above", "⌥↑")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(-1)))),
+                button(
+                    "row-before",
+                    IconName::ChevronUp,
+                    "The line above",
+                    cloud_core::platform::on_mac("⌥↑", "Alt+↑"),
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(-1)))),
             )
             .button(
-                button("row-after", IconName::ChevronDown, "The line below", "⌥↓")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(1)))),
+                button(
+                    "row-after",
+                    IconName::ChevronDown,
+                    "The line below",
+                    cloud_core::platform::on_mac("⌥↓", "Alt+↓"),
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(1)))),
             )
             .button(
                 button("close-panel", IconName::X, "Close the panel", "Esc")

@@ -11,7 +11,21 @@ const COPIES: &str = "copies.json";
 /// Where settings live. A test endpoint gets its own folder, so trying things never touches real settings.
 pub fn default_dir(home: &Path, testing: bool) -> PathBuf {
     let name = if testing { "gcloud-ui-test" } else { "gcloud-ui" };
-    home.join("Library/Application Support").join(name)
+    data_root(home, |v| std::env::var_os(v)).join(name)
+}
+
+/// Where each system expects an app to keep its files.
+fn data_root(home: &Path, get: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
+    } else if cfg!(windows) {
+        get("APPDATA").map_or_else(|| home.join("AppData/Roaming"), PathBuf::from)
+    } else {
+        get("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".local/share"))
+    }
 }
 
 /// Reads settings. A damaged file is set aside, never overwritten in silence.
@@ -85,9 +99,12 @@ mod tests {
         s.visit("some-project");
         save(dir.path(), &s).unwrap();
         assert_eq!(load(dir.path()), (s, None));
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
     }
 
     #[test]

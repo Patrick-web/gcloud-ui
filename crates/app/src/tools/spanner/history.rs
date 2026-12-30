@@ -247,7 +247,14 @@ impl Render for History {
                 "The search looks in the text, the name and the database.",
                 cx,
             ),
-            false if off => states::empty("History is switched off", "Settings (Cmd+,) switches it on again.", cx),
+            false if off => states::empty(
+                "History is switched off",
+                cloud_core::platform::on_mac(
+                    "Settings (Cmd+,) switches it on again.",
+                    "Settings (Ctrl+,) switches it on again.",
+                ),
+                cx,
+            ),
             false => states::empty("No queries yet", "Every query you run is listed here.", cx),
         });
         let empty = nothing.is_some();

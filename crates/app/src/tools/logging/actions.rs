@@ -3,7 +3,7 @@
 use crate::shell::actions::Shortcut;
 use crate::shell::actions::ShowShortcuts;
 pub use crate::ui::actions::{CursorUp, Export, Find, RowAbove, RowBelow, ShowPanel, Stop};
-use gpui_kit::{App, KeyBinding, actions};
+use gpui_kit::{App, actions};
 
 actions!(
     logs,
@@ -45,31 +45,31 @@ pub const SHORTCUTS: &[Shortcut] = &[
 pub fn bind_keys(cx: &mut App) {
     let tool = Some(KEYS);
     cx.bind_keys([
-        KeyBinding::new("cmd-f", Find, tool),
-        KeyBinding::new("cmd-e", ExportAs, tool),
-        KeyBinding::new("cmd-shift-s", Export, tool),
+        crate::ui::keys::bind("cmd-f", Find, tool),
+        crate::ui::keys::bind("cmd-e", ExportAs, tool),
+        crate::ui::keys::bind("cmd-shift-s", Export, tool),
         // Only from the list: everywhere else the letter is one that is written.
-        KeyBinding::new("l", Live, Some("Logs > Listing")),
-        KeyBinding::new("e", OnlyErrors, Some("Logs > Listing")),
-        KeyBinding::new("j", RowBelow, Some("Logs > Listing")),
-        KeyBinding::new("k", RowAbove, Some("Logs > Listing")),
-        KeyBinding::new("/", Find, Some("Logs > Listing")),
-        KeyBinding::new("?", ShowShortcuts, Some("Logs > Listing")),
-        KeyBinding::new("escape", Stop, tool),
-        KeyBinding::new("space", ShowPanel, Some("Logs > Listing")),
-        KeyBinding::new("alt-down", RowBelow, tool),
-        KeyBinding::new("alt-up", RowAbove, tool),
+        crate::ui::keys::bind("l", Live, Some("Logs > Listing")),
+        crate::ui::keys::bind("e", OnlyErrors, Some("Logs > Listing")),
+        crate::ui::keys::bind("j", RowBelow, Some("Logs > Listing")),
+        crate::ui::keys::bind("k", RowAbove, Some("Logs > Listing")),
+        crate::ui::keys::bind("/", Find, Some("Logs > Listing")),
+        crate::ui::keys::bind("?", ShowShortcuts, Some("Logs > Listing")),
+        crate::ui::keys::bind("escape", Stop, tool),
+        crate::ui::keys::bind("space", ShowPanel, Some("Logs > Listing")),
+        crate::ui::keys::bind("alt-down", RowBelow, tool),
+        crate::ui::keys::bind("alt-up", RowAbove, tool),
         // Before the table's own Escape, which only lets go of the selection.
-        KeyBinding::new("escape", Stop, Some("Logs > DataTable")),
+        crate::ui::keys::bind("escape", Stop, Some("Logs > DataTable")),
         // A search is a question to Google, so it waits for Enter.
-        KeyBinding::new("enter", Run, Some("Logs > Input")),
-        KeyBinding::new("cmd-enter", Run, Some("Logs > Input")),
-        KeyBinding::new("down", IntoList, Some("Logs > Input")),
-        KeyBinding::new("up", CursorUp, Some("Logs > Input")),
+        crate::ui::keys::bind("enter", Run, Some("Logs > Input")),
+        crate::ui::keys::bind("cmd-enter", Run, Some("Logs > Input")),
+        crate::ui::keys::bind("down", IntoList, Some("Logs > Input")),
+        crate::ui::keys::bind("up", CursorUp, Some("Logs > Input")),
         // In the Source menu the arrows walk its rows, not the lines behind it.
-        KeyBinding::new("down", SourceNext, Some("SourceMenu > Input")),
-        KeyBinding::new("up", SourcePrevious, Some("SourceMenu > Input")),
-        KeyBinding::new("down", SourceNext, Some("SourceMenu")),
-        KeyBinding::new("up", SourcePrevious, Some("SourceMenu")),
+        crate::ui::keys::bind("down", SourceNext, Some("SourceMenu > Input")),
+        crate::ui::keys::bind("up", SourcePrevious, Some("SourceMenu > Input")),
+        crate::ui::keys::bind("down", SourceNext, Some("SourceMenu")),
+        crate::ui::keys::bind("up", SourcePrevious, Some("SourceMenu")),
     ]);
 }

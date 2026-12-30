@@ -408,8 +408,9 @@ impl Copies {
             .map(|(i, c)| self.card(c, self.marked == Some(i), cx))
             .collect();
         let about = format!(
-            "{}, kept on this Mac for {DAYS} days. Pinned copies never expire. Text that looks like a password or a key is not kept. Up and Down choose a card, Enter opens it.",
-            format::plural(count as u64, "copy", "copies")
+            "{}, kept on {HERE} for {DAYS} days. Pinned copies never expire. Text that looks like a password or a key is not kept. Up and Down choose a card, Enter opens it.",
+            format::plural(count as u64, "copy", "copies"),
+            HERE = cloud_core::platform::HERE
         );
         let clear = Button::new("copies-clear")
             .fitted()

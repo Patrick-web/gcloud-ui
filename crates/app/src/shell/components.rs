@@ -953,7 +953,10 @@ impl Components {
             .about("Page, Section and Setting make up this very screen as well.")
             .child(Setting::new(
                 "Keep the history",
-                "The last 200 queries of each database stay on this Mac.",
+                cloud_core::platform::on_mac(
+                    "The last 200 queries of each database stay on this Mac.",
+                    "The last 200 queries of each database stay on this computer.",
+                ),
                 switch,
             ))
             .child(Setting::new(
@@ -1094,7 +1097,7 @@ impl Components {
                             .fact("Copied to", Fact::Place(DEEP.into()))
                             .fact("Near", Fact::Place("gs://northwind-media-assets/photos/".into()))
                             .fact("Long", Fact::Place(format!("gs://{LONG}/{LONG}/").into()))
-                            .fact("On this Mac", Fact::Folder("~/Downloads/northwind".into()))
+                            .fact(cloud_core::platform::on_mac("On this Mac", "On this computer"), Fact::Folder("~/Downloads/northwind".into()))
                             .fact("Reaches", Fact::Later(self.later.clone()))
                             .fact("Counting", Fact::Busy("1,204 files so far".into()))
                             .fact("Undo", "They can be restored for 7 days, from the bucket's page, by anybody who may write to it."),
@@ -1160,7 +1163,10 @@ impl Components {
                 specimen("empty", cx).child(stage(
                     states::empty(
                         "No tables yet",
-                        "Create one with a CREATE TABLE statement in a new query (Cmd+T).",
+                        cloud_core::platform::on_mac(
+                            "Create one with a CREATE TABLE statement in a new query (Cmd+T).",
+                            "Create one with a CREATE TABLE statement in a new query (Ctrl+T).",
+                        ),
                         cx,
                     )
                     .into_any_element(),

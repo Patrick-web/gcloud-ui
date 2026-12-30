@@ -210,7 +210,10 @@ impl Settings {
         Section::new("Queries")
             .child(Setting::new(
                 "Keep query history",
-                "The text of your queries stays on this Mac. Results are never saved.",
+                cloud_core::platform::on_mac(
+                    "The text of your queries stays on this Mac. Results are never saved.",
+                    "The text of your queries stays on this computer. Results are never saved.",
+                ),
                 keep,
             ))
             .when(kept > 0, |section| {

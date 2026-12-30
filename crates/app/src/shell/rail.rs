@@ -68,10 +68,12 @@ impl Shell {
                 id: format!("tool-{}", tool.id),
                 name: tool.name,
                 icon: tool.icon,
-                keys: Keystroke::parse("cmd-1").ok().map(|k| Keystroke {
-                    key: (i + 1).to_string(),
-                    ..k
-                }),
+                keys: Keystroke::parse(crate::ui::keys::native("cmd-1"))
+                    .ok()
+                    .map(|k| Keystroke {
+                        key: (i + 1).to_string(),
+                        ..k
+                    }),
                 selected: i == self.state.tool && page.is_none(),
             };
             line(l, open, cx).on_click(cx.listener(move |this, _, window, cx| this.select_tool(i, window, cx)))
@@ -88,7 +90,7 @@ impl Shell {
             id: "rail-settings".into(),
             name: "Settings",
             icon: IconName::Settings,
-            keys: Keystroke::parse("cmd-,").ok(),
+            keys: Keystroke::parse(crate::ui::keys::native("cmd-,")).ok(),
             selected: page == Some("settings"),
         };
         let settings =

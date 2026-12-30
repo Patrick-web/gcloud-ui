@@ -18,6 +18,7 @@ pub mod files;
 pub mod form;
 pub mod header;
 pub mod icons;
+pub mod keys;
 pub mod listing;
 pub mod note;
 pub mod notice;

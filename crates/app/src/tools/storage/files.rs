@@ -1159,7 +1159,7 @@ impl Files {
             }
             _ => states::empty(
                 "This folder is empty",
-                "Drop files here to upload them, or press Cmd+U.",
+                cloud_core::platform::on_mac("Drop files here to upload them, or press Cmd+U.", "Drop files here to upload them, or press Ctrl+U."),
                 cx,
             )
             .into_any_element(),

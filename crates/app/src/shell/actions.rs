@@ -1,6 +1,6 @@
 //! Commands of the shell and their keys. The shortcut list is made from the same table.
 
-use gpui_kit::{Action, App, KeyBinding, actions};
+use gpui_kit::{Action, App, actions};
 use serde::Deserialize;
 
 actions!(
@@ -88,25 +88,25 @@ pub const SHORTCUTS: &[Shortcut] = &[
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("cmd-k", OpenPalette, None),
-        KeyBinding::new("cmd-p", SwitchProject, None),
-        KeyBinding::new("cmd-r", Refresh, None),
-        KeyBinding::new("cmd-,", OpenSettings, None),
-        KeyBinding::new("cmd-/", ShowShortcuts, None),
-        KeyBinding::new("cmd-shift-e", ToggleEditing, None),
-        KeyBinding::new("cmd-shift-o", OpenInConsole, None),
-        KeyBinding::new("cmd-=", ZoomIn, None),
-        KeyBinding::new("cmd-+", ZoomIn, None),
-        KeyBinding::new("cmd--", ZoomOut, None),
-        KeyBinding::new("cmd-0", ZoomReset, None),
-        KeyBinding::new("cmd-d", ToggleFavourite, Some("ProjectSwitcher")),
-        KeyBinding::new("escape", ClosePage, Some("Page")),
-        KeyBinding::new("down", CardNext, Some("Cards > Input")),
-        KeyBinding::new("up", CardPrevious, Some("Cards > Input")),
-        KeyBinding::new("down", CardNext, Some("Cards")),
-        KeyBinding::new("up", CardPrevious, Some("Cards")),
-        KeyBinding::new("shift-/", WhatIsThis, Some("!Input")),
-        KeyBinding::new("cmd-q", Quit, None),
+        crate::ui::keys::bind("cmd-k", OpenPalette, None),
+        crate::ui::keys::bind("cmd-p", SwitchProject, None),
+        crate::ui::keys::bind("cmd-r", Refresh, None),
+        crate::ui::keys::bind("cmd-,", OpenSettings, None),
+        crate::ui::keys::bind("cmd-/", ShowShortcuts, None),
+        crate::ui::keys::bind("cmd-shift-e", ToggleEditing, None),
+        crate::ui::keys::bind("cmd-shift-o", OpenInConsole, None),
+        crate::ui::keys::bind("cmd-=", ZoomIn, None),
+        crate::ui::keys::bind("cmd-+", ZoomIn, None),
+        crate::ui::keys::bind("cmd--", ZoomOut, None),
+        crate::ui::keys::bind("cmd-0", ZoomReset, None),
+        crate::ui::keys::bind("cmd-d", ToggleFavourite, Some("ProjectSwitcher")),
+        crate::ui::keys::bind("escape", ClosePage, Some("Page")),
+        crate::ui::keys::bind("down", CardNext, Some("Cards > Input")),
+        crate::ui::keys::bind("up", CardPrevious, Some("Cards > Input")),
+        crate::ui::keys::bind("down", CardNext, Some("Cards")),
+        crate::ui::keys::bind("up", CardPrevious, Some("Cards")),
+        crate::ui::keys::bind("shift-/", WhatIsThis, Some("!Input")),
+        crate::ui::keys::bind("cmd-q", Quit, None),
     ]);
     const DIGITS: [&str; 9] = [
         "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
@@ -115,7 +115,7 @@ pub fn bind_keys(cx: &mut App) {
         DIGITS
             .into_iter()
             .enumerate()
-            .map(|(i, keys)| KeyBinding::new(keys, SelectTool(i), None)),
+            .map(|(i, keys)| crate::ui::keys::bind(keys, SelectTool(i), None)),
     );
 }
 

@@ -179,12 +179,22 @@ impl Render for JobPanel {
         let head = Head::new("panel-title", title)
             .icon(IconName::Clock)
             .button(
-                button("row-before", IconName::ChevronUp, "The row above", "⌥↑")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Asked::Step(-1)))),
+                button(
+                    "row-before",
+                    IconName::ChevronUp,
+                    "The row above",
+                    cloud_core::platform::on_mac("⌥↑", "Alt+↑"),
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(Asked::Step(-1)))),
             )
             .button(
-                button("row-after", IconName::ChevronDown, "The row below", "⌥↓")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Asked::Step(1)))),
+                button(
+                    "row-after",
+                    IconName::ChevronDown,
+                    "The row below",
+                    cloud_core::platform::on_mac("⌥↓", "Alt+↓"),
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(Asked::Step(1)))),
             )
             .button(
                 button("close-panel", IconName::X, "Close the panel", "Esc")

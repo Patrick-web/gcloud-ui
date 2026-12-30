@@ -10,6 +10,7 @@ pub mod format;
 pub mod fuzzy;
 pub mod iam;
 pub mod logging;
+pub mod platform;
 pub mod projects;
 pub mod registry;
 pub mod remote;

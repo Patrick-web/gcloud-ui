@@ -332,7 +332,7 @@ impl Explorer {
                 saved::line(&self.common, query, at, cx)
             }
             Row::NoneSaved => {
-                let text = "Cmd+S keeps a query here";
+                let text = cloud_core::platform::on_mac("Cmd+S keeps a query here", "Ctrl+S keeps a query here");
                 let name = div().text_color(cx.theme().muted_foreground).child(text);
                 ui::row::Row::new("none-saved", name, format!("No saved queries. {text}"))
                     .role(Role::TreeItem)
@@ -479,7 +479,10 @@ impl Explorer {
             ),
             true if empty => (
                 "No tables yet",
-                "Create one with a CREATE TABLE statement in a new query (Cmd+T).",
+                cloud_core::platform::on_mac(
+                    "Create one with a CREATE TABLE statement in a new query (Cmd+T).",
+                    "Create one with a CREATE TABLE statement in a new query (Ctrl+T).",
+                ),
             ),
             _ => return None,
         };

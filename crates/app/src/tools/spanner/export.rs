@@ -157,7 +157,13 @@ impl Exporter {
                     handle
                         .update(cx, |_, window, cx| {
                             let text = format!("Exported {} to {name}", plural(n as i128, "row", "rows"));
-                            notice::done_with(text, "Show in Finder", move |_, cx| cx.reveal_path(&path), window, cx);
+                            notice::done_with(
+                                text,
+                                cloud_core::platform::REVEAL,
+                                move |_, cx| cx.reveal_path(&path),
+                                window,
+                                cx,
+                            );
                         })
                         .ok();
                 });

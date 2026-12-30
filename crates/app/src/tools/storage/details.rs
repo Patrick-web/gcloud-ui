@@ -322,15 +322,31 @@ impl Details {
             head = head.icon(icon(kind(&o.content_type, &o.name)));
         }
         head.button(
-            button("file-before", IconName::ChevronUp, "The file before", "⌥↑")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(-1)))),
+            button(
+                "file-before",
+                IconName::ChevronUp,
+                "The file before",
+                cloud_core::platform::on_mac("⌥↑", "Alt+↑"),
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(-1)))),
         )
         .button(
-            button("file-after", IconName::ChevronDown, "The next file", "⌥↓")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(1)))),
+            button(
+                "file-after",
+                IconName::ChevronDown,
+                "The next file",
+                cloud_core::platform::on_mac("⌥↓", "Alt+↓"),
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Step(1)))),
         )
         .button(
-            button("whole", whole, whole_label, "⌘Y").on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Whole))),
+            button(
+                "whole",
+                whole,
+                whole_label,
+                cloud_core::platform::on_mac("⌘Y", "Ctrl+Y"),
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Whole))),
         )
         .button(
             button("close-details", IconName::X, "Close the details", "Esc")
@@ -406,7 +422,10 @@ impl Details {
                         .flex_none()
                         .when(said, |b| b.label("Edit"))
                         .accessibility_label("Edit metadata")
-                        .tooltip("Edit metadata (⌘I)")
+                        .tooltip(cloud_core::platform::on_mac(
+                            "Edit metadata (⌘I)",
+                            "Edit metadata (Ctrl+I)",
+                        ))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Do(Deed::EditDetails, None)))),
                 )
             })

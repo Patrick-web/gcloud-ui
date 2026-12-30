@@ -347,7 +347,11 @@ impl Render for Palette {
                                 .text_color(cx.theme().muted_foreground)
                                 .child(e.detail.clone()),
                         )
-                        .children(e.keys.and_then(|k| Keystroke::parse(k).ok()).map(Kbd::new))
+                        .children(
+                            e.keys
+                                .and_then(|k| Keystroke::parse(crate::ui::keys::native(k)).ok())
+                                .map(Kbd::new),
+                        )
                 })
             })));
         }

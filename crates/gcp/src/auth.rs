@@ -70,28 +70,39 @@ impl TokenSource for FixedToken {
 
 /// Where to look for gcloud. A desktop app does not get the PATH of the shell.
 pub fn gcloud_candidates(home: &Path, path: Option<&str>) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = path
-        .unwrap_or_default()
-        .split(':')
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path.unwrap_or_default())
+        .filter(|d| !d.as_os_str().is_empty())
         .collect();
     dirs.extend(["google-cloud-sdk/bin", ".local/google-cloud-sdk/bin", "bin"].map(|d| home.join(d)));
-    dirs.extend(
-        [
-            "/opt/homebrew/bin",
-            "/opt/homebrew/share/google-cloud-sdk/bin",
-            "/opt/homebrew/Caskroom/gcloud-cli/latest/google-cloud-sdk/bin",
-            "/opt/homebrew/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/bin",
-            "/usr/local/bin",
-            "/usr/local/google-cloud-sdk/bin",
-            "/usr/local/share/google-cloud-sdk/bin",
-            "/opt/google-cloud-sdk/bin",
-            "/opt/local/bin",
-        ]
-        .map(PathBuf::from),
-    );
-    dirs.into_iter().map(|d| d.join("gcloud")).collect()
+    if cfg!(windows) {
+        // Where the installer puts it, for one user and for everyone.
+        dirs.push(home.join("AppData/Local/Google/Cloud SDK/google-cloud-sdk/bin"));
+        dirs.extend(
+            ["ProgramFiles", "ProgramFiles(x86)"]
+                .iter()
+                .filter_map(std::env::var_os)
+                .map(|root| PathBuf::from(root).join("Google/Cloud SDK/google-cloud-sdk/bin")),
+        );
+    } else {
+        dirs.extend(
+            [
+                "/opt/homebrew/bin",
+                "/opt/homebrew/share/google-cloud-sdk/bin",
+                "/opt/homebrew/Caskroom/gcloud-cli/latest/google-cloud-sdk/bin",
+                "/opt/homebrew/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/bin",
+                "/usr/local/bin",
+                "/usr/local/google-cloud-sdk/bin",
+                "/usr/local/share/google-cloud-sdk/bin",
+                "/usr/lib/google-cloud-sdk/bin",
+                "/snap/bin",
+                "/opt/google-cloud-sdk/bin",
+                "/opt/local/bin",
+            ]
+            .map(PathBuf::from),
+        );
+    }
+    let name = if cfg!(windows) { "gcloud.cmd" } else { "gcloud" };
+    dirs.into_iter().map(|d| d.join(name)).collect()
 }
 
 pub fn find_gcloud(home: &Path, path: Option<&str>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
@@ -124,7 +135,11 @@ impl Gcloud {
         let found = match &self.binary {
             Some(b) => b.is_file().then(|| b.clone()),
             None => find_gcloud(
-                &PathBuf::from(std::env::var_os("HOME").unwrap_or_default()),
+                &PathBuf::from(
+                    std::env::var_os("HOME")
+                        .or_else(|| std::env::var_os("USERPROFILE"))
+                        .unwrap_or_default(),
+                ),
                 std::env::var("PATH").ok().as_deref(),
                 |p| p.is_file(),
             ),
@@ -135,10 +150,11 @@ impl Gcloud {
     async fn run(&self, args: &[&str]) -> Result<String, CloudError> {
         let binary = self.binary()?;
         // gcloud is a script that needs python and a few system tools.
-        let path = format!(
-            "{}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-            std::env::var("PATH").unwrap_or_default()
-        );
+        let mut path: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+        if cfg!(unix) {
+            path.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].map(PathBuf::from));
+        }
+        let path = std::env::join_paths(path).unwrap_or_default();
         let output = Command::new(binary)
             .args(args)
             .env("PATH", path)
@@ -225,7 +241,7 @@ impl TokenSource for Gcloud {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::Runtime;

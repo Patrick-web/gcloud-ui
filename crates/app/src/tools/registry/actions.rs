@@ -2,7 +2,7 @@
 
 use crate::shell::actions::Shortcut;
 pub use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbove, RowBelow, ShowPanel, Stop};
-use gpui_kit::{App, KeyBinding};
+use gpui_kit::App;
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {
@@ -28,20 +28,20 @@ pub const SHORTCUTS: &[Shortcut] = &[
 pub fn bind_keys(cx: &mut App) {
     let tool = Some("Registry");
     cx.bind_keys([
-        KeyBinding::new("cmd-f", Find, tool),
-        KeyBinding::new("cmd-e", Export, tool),
+        crate::ui::keys::bind("cmd-f", Find, tool),
+        crate::ui::keys::bind("cmd-e", Export, tool),
         // As every other list has it.
-        KeyBinding::new("cmd-shift-s", Export, tool),
-        KeyBinding::new("up", RowAbove, Some("VersionPanel")),
-        KeyBinding::new("down", RowBelow, Some("VersionPanel")),
-        KeyBinding::new("escape", Stop, tool),
-        KeyBinding::new("space", ShowPanel, Some("Registry > Listing")),
-        KeyBinding::new("alt-down", RowBelow, tool),
-        KeyBinding::new("alt-up", RowAbove, tool),
+        crate::ui::keys::bind("cmd-shift-s", Export, tool),
+        crate::ui::keys::bind("up", RowAbove, Some("VersionPanel")),
+        crate::ui::keys::bind("down", RowBelow, Some("VersionPanel")),
+        crate::ui::keys::bind("escape", Stop, tool),
+        crate::ui::keys::bind("space", ShowPanel, Some("Registry > Listing")),
+        crate::ui::keys::bind("alt-down", RowBelow, tool),
+        crate::ui::keys::bind("alt-up", RowAbove, tool),
         // Before the table's own Escape, which only lets go of the selection.
-        KeyBinding::new("escape", Stop, Some("Registry > DataTable")),
-        KeyBinding::new("enter", OpenCursor, Some("Registry > Input")),
-        KeyBinding::new("up", CursorUp, Some("Registry > Input")),
-        KeyBinding::new("down", CursorDown, Some("Registry > Input")),
+        crate::ui::keys::bind("escape", Stop, Some("Registry > DataTable")),
+        crate::ui::keys::bind("enter", OpenCursor, Some("Registry > Input")),
+        crate::ui::keys::bind("up", CursorUp, Some("Registry > Input")),
+        crate::ui::keys::bind("down", CursorDown, Some("Registry > Input")),
     ]);
 }

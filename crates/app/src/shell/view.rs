@@ -69,7 +69,7 @@ impl Shell {
             // What the keyboard was on is gone, such as a button that did its work.
             cx.observe_keystrokes(|this, e, window, cx| {
                 let key = &e.keystroke;
-                let command = key.modifiers.platform || (key.modifiers.control && key.key == "tab");
+                let command = key.modifiers.secondary(cx) || (key.modifiers.control && key.key == "tab");
                 if command && !this.passing_on && e.action.is_none() && this.outside_the_tool(window, cx) {
                     // The shortcuts of the tool work from the title bar as well.
                     let key = key.clone();
@@ -481,7 +481,7 @@ impl Shell {
         let held = |cx: &App| cx.read_from_clipboard().and_then(|c| c.text());
         cx.intercept_keystrokes(move |event, _, cx| {
             let key = &event.keystroke;
-            if !(key.modifiers.platform && key.key == "c") {
+            if !(key.modifiers.secondary(cx) && key.key == "c") {
                 return;
             }
             // Only what this key press puts there: the clipboard may hold another app's text.

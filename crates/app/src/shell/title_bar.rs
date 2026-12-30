@@ -258,7 +258,7 @@ impl Shell {
                                         .text_color(theme.muted_foreground)
                                         .child("Find anything")
                                         .children(
-                                            gpui_kit::Keystroke::parse("cmd-k")
+                                            gpui_kit::Keystroke::parse(crate::ui::keys::native("cmd-k"))
                                                 .ok()
                                                 .map(gpui_kit::component::kbd::Kbd::new),
                                         ),

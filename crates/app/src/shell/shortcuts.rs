@@ -127,5 +127,5 @@ fn keys(keys: &'static str) -> Option<Kbd> {
         // Its symbol is one that few people know.
         return Some(Kbd::label("esc"));
     }
-    Keystroke::parse(keys).ok().map(Kbd::new)
+    Keystroke::parse(crate::ui::keys::native(keys)).ok().map(Kbd::new)
 }

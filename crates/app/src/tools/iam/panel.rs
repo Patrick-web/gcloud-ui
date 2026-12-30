@@ -237,12 +237,22 @@ impl Render for Panel {
         if self.base.is_some() {
             head = head
                 .button(
-                    button("row-before", IconName::ChevronUp, "The row above", "⌥↑")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(-1)))),
+                    button(
+                        "row-before",
+                        IconName::ChevronUp,
+                        "The row above",
+                        cloud_core::platform::on_mac("⌥↑", "Alt+↑"),
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(-1)))),
                 )
                 .button(
-                    button("row-after", IconName::ChevronDown, "The row below", "⌥↓")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(1)))),
+                    button(
+                        "row-after",
+                        IconName::ChevronDown,
+                        "The row below",
+                        cloud_core::platform::on_mac("⌥↓", "Alt+↓"),
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(1)))),
                 );
         }
         let head = head.button(

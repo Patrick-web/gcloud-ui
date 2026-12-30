@@ -2,7 +2,7 @@
 
 use super::tokens::height;
 use gpui_kit::component::menu::ShowContextMenu;
-use gpui_kit::{Action, App, KeyBinding, NoAction, Pixels, ScrollHandle, Window, actions, point};
+use gpui_kit::{Action, App, NoAction, Pixels, ScrollHandle, Window, actions, point};
 
 actions!(
     lists,
@@ -74,26 +74,26 @@ pub fn bind_keys(cx: &mut App) {
     // Tab would take the keyboard behind an open menu, and then Escape no longer closes it.
     let menu = Some("PopupMenu");
     cx.bind_keys([
-        KeyBinding::new("tab", NoAction, menu),
-        KeyBinding::new("shift-tab", NoAction, menu),
+        crate::ui::keys::bind("tab", NoAction, menu),
+        crate::ui::keys::bind("shift-tab", NoAction, menu),
     ]);
     let column = Some("Column");
     cx.bind_keys([
-        KeyBinding::new("up", CursorUp, column),
-        KeyBinding::new("down", CursorDown, column),
-        KeyBinding::new("shift-f10", ShowContextMenu, column),
+        crate::ui::keys::bind("up", CursorUp, column),
+        crate::ui::keys::bind("down", CursorDown, column),
+        crate::ui::keys::bind("shift-f10", ShowContextMenu, column),
     ]);
     let listing = Some("Listing");
     cx.bind_keys([
-        KeyBinding::new("enter", OpenCursor, listing),
-        KeyBinding::new("cmd-c", CopyCell, listing),
+        crate::ui::keys::bind("enter", OpenCursor, listing),
+        crate::ui::keys::bind("cmd-c", CopyCell, listing),
     ]);
     let facts = Some("Facts");
     cx.bind_keys([
-        KeyBinding::new("up", CursorUp, facts),
-        KeyBinding::new("down", CursorDown, facts),
-        KeyBinding::new("enter", OpenCursor, facts),
-        KeyBinding::new("cmd-c", CopyCell, facts),
+        crate::ui::keys::bind("up", CursorUp, facts),
+        crate::ui::keys::bind("down", CursorDown, facts),
+        crate::ui::keys::bind("enter", OpenCursor, facts),
+        crate::ui::keys::bind("cmd-c", CopyCell, facts),
     ]);
     let days = Some("TimeDays");
     cx.bind_keys(
@@ -105,15 +105,15 @@ pub fn bind_keys(cx: &mut App) {
             ("enter", DayKey::Pick),
             ("space", DayKey::Pick),
         ]
-        .map(|(key, step)| KeyBinding::new(key, step, days)),
+        .map(|(key, step)| crate::ui::keys::bind(key, step, days)),
     );
     let clock = Some("TimeClock > Input");
     cx.bind_keys([
-        KeyBinding::new("up", ClockKey::Later, clock),
-        KeyBinding::new("down", ClockKey::Earlier, clock),
+        crate::ui::keys::bind("up", ClockKey::Later, clock),
+        crate::ui::keys::bind("down", ClockKey::Earlier, clock),
     ]);
     // A search field on top of the list hears them first.
     for context in ["Page", "Shortcuts", "Shortcuts > Input", "Code"] {
-        cx.bind_keys(ScrollList::KEYS.map(|(key, step)| KeyBinding::new(key, step, Some(context))));
+        cx.bind_keys(ScrollList::KEYS.map(|(key, step)| crate::ui::keys::bind(key, step, Some(context))));
     }
 }

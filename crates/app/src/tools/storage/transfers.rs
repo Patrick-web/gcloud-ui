@@ -522,10 +522,16 @@ impl Transfers {
         let names = files.iter().map(|path| path.display().to_string());
         let (what, place, lines) = about(names.zip(sizes).collect());
         let after = match files.len() {
-            1 => "The file on this Mac goes for good.",
-            _ => "The files on this Mac go for good.",
+            1 => cloud_core::platform::on_mac(
+                "The file on this Mac goes for good.",
+                "The file on this computer goes for good.",
+            ),
+            _ => cloud_core::platform::on_mac(
+                "The files on this Mac go for good.",
+                "The files on this computer go for good.",
+            ),
         };
-        let question = Confirm::new(format!("Replace {what} on this Mac?"), "Replace")
+        let question = Confirm::new(format!("Replace {what} on {}?", cloud_core::platform::HERE), "Replace")
             .danger()
             .warning(after)
             .fact("In", place)
@@ -824,7 +830,7 @@ impl Transfers {
                     Button::new(ui::id(format!("reveal-{}", job.id)))
                         .fitted()
                         .outline()
-                        .label("Show in Finder")
+                        .label(cloud_core::platform::REVEAL)
                         .on_click(move |_, _, cx| cx.reveal_path(&path)),
                 )
             })

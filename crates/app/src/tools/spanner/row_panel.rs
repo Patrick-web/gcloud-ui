@@ -398,12 +398,18 @@ impl Render for RowPanel {
                 Head::new("row-title", title)
                     .button(
                         icon_button("previous-row", IconName::ChevronUp, "The row before")
-                            .tooltip("The row before (⌥↑)")
+                            .tooltip(cloud_core::platform::on_mac(
+                                "The row before (⌥↑)",
+                                "The row before (Alt+↑)",
+                            ))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(-1)))),
                     )
                     .button(
                         icon_button("next-row", IconName::ChevronDown, "The next row")
-                            .tooltip("The next row (⌥↓)")
+                            .tooltip(cloud_core::platform::on_mac(
+                                "The next row (⌥↓)",
+                                "The next row (Alt+↓)",
+                            ))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PanelEvent::Step(1)))),
                     )
                     .button(

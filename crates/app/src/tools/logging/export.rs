@@ -261,7 +261,13 @@ impl Question {
                         (Some(why), _) => notice::warn(format!("{text} It is not complete. {why}"), window, cx),
                         (None, _) => {
                             let path = done.path.clone();
-                            notice::done_with(text, "Show in Finder", move |_, cx| cx.reveal_path(&path), window, cx);
+                            notice::done_with(
+                                text,
+                                cloud_core::platform::REVEAL,
+                                move |_, cx| cx.reveal_path(&path),
+                                window,
+                                cx,
+                            );
                         }
                     }
                 })

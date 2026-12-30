@@ -35,7 +35,7 @@ impl Config {
         };
         let data_dir = get("GCLOUD_UI_DATA_DIR").map_or_else(
             || {
-                let home = PathBuf::from(get("HOME").unwrap_or_default());
+                let home = PathBuf::from(get("HOME").or_else(|| get("USERPROFILE")).unwrap_or_default());
                 crate::store::default_dir(&home, !endpoint.is_google())
             },
             PathBuf::from,

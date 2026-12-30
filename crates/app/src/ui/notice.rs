@@ -342,10 +342,10 @@ impl New {
 pub fn bind_keys(cx: &mut App) {
     let here = Some("Messages");
     cx.bind_keys([
-        KeyBinding::new("alt-t", GoToMessages, None),
-        KeyBinding::new("escape", CloseMessage, here),
-        KeyBinding::new("up", MessageAbove, here),
-        KeyBinding::new("down", MessageBelow, here),
+        crate::ui::keys::bind("alt-t", GoToMessages, None),
+        crate::ui::keys::bind("escape", CloseMessage, here),
+        crate::ui::keys::bind("up", MessageAbove, here),
+        crate::ui::keys::bind("down", MessageBelow, here),
     ]);
 }
 
