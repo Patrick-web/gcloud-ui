@@ -34,6 +34,14 @@ actions!(
 #[action(namespace = shell, no_json)]
 pub struct SelectTool(pub usize);
 
+/// Goes to a page of another tool. `place` is in that tool's own words.
+#[derive(Clone, PartialEq, Deserialize, Action)]
+#[action(namespace = shell, no_json)]
+pub struct Visit {
+    pub tool: String,
+    pub place: String,
+}
+
 pub struct Shortcut {
     pub section: &'static str,
     pub keys: &'static str,
@@ -57,6 +65,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-3", "IAM"),
     s("Everywhere", "cmd-4", "Logs"),
     s("Everywhere", "cmd-5", "Artifact Registry"),
+    s("Everywhere", "cmd-6", "Scheduler and Tasks"),
     s("Everywhere", "cmd-r", "Refresh what is on screen"),
     s("Everywhere", "cmd-shift-e", "Switch editing on or off"),
     s("Everywhere", "cmd-shift-o", "Open this in the web console"),

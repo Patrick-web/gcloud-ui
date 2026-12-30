@@ -60,3 +60,10 @@ Everything here only reads. These points come from Google's documents and could 
 4. **Pull command.** Copy one by tag and one by digest, and run both.
 5. **Install command.** For an npm package (with and without a scope), a Python package and a Go module, run the copied command. It must take the package from your repository.
 6. **No permission.** With an account that lacks `artifactregistry.repositories.list`, the page names the role to ask for.
+
+## Cloud Scheduler and Cloud Tasks
+
+1. **Jobs of every location.** The list matches `gcloud scheduler jobs list` for each location that has jobs.
+2. **Last run.** A job that failed shows the status that its log shows, and "Earlier runs in Logs" finds its runs.
+3. **Queue numbers.** Waiting and oldest task are filled in (they come from the v2beta3 API).
+4. **Task body.** With `cloudtasks.tasks.fullView` the body shows; without it the panel names the permission.

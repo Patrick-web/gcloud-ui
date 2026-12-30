@@ -1,0 +1,49 @@
+# Breaks for Scheduler and Tasks. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/jobs.rs"
+find = '''wanted.sort_by_key(|j| !matches!(j.outcome, Some(Outcome::Failed(_))));'''
+replace = '''wanted.sort_by_key(|_| 0);'''
+tests = ["the_jobs_of_every_location_are_listed_failed_first"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/jobs.rs"
+find = '''has(&j.id) || has(&j.description) || has(&j.sends)'''
+replace = '''has(&j.id)'''
+tests = ["a_job_is_found_by_part_of_its_name_description_or_target"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/jobs.rs"
+find = '''words = format!("At least {words}");'''
+replace = '''words = words.clone();'''
+tests = ["a_location_that_is_not_read_has_a_bar_and_the_others_are_listed"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/job.rs"
+find = '''resource.labels.job_id=\"{}\"'''
+replace = '''resource.labels.job=\"{}\"'''
+tests = ["the_panel_leads_to_the_log_of_the_runs_of_the_job"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/mod.rs"
+find = '''        Memory::edit(&self.project, cx, |m| m.place = place);'''
+replace = '''        let _ = place;'''
+tests = ["the_page_one_was_on_is_restored"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/queue.rs"
+find = '''format!("{} of {all}", count(shown as i128));'''
+replace = '''format!("{} of {all}", count(read as i128));'''
+tests = ["a_queue_lists_its_tasks_next_first"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/task.rs"
+find = '''format!("The body could not be read. {}", e.explanation());'''
+replace = '''format!("The body could not be read. {}", e.title());'''
+tests = ["a_body_that_may_not_be_read_names_the_permission"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/task.rs"
+find = '''ui::copy("Task body", copied.clone(), cx);'''
+replace = '''let _ = &copied;'''
+tests = ["the_panel_of_a_task_shows_its_body_and_copies_it"]

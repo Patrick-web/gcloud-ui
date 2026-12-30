@@ -1,0 +1,278 @@
+//! Cloud Scheduler and Cloud Tasks as a user meets them: a real window, real key presses, a fake
+//! cloud over HTTP.
+
+use crate::support;
+
+use cloud_core::settings::Settings;
+use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{Role, TestAppContext};
+use support::{Ui, settings_for};
+
+fn settings(project: &str) -> Settings {
+    let mut s = settings_for(project);
+    s.last_tool = Some("scheduler".into());
+    // Never into the real Downloads folder.
+    s.download_folder = Some(tempfile::tempdir().unwrap().keep().display().to_string());
+    s
+}
+
+fn start<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    Ui::start(settings(project), None, fake, cx)
+}
+
+fn until_id(ui: &mut Ui, id: &'static str) {
+    ui.until(id, |w, _| {
+        w.try_find(id).is_some() && w.try_find("refreshing").is_none()
+    });
+}
+
+/// The jobs of a project, read.
+fn open<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = start(project, fake, cx);
+    until_id(&mut ui, "job-count");
+    ui
+}
+
+fn queues<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(project, fake, cx);
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    ui
+}
+
+fn says(ui: &mut Ui, id: &str) -> String {
+    let label = ui.find(id).and_then(|e| e.label().map(str::to_string));
+    label.unwrap_or_else(|| panic!("{id} is not on screen"))
+}
+
+fn rows(ui: &mut Ui) -> Vec<String> {
+    let rows = ui.labels_of(Role::Row);
+    rows.into_iter().filter(|r| !r.is_empty()).collect()
+}
+
+fn enter(ui: &mut Ui, name: &str) {
+    ui.click_role(Role::Row, name);
+    ui.press("enter");
+}
+
+#[gpui_kit::test]
+fn the_key_of_the_tool_opens_the_jobs(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.press("cmd-6");
+    until_id(&mut ui, "job-count");
+    assert_eq!(rows(&mut ui).len(), 5);
+}
+
+#[gpui_kit::test]
+fn the_jobs_of_every_location_are_listed_failed_first(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    assert_eq!(
+        rows(&mut ui),
+        [
+            "nightly-invoice-run",
+            "expire-baskets",
+            "rebuild-search-index",
+            "sync-exchange-rates",
+            "weekly-report"
+        ]
+    );
+    assert_eq!(says(&mut ui, "job-count"), "5 jobs, failed first");
+    for part in [
+        "Builds the invoices of the day",
+        "Every day at 02:00",
+        "0 2 * * *, Europe/Berlin",
+        "0,30 9-17 * * 1-5",
+        "Failed: Deadline exceeded",
+        "Succeeded",
+        "Never ran",
+        "Not while paused",
+        "Paused",
+        "Running",
+    ] {
+        assert!(ui.shows(part), "{part} is not on screen");
+    }
+    assert!(!ui.shows("not-to-be-read"));
+}
+
+#[gpui_kit::test]
+fn a_job_is_found_by_part_of_its_name_description_or_target(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.input("sales");
+    assert_eq!(rows(&mut ui), ["weekly-report"]);
+    assert_eq!(says(&mut ui, "job-count"), "1 of 5 jobs");
+    ui.press("escape");
+    ui.input("basket-expiry");
+    assert_eq!(rows(&mut ui), ["expire-baskets"]);
+    ui.press("escape");
+    ui.input("zzz");
+    assert!(ui.shows("No job matches"));
+}
+
+#[gpui_kit::test]
+fn the_panel_of_a_job_shows_its_last_run_schedule_and_target(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "nightly-invoice-run");
+    until_id(&mut ui, "job-panel");
+    for part in [
+        "Last run",
+        "Earlier runs in Logs",
+        "Schedule",
+        "Europe/Berlin",
+        "POST https://invoice-render.internal.northwind.example/run",
+    ] {
+        assert!(ui.shows(part), "{part} is not on screen");
+    }
+    ui.press("escape");
+    assert!(ui.find("job-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn the_panel_leads_to_the_log_of_the_runs_of_the_job(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "nightly-invoice-run");
+    until_id(&mut ui, "job-panel");
+    ui.click("job-logs");
+    ui.until_asked("entries:list");
+    ui.settle();
+    assert!(ui.shows("nightly-invoice-run"));
+    assert!(ui.shows("cloud_scheduler_job"));
+    assert!(ui.shows("resource.labels.job_id"));
+}
+
+#[gpui_kit::test]
+fn the_queues_are_listed_with_what_waits(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    assert_eq!(rows(&mut ui), ["emails", "payment-capture", "reindex", "webhooks"]);
+    assert_eq!(says(&mut ui, "queue-count"), "4 queues");
+    for part in ["1,284", "50 per second", "Paused", "Running"] {
+        assert!(ui.shows(part), "{part} is not on screen");
+    }
+}
+
+#[gpui_kit::test]
+fn queues_without_numbers_say_why(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/v2beta3/", FaultKind::Unavailable));
+    let mut ui = queues(PROD, fake, cx);
+    assert_eq!(rows(&mut ui).len(), 4);
+    assert!(ui.find("scheduler-numbers").is_some());
+    assert!(!ui.shows("1,284"));
+}
+
+#[gpui_kit::test]
+fn a_queue_lists_its_tasks_next_first(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    assert_eq!(
+        rows(&mut ui),
+        ["capture-ord_77120", "capture-ord_77188", "capture-ord_77190"]
+    );
+    assert_eq!(says(&mut ui, "task-count"), "3 of 3 tasks, next first");
+    assert!(says(&mut ui, "queue-facts").starts_with("3 waiting. 10 per second, 5 at once."));
+    assert!(ui.find("path-queue").is_some());
+    ui.input("77188");
+    ui.until("the search", |w, _| {
+        w.try_find("task-count")
+            .and_then(|c| c.label().map(|l| l == "1 of 3 tasks"))
+            == Some(true)
+    });
+    // The search is cleared first, then the page is left.
+    ui.press("escape");
+    ui.press("escape");
+    until_id(&mut ui, "queue-count");
+}
+
+#[gpui_kit::test]
+fn the_panel_of_a_task_shows_its_body_and_copies_it(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    enter(&mut ui, "capture-ord_77120");
+    until_id(&mut ui, "copy-body");
+    assert!(ui.shows("Unavailable: HTTP 503 Service unavailable"));
+    ui.click("copy-body");
+    let copied = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap();
+    assert!(copied.contains("\"order\": \"ord_77120\""), "{copied}");
+}
+
+#[gpui_kit::test]
+fn a_body_that_may_not_be_read_names_the_permission(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("responseView=FULL", FaultKind::Forbidden));
+    let mut ui = queues(PROD, fake, cx);
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    enter(&mut ui, "capture-ord_77120");
+    ui.until("the refusal", |w, _| w.try_find("task-body-error").is_some());
+    assert!(ui.shows("cloudtasks.tasks.fullView"));
+}
+
+#[gpui_kit::test]
+fn a_project_without_jobs_or_queues_says_what_they_are(cx: &mut TestAppContext) {
+    let mut ui = start(EMPTY, FakeCloud::start(), cx);
+    until_id(&mut ui, "copy-create");
+    assert!(ui.shows("No scheduled jobs"));
+    ui.click_label("Task queues");
+    ui.until_text("No task queues");
+    assert!(ui.find("copy-create").is_some());
+}
+
+#[gpui_kit::test]
+fn an_api_that_is_off_is_told_for_each_of_the_two_on_its_own(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("cloudscheduler", FaultKind::SwitchedOff));
+    let mut ui = start(PROD, fake, cx);
+    ui.until("the failure", |w, _| w.try_find("scheduler-error").is_some());
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    assert_eq!(rows(&mut ui).len(), 4);
+}
+
+#[gpui_kit::test]
+fn a_refused_list_of_jobs_names_the_role(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("cloudscheduler", FaultKind::Forbidden));
+    let mut ui = start(PROD, fake, cx);
+    ui.until("the refusal", |w, _| w.try_find("scheduler-barred").is_some());
+    assert!(ui.shows("cloudscheduler.jobs.list") || ui.shows("Cloud Scheduler Viewer"));
+}
+
+#[gpui_kit::test]
+fn a_location_that_is_not_read_has_a_bar_and_the_others_are_listed(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("locations/us-central1/jobs", FaultKind::Unavailable));
+    let mut ui = open(PROD, fake, cx);
+    assert_eq!(rows(&mut ui).len(), 4);
+    assert!(ui.find("scheduler-missed").is_some());
+    assert!(says(&mut ui, "job-count").starts_with("At least 4 jobs"));
+}
+
+#[gpui_kit::test]
+fn a_refresh_that_fails_keeps_the_rows(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("cloudscheduler", FaultKind::Unavailable));
+    ui.press("cmd-r");
+    ui.until("the old age", |w, _| w.try_find("scheduler-stale").is_some());
+    assert_eq!(rows(&mut ui).len(), 5);
+}
+
+#[gpui_kit::test]
+fn the_page_one_was_on_is_restored(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    let kept = ui.settings().tool_state(PROD, "scheduler").cloned().unwrap();
+    assert_eq!(kept["place"]["queue"], "europe-west1/payment-capture");
+}
+
+#[gpui_kit::test]
+fn what_was_read_is_found_with_cmd_k(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    ui.input("payment-capture");
+    ui.until_text("Task queue");
+    ui.press("enter");
+    until_id(&mut ui, "task-count");
+}

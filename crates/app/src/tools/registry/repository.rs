@@ -1,9 +1,9 @@
 //! The page of one repository: its packages, and how it is set up.
 
-use super::browse::{self, Around, Browse, Go};
 use super::state::Place;
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::controls::views;
 use crate::ui::desk;
 use crate::ui::export::{Exports, Sheet};
@@ -41,7 +41,7 @@ pub struct Packages {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<Go> for Packages {}
+impl EventEmitter<Go<Place>> for Packages {}
 
 /// Lists again when the answer is in its place: the rows are made from it.
 fn later(cx: &mut Context<Packages>) {
@@ -199,6 +199,8 @@ impl Packages {
 }
 
 impl Browse for Packages {
+    type To = Place;
+
     fn search(&self) -> &Entity<InputState> {
         &self.search
     }
@@ -363,6 +365,9 @@ impl Render for Packages {
         });
         let around = Around {
             id: "packages",
+            bar: "registry-bar",
+            search: "search-registry",
+            left_out: ("registry-only-reads", "This tool only reads"),
             title: self.repository.id.clone(),
             count: ("package-count", words),
             parts: Some(parts.into_any_element()),

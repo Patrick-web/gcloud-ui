@@ -1,10 +1,10 @@
 //! The page with every repository of the project.
 
-use super::browse::{self, Around, Browse, Go};
 use super::catalog::Catalog;
 use super::state::Place;
 use crate::load::Load;
 use crate::state::AppState;
+use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::controls::Fitted as _;
 use crate::ui::desk;
 use crate::ui::export::{Exports, Sheet};
@@ -35,7 +35,7 @@ pub struct Repositories {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<Go> for Repositories {}
+impl EventEmitter<Go<Place>> for Repositories {}
 
 impl Repositories {
     pub fn new(project: String, catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -138,6 +138,8 @@ impl Repositories {
 }
 
 impl Browse for Repositories {
+    type To = Place;
+
     fn search(&self) -> &Entity<InputState> {
         &self.search
     }
@@ -254,6 +256,9 @@ impl Render for Repositories {
             .map(|n| div().child(n).into_any_element());
         let around = Around {
             id: "repositories",
+            bar: "registry-bar",
+            search: "search-registry",
+            left_out: ("registry-only-reads", "This tool only reads"),
             title: "Repositories".into(),
             count: ("repository-count", words),
             parts: None,

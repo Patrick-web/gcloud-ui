@@ -77,6 +77,18 @@ fn a_table_shows_all_of_its_focus_ring_only_to_the_keyboard(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn a_cell_has_a_quiet_second_line_only_when_there_is_something_to_say(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let below = ui.find("below-0-0").unwrap();
+    assert_eq!(below.label(), Some("Copies the orders of the day"));
+    let list = place(&mut ui, "Nightly jobs");
+    assert!(below.bounds().bottom() <= list.bottom());
+    holds(&mut ui, "Nightly jobs", "below-0-0");
+    // A row with nothing to add has one line.
+    assert!(ui.find("below-1-0").is_none());
+}
+
+#[gpui_kit::test]
 fn a_split_is_dragged_between_its_least_and_its_most(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     let side = |ui: &mut Ui| ui.in_text_sizes("split-side").0;

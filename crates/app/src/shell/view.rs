@@ -516,12 +516,16 @@ impl Shell {
         if !from.project.is_empty() && self.state.project.as_ref() != Some(&from.project) {
             self.open_project(&from.project, window, cx);
         }
-        if let Some(tool) = TOOLS.iter().position(|t| t.id == from.tool) {
+        self.visit(&from.tool, &from.place, window, cx);
+    }
+
+    fn visit(&mut self, tool: &str, place: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tool) = TOOLS.iter().position(|t| t.id == tool) {
             self.select_tool(tool, window, cx);
-            if !from.place.is_empty()
+            if !place.is_empty()
                 && let Some(tool) = self.current()
             {
-                tool.return_to(&from.place, window, cx);
+                tool.return_to(place, window, cx);
             }
         }
     }
@@ -882,6 +886,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &ToggleEditing, window, cx| this.toggle_editing(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleProduction, window, cx| this.toggle_production(window, cx)))
             .on_action(cx.listener(|this, a: &SelectTool, window, cx| this.select_tool(a.0, window, cx)))
+            .on_action(cx.listener(|this, a: &Visit, window, cx| this.visit(&a.tool, &a.place, window, cx)))
             .on_action(cx.listener(|this, _: &SignIn, window, cx| this.sign_in(window, cx)))
             .on_action(cx.listener(|this, _: &OpenInConsole, _, cx| this.open_in_console(cx)))
             .on_action(cx.listener(|this, _: &ClosePage, window, cx| this.close_page(window, cx)))

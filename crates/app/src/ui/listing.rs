@@ -12,11 +12,11 @@ use cloud_core::iam::file::table;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels, Rems, Role,
-    SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px,
+    AnyElement, App, Bounds, Context, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels,
+    Rems, Role, SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px,
 };
 use std::cell::Cell;
 use std::cmp::Ordering;
@@ -45,6 +45,8 @@ pub struct Item {
     opens: bool,
     /// What stands after the text and is never cut, such as how much more there is.
     tail: Option<SharedString>,
+    /// A second, quiet line under the text.
+    below: Option<SharedString>,
 }
 
 impl Item {
@@ -62,12 +64,20 @@ impl Item {
             tone: None,
             opens: false,
             tail: None,
+            below: None,
         }
     }
 
     /// A few quiet words after the text, which stay when the text is cut.
     pub fn tail(mut self, tail: impl Into<SharedString>) -> Self {
         self.tail = Some(tail.into());
+        self
+    }
+
+    /// A quiet line under the text, such as what a name is for. The list needs rows of two lines.
+    pub fn below(mut self, below: impl Into<SharedString>) -> Self {
+        let below = below.into();
+        self.below = (!below.is_empty()).then_some(below);
         self
     }
 
@@ -367,7 +377,8 @@ impl Things {
                     };
                     // What stands after the text needs its room too, and the gap before it.
                     let tail = i.tail.as_ref().map_or(0., |t| plain(t) + 0.5);
-                    text + 1.4 + tail + if i.icon.is_some() { 1.25 } else { 0. }
+                    let under = i.below.as_ref().map_or(0., |t| plain(t));
+                    f32::max(text + tail, under) + 1.4 + if i.icon.is_some() { 1.25 } else { 0. }
                 });
                 let most = MOST * self.heads[c].share;
                 widest.fold(least, f32::max).clamp(4., most)
@@ -431,8 +442,17 @@ impl Things {
             .tail
             .as_ref()
             .map(|t| measure(&theme.font_family, TEXT, cx)(t) + 0.5);
-        let room = width - 1. - tail.unwrap_or_default() - if item.icon.is_some() { 1.25 } else { 0. };
-        match (&item.exact, text > room) {
+        let room = width - 1. - if item.icon.is_some() { 1.25 } else { 0. };
+        let under = item
+            .below
+            .as_ref()
+            .is_some_and(|t| measure(&theme.font_family, TEXT, cx)(t) > room);
+        if under {
+            let below = item.below.as_deref().unwrap_or_default();
+            let first = item.exact.as_ref().unwrap_or(&item.text);
+            return Some(format!("{first}. {below}").into());
+        }
+        match (&item.exact, text > room - tail.unwrap_or_default()) {
             (Some(exact), true) if !exact.contains(item.text.as_ref()) => {
                 Some(format!("{}, {exact}", item.text).into())
             }
@@ -461,6 +481,20 @@ impl Things {
         let texts: Vec<String> = (self.rows[row].items.iter()).map(|i| i.copied().to_string()).collect();
         table(&names, [texts], None)
     }
+}
+
+/// The second line of a cell.
+fn under(row: usize, col: usize, text: SharedString, marks: &[SharedString], cx: &App) -> AnyElement {
+    div()
+        .id(ui::id(format!("below-{row}-{col}")))
+        .test_support()
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .min_w_0()
+        .truncate()
+        .text_color(roles(cx).quiet)
+        .child(ui::text::marked(format!("mark-below-{row}-{col}"), text, marks, cx))
+        .into_any_element()
 }
 
 impl TableDelegate for Things {
@@ -571,74 +605,88 @@ impl TableDelegate for Things {
                     false => icon.into_any_element(),
                 }
             }))
-            .child(match i.opens && !i.text.is_empty() {
-                true => {
-                    let out = self.out.clone();
-                    div()
-                        .id(ui::id(format!("open-{}-{id}-{col}", self.name)))
-                        .test_support()
-                        .role(Role::Link)
-                        .aria_label(self.follow(&i.text, format!("Show details of {}", i.text)))
-                        .min_w_0()
-                        .truncate()
-                        .cursor_pointer()
-                        // The first one is the name of the line itself, the others lead elsewhere.
-                        .when(col > 0, |link| link.text_color(theme.link))
-                        .hover(|link| link.underline())
-                        .child(i.text)
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            out(ListingEvent::Open { row: id.clone() }, cx)
-                        })
-                        .into_any_element()
-                }
-                false => {
-                    let words = div()
-                        .min_w_0()
-                        .text_color(match i.tone {
-                            Some(Tone::Quiet | Tone::Danger) => colour,
-                            _ => theme.foreground,
-                        })
-                        .when(i.code, |c| c.text_code(cx))
-                        .map(|c| match self.wrap {
-                            true => c.whitespace_normal().line_height(height::LINE).line_clamp(WRAPPED),
-                            false => c.truncate(),
-                        })
-                        .map(|c| match self.marks.is_empty() {
-                            true => c.child(i.text),
-                            false => {
-                                let id = format!("mark-{row}-{col}");
-                                c.child(ui::text::marked(id, i.text, &self.marks, cx))
-                            }
-                        });
-                    match i.tail {
-                        Some(tail) => h_flex()
+            .child({
+                let above = match i.opens && !i.text.is_empty() {
+                    true => {
+                        let out = self.out.clone();
+                        div()
+                            .id(ui::id(format!("open-{}-{id}-{col}", self.name)))
+                            .test_support()
+                            .role(Role::Link)
+                            .aria_label(self.follow(&i.text, format!("Show details of {}", i.text)))
                             .min_w_0()
-                            .gap(space::SM)
-                            .when(self.wrap, |c| c.items_start())
-                            .child(words)
-                            .child(
-                                div()
-                                    .id(ui::id(format!("tail-{row}-{col}")))
-                                    .test_support()
-                                    .role(Role::Label)
-                                    .aria_label(tail.clone())
-                                    .flex_none()
-                                    .text_color(roles(cx).quiet)
-                                    .child(tail),
-                            )
-                            .into_any_element(),
-                        None => words.into_any_element(),
+                            .truncate()
+                            .cursor_pointer()
+                            // The first one is the name of the line itself, the others lead elsewhere.
+                            .when(col > 0, |link| link.text_color(theme.link))
+                            .hover(|link| link.underline())
+                            .child(i.text)
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                out(ListingEvent::Open { row: id.clone() }, cx)
+                            })
+                            .into_any_element()
                     }
+                    false => {
+                        let words = div()
+                            .min_w_0()
+                            .text_color(match i.tone {
+                                Some(Tone::Quiet | Tone::Danger) => colour,
+                                _ => theme.foreground,
+                            })
+                            .when(i.code, |c| c.text_code(cx))
+                            .map(|c| match self.wrap {
+                                true => c.whitespace_normal().line_height(height::LINE).line_clamp(WRAPPED),
+                                false => c.truncate(),
+                            })
+                            .map(|c| match self.marks.is_empty() {
+                                true => c.child(i.text),
+                                false => {
+                                    let id = format!("mark-{row}-{col}");
+                                    c.child(ui::text::marked(id, i.text, &self.marks, cx))
+                                }
+                            });
+                        match i.tail {
+                            Some(tail) => h_flex()
+                                .min_w_0()
+                                .gap(space::SM)
+                                .when(self.wrap, |c| c.items_start())
+                                .child(words)
+                                .child(
+                                    div()
+                                        .id(ui::id(format!("tail-{row}-{col}")))
+                                        .test_support()
+                                        .role(Role::Label)
+                                        .aria_label(tail.clone())
+                                        .flex_none()
+                                        .text_color(roles(cx).quiet)
+                                        .child(tail),
+                                )
+                                .into_any_element(),
+                            None => words.into_any_element(),
+                        }
+                    }
+                };
+                match i.below {
+                    Some(below) => v_flex()
+                        .min_w_0()
+                        .child(above)
+                        .child(under(row, col, below, &self.marks, cx))
+                        .into_any_element(),
+                    None => above,
                 }
             })
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
         let i = self.rows.get(row)?.items.get(col)?;
-        Some(match &i.exact {
+        let said: SharedString = match &i.exact {
             Some(exact) => format!("{}, {exact}", i.text).into(),
             None => i.text.clone(),
+        };
+        Some(match &i.below {
+            Some(below) => format!("{said}, {below}").into(),
+            None => said,
         })
     }
 

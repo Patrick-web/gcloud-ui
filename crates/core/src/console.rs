@@ -116,6 +116,14 @@ pub fn registry(project: &str) -> String {
     format!("{BASE}/artifacts?project={}", encode(project))
 }
 
+pub fn scheduler(project: &str) -> String {
+    format!("{BASE}/cloudscheduler?project={}", encode(project))
+}
+
+pub fn task_queues(project: &str) -> String {
+    format!("{BASE}/cloudtasks?project={}", encode(project))
+}
+
 /// `kind` is the format of the repository, such as "docker".
 pub fn registry_repository(project: &str, kind: &str, location: &str, repository: &str) -> String {
     format!(

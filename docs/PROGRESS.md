@@ -430,3 +430,5 @@ None of them loses data:
 9. IAM did not pass review round 4 (States 3), so `scripts/check.sh` keeps failing for it. What was found is fixed, but nobody independent has checked that.
 10. Solved on 29 December: the warning on the page of an account named each thing and took up to five lines. It is one line with "Details" now.
 282. (Palette) With nothing typed it now shows up to 100 rows, not 60. With Artifact Registry open, 60 cut the last projects off the list.
+283. (Scheduler) Google gives only a status code for the last run of a job, not the HTTP line or how long it took as the mock-up shows. The app says "Succeeded" or "Failed: <name of the status>".
+284. (Tables) A cell of the shared table can now have a quiet second line, used for the description of a job, its cron line and the target of a task.

@@ -1,11 +1,11 @@
 //! The page of one package: its versions, newest first, and one of them beside the list.
 
 use super::Named;
-use super::browse;
 use super::state::Memory;
 use super::version::{Asked, Copied, Shown, VersionPanel};
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::browse;
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::listing::{Act, Item, Row, heads_led};

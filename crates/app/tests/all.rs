@@ -8,6 +8,7 @@ mod logging;
 mod messages;
 mod registry;
 mod reuse;
+mod scheduler;
 mod shell;
 mod spanner;
 mod storage;

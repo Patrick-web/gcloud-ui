@@ -1,7 +1,6 @@
 //! Artifact Registry: repositories, the packages in them, and their versions. It only reads.
 
 pub mod actions;
-mod browse;
 mod catalog;
 mod offers;
 mod repositories;
@@ -12,9 +11,9 @@ mod versions;
 
 use super::{PathPart, Tool, ToolInfo};
 use crate::state::PaletteEntry;
+use crate::ui::browse::Go;
 use crate::ui::controls::Fitted as _;
 use crate::ui::{export, states};
-use browse::Go;
 use catalog::Catalog;
 use cloud_core::console;
 use cloud_core::remote::Remote;
@@ -87,7 +86,7 @@ impl Pages {
         let catalog = cx.new(|cx| Catalog::new(project.clone(), cx));
         let repositories = cx.new(|cx| Repositories::new(project.clone(), catalog.clone(), window, cx));
         let subscriptions = vec![
-            cx.subscribe_in(&repositories, window, |this, _, go: &Go, window, cx| {
+            cx.subscribe_in(&repositories, window, |this, _, go: &Go<Place>, window, cx| {
                 this.go(go.0.clone(), window, cx);
             }),
             // A page that was remembered can only be made once its repository was read.
@@ -139,7 +138,7 @@ impl Pages {
             .is_some_and(|(p, _)| p.read(cx).repository.key() == key)
         {
             let page = cx.new(|cx| Packages::new(repository.clone(), window, cx));
-            let gone = cx.subscribe_in(&page, window, |this, _, go: &Go, window, cx| {
+            let gone = cx.subscribe_in(&page, window, |this, _, go: &Go<Place>, window, cx| {
                 this.go(go.0.clone(), window, cx);
             });
             let read = cx.observe(&page, |this, page, cx| this.note(&page, cx));

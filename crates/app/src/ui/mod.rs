@@ -2,6 +2,7 @@
 
 pub mod access;
 pub mod actions;
+pub mod browse;
 pub mod cards;
 pub mod columns;
 pub mod controls;

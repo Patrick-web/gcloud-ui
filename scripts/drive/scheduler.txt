@@ -1,0 +1,30 @@
+# Scheduler and Tasks: jobs, one job, queues, the tasks of one queue and one task.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-6
+!until 20 id:job-count
+wait 500
+!photo scheduler/jobs
+key down
+key enter
+!until 5 id:job-logs
+wait 400
+!photo scheduler/job
+key escape
+wait 300
+click label:"Task queues"
+!until 20 id:queue-count
+wait 500
+!photo scheduler/queues
+click id:search-scheduler
+type payment
+key enter
+!until 20 id:task-count
+wait 600
+!photo scheduler/queue
+key down
+key enter
+!until 10 id:copy-body
+wait 400
+!photo scheduler/task

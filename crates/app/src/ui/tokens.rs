@@ -116,6 +116,8 @@ pub mod height {
     /// The bar at the top, and the rail's width.
     pub const TOP_BAR: Rems = pixels(48.);
 
+    /// A row of a list whose cells have a quiet second line.
+    pub const TWO_LINE_ROW: Rems = pixels(56.);
     /// A chart above a list.
     pub const CHART: Rems = pixels(60.);
     /// The picture of one file among several.
@@ -125,7 +127,7 @@ pub mod height {
     /// The picture of the one file that a question is about.
     pub const PICTURE: Rems = pixels(220.);
 
-    pub const ALL: [(&str, Rems); 13] = [
+    pub const ALL: [(&str, Rems); 14] = [
         ("LINE", LINE),
         ("CLOSE_ROW", CLOSE_ROW),
         ("SIDE_ROW", SIDE_ROW),
@@ -133,6 +135,7 @@ pub mod height {
         ("TALL_ROW", TALL_ROW),
         ("TOOLBAR", TOOLBAR),
         ("TOP_BAR", TOP_BAR),
+        ("TWO_LINE_ROW", TWO_LINE_ROW),
         ("CHART", CHART),
         ("CLOSE_WRAPPED_ROW", CLOSE_WRAPPED_ROW),
         ("WRAPPED_ROW", WRAPPED_ROW),

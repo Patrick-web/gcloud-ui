@@ -1,0 +1,22 @@
+# Scheduler and Tasks: what it shows when something is missing or goes wrong.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!fault locations/us-central1/jobs unavailable
+!fault /v2beta3/ unavailable
+!until 10 id:account
+key cmd-6
+!until 20 id:job-count
+wait 800
+!photo scheduler/one-location-missed
+click label:"Task queues"
+wait 800
+!photo scheduler/no-numbers
+!faults clear
+!fault cloudscheduler forbidden
+!restart
+!until 20 id:queue-count
+click label:"Scheduled jobs"
+!until 20 id:scheduler-barred
+wait 400
+!photo scheduler/no-permission
+!faults clear

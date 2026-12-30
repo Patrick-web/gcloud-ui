@@ -100,6 +100,7 @@ pub struct Components {
     time: Entity<TimeCard>,
     listing: Entity<Listing>,
     wrapped: Entity<Listing>,
+    two_lines: Entity<Listing>,
     known: Entity<FactList>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
@@ -198,6 +199,13 @@ impl Components {
             listing.set_rows(long_lines(), cx);
             listing
         });
+        let two_lines = cx.new(|cx| {
+            let heads = listing::heads_led(&["Job", "State"]);
+            let mut listing = Listing::new("Nightly jobs", heads, window, cx).whole();
+            listing.set_lines(height::TWO_LINE_ROW, false, cx);
+            listing.set_rows(described(), cx);
+            listing
+        });
         let known = cx.new(some_facts);
         cx.subscribe(&known, |this, _, Followed(target), cx| {
             this.say(format!("Followed {target}"), cx)
@@ -209,6 +217,7 @@ impl Components {
         .detach();
         Self {
             wrapped,
+            two_lines,
             focus: cx.focus_handle(),
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
             field: cx.new(|cx| InputState::new(window, cx).default_value("orders-copy")),
@@ -843,6 +852,7 @@ impl Components {
             .about("Every column sorts and can be made wider. The names lead somewhere, and the arrow keys go through the lines.")
             .child(specimen("Listing", cx).child(self.listing.clone()))
             .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))
+            .child(specimen("Listing: a quiet second line", cx).child(self.two_lines.clone()))
     }
 
     fn split(&mut self, window: &Window, cx: &mut Context<Self>) -> Section {
@@ -1137,6 +1147,18 @@ fn long_lines() -> Vec<listing::Row> {
         }
     })
     .collect()
+}
+
+/// One row with a second line and one without.
+fn described() -> Vec<listing::Row> {
+    [("copy-orders", "Copies the orders of the day"), ("sweep-carts", "")]
+        .into_iter()
+        .map(|(name, what)| listing::Row {
+            id: name.into(),
+            items: vec![Item::text(name).below(what), Item::text("Running")],
+            acts: vec![],
+        })
+        .collect()
 }
 
 fn backups() -> Vec<listing::Row> {

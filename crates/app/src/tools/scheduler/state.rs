@@ -1,0 +1,105 @@
+//! Where one is in Scheduler and Tasks, and the words for what is there. Nothing here draws.
+
+use crate::state::AppState;
+use cloud_core::format::count;
+use cloud_core::scheduling::Queue;
+use gpui_kit::App;
+use serde::{Deserialize, Serialize};
+
+/// Which of the two lists is shown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum View {
+    #[default]
+    Jobs,
+    Queues,
+}
+
+/// The page on screen: the jobs, the queues, or the tasks of one queue.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Place {
+    pub view: View,
+    /// "location/name".
+    pub queue: Option<String>,
+}
+
+impl Place {
+    pub fn view(view: View) -> Self {
+        Self { view, queue: None }
+    }
+
+    pub fn queue(key: impl Into<String>) -> Self {
+        Self {
+            view: View::Queues,
+            queue: Some(key.into()),
+        }
+    }
+
+    /// The page above this one. None on the two lists.
+    pub fn up(&self) -> Option<Self> {
+        self.queue.as_ref().map(|_| Self::view(View::Queues))
+    }
+}
+
+/// What the app remembers of this tool, for each project.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Memory {
+    pub place: Place,
+    /// The width of the panel of a job or a task, as it was left.
+    pub panel: Option<f32>,
+}
+
+impl Memory {
+    pub fn read(project: &str, cx: &App) -> Self {
+        let kept = AppState::settings(cx).tool_state(project, super::ID).cloned();
+        kept.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    }
+
+    pub fn edit(project: &str, cx: &mut App, change: impl FnOnce(&mut Self)) {
+        let before = Self::read(project, cx);
+        let mut memory = before.clone();
+        change(&mut memory);
+        if memory != before {
+            let value = serde_json::to_value(memory).unwrap_or_default();
+            AppState::edit_settings(cx, |s| s.set_tool_state(project, super::ID, value));
+        }
+    }
+}
+
+/// How fast a queue sends.
+pub fn rate(per_second: f64) -> String {
+    format!("{per_second} per second")
+}
+
+/// `10 s`, `10 min`, `1 h`.
+fn wait(seconds: f64) -> String {
+    match seconds {
+        s if s >= 3600.0 && s % 3600.0 == 0.0 => format!("{} h", s / 3600.0),
+        s if s >= 60.0 && s % 60.0 == 0.0 => format!("{} min", s / 60.0),
+        s => format!("{s} s"),
+    }
+}
+
+/// What a queue does with its tasks, in one sentence each.
+pub fn facts(queue: &Queue) -> String {
+    let waiting = match &queue.numbers {
+        Some(numbers) => format!("{} waiting. ", count(i128::from(numbers.waiting))),
+        None => String::new(),
+    };
+    let apart = format!("{} to {} apart", wait(queue.min_backoff), wait(queue.max_backoff));
+    let retries = match queue.attempts {
+        -1 => format!("Tries again without limit, {apart}"),
+        1 => "Tries once".to_string(),
+        n => format!("Up to {n} tries, {apart}"),
+    };
+    let paused = match queue.state {
+        cloud_core::scheduling::State::Paused => " Paused: nothing is sent.",
+        _ => "",
+    };
+    format!(
+        "{waiting}{}, {} at once. {retries}.{paused}",
+        rate(queue.per_second),
+        queue.at_once
+    )
+}

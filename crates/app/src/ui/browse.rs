@@ -1,7 +1,6 @@
-//! A list with a search above it, as the pages of repositories and of packages are.
+//! A page that is a list with a search above it, such as the repositories or the task queues.
 
-use super::actions::*;
-use super::state::Place;
+use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, Stop};
 use crate::ui::controls::search_field;
 use crate::ui::desk;
 use crate::ui::export::{self, Exports};
@@ -18,9 +17,11 @@ use gpui_kit::{
 use time::OffsetDateTime;
 
 /// Another page is wanted.
-pub struct Go(pub Place);
+pub struct Go<P>(pub P);
 
-pub trait Browse: Exports + Render + EventEmitter<Go> {
+pub trait Browse: Exports + Render + EventEmitter<Go<Self::To>> {
+    /// Where a row leads.
+    type To: 'static;
     fn search(&self) -> &Entity<InputState>;
     fn listing(&self) -> &Entity<Listing>;
     /// Lists again what the search asks for.
@@ -68,6 +69,11 @@ pub fn wire<V: Browse>(
 /// What a page puts around its list.
 pub struct Around {
     pub id: &'static str,
+    /// The names of the bar and of the search box.
+    pub bar: &'static str,
+    pub search: &'static str,
+    /// What the tool leaves out, said below the list.
+    pub left_out: (&'static str, &'static str),
     pub title: String,
     /// The name of the count, and the count.
     pub count: (&'static str, Option<String>),
@@ -84,17 +90,21 @@ pub struct Around {
 pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> impl IntoElement + use<V> {
     let selected = page.listing().read(cx).selected(cx).is_some();
     let below = around.read_at.map(|at| {
-        let left_out = ("registry-only-reads", "This tool only reads");
-        desk::below(left_out, at, selected.then_some("Enter or a double click opens it"), cx)
+        desk::below(
+            around.left_out,
+            at,
+            selected.then_some("Enter or a double click opens it"),
+            cx,
+        )
     });
-    let bar = Toolbar::new("registry-bar");
+    let bar = Toolbar::new(around.bar);
     let bar = match around.parts {
         Some(parts) => bar.left(parts),
         None => bar,
     };
     let bar = match around.find {
         Some(find) => {
-            let field = search_field(page.search(), find, cx).id("search-registry");
+            let field = search_field(page.search(), find, cx).id(around.search);
             let bar = bar.left(div().w(width::TEXT).max_w_full().child(field));
             bar.right(export::button(page, cx))
         }
