@@ -3,7 +3,7 @@
 ## TL;DR
 
 - A new place in the app that teaches Google Cloud to someone who knows nothing about it, in short lessons with pictures.
-- The first lesson is "Why can't Sam open this file?". It takes about two minutes and works without a login.
+- The first lesson is "Sam can’t open a file". It takes about two minutes and works without a login.
 - It never reads or changes anything in Google Cloud. Sam, the file and the bucket are invented.
 
 The plan is `learn-plan.md`, approved by the user. Where it and `../DESIGN.md` differ, `DESIGN.md` wins.
@@ -23,7 +23,7 @@ The plan is `learn-plan.md`, approved by the user. Where it and `../DESIGN.md` d
 ## Screens and how you move between them
 
 - **The course list:** the course "IAM: who can do what", with its one lesson and where you are in it. No "coming soon".
-- **A lesson:** progress ("2 of 6"), a title, one or two short sentences, the picture, the choices if the step has any, one line that answers a choice, then "Back" and "Next".
+- **A lesson:** progress ("2 of 7"), a title, one or two short sentences, the picture, the choices if the step has any, one line that answers a choice, then "Back" and "Next".
 
 Ways in: "Learn" at the foot of the left rail, "Learn" in Cmd+K, "Learn the basics" on the sign-in page and on the last step of the welcome.
 

@@ -153,7 +153,7 @@ Still open from round 2: the disabled "Next" is hard to read in dark (the toolki
 
 Review round 3 (`docs/reviews/learn-3.md`) did not pass: Depth was 3, the rest 4. Fixed since: a seventh step asks about a second bucket ("on which thing"), Storage Admin shows that it can add files, step 4 shows Storage Admin so step 5 does not give its answer away, the chosen answer carries a right or wrong mark, "bucket" is explained, "role" is not used before step 4, and "Read again" is no longer the main button.
 
-Next action: review round 4, the last one, by a fresh agent.
+Review round 4 (`docs/reviews/learn-4.md`) passed: every score is 4. Small faults left open: the buttons on step 6 sit 18px higher than elsewhere, a wrong guess on step 2 turns "Next" on, "Done" in the list is grey text and the tick in "Read again" looks like a selection, the disabled "Next" is faint in dark, the last table shows only the "yes" case, and the hint does not say that Escape goes back to the list first.
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
