@@ -4,3 +4,5 @@
 /.run
 .claude/scheduled_tasks.lock
 /docs/screens
+/AGENTS.local.md
+/CLAUDE.local.md

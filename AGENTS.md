@@ -12,8 +12,8 @@ A native macOS app in Rust with GPUI Kit: a fast interface for Google Cloud. You
 ## Never
 
 - Never use the user's Google login or call real Google Cloud. No `gcloud auth login`, no reading `~/.config/gcloud` or `~/.gsutil`, no change to `CLOUDSDK_CONFIG`. Before the first command, check that `echo $CLOUDSDK_CONFIG` names the empty folder from `docs/RUN.md`. If it doesn't, run no gcloud command at all. Everything works against `fakecloud`.
-- Never push, publish or create a remote repository. Work only in this folder. Don't change global tools or settings.
-- Never touch the Docker containers `another-project-emulator` (ports 9010 and 9020) and `another-project-container`: they belong to other projects. `scripts/emulator-test.sh` starts its own on 19020 and 19021.
+- The repository is public (the user's decision, 30 December 2026): push checked work; publish nothing that names real people, companies or projects. Work only in this folder. Don't change global tools or settings.
+- Never touch Docker containers of other projects (they are named in `AGENTS.local.md`). `scripts/emulator-test.sh` starts its own on 19020 and 19021.
 - Never weaken or delete a test or a behaviour to get finished. Never set `passes` without evidence. If a test proves only part of a behaviour, the behaviour stays open.
 - Never press "Show in Finder", "Open with another app", "How to install gcloud", or a console link in a driver script: they open the user's real Finder or browser.
 - Never put real names in code, documents, fixtures or photos. Only invented ones, like `northwind-prod-4481`.
