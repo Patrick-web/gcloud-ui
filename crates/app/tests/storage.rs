@@ -3795,6 +3795,23 @@ fn versioning_goes_off_in_production_only_with_the_name_when_nothing_else_protec
 }
 
 #[gpui_kit::test]
+fn a_folder_has_its_pages_left_its_search_in_the_middle_and_upload_right(cx: &mut TestAppContext) {
+    let mut ui = folder(INVOICES, "2026/", cx);
+    let header = ui.find("files-header").expect("the header").bounds();
+    let tabs = ui.find("bucket-pages").unwrap().bounds();
+    let search = ui.find("folder-search").expect("the search").bounds();
+    let upload = ui.find("upload").unwrap().bounds();
+    for (name, part) in [("tabs", tabs), ("search", search), ("upload", upload)] {
+        assert!(header.contains(&part.center()), "{name} stands in the header");
+    }
+    assert!(tabs.right() < search.left() && search.right() < upload.left());
+    let off = search.center().x - header.center().x;
+    assert!(off.abs() < gpui_kit::px(2.), "the search is {off:?} from the middle");
+    let path = ui.find("way").expect("the path").bounds();
+    assert!(path.top() >= header.bottom(), "the path has its own line below");
+}
+
+#[gpui_kit::test]
 fn the_upload_button_and_the_columns_stay_where_they_are(cx: &mut TestAppContext) {
     let mut ui = folder(INVOICES, "2026/", cx);
     edit(&mut ui);

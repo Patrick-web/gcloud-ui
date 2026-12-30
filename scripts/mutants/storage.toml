@@ -702,3 +702,9 @@ find = '''if self.files.read(cx).in_columns() {
 replace = '''if false {
             let columns'''
 tests = ["the_details_are_the_last_column_and_fill_what_is_left"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/view.rs"
+find = '''header.search(field)'''
+replace = '''header.right(field)'''
+tests = ["a_folder_has_its_pages_left_its_search_in_the_middle"]

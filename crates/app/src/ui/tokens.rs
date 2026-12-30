@@ -117,12 +117,13 @@ pub mod height {
     /// A line with a second line below its name, or on a page with a list.
     pub const TALL_ROW: Rems = pixels(44.);
     pub const TOOLBAR: Rems = pixels(46.);
-    pub const HEADER: Rems = pixels(56.);
     /// The bar at the top, and the rail's width.
     pub const TOP_BAR: Rems = pixels(48.);
 
     /// A row of a list whose cells have a quiet second line.
     pub const TWO_LINE_ROW: Rems = pixels(56.);
+    /// The top of a page, with room for its name and the count below it.
+    pub const HEADER: Rems = TWO_LINE_ROW;
     /// A chart above a list.
     pub const CHART: Rems = pixels(60.);
     /// The picture of one file among several.
@@ -132,13 +133,12 @@ pub mod height {
     /// The picture of the one file that a question is about.
     pub const PICTURE: Rems = pixels(220.);
 
-    pub const ALL: [(&str, Rems); 15] = [
+    pub const ALL: [(&str, Rems); 14] = [
         ("LINE", LINE),
         ("CLOSE_ROW", CLOSE_ROW),
         ("SIDE_ROW", SIDE_ROW),
         ("ROW", ROW),
         ("TALL_ROW", TALL_ROW),
-        ("HEADER", HEADER),
         ("TOOLBAR", TOOLBAR),
         ("TOP_BAR", TOP_BAR),
         ("TWO_LINE_ROW", TWO_LINE_ROW),
@@ -184,8 +184,8 @@ pub mod width {
         ("FIELD", FIELD),
         ("PANEL", PANEL),
         ("TEXT", TEXT),
-        ("DETAIL", DETAIL),
         ("PROMPT", PROMPT),
+        ("DETAIL", DETAIL),
         ("DIALOG", DIALOG),
         ("LAYER", LAYER),
         ("SETTINGS", SETTINGS),

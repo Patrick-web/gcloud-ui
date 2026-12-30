@@ -19,11 +19,12 @@ use crate::tools::{PathPart, Switch};
 use crate::ui::cards;
 use crate::ui::columns;
 use crate::ui::controls::Fitted as _;
-use crate::ui::controls::{Tone, Way, icon_button, search_field, segments, views};
+use crate::ui::controls::{Tone, Way, folder_tabs, icon_button, search_field, segments};
+use crate::ui::header::Header;
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
 use crate::ui::text::{TEXT, measure, middle};
-use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, notice};
 use cloud_core::console;
@@ -39,13 +40,11 @@ use gpui_kit::{
     App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Pixels, Rems, Role, Subscription, Task,
     TestSupportExt as _, Window, div, rems,
 };
-use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
 /// A longer name in the way is cut in the middle.
 const FOLDER: Rems = rems(18.);
-const SEARCH: Range<Rems> = rems(12.)..rems(36.);
 
 const SHEETS: [(Sheet, &str); 3] = [
     (Sheet::Files, "Files"),
@@ -53,12 +52,9 @@ const SHEETS: [(Sheet, &str); 3] = [
     (Sheet::Access, "Access"),
 ];
 
-/// The room, in rems, from which everything above the files fits in one line.
-const ONE_LINE: f32 = 82.;
-/// What stands beside the way: the pages with Back and Forward, and the search with what can be done.
 const RAIL: f32 = 3.;
-const VIEWS: f32 = 18.5;
-const ACTIONS: f32 = 50.;
+/// What stands beside the way in its line: Back and Forward, and which files are shown.
+const BESIDE: f32 = 23.;
 
 pub struct StorageView {
     pub(super) project: String,
@@ -923,61 +919,58 @@ impl StorageView {
     fn render_bars(&self, room: f32, cx: &mut Context<Self>) -> gpui_kit::Div {
         let sheet = self.sheet(cx);
         let files = sheet == Sheet::Files;
-        let one_line = files && room > ONE_LINE;
         let pays = self.catalog.read(cx).at(&self.spot(cx).place.bucket).pays;
-        let pays_said = room > 70. && !one_line;
+        let pays_said = room > 70.;
+        let pages = folder_tabs(
+            "bucket-pages",
+            SHEETS,
+            sheet,
+            cx.listener(|this, sheet: &Sheet, window, cx| this.show_sheet(*sheet, window, cx)),
+        );
+        let header = Header::new(if files { "files-header" } else { "bucket-header" }).tabs(pages);
+        let name = SHEETS.iter().find(|(s, _)| *s == sheet).map_or("", |(_, name)| name);
+        let strip = cards::strip("bucket-pages", name, cx);
+        if !files {
+            // The other pages are about the whole bucket, not about a folder.
+            let header = match pays {
+                true => header.right(self.render_payer(pays_said, cx)),
+                false => header,
+            };
+            let header = match sheet {
+                Sheet::Settings => header.right(self.render_change(cx)),
+                _ => header,
+            };
+            return v_flex().flex_none().w_full().child(header).children(strip);
+        }
+        // Down leaves the search box for what it found.
+        let field = div()
+            .key_context("SearchLine")
+            .id("folder-search")
+            .test_support()
+            .w_full()
+            .child(search_field(&self.search, "Search this folder", cx));
+        let header = header.search(field).right(self.render_layout(cx));
+        let header = self.render_actions(cx).into_iter().fold(header, Header::right);
         let mark = match (pays, pays_said) {
             (false, _) => 0.,
             (true, false) => 2.,
             (true, true) => 24.,
         };
-        let beside = VIEWS + mark + if one_line { ACTIONS } else { 0. };
-        let top = Toolbar::new(if one_line { "files-toolbar" } else { "bucket-toolbar" }).left(views(
-            "bucket-pages",
-            SHEETS,
-            sheet,
-            cx.listener(|this, sheet: &Sheet, window, cx| this.show_sheet(*sheet, window, cx)),
-        ));
-        // The other pages are about the whole bucket, not about a folder.
-        let top = match files {
-            true => top.left(self.render_steps(cx)).left(self.render_way(room - beside, cx)),
-            false => top,
+        // Which folder is shown, and which of its files.
+        let way = Toolbar::new("files-toolbar")
+            .left(self.render_steps(cx))
+            .left(self.render_way(room - BESIDE - mark, cx));
+        let way = match pays {
+            true => way.left(self.render_payer(pays_said, cx)),
+            false => way,
         };
-        let top = match pays {
-            true => top.left(self.render_payer(pays_said, cx)),
-            false => top,
-        };
-        let name = SHEETS.iter().find(|(s, _)| *s == sheet).map_or("", |(_, name)| name);
-        let bars = v_flex()
+        let way = self.render_kinds(cx).into_iter().fold(way, Toolbar::right);
+        v_flex()
             .flex_none()
             .w_full()
-            .children(cards::strip("bucket-pages", name, cx));
-        if !files {
-            return bars.child(match sheet {
-                Sheet::Settings => top.right(self.render_change(cx)),
-                _ => top,
-            });
-        }
-        let search = |least: Rems| div().flex_1().w(least).max_w(SEARCH.end);
-        let field = search_field(&self.search, "Search this folder", cx);
-        let actions = self.render_actions(cx);
-        let selection = self.selection(cx);
-        if one_line {
-            let find = h_flex().key_context("SearchLine").gap(space::SM);
-            let find = find
-                .child(search(width::FIELD).child(field))
-                .children(self.render_kinds(cx));
-            let top = top.right(find).right(self.render_layout(cx));
-            let bar = actions.into_iter().fold(top, Toolbar::right);
-            return bars.child(bar.selection(selection));
-        }
-        let find = h_flex().key_context("SearchLine").flex_1().flex_wrap().gap(space::SM);
-        let find = find
-            .child(search(SEARCH.start).child(field))
-            .children(self.render_kinds(cx));
-        let bar = Toolbar::new("files-toolbar").left(find).right(self.render_layout(cx));
-        let bar = actions.into_iter().fold(bar, Toolbar::right);
-        bars.child(top).child(bar.selection(selection))
+            .child(header.selection(self.selection(cx)))
+            .children(strip)
+            .child(way)
     }
 
     pub(super) fn set_list(&mut self, list: bool, window: &mut Window, cx: &mut Context<Self>) {

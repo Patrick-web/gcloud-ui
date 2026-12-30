@@ -485,7 +485,7 @@ pub fn folder_tabs<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    ways(TabBar::new("ways").folder(), id, space::SM, parts, shown, show)
+    carded(TabBar::new("ways").folder(), id, space::SM, parts, shown, show)
 }
 
 /// The parts of one thing, such as its data and its schema. A line marks the one that is shown.
@@ -495,7 +495,7 @@ pub fn views<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    carded(id, space::SM, parts, shown, show)
+    carded(underlined(), id, space::SM, parts, shown, show)
 }
 
 /// The same with less room around the words, for many parts in a small window with large text.
@@ -505,12 +505,17 @@ pub fn tight_views<T: Copy + PartialEq + 'static>(
     shown: T,
     show: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> Div {
-    carded(id, space::XS, parts, shown, show)
+    carded(underlined(), id, space::XS, parts, shown, show)
 }
 
 /// The parts of one thing with the "?" that explains the one that is shown. While "What is this?"
 /// is on, a part is explained instead of shown.
+fn underlined() -> TabBar {
+    TabBar::new("ways").underline().small()
+}
+
 fn carded<T: Copy + PartialEq + 'static>(
+    bar: TabBar,
     id: &'static str,
     room: Rems,
     parts: impl IntoIterator<Item = (T, impl Into<Way>)>,
@@ -545,7 +550,6 @@ fn carded<T: Copy + PartialEq + 'static>(
             (card, go)
         }),
     );
-    let bar = TabBar::new("ways").underline().small();
     ways(bar, id, room, parts, shown, choose)
         .items_center()
         // In a narrow place the "?" goes below the tabs, and is not cut off.
