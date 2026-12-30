@@ -1,5 +1,7 @@
 //! The panel beside the list of tasks: one task and its body.
 
+use super::act::{self, Action, Thing};
+use super::catalog::Catalog;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::controls::{Fitted as _, Tone, icon_button};
@@ -12,13 +14,14 @@ use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::format::{bytes, date_time};
-use cloud_core::scheduling::{Body, Outcome, Task};
+use cloud_core::scheduling::{Body, Outcome, Task, Verb};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, Rems, Role, TestSupportExt as _, Window, div, rems,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Rems, Role, Subscription,
+    TestSupportExt as _, Window, div, rems,
 };
 
 /// As high as a target and a body grow before they scroll.
@@ -35,14 +38,18 @@ pub struct TaskPanel {
     shown: Option<Task>,
     body: Load<Body>,
     keyboard: FocusHandle,
+    catalog: Entity<Catalog>,
+    _sending: Subscription,
 }
 
 impl EventEmitter<Asked> for TaskPanel {}
 
 impl TaskPanel {
-    pub fn new(project: String, cx: &mut Context<Self>) -> Self {
+    pub fn new(project: String, catalog: Entity<Catalog>, cx: &mut Context<Self>) -> Self {
         Self {
             project,
+            _sending: cx.observe(&catalog, |_, _, cx| cx.notify()),
+            catalog,
             shown: None,
             body: Load::default(),
             keyboard: cx.focus_handle(),
@@ -112,12 +119,18 @@ impl TaskPanel {
             .fact("Tries", task.tries.to_string())
             .fact("Last answer", answer);
         let body = self.render_body_of(cx);
+        let run = Action::new(Thing::Task, Verb::Run, &task.id, &task.resource);
+        let actions = v_flex()
+            .gap(space::XS)
+            .child(h_flex().child(act::button("task-run", run, &self.catalog, cx)))
+            .children(act::why_not(&self.catalog, cx));
         v_flex()
             .id("task-scroll")
             .size_full()
             .overflow_y_scroll()
             .p(space::MD)
             .gap(space::MD)
+            .child(actions)
             .child(facts)
             .child(div().text_label().child("Sends"))
             .child(code("task-sends", task.sends.clone(), TARGET))

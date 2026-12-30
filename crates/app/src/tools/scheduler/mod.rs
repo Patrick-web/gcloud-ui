@@ -1,6 +1,7 @@
 //! Cloud Scheduler and Cloud Tasks: the jobs that run on a timetable, and the queues that send
 //! tasks.
 
+mod act;
 pub mod actions;
 mod catalog;
 mod job;

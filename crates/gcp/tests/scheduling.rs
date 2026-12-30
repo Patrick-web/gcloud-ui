@@ -1,7 +1,7 @@
 //! The Scheduler and Tasks clients against the stand-in.
 
 use cloud_core::ErrorKind;
-use cloud_core::scheduling::{Body, Outcome, State};
+use cloud_core::scheduling::{Body, Outcome, State, Verb};
 use cloud_gcp::*;
 use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, LOCKED, PROD};
 use std::sync::Arc;
@@ -149,4 +149,88 @@ fn no_permission_is_an_error_and_an_empty_project_is_not() {
     ));
     assert!(s.jobs(EMPTY).unwrap().list.is_empty());
     assert!(s.queues(EMPTY).unwrap().list.is_empty());
+}
+
+impl Setup {
+    fn job(&self, id: &str) -> cloud_core::scheduling::Job {
+        self.jobs(PROD).unwrap().list.into_iter().find(|j| j.id == id).unwrap()
+    }
+
+    fn queue(&self, id: &str) -> cloud_core::scheduling::Queue {
+        self.queues(PROD)
+            .unwrap()
+            .list
+            .into_iter()
+            .find(|q| q.id == id)
+            .unwrap()
+    }
+
+    fn on_job(&self, id: &str, verb: Verb) -> Result<(), cloud_core::CloudError> {
+        let job = self.job(id);
+        self.cloud
+            .runtime
+            .block_on(self.cloud.scheduler.act(PROD, &job.resource, verb))
+    }
+
+    fn on_queue_or_task(&self, name: &str, verb: Verb) -> Result<(), cloud_core::CloudError> {
+        self.cloud.runtime.block_on(self.cloud.tasks.act(PROD, name, verb))
+    }
+
+    fn sent(&self, word: &str) -> usize {
+        self.fake
+            .requests()
+            .iter()
+            .filter(|l| l.starts_with("POST ") && l.contains(word))
+            .count()
+    }
+}
+
+#[test]
+fn a_job_is_run_paused_and_resumed() {
+    let s = setup();
+    let before = s.job("nightly-invoice-run").last;
+    s.on_job("nightly-invoice-run", Verb::Run).unwrap();
+    assert!(s.job("nightly-invoice-run").last > before);
+    s.on_job("nightly-invoice-run", Verb::Pause).unwrap();
+    assert_eq!(s.job("nightly-invoice-run").state, State::Paused);
+    s.on_job("nightly-invoice-run", Verb::Resume).unwrap();
+    assert_eq!(s.job("nightly-invoice-run").state, State::Running);
+}
+
+#[test]
+fn a_queue_is_paused_and_a_sent_task_is_gone() {
+    let s = setup();
+    let queue = s.queue("payment-capture");
+    s.on_queue_or_task(&queue.resource, Verb::Pause).unwrap();
+    assert_eq!(s.queue("payment-capture").state, State::Paused);
+    s.on_queue_or_task(&queue.resource, Verb::Resume).unwrap();
+    assert_eq!(s.queue("payment-capture").state, State::Running);
+
+    let task = s.tasks("payment-capture").remove(0).resource;
+    s.on_queue_or_task(&task, Verb::Run).unwrap();
+    assert!(s.tasks("payment-capture").iter().all(|t| t.resource != task));
+    let again = s.on_queue_or_task(&task, Verb::Run).unwrap_err();
+    assert_eq!(again.kind, ErrorKind::NotFound);
+}
+
+#[test]
+fn a_lost_answer_is_not_sent_again() {
+    let s = setup();
+    s.fake
+        .fault(Fault::new("jobs/nightly-invoice-run:run", FaultKind::DropAfter));
+    let lost = s.on_job("nightly-invoice-run", Verb::Run).unwrap_err();
+    assert!(lost.may_have_happened(), "{lost:?}");
+    assert_eq!(s.sent(":run"), 1);
+}
+
+#[test]
+fn a_refused_change_names_its_permission() {
+    let s = setup();
+    s.fake.fault(Fault::new(":resume", FaultKind::Forbidden));
+    let e = s.on_job("expire-baskets", Verb::Resume).unwrap_err();
+    assert!(
+        matches!(&e.kind, ErrorKind::PermissionDenied { permission: Some(p), .. } if p == "cloudscheduler.jobs.enable"),
+        "{e:?}"
+    );
+    assert!(!e.may_have_happened());
 }

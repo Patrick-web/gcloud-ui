@@ -78,6 +78,25 @@ pub fn role(permissions: &[&str]) -> Option<(&'static str, &'static str)> {
         Some(("roles/iam.securityReviewer", "Security Reviewer"))
     } else if permissions.iter().all(|p| p.starts_with("artifactregistry.")) {
         Some(("roles/artifactregistry.reader", "Artifact Registry Reader"))
+    } else if permissions.iter().all(|p| *p == "cloudscheduler.jobs.run") {
+        Some(("roles/cloudscheduler.jobRunner", "Cloud Scheduler Job Runner"))
+    } else if permissions.iter().all(|p| p.starts_with("cloudscheduler.")) {
+        match permissions.iter().all(|p| p.ends_with(".list") || p.ends_with(".get")) {
+            true => Some(("roles/cloudscheduler.viewer", "Cloud Scheduler Viewer")),
+            false => Some(("roles/cloudscheduler.admin", "Cloud Scheduler Admin")),
+        }
+    } else if permissions.iter().all(|p| *p == "cloudtasks.tasks.run") {
+        Some(("roles/cloudtasks.taskRunner", "Cloud Tasks Task Runner"))
+    } else if permissions
+        .iter()
+        .all(|p| *p == "cloudtasks.queues.pause" || *p == "cloudtasks.queues.resume")
+    {
+        Some(("roles/cloudtasks.queueAdmin", "Cloud Tasks Queue Admin"))
+    } else if permissions
+        .iter()
+        .all(|p| p.starts_with("cloudtasks.") && (p.ends_with(".list") || p.ends_with(".get")))
+    {
+        Some(("roles/cloudtasks.viewer", "Cloud Tasks Viewer"))
     } else if permissions.iter().all(|p| *p == "logging.logEntries.list") {
         Some(("roles/logging.viewer", "Logs Viewer"))
     } else {

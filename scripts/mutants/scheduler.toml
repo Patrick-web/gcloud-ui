@@ -47,3 +47,41 @@ file = "crates/app/src/tools/scheduler/task.rs"
 find = '''ui::copy("Task body", copied.clone(), cx);'''
 replace = '''let _ = &copied;'''
 tests = ["the_panel_of_a_task_shows_its_body_and_copies_it"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''question = question.warning("This is a production project.").typed(project);'''
+replace = '''question = question.warning("This is a production project.");'''
+tests = ["in_production_the_name_of_the_project_is_typed"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''let off = !AppState::can_edit(cx, now.project()) ||'''
+replace = '''let off ='''
+tests = ["a_read_only_project_offers_nothing_and_says_why"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''if e.may_have_happened() {'''
+replace = '''if false {'''
+tests = ["a_lost_answer_says_it_may_have_happened_and_is_not_sent_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''                    this.changed(action.thing, cx);'''
+replace = '''                    let _ = &this;'''
+tests = ["run_now_sends_the_job_once_and_shows_the_new_last_run", "a_task_that_is_run_leaves_the_list"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''e.kind == ErrorKind::NotFound
+'''
+replace = '''false
+'''
+tests = ["a_task_that_is_already_gone_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''let role = denied::role(&[p.as_str()]);'''
+replace = '''let role = denied::role(&[]);'''
+tests = ["a_refused_action_names_the_role_and_changes_nothing"]

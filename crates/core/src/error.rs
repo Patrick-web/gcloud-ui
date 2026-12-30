@@ -168,6 +168,15 @@ impl CloudError {
     }
 
     /// One or two sentences: why, and what to do.
+    /// Whether a change that failed like this may have been made all the same: the answer was lost,
+    /// or the service gave up without saying how far it got.
+    pub fn may_have_happened(&self) -> bool {
+        matches!(
+            self.kind,
+            ErrorKind::Offline | ErrorKind::Timeout | ErrorKind::Server { .. } | ErrorKind::Unexpected
+        )
+    }
+
     pub fn explanation(&self) -> String {
         let project = self.project.as_deref();
         let in_project = project.map(|p| format!(" in {p}")).unwrap_or_default();

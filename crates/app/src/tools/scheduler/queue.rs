@@ -1,6 +1,7 @@
 //! The page of one queue: what it does, its tasks next first, and one of them beside the list.
 
-use super::catalog::Catalog;
+use super::act::{self, Action, Thing};
+use super::catalog::{Catalog, TasksChanged};
 use super::parts;
 use super::state::{self, Memory};
 use super::task::{Asked, TaskPanel};
@@ -17,7 +18,7 @@ use crate::ui::{self, export, states};
 use cloud_core::Remote;
 use cloud_core::format::{count, plural};
 use cloud_core::iam::file::table;
-use cloud_core::scheduling::{Outcome, Queue, Task};
+use cloud_core::scheduling::{Outcome, Queue, State, Task, Verb};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
@@ -34,6 +35,7 @@ pub struct QueuePage {
     /// "location/name".
     pub key: String,
     queue: Queue,
+    catalog: Entity<Catalog>,
     tasks: Load<Vec<Task>>,
     open: Option<String>,
     /// A task to open that was asked for before the tasks were read.
@@ -54,7 +56,7 @@ impl QueuePage {
         let mut heads = heads_led(&HEADS);
         heads[0].rest = true;
         heads[2].number = true;
-        let panel = cx.new(|cx| TaskPanel::new(project.clone(), cx));
+        let panel = cx.new(|cx| TaskPanel::new(project.clone(), catalog.clone(), cx));
         let (read, kept) = (project.clone(), project.clone());
         let width = Width {
             id: "scheduler-tasks-panes",
@@ -79,6 +81,7 @@ impl QueuePage {
                 cx.notify();
             }
         }));
+        subscriptions.push(cx.subscribe(&catalog, |this, _, _: &TasksChanged, cx| this.load(cx)));
         subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| {
             desk::Page::arrange(this, cx)
         }));
@@ -86,6 +89,7 @@ impl QueuePage {
             project,
             key,
             queue,
+            catalog,
             tasks: Load::default(),
             open: None,
             asked: None,
@@ -335,15 +339,28 @@ impl Render for QueuePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let heading = browse::heading(self.queue.id.clone(), ("task-count", self.words(cx)), cx);
         let facts = self.render_facts(cx);
+        let (verb, id) = match self.queue.state {
+            State::Paused => (Verb::Resume, "queue-resume"),
+            _ => (Verb::Pause, "queue-pause"),
+        };
+        let change = Action::new(Thing::Queue, verb, &self.queue.id, &self.queue.resource);
+        let change = act::button(id, change, &self.catalog, cx);
+        let why_not = act::why_not(&self.catalog, cx).map(|w| div().flex_none().px(space::MD).child(w));
         let field = search_field(&self.desk.search, FIND, cx).id("search-scheduler");
         let bar = Toolbar::new("scheduler-bar")
             .left(div().w(width::TEXT).max_w_full().child(field))
+            .right(change)
             .right(export::button(self, cx));
-        v_flex().size_full().child(heading).child(facts).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .child(desk::frame(self, "tasks", "Tasks", bar, window, cx)),
-        )
+        v_flex()
+            .size_full()
+            .child(heading)
+            .child(facts)
+            .children(why_not)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(desk::frame(self, "tasks", "Tasks", bar, window, cx)),
+            )
     }
 }

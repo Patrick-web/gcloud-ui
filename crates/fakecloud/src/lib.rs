@@ -37,6 +37,7 @@ pub(crate) struct State {
     pub spanner: spanner::Store,
     pub storage: storage::Shelf,
     pub written: logging::Written,
+    pub scheduling: scheduling::Changes,
 }
 
 /// A running server. It stops when dropped.
@@ -47,6 +48,11 @@ pub struct FakeCloud {
 }
 
 impl FakeCloud {
+    /// Sends a task as somebody else would: by the time it is asked for, it is gone.
+    pub fn send_task(&self, name: &str) {
+        self.state.scheduling.send_task(name);
+    }
+
     /// Starts on a free port.
     pub fn start() -> Self {
         Self::start_on(0)
@@ -66,6 +72,7 @@ impl FakeCloud {
             spanner: spanner::Store::default(),
             storage: storage::Shelf::default(),
             written: logging::Written::default(),
+            scheduling: scheduling::Changes::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))

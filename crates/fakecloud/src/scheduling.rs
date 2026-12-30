@@ -4,10 +4,81 @@
 use crate::http::{Call, not_found, ok, page};
 use crate::iam::seed::ago;
 use crate::{PROD, STAGING};
+use axum::http::Method;
 use axum::response::Response;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+
+/// What was done since the start, by the full name of the job, queue or task.
+#[derive(Default)]
+pub(crate) struct Changes {
+    ran: Mutex<HashSet<String>>,
+    paused: Mutex<HashMap<String, bool>>,
+    sent: Mutex<HashSet<String>>,
+}
+
+impl Changes {
+    /// A task that was sent and succeeded is gone.
+    pub fn send_task(&self, name: &str) {
+        self.sent.lock().unwrap().insert(name.into());
+    }
+
+    fn is_sent(&self, name: &str) -> bool {
+        self.sent.lock().unwrap().contains(name)
+    }
+}
+
+/// The jobs as they are now.
+fn jobs_now(changes: &Changes, project: &str) -> Vec<Job> {
+    let mut all = jobs(project);
+    for j in &mut all {
+        let name = job_name(project, j);
+        if let Some(paused) = changes.paused.lock().unwrap().get(&name) {
+            j.paused = *paused;
+        }
+        if changes.ran.lock().unwrap().contains(&name) {
+            j.last = Some((0.0, 0));
+        }
+    }
+    all
+}
+
+fn queues_now(changes: &Changes, project: &str) -> Vec<Queue> {
+    let mut all = queues(project);
+    for q in &mut all {
+        let name = queue_name(project, q);
+        if let Some(paused) = changes.paused.lock().unwrap().get(&name) {
+            q.paused = *paused;
+        }
+        let prefix = format!("{name}/tasks/");
+        let gone = changes
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|t| t.starts_with(&prefix))
+            .count();
+        q.waiting = q.waiting.saturating_sub(gone);
+    }
+    all
+}
+
+fn tasks_now(changes: &Changes, project: &str, q: &Queue) -> Vec<(Value, String)> {
+    // The queue as it was at the start: its count says which tasks there were.
+    let start = queues(project)
+        .into_iter()
+        .find(|s| s.id == q.id && s.location == q.location);
+    let mut all = start.map_or_else(Vec::new, |s| tasks(project, &s));
+    all.retain(|(t, _)| !changes.is_sent(t["name"].as_str().unwrap_or_default()));
+    all
+}
+
+fn job_name(project: &str, j: &Job) -> String {
+    format!("projects/{project}/locations/{}/jobs/{}", j.location, j.id)
+}
 
 /// The locations of both services. The last one holds nothing.
 const LOCATIONS: [&str; 3] = ["europe-west1", "us-central1", "asia-east1"];
@@ -195,7 +266,7 @@ fn tasks(project: &str, q: &Queue) -> Vec<(Value, String)> {
 }
 
 fn job(project: &str, j: &Job) -> Value {
-    let mut value = json!({"name": format!("projects/{project}/locations/{}/jobs/{}", j.location, j.id),
+    let mut value = json!({"name": job_name(project, j),
         "description": j.about, "schedule": j.cron, "timeZone": j.zone,
         "state": if j.paused { "PAUSED" } else { "ENABLED" }});
     if !j.paused {
@@ -235,13 +306,39 @@ fn gone() -> Response {
     not_found("Requested entity was not found.")
 }
 
-pub(crate) fn scheduler(call: &Call) -> Response {
+pub(crate) fn scheduler(changes: &Changes, call: &Call) -> Response {
     let project = call.project();
     let parts: Vec<&str> = call.parts.iter().skip(4).map(String::as_str).collect();
     match parts.as_slice() {
+        [location, "jobs", last] if call.method == Method::POST => {
+            let Some((id, verb)) = last.split_once(':') else {
+                return gone();
+            };
+            let found = jobs_now(changes, project)
+                .into_iter()
+                .find(|j| j.location == *location && j.id == id);
+            let Some(mut found) = found else {
+                return gone();
+            };
+            let name = job_name(project, &found);
+            match verb {
+                "run" => {
+                    changes.ran.lock().unwrap().insert(name);
+                    found.last = Some((0.0, 0));
+                }
+                "pause" | "resume" => {
+                    found.paused = verb == "pause";
+                    changes.paused.lock().unwrap().insert(name, found.paused);
+                }
+                _ => return gone(),
+            }
+            ok(job(project, &found))
+        }
         [] => locations(call),
         [location, "jobs"] => {
-            let here = jobs(project).into_iter().filter(|j| j.location == *location);
+            let here = jobs_now(changes, project)
+                .into_iter()
+                .filter(|j| j.location == *location);
             // Short pages, so that reading only the first one is seen.
             short(call, "jobs", here.map(|j| job(project, &j)).collect(), 2)
         }
@@ -249,14 +346,44 @@ pub(crate) fn scheduler(call: &Call) -> Response {
     }
 }
 
-pub(crate) fn cloud_tasks(call: &Call) -> Response {
+pub(crate) fn cloud_tasks(changes: &Changes, call: &Call) -> Response {
     let project = call.project();
     let parts: Vec<&str> = call.parts.iter().skip(4).map(String::as_str).collect();
-    let all = queues(project);
+    let all = queues_now(changes, project);
     let find = |location: &str, id: &str| all.iter().find(|q| q.location == location && q.id == id);
     // Only the beta answers with what waits, and only when it is asked for.
     let full = call.parts.first().is_some_and(|v| v == "v2beta3") && call.param("readMask").contains("stats");
     match parts.as_slice() {
+        [location, "queues", last] if call.method == Method::POST => {
+            let found = last
+                .split_once(':')
+                .and_then(|(id, verb)| Some((find(location, id)?, verb)));
+            match found {
+                Some((q, verb @ ("pause" | "resume"))) => {
+                    let name = queue_name(project, q);
+                    changes.paused.lock().unwrap().insert(name, verb == "pause");
+                    let now = queues_now(changes, project);
+                    let now = now.iter().find(|n| n.id == q.id && n.location == q.location);
+                    now.map_or_else(gone, |n| ok(queue(project, n, false)))
+                }
+                _ => gone(),
+            }
+        }
+        [location, "queues", id, "tasks", last] if call.method == Method::POST => {
+            let task = last.strip_suffix(":run").unwrap_or_default();
+            let found = find(location, id).and_then(|q| {
+                let name = format!("{}/tasks/{task}", queue_name(project, q));
+                let all = tasks_now(changes, project, q);
+                all.into_iter().find(|t| t.0["name"] == name.as_str())
+            });
+            match found {
+                Some((value, _)) => {
+                    changes.send_task(value["name"].as_str().unwrap_or_default());
+                    ok(value)
+                }
+                None => gone(),
+            }
+        }
         [] => locations(call),
         [location, "queues"] => {
             let here = all.iter().filter(|q| q.location == *location);
@@ -266,7 +393,7 @@ pub(crate) fn cloud_tasks(call: &Call) -> Response {
             Some(q) => page(
                 call,
                 "tasks",
-                tasks(project, q).into_iter().map(|t| t.0).collect(),
+                tasks_now(changes, project, q).into_iter().map(|t| t.0).collect(),
                 1000,
             ),
             None => gone(),
@@ -277,7 +404,7 @@ pub(crate) fn cloud_tasks(call: &Call) -> Response {
                     .as_str()
                     .is_some_and(|n| n.ends_with(&format!("/tasks/{task}")))
             };
-            match find(location, id).and_then(|q| tasks(project, q).into_iter().find(|t| named(&t.0))) {
+            match find(location, id).and_then(|q| tasks_now(changes, project, q).into_iter().find(|t| named(&t.0))) {
                 Some((mut value, body)) => {
                     if call.param("responseView") == "FULL" {
                         value["httpRequest"]["body"] = json!(STANDARD.encode(body));

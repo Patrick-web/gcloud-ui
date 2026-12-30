@@ -5,13 +5,20 @@ use crate::transport::{Request, Transport};
 use async_trait::async_trait;
 use cloud_core::CloudError;
 use cloud_core::console::encode;
-use cloud_core::scheduling::{Job, Outcome, State};
+use cloud_core::scheduling::{Job, Outcome, State, Verb};
 use futures::stream::{self, StreamExt};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
 
 const HOST: &str = "cloudscheduler.googleapis.com";
+
+/// A change with nothing to say in its body. The answer is read to its end, so that one that is
+/// cut off counts as lost and not as done.
+pub(crate) async fn send(transport: &Transport, host: &str, path: String, project: &str) -> Result<(), CloudError> {
+    let request = Request::post(host, path, serde_json::json!({})).project(project);
+    transport.json::<serde_json::Value>(&request).await.map(drop)
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Jobs {
@@ -23,6 +30,8 @@ pub struct Jobs {
 pub trait SchedulerApi: Send + Sync {
     /// The jobs of every location, by name.
     async fn jobs(&self, project: &str) -> Result<Jobs, CloudError>;
+    /// Runs, pauses or resumes a job. Sent once: a lost answer is not tried again.
+    async fn act(&self, project: &str, job: &str, verb: Verb) -> Result<(), CloudError>;
 }
 
 pub struct RestScheduler(Arc<Transport>);
@@ -165,5 +174,9 @@ impl SchedulerApi for RestScheduler {
         let mut list: Vec<_> = found.into_iter().map(|(at, raw)| job(at, raw)).collect();
         list.sort_by(|a, b| (&a.id, &a.location).cmp(&(&b.id, &b.location)));
         Ok(Jobs { list, missed })
+    }
+
+    async fn act(&self, project: &str, job: &str, verb: Verb) -> Result<(), CloudError> {
+        send(&self.0, HOST, format!("/v1/{job}:{}", verb.word()), project).await
     }
 }

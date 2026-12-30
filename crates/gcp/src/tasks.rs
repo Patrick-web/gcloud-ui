@@ -2,13 +2,13 @@
 //! read from there, and from the stable one when the beta does not answer.
 
 use crate::registry::Missed;
-use crate::scheduler::{RawStatus, everywhere, last};
+use crate::scheduler::{RawStatus, everywhere, last, send};
 use crate::transport::{Request, Transport};
 use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cloud_core::CloudError;
-use cloud_core::scheduling::{Body, Numbers, Queue, State, Task};
+use cloud_core::scheduling::{Body, Numbers, Queue, State, Task, Verb};
 use serde::Deserialize;
 use std::sync::{Arc, Mutex};
 
@@ -29,6 +29,8 @@ pub trait TasksApi: Send + Sync {
     /// The tasks of a queue, next first. Their bodies are not asked for.
     async fn tasks(&self, project: &str, queue: &str) -> Result<Vec<Task>, CloudError>;
     async fn body(&self, project: &str, task: &str) -> Result<Body, CloudError>;
+    /// Pauses or resumes a queue, or runs a task. Sent once: a lost answer is not tried again.
+    async fn act(&self, project: &str, name: &str, verb: Verb) -> Result<(), CloudError>;
 }
 
 pub struct RestTasks(Arc<Transport>);
@@ -185,6 +187,10 @@ impl TasksApi for RestTasks {
         let mut tasks: Vec<_> = list.into_iter().map(task).collect();
         tasks.sort_by(|a, b| (&a.next, &a.id).cmp(&(&b.next, &b.id)));
         Ok(tasks)
+    }
+
+    async fn act(&self, project: &str, name: &str, verb: Verb) -> Result<(), CloudError> {
+        send(&self.0, HOST, format!("/v2/{name}:{}", verb.word()), project).await
     }
 
     async fn body(&self, project: &str, task: &str) -> Result<Body, CloudError> {

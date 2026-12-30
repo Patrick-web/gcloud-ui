@@ -1,5 +1,24 @@
 //! Cloud Scheduler and Cloud Tasks: what jobs, queues and tasks are, and the words for them.
 
+/// What can be done to a job, a queue or a task. Nothing else is ever sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verb {
+    Run,
+    Pause,
+    Resume,
+}
+
+impl Verb {
+    /// As the APIs name it at the end of an address.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Run => "run",
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Running,

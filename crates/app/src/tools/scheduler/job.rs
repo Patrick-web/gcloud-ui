@@ -1,5 +1,7 @@
 //! The panel beside the list of jobs: one job, how it last ran and when it runs.
 
+use super::act::{self, Action, Thing};
+use super::catalog::Catalog;
 use crate::shell::actions::Visit;
 use crate::ui::controls::{Fitted as _, icon_button};
 use crate::ui::desk::Side;
@@ -12,13 +14,14 @@ use crate::ui::{self};
 use cloud_core::format::date_time;
 use cloud_core::logging::read::{Span, Time};
 use cloud_core::logging::share::View;
-use cloud_core::scheduling::{Job, Outcome, cron_words};
+use cloud_core::scheduling::{Job, Outcome, State, Verb, cron_words};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, Rems, Role, TestSupportExt as _, Window, div, rems,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Rems, Role, Subscription,
+    TestSupportExt as _, Window, div, rems,
 };
 
 /// As high as a long target grows before it scrolls.
@@ -33,6 +36,8 @@ pub struct JobPanel {
     project: String,
     shown: Option<Job>,
     keyboard: FocusHandle,
+    catalog: Entity<Catalog>,
+    _sending: Subscription,
 }
 
 impl EventEmitter<Asked> for JobPanel {}
@@ -57,9 +62,11 @@ fn section(title: &'static str) -> impl IntoElement {
 }
 
 impl JobPanel {
-    pub fn new(project: String, cx: &mut Context<Self>) -> Self {
+    pub fn new(project: String, catalog: Entity<Catalog>, cx: &mut Context<Self>) -> Self {
         Self {
             project,
+            _sending: cx.observe(&catalog, |_, _, cx| cx.notify()),
+            catalog,
             shown: None,
             keyboard: cx.focus_handle(),
         }
@@ -70,7 +77,25 @@ impl JobPanel {
         cx.notify();
     }
 
-    fn render_job(&self, job: &Job) -> AnyElement {
+    /// What can be done with it now. A job that Google switched off can't be run or paused.
+    fn render_actions(&self, job: &Job, cx: &App) -> AnyElement {
+        let of = |verb| Action::new(Thing::Job, verb, &job.id, &job.resource);
+        let verbs: &[(&'static str, Verb)] = match job.state {
+            State::Paused => &[("job-run", Verb::Run), ("job-resume", Verb::Resume)],
+            State::Disabled => &[],
+            _ => &[("job-run", Verb::Run), ("job-pause", Verb::Pause)],
+        };
+        let buttons = verbs
+            .iter()
+            .map(|(id, verb)| act::button(id, of(*verb), &self.catalog, cx));
+        v_flex()
+            .gap(space::XS)
+            .child(h_flex().gap(space::SM).children(buttons))
+            .children(act::why_not(&self.catalog, cx))
+            .into_any_element()
+    }
+
+    fn render_job(&self, job: &Job, cx: &App) -> AnyElement {
         let zone = ui::local_offset();
         let when = |time: &str, none: &str| match time.is_empty() {
             true => none.to_string(),
@@ -118,6 +143,7 @@ impl JobPanel {
             .overflow_y_scroll()
             .p(space::MD)
             .gap(space::MD)
+            .child(self.render_actions(job, cx))
             .child(about)
             .child(section("Last run"))
             .child(last)
@@ -169,7 +195,7 @@ impl Render for JobPanel {
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(Asked::Close))),
             );
         let body = match &self.shown {
-            Some(job) => self.render_job(job),
+            Some(job) => self.render_job(job, cx),
             None => states::empty("No job chosen", "Choose one in the list.", cx).into_any_element(),
         };
         v_flex()

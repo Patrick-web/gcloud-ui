@@ -235,10 +235,7 @@ pub enum Ended {
 
 /// Whether a commit that failed like this may have been saved all the same.
 pub fn is_unclear(e: &CloudError) -> bool {
-    matches!(
-        e.kind,
-        ErrorKind::Offline | ErrorKind::Timeout | ErrorKind::Server { .. } | ErrorKind::Unexpected
-    )
+    e.may_have_happened()
 }
 
 /// Whether a transaction goes on after a statement in it failed like this.

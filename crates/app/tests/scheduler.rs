@@ -4,7 +4,7 @@
 use crate::support;
 
 use cloud_core::settings::Settings;
-use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD};
+use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD, STAGING};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Role, TestAppContext};
 use support::{Ui, settings_for};
@@ -275,4 +275,198 @@ fn what_was_read_is_found_with_cmd_k(cx: &mut TestAppContext) {
     ui.until_text("Task queue");
     ui.press("enter");
     until_id(&mut ui, "task-count");
+}
+
+/// Without the question that switches editing on, which the shell has tests of.
+fn edit(ui: &mut Ui, project: &'static str) {
+    // The stand-in's main project is the production one.
+    if project == PROD {
+        ui.cx
+            .update(|cx| gcloud_ui::shell::questions::mark_as_production(PROD, cx));
+    }
+    ui.cx
+        .update(|cx| gcloud_ui::state::AppState::set_editing(cx, project, true));
+    ui.with(|w, _| w.refresh());
+    ui.settle();
+}
+
+fn off(ui: &mut Ui, id: &str) -> bool {
+    let button = ui.find(id).unwrap_or_else(|| panic!("{id} is not on screen"));
+    button.disabled() == Some(true)
+}
+
+fn sent(ui: &Ui, part: &str) -> usize {
+    let all = ui.fake.requests();
+    all.iter()
+        .filter(|r| r.starts_with("POST ") && r.contains(part))
+        .count()
+}
+
+/// Presses a button and waits for its question.
+fn ask(ui: &mut Ui, id: &str) {
+    ui.click(id);
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+fn yes(ui: &mut Ui) {
+    ui.click("confirm-ok");
+    ui.until_faded();
+}
+
+fn open_job<'a>(project: &'static str, job: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(project, fake, cx);
+    edit(&mut ui, project);
+    enter(&mut ui, job);
+    until_id(&mut ui, "job-run");
+    ui
+}
+
+fn open_queue<'a>(queue: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = queues(PROD, fake, cx);
+    edit(&mut ui, PROD);
+    enter(&mut ui, queue);
+    until_id(&mut ui, "task-count");
+    ui
+}
+
+#[gpui_kit::test]
+fn a_read_only_project_offers_nothing_and_says_why(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "nightly-invoice-run");
+    until_id(&mut ui, "job-run");
+    assert!(off(&mut ui, "job-run") && off(&mut ui, "job-pause"));
+    assert!(ui.shows("Read-only. Switch editing on to run or pause"));
+    edit(&mut ui, PROD);
+    assert!(!off(&mut ui, "job-run") && !off(&mut ui, "job-pause"));
+    assert!(!ui.shows("Read-only. Switch editing on"));
+}
+
+#[gpui_kit::test]
+fn in_production_the_name_of_the_project_is_typed(cx: &mut TestAppContext) {
+    let mut ui = open_job(PROD, "nightly-invoice-run", FakeCloud::start(), cx);
+    ask(&mut ui, "job-run");
+    for part in [
+        "Run nightly-invoice-run now?",
+        "It sends the request once, straight away. The schedule does not change.",
+        "This is a production project.",
+    ] {
+        assert!(ui.shows(part), "{part}");
+    }
+    assert!(off(&mut ui, "confirm-ok"));
+    ui.press("enter");
+    assert_eq!(sent(&ui, ":run"), 0);
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until_asked("jobs/nightly-invoice-run:run");
+}
+
+#[gpui_kit::test]
+fn outside_production_each_action_asks_once_and_starts_on_cancel(cx: &mut TestAppContext) {
+    let mut ui = open_job(STAGING, "nightly-invoice-run", FakeCloud::start(), cx);
+    ask(&mut ui, "job-pause");
+    assert!(ui.shows("Pause nightly-invoice-run?"));
+    assert!(ui.shows("No runs until someone resumes it. Runs that are missed are not made up."));
+    assert!(ui.has_keyboard("confirm-cancel"));
+    ui.press("enter");
+    ui.until_faded();
+    assert_eq!(sent(&ui, ":pause"), 0);
+}
+
+#[gpui_kit::test]
+fn run_now_sends_the_job_once_and_shows_the_new_last_run(cx: &mut TestAppContext) {
+    let mut ui = open_job(STAGING, "nightly-invoice-run", FakeCloud::start(), cx);
+    assert!(ui.shows("Failed"));
+    ask(&mut ui, "job-run");
+    yes(&mut ui);
+    ui.until_text("Started nightly-invoice-run");
+    ui.until_gone("Deadline exceeded");
+    assert_eq!(sent(&ui, "jobs/nightly-invoice-run:run"), 1);
+}
+
+#[gpui_kit::test]
+fn a_job_is_paused_and_resumed_and_its_row_says_so(cx: &mut TestAppContext) {
+    let mut ui = open_job(STAGING, "nightly-invoice-run", FakeCloud::start(), cx);
+    assert!(!ui.shows("Not while paused"));
+    ask(&mut ui, "job-pause");
+    yes(&mut ui);
+    ui.until_text("Paused nightly-invoice-run");
+    ui.until_text("Not while paused");
+    until_id(&mut ui, "job-resume");
+    ask(&mut ui, "job-resume");
+    assert!(ui.shows("It runs again at its next scheduled time."));
+    yes(&mut ui);
+    ui.until_gone("Not while paused");
+    until_id(&mut ui, "job-pause");
+}
+
+#[gpui_kit::test]
+fn a_queue_is_paused_and_resumed_and_the_page_says_so(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    ask(&mut ui, "queue-pause");
+    assert!(ui.shows("Pause the queue payment-capture?"));
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until("paused", |w, _| w.try_find("queue-resume").is_some());
+    assert!(says(&mut ui, "queue-facts").contains("Paused"));
+    ask(&mut ui, "queue-resume");
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until("running", |w, _| w.try_find("queue-pause").is_some());
+}
+
+#[gpui_kit::test]
+fn a_task_that_is_run_leaves_the_list(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    enter(&mut ui, "capture-ord_77120");
+    until_id(&mut ui, "task-run");
+    ask(&mut ui, "task-run");
+    assert!(ui.shows("If it succeeds, the task is gone."));
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until_text("Sent capture-ord_77120");
+    ui.until("the list", |w, _| {
+        w.try_find("task-panel").is_none() && w.try_find("refreshing").is_none()
+    });
+    ui.until_text("2 of 2 tasks");
+}
+
+#[gpui_kit::test]
+fn a_task_that_is_already_gone_says_so(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    enter(&mut ui, "capture-ord_77120");
+    until_id(&mut ui, "task-run");
+    ui.fake.send_task(&format!(
+        "projects/{PROD}/locations/europe-west1/queues/payment-capture/tasks/capture-ord_77120"
+    ));
+    ask(&mut ui, "task-run");
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until_text("capture-ord_77120 is gone");
+    ui.until_text("2 of 2 tasks");
+}
+
+#[gpui_kit::test]
+fn a_lost_answer_says_it_may_have_happened_and_is_not_sent_again(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("jobs/nightly-invoice-run:run", FaultKind::DropAfter));
+    let mut ui = open_job(STAGING, "nightly-invoice-run", fake, cx);
+    ask(&mut ui, "job-run");
+    yes(&mut ui);
+    ui.until_text("The answer was lost. nightly-invoice-run may or may not have been started.");
+    // Read again, which shows that it was.
+    ui.until_gone("Deadline exceeded");
+    assert_eq!(sent(&ui, ":run"), 1);
+}
+
+#[gpui_kit::test]
+fn a_refused_action_names_the_role_and_changes_nothing(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(":pause", FaultKind::Forbidden));
+    let mut ui = open_job(STAGING, "nightly-invoice-run", fake, cx);
+    ask(&mut ui, "job-pause");
+    yes(&mut ui);
+    ui.until_text("cloudscheduler.jobs.pause");
+    assert!(ui.shows("Cloud Scheduler Admin"));
+    assert!(!ui.shows("Not while paused"));
+    assert!(!off(&mut ui, "job-pause"));
 }

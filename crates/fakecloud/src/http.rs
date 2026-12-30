@@ -25,6 +25,12 @@ pub(crate) struct Call {
 }
 
 impl Call {
+    /// What an address ends with after a colon, as in `jobs/nightly:run`.
+    pub fn verb(&self) -> &str {
+        let last = self.parts.last().map(String::as_str).unwrap_or_default();
+        last.split_once(':').map_or("", |(_, verb)| verb)
+    }
+
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
@@ -144,9 +150,19 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                         _ => "storage.objects.list",
                     },
                     Some("artifactregistry") => "artifactregistry.repositories.list",
-                    Some("cloudscheduler") => "cloudscheduler.jobs.list",
+                    Some("cloudscheduler") => match call.verb() {
+                        "run" => "cloudscheduler.jobs.run",
+                        "pause" => "cloudscheduler.jobs.pause",
+                        "resume" => "cloudscheduler.jobs.enable",
+                        _ => "cloudscheduler.jobs.list",
+                    },
                     Some("cloudtasks") if call.param("responseView") == "FULL" => "cloudtasks.tasks.fullView",
-                    Some("cloudtasks") => "cloudtasks.queues.list",
+                    Some("cloudtasks") => match call.verb() {
+                        "run" => "cloudtasks.tasks.run",
+                        "pause" => "cloudtasks.queues.pause",
+                        "resume" => "cloudtasks.queues.resume",
+                        _ => "cloudtasks.queues.list",
+                    },
                     _ => "spanner.databases.select",
                 };
                 return forbidden(call, permission);
@@ -235,8 +251,8 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "policyanalyzer.googleapis.com" => iam::last_use(call),
         "logging.googleapis.com" => logging::handle(state, call),
         "artifactregistry.googleapis.com" => registry::handle(call),
-        "cloudscheduler.googleapis.com" => scheduling::scheduler(call),
-        "cloudtasks.googleapis.com" => scheduling::cloud_tasks(call),
+        "cloudscheduler.googleapis.com" => scheduling::scheduler(&state.scheduling, call),
+        "cloudtasks.googleapis.com" => scheduling::cloud_tasks(&state.scheduling, call),
         _ => not_found("Unknown service"),
     }
 }
