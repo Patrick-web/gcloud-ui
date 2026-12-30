@@ -94,6 +94,44 @@ jobs:
           python3 scripts/notices.py "$name/THIRD-PARTY.txt"
           tar -czf "out/$name.tar.gz" "$name"
 
+      # One file that needs no install. The tool and the runtime it puts in front of the app are
+      # fixed versions, checked by their fingerprints.
+      - name: AppImage (Linux)
+        if: runner.os == 'Linux'
+        env:
+          TOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+        run: |
+          tools="$RUNNER_TEMP/appimage"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSL -o "$tools/runtime" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "$TOOL_SHA256  $tools/appimagetool" | sha256sum --check --strict
+          echo "$RUNTIME_SHA256  $tools/runtime" | sha256sum --check --strict
+          chmod +x "$tools/appimagetool"
+          name=GCloudUI-${{ steps.v.outputs.version }}-linux-x86_64
+          app="$tools/GCloudUI.AppDir"
+          mkdir -p "$app/usr/bin" "$app/usr/share/doc/gcloud-ui"
+          cp "$name/gcloud-ui" "$app/usr/bin/"
+          cp "$name/LICENSE" "$name/THIRD-PARTY.txt" "$app/usr/share/doc/gcloud-ui/"
+          cp packaging/gcloud-ui.desktop "$name/gcloud-ui.svg" "$app/"
+          ln -s gcloud-ui.svg "$app/.DirIcon"
+          ln -s usr/bin/gcloud-ui "$app/AppRun"
+          ARCH=x86_64 "$tools/appimagetool" --appimage-extract-and-run --no-appstream \
+            --runtime-file "$tools/runtime" "$app" "out/$name.AppImage"
+
+      # It must start and stay open. 124 is what timeout answers when it had to stop it.
+      - name: Start the AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb mesa-vulkan-drivers
+          export CLOUDSDK_CONFIG="$RUNNER_TEMP/no-login" HOME="$RUNNER_TEMP/home"
+          mkdir -p "$CLOUDSDK_CONFIG" "$HOME"
+          status=0
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 30 xvfb-run -a out/*.AppImage || status=$?
+          echo "ended with $status"
+          test "$status" -eq 124
+
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

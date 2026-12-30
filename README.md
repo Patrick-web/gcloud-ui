@@ -56,7 +56,8 @@ It is written in Rust and draws with [GPUI](https://www.gpui.rs) through [GPUI K
    | Mac with an Apple chip | `macos-arm64.dmg` | Drag GCloud UI to Applications |
    | Mac with an Intel chip | `macos-x86_64.dmg` | Drag GCloud UI to Applications |
    | Windows | `windows-x86_64.zip` | Unpack it and open `GCloud UI.exe` |
-   | Linux | `linux-x86_64.tar.gz` | Unpack it and run `./gcloud-ui` |
+   | Linux | `linux-x86_64.AppImage` | `chmod +x` the file, then open it |
+   | Linux, unpacked | `linux-x86_64.tar.gz` | Unpack it and run `./gcloud-ui` |
 
 The Mac app needs macOS 13 or later. The Windows app isn't signed yet: if Windows stops it, choose **More info**, then **Run anyway**. Linux needs Vulkan. Windows and Linux have had much less use than the Mac.
 

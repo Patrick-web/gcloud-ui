@@ -6,7 +6,7 @@ use gpui_updater_core::{
     CodeSigning, EngineConfig, Error, ErrorKind, Release, StaticManifestSource, UpdateEngine, Verification, Version,
     VersionBinding,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The list of the newest downloads. Each release writes its own.
@@ -32,7 +32,8 @@ pub fn releases() -> Option<Arc<dyn Updater>> {
     let source = StaticManifestSource::new(FEED)
         .minisign_public_key(PUBLIC_KEY)
         .os(std::env::consts::OS)
-        .arch(std::env::consts::ARCH);
+        .arch(std::env::consts::ARCH)
+        .format(this_format()?);
     let config = EngineConfig::new(version)
         .minisign_public_key(PUBLIC_KEY)
         .verification(Verification::Strict)
@@ -45,6 +46,22 @@ pub fn releases() -> Option<Arc<dyn Updater>> {
         found: Mutex::new(None),
         installed: Mutex::new(None),
     }))
+}
+
+fn this_format() -> Option<&'static str> {
+    let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
+    let exe = std::env::current_exe().ok()?;
+    Some(format(std::env::consts::OS, appdir.as_deref(), &exe))
+}
+
+/// Which of a system's downloads replaces this copy. Linux has two, and a copy keeps its kind.
+fn format(os: &str, appdir: Option<&Path>, exe: &Path) -> &'static str {
+    match os {
+        "macos" => "dmg",
+        "windows" => "exe",
+        _ if appdir.is_some_and(|dir| exe.starts_with(dir)) => "appimage",
+        _ => "tar.gz",
+    }
 }
 
 fn problem(error: Error) -> Problem {
@@ -108,6 +125,21 @@ impl Updater for Releases {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Linux has two downloads. A copy that takes the other one would be replaced by the wrong
+    /// kind of file.
+    #[test]
+    fn a_copy_takes_the_download_of_its_own_kind() {
+        let mounted = Path::new("/tmp/.mount_GCloudUI/usr/bin/gcloud-ui");
+        let unpacked = Path::new("/home/ada/GCloudUI/gcloud-ui");
+        let appdir = Some(Path::new("/tmp/.mount_GCloudUI"));
+        assert_eq!(format("linux", appdir, mounted), "appimage");
+        assert_eq!(format("linux", None, unpacked), "tar.gz");
+        // Started from a terminal that is itself an AppImage: its variables are not ours.
+        assert_eq!(format("linux", appdir, unpacked), "tar.gz");
+        assert_eq!(format("macos", None, unpacked), "dmg");
+        assert_eq!(format("windows", None, unpacked), "exe");
+    }
 
     /// A key that the verifier can't read, or one that doesn't match the signing key, would leave every
     /// copy of the app without updates for good. The fixture is signed with the release key.

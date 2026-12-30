@@ -44,6 +44,7 @@ add macos-arm64.dmg macos aarch64 dmg
 add macos-x86_64.dmg macos x86_64 dmg
 add windows-x86_64.exe windows x86_64 exe
 add linux-x86_64.tar.gz linux x86_64 tar.gz
+add linux-x86_64.AppImage linux x86_64 appimage
 
 sum $(ls | grep '^GCloudUI-' | grep -v '\.minisig$') > SHA256SUMS
 jq -n --arg version "$version" --argjson assets "$assets" --rawfile notes "$notes" \
