@@ -18,3 +18,9 @@ Don't mark a release as a pre-release: the app looks for the latest release, and
 ## Trying a build on this Mac
 
 `zsh scripts/bundle.sh` makes `target/GCloud UI.app`. It does not update itself.
+
+## How the workflow keeps the keys safe
+
+- Tag builds restore no cache.
+- The signing tool is built in a job that holds nothing.
+- The job with the update key builds nothing and can't write to the repository; the job that publishes has no key.

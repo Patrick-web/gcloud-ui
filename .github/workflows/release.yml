@@ -38,6 +38,8 @@ jobs:
           - { name: Windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Version
         id: v
@@ -57,7 +59,10 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           rustup target add ${{ matrix.targets }}
 
+      # Never for a tag: what is published is built from the locked sources alone,
+      # not from a cache that another run could have written.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: "!startsWith(github.ref, 'refs/tags/')"
 
       - name: Linux libraries
         if: runner.os == 'Linux'
@@ -126,6 +131,8 @@ jobs:
     environment: release
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: mac-programs
@@ -173,20 +180,40 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # The signing tool is third-party code: it is built here, where there is nothing to take.
+  signer:
+    name: Build the signing tool
+    runs-on: ubuntu-latest
+    steps:
+      - run: cargo install rsign2 --version "$RSIGN" --locked --root signer
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signer
+          path: signer
+          if-no-files-found: error
+
   # A run by hand goes through the signing of the index too, with a key that is thrown away.
   rehearse:
     name: Rehearse the update index
-    needs: build
+    needs: [build, signer]
     if: "!startsWith(github.ref, 'refs/tags/v')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           pattern: "{macOS,Linux,Windows}"
           path: out
           merge-multiple: true
-      - run: cargo install rsign2 --version "$RSIGN" --locked
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: signer
+          path: ${{ runner.temp }}/signer
+      - run: |
+          chmod +x "$RUNNER_TEMP/signer/bin/rsign"
+          echo "$RUNNER_TEMP/signer/bin" >> "$GITHUB_PATH"
       - name: Sign with a key of this run
         run: |
           rsign generate -W -f -p "$RUNNER_TEMP/test.pub" -s "$RUNNER_TEMP/test.key" >/dev/null
@@ -201,24 +228,30 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  release:
-    name: Publish the release
-    needs: [build, sign-mac]
+  # The only job with the update key. It builds nothing and can't write to the repository.
+  sign-index:
+    name: Sign the downloads
+    needs: [build, sign-mac, signer]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: release
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           # Not the build job's Mac files: those are signed ad hoc.
           pattern: "{Linux,Windows,mac-signed}"
           path: out
           merge-multiple: true
-      # Before the key is anywhere on the machine.
-      - run: cargo install rsign2 --version "$RSIGN" --locked
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: signer
+          path: ${{ runner.temp }}/signer
+      - run: |
+          chmod +x "$RUNNER_TEMP/signer/bin/rsign"
+          echo "$RUNNER_TEMP/signer/bin" >> "$GITHUB_PATH"
       - name: Sign the downloads and write the update index
         env:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
@@ -227,6 +260,28 @@ jobs:
           printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/minisign.key"
           SIGNING_KEY_FILE="$RUNNER_TEMP/minisign.key" scripts/release-index.sh out "${GITHUB_REF_NAME#v}"
           rm "$RUNNER_TEMP/minisign.key"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-files
+          path: out/*
+          if-no-files-found: error
+
+  # The only job that can write to the repository. It has no key.
+  release:
+    name: Publish the release
+    needs: sign-index
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: release-files
+          path: out
       # Not a pre-release: the app looks for the latest release, which leaves those out.
       - name: Publish
         env:
