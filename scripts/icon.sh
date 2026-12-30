@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Makes the icon of the app from a drawing of docs/icon/index.html, or from its first choices.
 #   scripts/icon.sh [drawing.svg]
-# Needs rsvg-convert (brew install librsvg). Build the app again afterwards.
+# Needs rsvg-convert and magick (brew install librsvg imagemagick). Build the app again afterwards.
 setopt err_exit pipe_fail
 from=${1:+${1:A}}
 cd "${0:A:h}/.."
@@ -22,4 +22,6 @@ iconutil -c icns $work/icon.iconset -o $work/icon.icns
 # Only now, so that a drawing that can't be read leaves the old icon.
 cp $work/icon.svg $work/icon.icns $to/
 cp $work/icon.iconset/icon_512x512.png $to/icon.png
-echo "made $to/icon.icns, icon.png and icon.svg"
+# The icon of the program file on Windows.
+magick $to/icon.png -define icon:auto-resize=256,128,64,48,32,16 $to/icon.ico
+echo "made $to/icon.icns, icon.ico, icon.png and icon.svg"

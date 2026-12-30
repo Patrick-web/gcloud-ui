@@ -174,7 +174,11 @@ impl Gcloud {
             path.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].map(PathBuf::from));
         }
         let path = std::env::join_paths(path).unwrap_or_default();
-        let output = Command::new(binary)
+        let mut command = Command::new(binary);
+        // The app has no console on Windows, and each call would open one.
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000);
+        let output = command
             .args(args)
             .env("PATH", path)
             .env("CLOUDSDK_CORE_DISABLE_PROMPTS", "1")

@@ -1,3 +1,6 @@
+// No terminal window behind the app on Windows.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use cloud_core::settings::Settings;
 use cloud_gcp::Endpoint;
 use gcloud_ui::config::{Config, Login};
