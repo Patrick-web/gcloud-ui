@@ -1,12 +1,15 @@
 //! Columns side by side, as in the Finder: each one is a list, with a line to drag between them.
 
 use crate::ui;
+use crate::ui::controls::{Tone, Way, segments};
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, DragMoveEvent, Empty, Rems, Role, SharedString, Stateful, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Div, DragMoveEvent, Empty, Rems, Role, SharedString, Stateful, TestSupportExt as _, Window, div,
+};
 
 /// How narrow and how wide a column can be dragged, in the size of the text.
 pub const RANGE: std::ops::Range<f32> = 10.0..36.;
@@ -21,17 +24,43 @@ pub enum Mark {
     Way,
 }
 
-/// One entry of a column, for the caller to `test_support`. `shown` is the name as it fits, `name` the whole of it.
-pub fn item(
-    id: impl Into<SharedString>,
-    icon: IconName,
-    name: impl Into<SharedString>,
-    shown: String,
-    opens: bool,
-    mark: Mark,
-    cx: &App,
-) -> Stateful<Div> {
-    let (name, theme) = (name.into(), cx.theme());
+/// What one entry of a column says.
+pub struct Entry {
+    pub icon: IconName,
+    pub name: SharedString,
+    /// The name as it fits.
+    pub shown: String,
+    /// It leads to the column after this one.
+    pub opens: bool,
+    pub under: Option<Under>,
+}
+
+/// What an entry says under its name.
+pub struct Under {
+    pub text: SharedString,
+    pub tone: Option<Tone>,
+    pub icon: Option<IconName>,
+}
+
+/// Whether places are walked through in columns or shown as a list.
+pub fn choice<F: Fn(&bool, &mut Window, &mut App) + 'static>(list: bool, choose: F) -> AnyElement {
+    let ways = [
+        (false, Way::pictured("Columns", IconName::Columns3)),
+        (true, Way::pictured("List", IconName::List)),
+    ];
+    segments("layout", ways, list, choose).into_any_element()
+}
+
+/// One entry of a column, for the caller to `test_support`.
+pub fn item(id: impl Into<SharedString>, entry: Entry, mark: Mark, cx: &App) -> Stateful<Div> {
+    let Entry {
+        icon,
+        name,
+        shown,
+        opens,
+        under,
+    } = entry;
+    let theme = cx.theme();
     let muted = theme.muted_foreground;
     let cut = shown != name.as_ref();
     let back = match mark {
@@ -46,7 +75,10 @@ pub fn item(
         .aria_label(name.clone())
         .aria_selected(mark == Mark::Chosen)
         .w_full()
-        .h(height::side_row())
+        .h(match under {
+            Some(_) => height::TWO_LINE_ROW,
+            None => height::side_row(),
+        })
         .px(space::SM)
         .gap(space::SM)
         .rounded(theme.radius)
@@ -59,9 +91,9 @@ pub fn item(
         .when(cut, |row| row.tooltip(ui::tip(name)))
         .child(Icon::new(icon).small().flex_none().text_color(muted))
         .child({
-            let room = div().flex_1().min_w_0().truncate();
+            let room = div().w_full().truncate();
             // A cut name is told apart from the whole one, which is read out.
-            if cut {
+            let room = if cut {
                 room.child(
                     div()
                         .id("cut")
@@ -73,7 +105,17 @@ pub fn item(
                 .into_any_element()
             } else {
                 room.child(shown).into_any_element()
-            }
+            };
+            let under = under.map(|under| {
+                let colour = under.tone.map_or(muted, |tone| tone.text(cx));
+                h_flex()
+                    .gap(space::XS)
+                    .text_label()
+                    .text_color(colour)
+                    .children(under.icon.map(|icon| Icon::new(icon).xsmall().flex_none()))
+                    .child(div().min_w_0().truncate().child(under.text))
+            });
+            v_flex().flex_1().min_w_0().child(room).children(under)
         })
         .when(opens, |row| {
             row.child(Icon::new(IconName::ChevronRight).xsmall().flex_none().text_color(muted))

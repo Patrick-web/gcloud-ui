@@ -119,11 +119,9 @@ impl RenderOnce for Header {
             )
             .child(
                 side()
-                    // In a small window the actions go to a second line, and are never cut off.
-                    .flex_wrap()
+                    // Never a second line: in a small window the search gives way.
                     .justify_end()
-                    .content_center()
-                    .py(space::XS)
+                    .items_center()
                     .gap(space::SM)
                     .children(self.right),
             );

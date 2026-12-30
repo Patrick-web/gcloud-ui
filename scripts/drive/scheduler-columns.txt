@@ -1,0 +1,28 @@
+# Jobs, queues and tasks in columns, and the way back to the list.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-6
+!until 20 id:job-count
+wait 500
+!photo scheduler/columns-jobs
+click label:"expire-baskets"
+!until 10 id:job-logs
+wait 500
+!photo scheduler/columns-job
+click label:"Task queues"
+!until 20 id:queue-count
+wait 500
+!photo scheduler/columns-queues
+click label:"payment-capture"
+!until 20 id:task-count
+wait 600
+!photo scheduler/columns-queue
+key down
+key enter
+!until 10 id:copy-body
+wait 500
+!photo scheduler/columns-task
+click label:"List"
+wait 600
+!photo scheduler/columns-off

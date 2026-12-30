@@ -7,7 +7,7 @@ use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbov
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::Tone;
 use crate::ui::export::{self, Exports, Sheet};
-use crate::ui::listing::{Head, Listing, ListingEvent};
+use crate::ui::listing::{self, Head, Listing, ListingEvent};
 use crate::ui::note::Note;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space};
@@ -163,6 +163,16 @@ pub trait Page: Render + Focusable + Sized + 'static {
     /// How much the list has, said below it, for a page whose header has tabs and no name.
     fn counted(&self, _: &App) -> Option<(&'static str, String)> {
         None
+    }
+
+    /// The column that stands before the list, when the page is shown in columns.
+    fn before(&self, _: &App) -> Option<Entity<Listing>> {
+        None
+    }
+
+    /// Said in the last column while nothing is picked.
+    fn nothing_chosen(&self) -> &'static str {
+        "Nothing chosen"
     }
 
     fn desk(&self) -> &Desk<Self::Side>;
@@ -342,7 +352,8 @@ fn stop<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) {
 }
 
 fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> AnyElement {
-    if !page.is_open() {
+    let in_columns = page.desk().listing.read(cx).is_column();
+    if !page.is_open() && !in_columns {
         // It was closed by the list, with the keyboard still in it.
         if page.desk().panel.focus_handle(cx).is_focused(window) {
             let search = page.focus_handle(cx);
@@ -352,6 +363,9 @@ fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> Any
         return under_head(page, list, cx);
     }
     let panel = page.desk().panel.clone();
+    if page.desk().listing.read(cx).is_column() {
+        return beside(page, window, cx);
+    }
     if covers(page, window) {
         // Keys go nowhere from something that is not on screen.
         if page.desk().listing.focus_handle(cx).is_focused(window) {
@@ -378,6 +392,32 @@ fn panes<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> Any
     under_head(page, both, cx)
 }
 
+/// In columns: the list, and what was picked in it beside it, filling the rest.
+fn beside<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> AnyElement {
+    if !page.is_open() && page.desk().panel.focus_handle(cx).is_focused(window) {
+        let search = page.focus_handle(cx);
+        window.defer(cx, move |window, cx| search.focus(window, cx));
+    }
+    let mut lists = Vec::from_iter(page.before(cx));
+    // Loading, failure and nothing to show speak in the column they are about.
+    let own = page.desk().listing.clone();
+    let shown = own.read(cx).len(cx) > 0;
+    let other = page.render_list(window, cx);
+    if !shown && lists.is_empty() {
+        return under_head(page, other, cx);
+    }
+    let last = match page.is_open() {
+        true => page.desk().panel.clone().into_any_element(),
+        false if !shown => other,
+        false => states::empty(page.nothing_chosen(), "One click shows it here.", cx).into_any_element(),
+    };
+    if shown {
+        lists.push(own);
+    }
+    let body = listing::side_by_side(&lists, last, cx);
+    under_head(page, body, cx)
+}
+
 fn under_head<P: Page>(page: &mut P, body: AnyElement, cx: &mut Context<P>) -> AnyElement {
     v_flex()
         .size_full()
@@ -397,7 +437,8 @@ pub fn frame<P: Page, B: IntoElement>(
 ) -> impl IntoElement + InteractiveElement + use<P, B> {
     let list = panes(page, window, cx);
     // A click only selects, so the line says how to go on.
-    let hint = (!page.is_open() && page.desk().selected(cx).is_some()).then_some(OPENS);
+    let columns = page.desk().listing.read(cx).is_column();
+    let hint = (!columns && !page.is_open() && page.desk().selected(cx).is_some()).then_some(OPENS);
     let below = page
         .read_at(cx)
         .map(|at| below(page.left_out(), at, hint, page.counted(cx), cx));

@@ -105,6 +105,7 @@ pub struct Components {
     listing: Entity<Listing>,
     wrapped: Entity<Listing>,
     two_lines: Entity<Listing>,
+    columns: Entity<Listing>,
     known: Entity<FactList>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
@@ -222,6 +223,12 @@ impl Components {
         Self {
             wrapped,
             two_lines,
+            columns: cx.new(|cx| {
+                let mut listing = Listing::new("Backups in a column", backup_heads(), window, cx);
+                listing.show_as(Some(|row| row.item(1).clone()), cx);
+                listing.set_rows(backups(), cx);
+                listing
+            }),
             focus: cx.focus_handle(),
             search: cx.new(|cx| InputState::new(window, cx).placeholder("Search tables")),
             field: cx.new(|cx| InputState::new(window, cx).default_value("orders-copy")),
@@ -893,6 +900,13 @@ impl Components {
             .child(specimen("Listing", cx).child(self.listing.clone()))
             .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))
             .child(specimen("Listing: a quiet second line", cx).child(self.two_lines.clone()))
+            .child(specimen("Listing: as a column, the rest beside it", cx).child(
+                div().h(height::side_row() * 6.).child(listing::side_by_side(
+                    std::slice::from_ref(&self.columns),
+                    states::empty("Nothing chosen", "One click shows it here.", cx),
+                    cx,
+                )),
+            ))
     }
 
     fn split(&mut self, window: &Window, cx: &mut Context<Self>) -> Section {

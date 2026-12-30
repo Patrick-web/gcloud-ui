@@ -157,6 +157,15 @@ impl Jobs {
     }
 }
 
+/// Under the name of a job in a column: that it failed, or when it runs next.
+fn note(row: &Row) -> Item {
+    let last = row.item(3);
+    match last.is_failure() {
+        true => last.clone(),
+        false => row.item(2).clone(),
+    }
+}
+
 impl desk::Page for Jobs {
     type Side = JobPanel;
     const KEYS: &'static str = "Scheduler";
@@ -171,6 +180,10 @@ impl desk::Page for Jobs {
 
     fn desk_mut(&mut self) -> &mut Desk<JobPanel> {
         &mut self.desk
+    }
+
+    fn nothing_chosen(&self) -> &'static str {
+        "No job chosen"
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -341,7 +354,9 @@ impl Render for Jobs {
         let bar = Header::new("scheduler-bar")
             .tabs(parts::switch(View::Jobs, cx))
             .search(field)
+            .right(parts::layout(&self.project, cx))
             .right(export::button(self, cx));
+        parts::in_columns(&self.project, &self.desk.listing, note, cx);
         desk::frame(self, "jobs", "Jobs", bar, window, cx)
     }
 }

@@ -6,8 +6,9 @@ use super::state::{self, Place, View};
 use crate::load::Load;
 use crate::state::AppState;
 use crate::ui::browse::{self, Around, Browse, Go};
+use crate::ui::controls::Tone;
 use crate::ui::export::{Exports, Sheet};
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::{self, desk, states};
 use cloud_core::Remote;
 use cloud_core::format::{count, plural};
@@ -22,6 +23,16 @@ use time::OffsetDateTime;
 const FIND: &str = "Find a queue";
 const HEADS: [&str; 6] = ["Queue", "Waiting", "Oldest task", "Sends at most", "At once", "State"];
 
+/// Under the name of a queue in a column: that it does not run, or how much waits in it.
+pub fn note(row: &Row) -> Item {
+    let state = row.item(5);
+    let waiting = row.item(1).copied();
+    match state.is_failure() || state.copied() != "Running" || waiting.is_empty() {
+        true => state.clone(),
+        false => Item::text(format!("{waiting} waiting")).tone(Tone::Quiet),
+    }
+}
+
 pub struct Queues {
     project: String,
     catalog: Entity<Catalog>,
@@ -34,6 +45,10 @@ pub struct Queues {
 impl EventEmitter<Go<Place>> for Queues {}
 
 impl Queues {
+    pub fn listing(&self) -> Entity<Listing> {
+        self.listing.clone()
+    }
+
     pub fn new(project: String, catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut heads = heads_led(&HEADS);
         heads[0].rest = true;
@@ -210,7 +225,13 @@ impl Focusable for Queues {
 
 impl Render for Queues {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.render_body(window, cx);
+        parts::in_columns(&self.project, &self.listing, note, cx);
+        self.listing.update(cx, |l, _| l.behind(false));
+        let mut body = self.render_body(window, cx);
+        if self.listing.read(cx).is_column() && self.listing.read(cx).len(cx) > 0 {
+            let hint = states::empty("No queue chosen", "One click shows its tasks here.", cx);
+            body = listing::side_by_side(std::slice::from_ref(&self.listing), hint, cx);
+        }
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load_queues(cx));
         });
@@ -251,6 +272,7 @@ impl Render for Queues {
             title: "Task queues".into(),
             count: ("queue-count", words),
             parts: Some(parts::switch(View::Queues, cx)),
+            layout: Some(parts::layout(&self.project, cx).into_any_element()),
             find: Some(FIND),
             strips: strips.collect(),
             body,

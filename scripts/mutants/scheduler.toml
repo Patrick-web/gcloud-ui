@@ -206,3 +206,37 @@ file = "crates/app/src/ui/browse.rs"
 find = '''bar.search(field).right(export::button(page, cx))'''
 replace = '''bar.right(field).right(export::button(page, cx))'''
 tests = ["every_page_of_the_tool_has_the_same_header"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''this.select(Some(row), cx);
+            this.follow(row, cx);'''
+replace = '''this.select(Some(row), cx);'''
+tests = ["a_job_and_its_details_stand_side_by_side"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''.on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))'''
+replace = '''.on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(0, cx)))'''
+tests = ["the_arrow_keys_walk_a_column_and_enter_leads_on"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/parts.rs"
+find = '''Memory::edit(&project, cx, |m| m.list = list);'''
+replace = '''let _ = (&project, list);'''
+tests = ["the_list_is_one_click_away_and_stays"]
+
+[[mutant]]
+file = "crates/app/src/ui/header.rs"
+find = '''.justify_end()
+                    .items_center()'''
+replace = '''.flex_wrap()
+                    .justify_end()
+                    .items_center()'''
+tests = ["a_small_window_keeps_one_header_line_and_room_for_the_reason"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''if l.behind { width::FIELD } else { width::PANEL }'''
+replace = '''width::FIELD'''
+tests = ["a_small_window_keeps_one_header_line_and_room_for_the_reason"]

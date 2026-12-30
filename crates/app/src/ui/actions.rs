@@ -1,6 +1,7 @@
 //! Commands that lists of every tool share.
 
 use super::tokens::height;
+use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::{Action, App, KeyBinding, NoAction, Pixels, ScrollHandle, Window, actions, point};
 
 actions!(
@@ -75,6 +76,12 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("tab", NoAction, menu),
         KeyBinding::new("shift-tab", NoAction, menu),
+    ]);
+    let column = Some("Column");
+    cx.bind_keys([
+        KeyBinding::new("up", CursorUp, column),
+        KeyBinding::new("down", CursorDown, column),
+        KeyBinding::new("shift-f10", ShowContextMenu, column),
     ]);
     let listing = Some("Listing");
     cx.bind_keys([

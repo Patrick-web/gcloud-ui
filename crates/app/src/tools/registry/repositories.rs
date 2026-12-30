@@ -262,6 +262,7 @@ impl Render for Repositories {
             title: "Repositories".into(),
             count: ("repository-count", words),
             parts: None,
+            layout: None,
             find: Some("Find a repository"),
             strips: strips.collect(),
             body,

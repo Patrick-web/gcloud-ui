@@ -80,6 +80,8 @@ pub struct Around {
     /// Switches between the parts of the page.
     pub parts: Option<AnyElement>,
     /// Said when there is a search box and a list to search.
+    /// The choice between columns and lists, where there is one.
+    pub layout: Option<AnyElement>,
     pub find: Option<&'static str>,
     pub strips: Vec<AnyElement>,
     pub body: AnyElement,
@@ -88,7 +90,7 @@ pub struct Around {
 }
 
 pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> impl IntoElement + use<V> {
-    let selected = page.listing().read(cx).selected(cx).is_some();
+    let selected = !page.listing().read(cx).is_column() && page.listing().read(cx).selected(cx).is_some();
     // With tabs on the left the count has no name to stand under, and goes below the list.
     let (bar, counted) = match around.parts {
         Some(parts) => {
@@ -106,6 +108,7 @@ pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> im
             cx,
         )
     });
+    let bar = around.layout.into_iter().fold(bar, Header::right);
     let bar = match around.find {
         Some(find) => {
             let field = search_field(page.search(), find, cx).id(around.search);

@@ -47,6 +47,8 @@ impl Place {
 #[serde(default)]
 pub struct Memory {
     pub place: Place,
+    /// Tables, in the place of columns.
+    pub list: bool,
     /// The width of the panel of a job or a task, as it was left.
     pub panel: Option<f32>,
 }

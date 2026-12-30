@@ -7,7 +7,7 @@ use super::reads;
 use super::state::{Line, Rows, Spot};
 use crate::load::{self, Load};
 use crate::ui;
-use crate::ui::columns::{Mark, column, item, taken};
+use crate::ui::columns::{Entry, Mark, column, item, taken};
 use crate::ui::text::{TEXT, ends, measure};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::storage::kind::kind;
@@ -367,24 +367,23 @@ impl Files {
             // The last row of a folder with more than one page.
             let folder = at.folder.clone();
             let here = at.here;
-            return item(
-                id("more"),
-                IconName::Ellipsis,
-                "Load more",
-                "Load more".into(),
-                false,
-                Mark::None,
-                cx,
-            )
-            .test_support()
-            .on_click(cx.listener(move |this, _, _, cx| match here {
-                true => this.load_more(cx),
-                false => {
-                    let spot = Spot::at(Place::new(&this.spot.place.bucket, &folder));
-                    cx.emit(FilesEvent::Go(spot, false));
-                }
-            }))
-            .into_any_element();
+            let more = Entry {
+                icon: IconName::Ellipsis,
+                name: "Load more".into(),
+                shown: "Load more".into(),
+                opens: false,
+                under: None,
+            };
+            return item(id("more"), more, Mark::None, cx)
+                .test_support()
+                .on_click(cx.listener(move |this, _, _, cx| match here {
+                    true => this.load_more(cx),
+                    false => {
+                        let spot = Spot::at(Place::new(&this.spot.place.bucket, &folder));
+                        cx.emit(FilesEvent::Go(spot, false));
+                    }
+                }))
+                .into_any_element();
         };
         let (key, full) = (line.key().to_string(), line.name().to_string());
         let (opens, glyph) = match &line {
@@ -402,7 +401,15 @@ impl Files {
         let mut wide = measure(&cx.theme().font_family, TEXT, cx);
         let (name, shown) = fitted(rows, row, room, &mut wide);
         drop(wide);
-        let entry = item(id(&name), glyph, name, shown, opens, mark, cx).test_support();
+        let said = id(&name);
+        let entry = Entry {
+            icon: glyph,
+            name: name.into(),
+            shown,
+            opens,
+            under: None,
+        };
+        let entry = item(said, entry, mark, cx).test_support();
         if !at.here {
             let folder = at.folder.clone();
             return entry

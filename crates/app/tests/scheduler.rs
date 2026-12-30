@@ -5,13 +5,15 @@ use crate::support;
 
 use cloud_core::settings::Settings;
 use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, PROD, STAGING};
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext};
 use support::{Ui, settings_for};
 
 fn settings(project: &str) -> Settings {
     let mut s = settings_for(project);
     s.last_tool = Some("scheduler".into());
+    // What a table shows is tested in the list. The columns have tests of their own.
+    s.set_tool_state(project, "scheduler", serde_json::json!({ "list": true }));
     // Never into the real Downloads folder.
     s.download_folder = Some(tempfile::tempdir().unwrap().keep().display().to_string());
     s
@@ -904,5 +906,115 @@ fn every_page_of_the_tool_has_the_same_header(cx: &mut TestAppContext) {
     assert!(
         count.top() >= name.bottom() - gpui_kit::px(2.),
         "the count is under the name"
+    );
+}
+
+/// As the tool opens when nobody has chosen: columns.
+fn in_columns<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(PROD);
+    s.set_tool_state(PROD, "scheduler", serde_json::json!({}));
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "job-count");
+    ui
+}
+
+/// `last` stands after `column` and fills the page to its right edge.
+fn fills(ui: &mut Ui, column: &'static str, last: &'static str) {
+    let column = ui.find(column).unwrap_or_else(|| panic!("no {column}")).bounds();
+    let last = ui.find(last).unwrap_or_else(|| panic!("no {last}")).bounds();
+    let page = ui.find("scheduler-bar").unwrap().bounds();
+    let gap = last.left() - column.right();
+    assert!(
+        gap >= gpui_kit::px(0.) && gap < gpui_kit::px(12.),
+        "{gap:?} between them"
+    );
+    let left_over = page.right() - last.right();
+    assert!(left_over < gpui_kit::px(2.), "{left_over:?} left over at the right");
+}
+
+#[gpui_kit::test]
+fn a_job_and_its_details_stand_side_by_side(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    assert!(ui.find("column-0").is_some(), "columns are the default");
+    assert!(ui.labels_of(Role::ColumnHeader).is_empty(), "there is no table");
+    // One click leads on.
+    ui.click_role(Role::Row, "expire-baskets");
+    until_id(&mut ui, "job-panel");
+    fills(&mut ui, "column-0", "job-panel");
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("job-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn a_queue_its_tasks_and_a_task_stand_side_by_side(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    ui.click_role(Role::Row, "payment-capture");
+    until_id(&mut ui, "task-count");
+    let queues = ui.find("column-0").expect("the queues stay").bounds();
+    let tasks = ui.find("column-1").expect("its tasks").bounds();
+    assert!(queues.right() < tasks.left());
+    ui.click_role(Role::Row, "capture-ord_77120");
+    until_id(&mut ui, "task-panel");
+    fills(&mut ui, "column-1", "task-panel");
+    // Another queue is one click away.
+    ui.click_role(Role::Row, "webhooks");
+    ui.until("the other queue", |w, _| w.try_find("task-panel").is_none());
+    assert!(ui.find("column-0").is_some());
+}
+
+#[gpui_kit::test]
+fn the_arrow_keys_walk_a_column_and_enter_leads_on(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.press("down");
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "job-panel");
+    assert_eq!(says(&mut ui, "panel-title"), "expire-baskets");
+    // With the keyboard in the column itself.
+    ui.click_role(Role::Row, "expire-baskets");
+    ui.press("down");
+    ui.press("enter");
+    ui.until("the next job", |w, _| {
+        w.try_find("panel-title")
+            .is_some_and(|t| t.label() != Some("expire-baskets"))
+    });
+}
+
+#[gpui_kit::test]
+fn the_list_is_one_click_away_and_stays(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_label("List");
+    ui.until("the table", |w, _| !w.find_all_by_role(Role::ColumnHeader).is_empty());
+    assert!(ui.find("column-0").is_none());
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    assert!(ui.find("column-0").is_none(), "the choice is for the whole tool");
+    ui.click_label("Columns");
+    ui.until("the columns", |w, _| w.try_find("column-0").is_some());
+}
+
+#[gpui_kit::test]
+fn a_small_window_keeps_one_header_line_and_room_for_the_reason(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    ui.click_label("Task queues");
+    ui.until_text("payment-capture");
+    ui.click_role(Role::Row, "payment-capture");
+    ui.until_text("capture-ord_77120");
+    ui.settle();
+    let at = |ui: &mut Ui, id: &str| ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+    let (bar, export) = (at(&mut ui, "scheduler-bar"), at(&mut ui, "export"));
+    assert!(
+        bar.size.height < export.size.height * 2.5,
+        "one line: {bar:?} {export:?}"
+    );
+    let reasons = at(&mut ui, "column-1");
+    assert!(
+        reasons.size.width >= gpui_kit::px(280.),
+        "the reason is cut: {reasons:?}"
     );
 }

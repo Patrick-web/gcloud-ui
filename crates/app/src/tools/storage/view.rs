@@ -19,7 +19,7 @@ use crate::tools::{PathPart, Switch};
 use crate::ui::cards;
 use crate::ui::columns;
 use crate::ui::controls::Fitted as _;
-use crate::ui::controls::{Tone, Way, folder_tabs, icon_button, search_field, segments};
+use crate::ui::controls::{Tone, folder_tabs, icon_button, search_field};
 use crate::ui::header::Header;
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
@@ -990,12 +990,7 @@ impl StorageView {
 
     fn render_layout(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let choose = cx.listener(|this, list: &bool, window, cx| this.set_list(*list, window, cx));
-        let ways = [
-            (false, Way::pictured("Columns", IconName::Columns3)),
-            (true, Way::pictured("List", IconName::List)),
-        ];
-        let table = !self.files.read(cx).in_columns();
-        segments("layout", ways, table, choose)
+        columns::choice(!self.files.read(cx).in_columns(), choose)
     }
 
     fn render_steps(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

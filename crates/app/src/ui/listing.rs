@@ -1,22 +1,24 @@
 //! A table of things that are already here, such as columns or backups: sorted, resized and copied from.
 
-use super::actions::{CopyCell, OpenCursor};
+use super::actions::{CopyCell, CursorDown, CursorUp, OpenCursor};
+use super::columns::{self, Mark, Under, taken};
 use super::table::table_of;
 use super::text::{CODE, TEXT, measure};
 use crate::ui;
 use crate::ui::controls::Tone;
 use crate::ui::roles::roles;
-use crate::ui::tokens::{TextStyle as _, height, space};
+use crate::ui::tokens::{TextStyle as _, height, space, width};
 use cloud_core::format::{ago, date_time, parse_time};
 use cloud_core::iam::file::table;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, Context, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Pixels,
-    Rems, Role, SharedString, Subscription, TestSupportExt as _, Window, canvas, div, px,
+    AnyElement, App, Bounds, Context, DismissEvent, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable,
+    MouseButton, Pixels, Rems, Role, ScrollStrategy, SharedString, Subscription, TestSupportExt as _,
+    UniformListScrollHandle, Window, canvas, div, px, rems, uniform_list,
 };
 use std::cell::Cell;
 use std::cmp::Ordering;
@@ -128,6 +130,11 @@ impl Item {
             None => more.into(),
         });
         self
+    }
+
+    /// Says that something went wrong.
+    pub fn is_failure(&self) -> bool {
+        self.tone == Some(Tone::Danger)
     }
 
     pub fn copied(&self) -> &SharedString {
@@ -767,8 +774,25 @@ impl TableDelegate for Things {
     }
 }
 
+/// What an entry of a column says under its name.
+pub type Note = fn(&Row) -> Item;
+
+impl Row {
+    pub fn item(&self, column: usize) -> &Item {
+        &self.items[column]
+    }
+}
+
 pub struct Listing {
     table: Entity<TableState<Things>>,
+    /// Drawn as one column among columns, instead of as a table.
+    column: Option<Note>,
+    /// Another column stands after this one, which has the keyboard.
+    behind: bool,
+    /// As wide as it was dragged, if it was.
+    wide: Option<Rems>,
+    scroll: UniformListScrollHandle,
+    menu: Option<(Entity<PopupMenu>, Subscription)>,
     rem: Pixels,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     /// As high as its rows, inside a page that scrolls.
@@ -823,7 +847,30 @@ impl Listing {
                 cx.observe(&table, |_, _, cx| cx.notify()),
             ],
             table,
+            column: None,
+            behind: false,
+            wide: None,
+            scroll: UniformListScrollHandle::new(),
+            menu: None,
         }
+    }
+
+    /// As a column that says `note` under each name, or as a table again.
+    pub fn show_as(&mut self, column: Option<Note>, cx: &mut Context<Self>) {
+        if self.column.is_some() != column.is_some() {
+            self.column = column;
+            self.menu = None;
+            cx.notify();
+        }
+    }
+
+    pub fn is_column(&self) -> bool {
+        self.column.is_some()
+    }
+
+    /// Whether what is selected here is only the way to what has the keyboard.
+    pub fn behind(&mut self, behind: bool) {
+        self.behind = behind;
     }
 
     pub fn whole(mut self) -> Self {
@@ -920,6 +967,9 @@ impl Listing {
             }
             None => t.clear_selection(cx),
         });
+        if let Some(row) = row {
+            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+        }
     }
 
     /// Up or down from the selected line, while the keyboard is in a search field.
@@ -1026,6 +1076,134 @@ impl Listing {
     }
 }
 
+impl Listing {
+    fn entry(&self, row: usize, note: Note, cx: &mut Context<Self>) -> AnyElement {
+        let t = self.table.read(cx);
+        let Some(line) = t.delegate().rows.get(row) else {
+            return Empty.into_any_element();
+        };
+        let main = &line.items[0];
+        let under = note(line);
+        let under = Under {
+            text: under.text,
+            tone: under.tone,
+            icon: under.icon,
+        };
+        let mark = match (t.selected_row() == Some(row), self.behind) {
+            (false, _) => Mark::None,
+            (true, false) => Mark::Chosen,
+            (true, true) => Mark::Way,
+        };
+        let id = ui::id(format!("entry-{}", line.id));
+        let entry = columns::Entry {
+            icon: main.icon.unwrap_or(IconName::FileText),
+            name: main.text.clone(),
+            shown: main.text.to_string(),
+            opens: main.opens,
+            under: Some(under),
+        };
+        columns::item(id, entry, mark, cx)
+            .role(Role::Row)
+            .test_support()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.focus(&this.focus_handle(cx), cx);
+                this.select(Some(row), cx);
+                this.follow(row, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    this.select(Some(row), cx);
+                    this.show_menu(window, cx);
+                }),
+            )
+            .into_any_element()
+    }
+
+    fn show_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let back = self.focus_handle(cx);
+        let Some(menu) = self.menu(&back, window, cx) else {
+            return;
+        };
+        let closed = cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
+            this.menu = None;
+            cx.notify();
+        });
+        menu.focus_handle(cx).focus(window, cx);
+        self.menu = Some((menu, closed));
+        cx.notify();
+    }
+
+    fn render_column(&mut self, note: Note, cx: &mut Context<Self>) -> AnyElement {
+        let name = self.table.read(cx).delegate().name;
+        let focus = self.focus_handle(cx);
+        let entries = uniform_list(
+            "entries",
+            self.len(cx),
+            cx.processor(move |this, range: Range<usize>, _, cx| {
+                let seen = range.clone();
+                this.table.update(cx, |t, cx| t.delegate().seen(seen, cx));
+                range.map(|row| this.entry(row, note, cx)).collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(&self.scroll)
+        .size_full();
+        div()
+            .id(name)
+            .test_support()
+            .key_context("Listing Column")
+            .track_focus(&focus)
+            .size_full()
+            .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
+            .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| this.show_menu(window, cx)))
+            .on_action(cx.listener(Self::copy_row))
+            .on_action(cx.listener(Self::open_cursor))
+            .child(entries)
+            .children(self.menu.as_ref().map(|(menu, _)| ui::popup_here(menu.clone())))
+            .into_any_element()
+    }
+
+    fn copy_row(&mut self, _: &CopyCell, window: &mut Window, cx: &mut Context<Self>) {
+        let t = self.table.read(cx);
+        if let Some(row) = t.selected_row() {
+            let d = t.delegate();
+            let (secret, line) = (d.secret_head(), d.line(row));
+            ui::copy_field("Row", &secret, line, cx);
+            ui::notice::done("Copied the row", window, cx);
+        }
+    }
+
+    fn open_cursor(&mut self, _: &OpenCursor, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = self.table.read(cx).selected_row() {
+            self.follow(row, cx);
+        }
+    }
+}
+
+/// These lists as columns side by side, each dragged at its line, and `last` filling what is left.
+pub fn side_by_side(lists: &[Entity<Listing>], last: impl IntoElement, cx: &App) -> AnyElement {
+    // A list that only leads on holds short lines. The one being read has reasons of failures.
+    let widths: Vec<Rems> = lists
+        .iter()
+        .map(|l| l.read(cx))
+        .map(|l| l.wide.unwrap_or(if l.behind { width::FIELD } else { width::PANEL }))
+        .collect();
+    let mut across = h_flex().size_full().items_start();
+    for (level, list) in lists.iter().enumerate() {
+        let held = list.downgrade();
+        let resize = move |wide: f32, _: &mut Window, cx: &mut App| {
+            held.update(cx, |list, cx| {
+                list.wide = Some(rems(wide));
+                cx.notify();
+            })
+            .ok();
+        };
+        across = across.child(columns::column(level, widths[level], list.clone(), resize, cx));
+    }
+    columns::then_last(taken(widths.iter().copied()), across, last).into_any_element()
+}
+
 impl Focusable for Listing {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.table.focus_handle(cx)
@@ -1043,6 +1221,9 @@ impl Render for Listing {
             });
             let width = self.bounds.get().size.width;
             self.make_room(width, cx);
+        }
+        if let Some(note) = self.column {
+            return self.render_column(note, cx);
         }
         let view = cx.weak_entity();
         let (bounds, name) = (self.bounds.clone(), self.table.read(cx).delegate().name);
@@ -1062,20 +1243,8 @@ impl Render for Listing {
                     d.h_full()
                 }
             })
-            .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
-                let t = this.table.read(cx);
-                if let Some(row) = t.selected_row() {
-                    let d = t.delegate();
-                    let (secret, line) = (d.secret_head(), d.line(row));
-                    ui::copy_field("Row", &secret, line, cx);
-                    ui::notice::done("Copied the row", window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &OpenCursor, _, cx| {
-                if let Some(row) = this.table.read(cx).selected_row() {
-                    this.follow(row, cx);
-                }
-            }))
+            .on_action(cx.listener(Self::copy_row))
+            .on_action(cx.listener(Self::open_cursor))
             .child(
                 canvas(
                     move |b, _, cx| {
@@ -1092,6 +1261,7 @@ impl Render for Listing {
                 .size_full(),
             )
             .child(table_of(&self.table, name, line, window, cx))
+            .into_any_element()
     }
 }
 

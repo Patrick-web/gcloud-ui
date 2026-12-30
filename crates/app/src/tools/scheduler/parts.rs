@@ -1,10 +1,12 @@
 //! What the three pages of the tool share: the switch between the two lists, the pages that stand
 //! for a list that can't be read, and how a state and an outcome look in a cell.
 
-use super::state::{Place, View};
+use super::state::{Memory, Place, View};
 use crate::ui::browse::Go;
+use crate::ui::columns;
 use crate::ui::controls::{Fitted as _, Tone, folder_tabs};
 use crate::ui::listing::Item;
+use crate::ui::listing::{Listing, Note};
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
 use cloud_core::denied::{Sort, Unread};
@@ -14,7 +16,7 @@ use cloud_gcp::Missed;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, EventEmitter};
+use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter};
 use time::OffsetDateTime;
 
 /// The switch between the jobs and the queues.
@@ -130,4 +132,21 @@ pub fn counted<'a>(
         [first, second] => format!("{words} in {first} and {second}"),
         _ => format!("{words} in {} locations", at.len()),
     }
+}
+
+/// `shown` as a column, when the tool is not set to lists.
+pub fn in_columns(project: &str, listing: &Entity<Listing>, note: Note, cx: &mut App) {
+    let column = (!Memory::read(project, cx).list).then_some(note);
+    listing.update(cx, |l, cx| l.show_as(column, cx));
+}
+
+/// The choice between columns and lists.
+pub fn layout<V: 'static>(project: &str, cx: &mut Context<V>) -> impl IntoElement + use<V> {
+    let (list, project) = (Memory::read(project, cx).list, project.to_string());
+    let page = cx.entity().downgrade();
+    columns::choice(list, move |list, _, cx| {
+        let list = *list;
+        Memory::edit(&project, cx, |m| m.list = list);
+        page.update(cx, |_, cx| cx.notify()).ok();
+    })
 }

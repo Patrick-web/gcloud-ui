@@ -89,6 +89,20 @@ fn a_cell_has_a_quiet_second_line_only_when_there_is_something_to_say(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn a_list_as_a_column_has_its_entries_and_no_table(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let column = "Backups in a column";
+    holds(&mut ui, column, &format!("entry-{LONG}"));
+    let entry = place(&mut ui, &format!("entry-{LONG}"));
+    let list = place(&mut ui, column);
+    assert!(
+        entry.left() >= list.left() && entry.right() <= list.right(),
+        "a long name is cut"
+    );
+    assert!(entry.size.height > px(36.), "two lines high");
+}
+
+#[gpui_kit::test]
 fn a_split_is_dragged_between_its_least_and_its_most(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     let side = |ui: &mut Ui| ui.in_text_sizes("split-side").0;

@@ -13,7 +13,7 @@ use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
 use crate::ui::header::Header;
-use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::listing::{Item, Listing, Row, heads_led};
 use crate::ui::tokens::{height, width};
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
@@ -39,6 +39,8 @@ pub struct QueuePage {
     pub key: String,
     queue: Queue,
     catalog: Entity<Catalog>,
+    /// The list of the queues, which stands before the tasks in columns.
+    queues: Entity<Listing>,
     tasks: Load<Vec<Task>>,
     open: Option<String>,
     /// A task to open that was asked for before the tasks were read.
@@ -53,6 +55,7 @@ impl QueuePage {
         catalog: Entity<Catalog>,
         key: String,
         queue: Queue,
+        queues: Entity<Listing>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -100,6 +103,7 @@ impl QueuePage {
             key,
             queue,
             catalog,
+            queues,
             tasks: Load::default(),
             open: None,
             asked: None,
@@ -244,6 +248,15 @@ impl QueuePage {
     }
 }
 
+/// Under the name of a task in a column: why it failed, or when it is tried next.
+fn note(row: &Row) -> Item {
+    let answer = row.item(3);
+    match answer.is_failure() {
+        true => answer.clone(),
+        false => row.item(1).clone(),
+    }
+}
+
 impl desk::Page for QueuePage {
     type Side = TaskPanel;
     const KEYS: &'static str = "Scheduler";
@@ -254,6 +267,14 @@ impl desk::Page for QueuePage {
 
     fn desk_mut(&mut self) -> &mut Desk<TaskPanel> {
         &mut self.desk
+    }
+
+    fn before(&self, cx: &App) -> Option<Entity<Listing>> {
+        Some(self.queues.clone()).filter(|q| q.read(cx).is_column())
+    }
+
+    fn nothing_chosen(&self) -> &'static str {
+        "No task chosen"
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -382,6 +403,16 @@ impl Focusable for QueuePage {
 
 impl Render for QueuePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        parts::in_columns(&self.project, &self.desk.listing, note, cx);
+        parts::in_columns(&self.project, &self.queues, super::queues::note, cx);
+        let key = self.key.clone();
+        self.queues.update(cx, |queues, cx| {
+            queues.behind(true);
+            let at = queues.ids(cx).position(|id| id == key);
+            if queues.selected(cx).as_deref() != Some(key.as_str()) {
+                queues.select(at, cx);
+            }
+        });
         let count = ("task-count", self.words(cx));
         let (id, change) = act::of_queue(&self.queue);
         let change = act::button(id, change, &self.catalog, cx);
@@ -389,6 +420,7 @@ impl Render for QueuePage {
         let bar = Header::new("scheduler-bar")
             .title(self.queue.id.clone(), count)
             .search(field)
+            .right(parts::layout(&self.project, cx))
             .right(self.details())
             .right(export::button(self, cx))
             .right(change);

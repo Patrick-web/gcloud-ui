@@ -371,6 +371,7 @@ impl Render for Packages {
             title: self.repository.id.clone(),
             count: ("package-count", words),
             parts: Some(parts.into_any_element()),
+            layout: None,
             find: listed.then_some("Find a package"),
             strips: strips.collect(),
             body,

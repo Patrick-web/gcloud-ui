@@ -145,6 +145,8 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 ## Decisions for the user to check
 
+- Scheduler and Task queues open in columns (jobs, or queues then tasks, then the details filling the rest). One click drills in. The list, with sorting and export, is one click away in the header, and the choice is kept for each project.
+- The header never takes a second line now: in a small window the search moves off the middle and gives way.
 1. The app follows the one active gcloud account, instead of managing several accounts itself.
 2. Editing is switched off again at every start, for every project.
 3. Marking a project as production is immediate; taking the mark away asks first and switches editing off.

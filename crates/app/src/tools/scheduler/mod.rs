@@ -121,7 +121,8 @@ impl Pages {
             return;
         }
         let (project, catalog) = (self.project.clone(), self.catalog.clone());
-        let page = cx.new(|cx| QueuePage::new(project, catalog, key, queue, window, cx));
+        let queues = self.queues.read(cx).listing();
+        let page = cx.new(|cx| QueuePage::new(project, catalog, key, queue, queues, window, cx));
         let read = cx.observe(&page, |this, page, cx| {
             let page = page.read(cx);
             if let Some(tasks) = page.ids() {
