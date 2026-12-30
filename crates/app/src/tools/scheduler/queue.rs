@@ -1,6 +1,6 @@
 //! The page of one queue: what it does, its tasks next first, and one of them beside the list.
 
-use super::act::{self, Action, Thing};
+use super::act::{self, Action};
 use super::catalog::{Catalog, TasksChanged};
 use super::parts;
 use super::state::{self, Memory};
@@ -18,7 +18,7 @@ use crate::ui::{self, export, states};
 use cloud_core::Remote;
 use cloud_core::format::{count, plural};
 use cloud_core::iam::file::table;
-use cloud_core::scheduling::{Outcome, Queue, State, Task, Verb};
+use cloud_core::scheduling::{Outcome, Queue, Task};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
@@ -123,6 +123,17 @@ impl QueuePage {
     /// The tasks that were read, by name.
     pub fn ids(&self) -> Option<Vec<String>> {
         Some(self.tasks.get()?.iter().map(|t| t.id.clone()).collect())
+    }
+
+    /// What can be done with what is open: its open task, and the queue.
+    pub fn actions(&self) -> Vec<Action> {
+        let task = self
+            .open
+            .as_ref()
+            .and_then(|open| self.tasks.get()?.iter().find(|t| t.id == *open));
+        let mut all: Vec<Action> = task.map(act::of_task).into_iter().collect();
+        all.push(act::of_queue(&self.queue).1);
+        all
     }
 
     /// Shows a task that was asked for from elsewhere, whatever the search hid.
@@ -339,11 +350,7 @@ impl Render for QueuePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let heading = browse::heading(self.queue.id.clone(), ("task-count", self.words(cx)), cx);
         let facts = self.render_facts(cx);
-        let (verb, id) = match self.queue.state {
-            State::Paused => (Verb::Resume, "queue-resume"),
-            _ => (Verb::Pause, "queue-pause"),
-        };
-        let change = Action::new(Thing::Queue, verb, &self.queue.id, &self.queue.resource);
+        let (id, change) = act::of_queue(&self.queue);
         let change = act::button(id, change, &self.catalog, cx);
         let why_not = act::why_not(&self.catalog, cx).map(|w| div().flex_none().px(space::MD).child(w));
         let field = search_field(&self.desk.search, FIND, cx).id("search-scheduler");

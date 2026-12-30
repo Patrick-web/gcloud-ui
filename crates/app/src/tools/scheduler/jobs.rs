@@ -1,5 +1,6 @@
 //! The page with every job of the project, failed first, and one of them beside the list.
 
+use super::act::{self, Action};
 use super::catalog::{Catalog, key};
 use super::job::{Asked, JobPanel};
 use super::parts;
@@ -71,6 +72,13 @@ impl Jobs {
         };
         desk::Page::arrange(&mut this, cx);
         this
+    }
+
+    /// What can be done with the open job.
+    pub fn actions(&self, cx: &App) -> Vec<Action> {
+        let jobs = self.catalog.read(cx).jobs.get().into_iter().flat_map(|j| &j.list);
+        let open = jobs.filter(|j| self.open.as_deref() == Some(&key(&j.location, &j.id)));
+        open.flat_map(act::of_job).map(|(_, action)| action).collect()
     }
 
     /// Shows a job that was asked for from elsewhere, whatever the search hid.

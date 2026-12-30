@@ -470,3 +470,129 @@ fn a_refused_action_names_the_role_and_changes_nothing(cx: &mut TestAppContext) 
     assert!(!ui.shows("Not while paused"));
     assert!(!off(&mut ui, "job-pause"));
 }
+
+fn offer(ui: &mut Ui, words: &str) {
+    ui.press("cmd-k");
+    ui.input(words);
+    ui.settle();
+    ui.press("enter");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+#[gpui_kit::test]
+fn cmd_k_offers_what_can_be_done_with_the_open_job(cx: &mut TestAppContext) {
+    let mut ui = open_job(STAGING, "nightly-invoice-run", FakeCloud::start(), cx);
+    offer(&mut ui, "pause");
+    assert!(ui.shows("Pause nightly-invoice-run?"));
+}
+
+#[gpui_kit::test]
+fn cmd_k_offers_the_queue_and_the_open_task(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    offer(&mut ui, "pause queue");
+    assert!(ui.shows("Pause the queue payment-capture?"));
+    ui.press("escape");
+    ui.until_faded();
+    enter(&mut ui, "capture-ord_77120");
+    until_id(&mut ui, "task-run");
+    offer(&mut ui, "run now");
+    assert!(ui.shows("Run capture-ord_77120 now?"));
+}
+
+fn exported(ui: &mut Ui) -> String {
+    ui.press("cmd-e");
+    ui.until_text("Exported");
+    let folder = ui.settings().download_folder.clone().unwrap();
+    let file = std::fs::read_dir(folder).unwrap().next().unwrap().unwrap().path();
+    std::fs::read_to_string(&file).unwrap()
+}
+
+/// Every column is clicked; at least one of the two directions must move the rows.
+fn sorts_by_every_column(ui: &mut Ui, columns: &[&str]) {
+    for column in columns {
+        ui.click_role(Role::ColumnHeader, column);
+        ui.settle();
+        let first = rows(ui);
+        ui.click_role(Role::ColumnHeader, column);
+        ui.settle();
+        assert_ne!(rows(ui), first, "{column} does not sort");
+    }
+}
+
+#[gpui_kit::test]
+fn the_jobs_sort_by_every_column_and_go_into_a_file(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    sorts_by_every_column(&mut ui, &["Job", "Schedule", "Next run", "Last run", "State"]);
+    let text = exported(&mut ui);
+    assert!(text.lines().next().unwrap().contains("Schedule"), "{text}");
+    assert_eq!(text.lines().count(), rows(&mut ui).len() + 1);
+}
+
+#[gpui_kit::test]
+fn the_queues_sort_by_every_column_and_go_into_a_file(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    sorts_by_every_column(
+        &mut ui,
+        &["Queue", "Waiting", "Oldest task", "Sends at most", "At once", "State"],
+    );
+    let text = exported(&mut ui);
+    assert!(text.lines().next().unwrap().contains("Waiting"), "{text}");
+    assert_eq!(text.lines().count(), 5);
+}
+
+#[gpui_kit::test]
+fn the_tasks_sort_by_every_column_and_go_into_a_file(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    sorts_by_every_column(&mut ui, &["Task", "Next try", "Tries", "Answer"]);
+    let text = exported(&mut ui);
+    assert!(text.lines().next().unwrap().contains("Tries"), "{text}");
+    assert_eq!(text.lines().count(), 4);
+}
+
+#[gpui_kit::test]
+fn the_keys_move_open_close_search_and_read_again(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "job-run");
+    ui.press("escape");
+    assert!(ui.find("job-run").is_none());
+    ui.press("cmd-f");
+    ui.input("nightly");
+    ui.settle();
+    assert_eq!(rows(&mut ui).len(), 1);
+    let before = ui.fake.requests().len();
+    ui.press("cmd-r");
+    ui.until("a second read", |w, _| w.try_find("refreshing").is_none());
+    ui.settle();
+    assert!(ui.fake.requests().len() > before);
+
+    ui.press("escape");
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "task-run");
+    ui.press("escape");
+    assert!(ui.find("task-run").is_none());
+    ui.press("cmd-f");
+    ui.input("77120");
+    ui.settle();
+    assert_eq!(rows(&mut ui).len(), 1);
+    ui.press("escape");
+    ui.press("escape");
+    until_id(&mut ui, "queue-count");
+}
+
+#[gpui_kit::test]
+fn a_body_with_a_token_is_copied_but_not_kept(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    enter(&mut ui, "capture-ord_77188");
+    until_id(&mut ui, "copy-body");
+    ui.click("copy-body");
+    ui.until_text("not kept in Copies");
+    let kept = ui.cx.update(|cx| gcloud_ui::state::AppState::copies(cx).all().len());
+    assert_eq!(kept, 0);
+}

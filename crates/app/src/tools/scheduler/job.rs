@@ -1,6 +1,6 @@
 //! The panel beside the list of jobs: one job, how it last ran and when it runs.
 
-use super::act::{self, Action, Thing};
+use super::act;
 use super::catalog::Catalog;
 use crate::shell::actions::Visit;
 use crate::ui::controls::{Fitted as _, icon_button};
@@ -14,7 +14,7 @@ use crate::ui::{self};
 use cloud_core::format::date_time;
 use cloud_core::logging::read::{Span, Time};
 use cloud_core::logging::share::View;
-use cloud_core::scheduling::{Job, Outcome, State, Verb, cron_words};
+use cloud_core::scheduling::{Job, Outcome, cron_words};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
@@ -77,17 +77,11 @@ impl JobPanel {
         cx.notify();
     }
 
-    /// What can be done with it now. A job that Google switched off can't be run or paused.
+    /// What can be done with it now.
     fn render_actions(&self, job: &Job, cx: &App) -> AnyElement {
-        let of = |verb| Action::new(Thing::Job, verb, &job.id, &job.resource);
-        let verbs: &[(&'static str, Verb)] = match job.state {
-            State::Paused => &[("job-run", Verb::Run), ("job-resume", Verb::Resume)],
-            State::Disabled => &[],
-            _ => &[("job-run", Verb::Run), ("job-pause", Verb::Pause)],
-        };
-        let buttons = verbs
-            .iter()
-            .map(|(id, verb)| act::button(id, of(*verb), &self.catalog, cx));
+        let buttons = act::of_job(job)
+            .into_iter()
+            .map(|(id, action)| act::button(id, action, &self.catalog, cx));
         v_flex()
             .gap(space::XS)
             .child(h_flex().gap(space::SM).children(buttons))

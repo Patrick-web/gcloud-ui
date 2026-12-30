@@ -1,10 +1,11 @@
 //! What Cmd+K offers of this tool: what can be done with the page on screen, the jobs, the queues,
 //! and the tasks that were read.
 
-use super::Pages;
 use super::catalog::key;
 use super::state::{Place, View};
+use super::{Pages, act};
 use crate::state::{Leads, PaletteEntry};
+use cloud_core::scheduling::Verb;
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Context, Entity, SharedString, Window};
 use std::rc::Rc;
@@ -41,7 +42,21 @@ impl Offers<'_> {
 pub(super) fn entries(pages: &Entity<Pages>, cx: &App) -> Vec<PaletteEntry> {
     let mut all = Offers { pages, list: vec![] };
     let now = pages.read(cx);
-    // What can be done with this page comes first.
+    // What can be done with what is open comes first, then with the page.
+    let open = match (&now.place.queue, &now.queue, now.place.view) {
+        (Some(_), Some((page, _)), _) => page.read(cx).actions(),
+        (None, _, View::Jobs) => now.jobs.read(cx).actions(cx),
+        _ => vec![],
+    };
+    for action in open {
+        let icon = match action.verb {
+            Verb::Pause => IconName::Pause,
+            _ => IconName::Play,
+        };
+        all.add(action.label(), action.name.clone(), icon, None, move |p, window, cx| {
+            act::ask(action.clone(), p.catalog.clone(), window, cx)
+        });
+    }
     all.add(
         "Export the list",
         "To a CSV file",

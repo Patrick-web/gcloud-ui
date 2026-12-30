@@ -251,7 +251,12 @@ fn tasks(project: &str, q: &Queue) -> Vec<(Value, String)> {
         return vec![
             one("ord_77190", 12_500, 3.0, 0, None),
             one("ord_77120", 4200, 0.0, 4, Some((14, "HTTP 503 Service unavailable"))),
-            one("ord_77188", 990, 2.0, 1, Some((8, "HTTP 429 Too many requests"))),
+            {
+                // One that carries a token, as real tasks do now and then.
+                let mut signed = one("ord_77188", 990, 2.0, 1, Some((8, "HTTP 429 Too many requests")));
+                signed.1 = "{\"order\": \"ord_77188\", \"auth\": \"Bearer ya29.made-up-token-000000000000\"}".into();
+                signed
+            },
         ];
     }
     (0..q.waiting)
@@ -291,7 +296,7 @@ fn queue(project: &str, q: &Queue, full: bool) -> Value {
     if full {
         value["stats"] = json!({"tasksCount": q.waiting.to_string()});
         if q.waiting > 0 {
-            value["stats"]["oldestEstimatedArrivalTime"] = json!(ago(14.0 * MINUTE));
+            value["stats"]["oldestEstimatedArrivalTime"] = json!(ago(if q.waiting > 3 { 14.0 } else { 2.0 } * MINUTE));
         }
     }
     value

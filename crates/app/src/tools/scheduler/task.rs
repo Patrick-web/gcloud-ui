@@ -1,6 +1,6 @@
 //! The panel beside the list of tasks: one task and its body.
 
-use super::act::{self, Action, Thing};
+use super::act;
 use super::catalog::Catalog;
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -14,7 +14,7 @@ use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::format::{bytes, date_time};
-use cloud_core::scheduling::{Body, Outcome, Task, Verb};
+use cloud_core::scheduling::{Body, Outcome, Task};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
@@ -119,7 +119,7 @@ impl TaskPanel {
             .fact("Tries", task.tries.to_string())
             .fact("Last answer", answer);
         let body = self.render_body_of(cx);
-        let run = Action::new(Thing::Task, Verb::Run, &task.id, &task.resource);
+        let run = act::of_task(task);
         let actions = v_flex()
             .gap(space::XS)
             .child(h_flex().child(act::button("task-run", run, &self.catalog, cx)))

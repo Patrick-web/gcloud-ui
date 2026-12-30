@@ -8,7 +8,7 @@ use crate::ui::controls::Fitted as _;
 use crate::ui::prompt::Confirm;
 use crate::ui::tokens::TextStyle as _;
 use crate::ui::{self, notice};
-use cloud_core::scheduling::Verb;
+use cloud_core::scheduling::{Job, Queue, State, Task, Verb};
 use cloud_core::{CloudError, ErrorKind, denied};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -195,6 +195,31 @@ impl Catalog {
         })
         .detach();
     }
+}
+
+/// What can be done with a job now, each with the id of its button. A job that Google switched off
+/// can't be run or paused.
+pub fn of_job(job: &Job) -> Vec<(&'static str, Action)> {
+    let verbs: &[(&'static str, Verb)] = match job.state {
+        State::Paused => &[("job-run", Verb::Run), ("job-resume", Verb::Resume)],
+        State::Disabled => &[],
+        _ => &[("job-run", Verb::Run), ("job-pause", Verb::Pause)],
+    };
+    let of = |verb| Action::new(Thing::Job, verb, &job.id, &job.resource);
+    verbs.iter().map(|(id, verb)| (*id, of(*verb))).collect()
+}
+
+/// Pause or resume, whichever the queue can take now.
+pub fn of_queue(queue: &Queue) -> (&'static str, Action) {
+    let (id, verb) = match queue.state {
+        State::Paused => ("queue-resume", Verb::Resume),
+        _ => ("queue-pause", Verb::Pause),
+    };
+    (id, Action::new(Thing::Queue, verb, &queue.id, &queue.resource))
+}
+
+pub fn of_task(task: &Task) -> Action {
+    Action::new(Thing::Task, Verb::Run, &task.id, &task.resource)
 }
 
 /// The button of one change. Off while the project is read-only or the change is on its way.
