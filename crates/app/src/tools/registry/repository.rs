@@ -124,6 +124,11 @@ impl Packages {
         matches!(self.part, Part::Packages)
     }
 
+    pub fn has_data(&self) -> bool {
+        // The settings are known with the repository.
+        !self.lists() || self.packages.get().is_some()
+    }
+
     pub fn busy(&self) -> bool {
         self.packages.value.is_busy() || self.images.value.is_busy()
     }
@@ -336,7 +341,9 @@ impl Render for Packages {
         let read_at = self.packages.read_at();
         let stale = self.packages.value.error().cloned().zip(read_at);
         let stale = stale.and_then(|(e, at)| states::stale_bar("registry-stale", &e, at, retry.clone(), cx));
-        let sizes = self.images.value.error().map(|e| {
+        // When the packages could not be read either, that is already said.
+        let alone = self.packages.value.error().is_none();
+        let sizes = self.images.value.error().filter(|_| alone).map(|e| {
             let text = format!("Version counts and sizes could not be read. {}", e.explanation());
             desk::missing("sizes-missing", text, ("sizes-again", &retry), [])
         });

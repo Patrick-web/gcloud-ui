@@ -201,6 +201,22 @@ impl Pages {
         self.catalog.read(cx).repositories.value.is_busy() || packages || versions
     }
 
+    /// Whether the page on screen has something to show. A page without tells its own failure and
+    /// its own loading.
+    fn has_data(&self, cx: &App) -> bool {
+        match (
+            &self.place.repository,
+            &self.place.package,
+            &self.packages,
+            &self.versions,
+        ) {
+            (None, ..) => self.catalog.read(cx).repositories.get().is_some(),
+            (_, Some(_), _, Some((page, _))) => page.read(cx).has_data(),
+            (_, None, Some((page, _)), _) => page.read(cx).has_data(),
+            _ => false,
+        }
+    }
+
     fn note(&mut self, page: &Entity<Packages>, cx: &mut Context<Self>) {
         let page = page.read(cx);
         if let Some(packages) = page.ids() {
@@ -365,7 +381,7 @@ impl Tool for Registry {
     }
 
     fn has_data(&self, cx: &App) -> bool {
-        self.0.read(cx).catalog.read(cx).repositories.get().is_some()
+        self.0.read(cx).has_data(cx)
     }
 
     fn cancel(&self, _: &mut Window, cx: &mut App) {

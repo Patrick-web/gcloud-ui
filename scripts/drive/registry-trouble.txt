@@ -1,0 +1,18 @@
+# Artifact Registry when the connection or an answer fails: said once.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-5
+!until 20 id:repository-count
+!fault artifactregistry drop_after
+type web
+key enter
+!until 20 id:registry-error
+!photo registry/offline-first
+!faults clear
+click id:registry-error-action
+!until 20 id:package-count
+!fault artifactregistry unavailable
+key cmd-r
+!until 20 id:registry-stale
+!photo registry/stale-packages

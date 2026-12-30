@@ -645,3 +645,43 @@ fn the_search_everywhere_copies_the_command_of_the_selected_row(cx: &mut TestApp
     ui.press("enter");
     ui.until_text("Copied the pull command");
 }
+
+/// How often a button with these words is on screen.
+fn buttons(ui: &mut Ui<'_>, label: &str) -> usize {
+    let wanted = format!("Button {label}");
+    ui.labels().into_iter().filter(|l| *l == wanted).count()
+}
+
+#[gpui_kit::test]
+fn a_first_read_without_a_connection_is_told_once(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("artifactregistry", FaultKind::DropAfter));
+    enter(&mut ui, "web");
+    ui.until("the failure", |w, _| w.try_find("registry-error").is_some());
+    assert_eq!(buttons(&mut ui, "Try again"), 1, "{:#?}", ui.labels());
+    assert!(!ui.shows("Version counts and sizes could not be read"));
+}
+
+#[gpui_kit::test]
+fn a_failed_refresh_of_packages_is_told_once(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "services");
+    until_id(&mut ui, "package-count");
+    ui.fake.fault(Fault::new("artifactregistry", FaultKind::Unavailable));
+    ui.press("cmd-r");
+    ui.until("the failure", |w, _| w.try_find("registry-stale").is_some());
+    ui.settle();
+    assert_eq!(buttons(&mut ui, "Try again"), 1, "{:#?}", ui.labels());
+}
+
+#[gpui_kit::test]
+fn a_first_read_is_not_called_a_refresh(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("/versions", FaultKind::Slow(60_000)));
+    let mut ui = open(PROD, fake, cx);
+    enter(&mut ui, "services");
+    until_id(&mut ui, "package-count");
+    enter(&mut ui, "checkout-api");
+    ui.until_text("checkout-api");
+    assert!(!ui.shows("Refreshing"), "{:#?}", ui.labels());
+}

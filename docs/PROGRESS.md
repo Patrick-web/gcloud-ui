@@ -99,7 +99,13 @@ Not changed: finding 8 (the slow message appears after 10 seconds, the reviewer 
 
 Scores were 4 everywhere but States (3). Fixed, each with a test: a remembered page that can't be read says why, with its usual button, instead of "could not be found"; Cmd+K finds digests, keeps the tags and digests that were read in this session, and copies the command of the selected row.
 
-Open, shared by every tool: offline and an ended sign-in are said by the top bar and again by the page (finding 2); the top bar says "Refreshing" during a first load (finding 5).
+Open after this review: the two points below about saying a problem twice and "Refreshing".
+
+### After review 3 (docs/reviews/registry-3.md)
+
+Scores were 4 or 5 except States (3). Fixed, each with a test: a page with nothing to show says a failure once, with one button, and its first load is not called a refresh; a failed refresh of packages shows one bar, without a second one about counts and sizes.
+
+Open: opening a list again while reads are slow shows grey rows, not the rows that were just read (finding 3).
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 

@@ -233,8 +233,11 @@ impl Render for Repositories {
         let (read_at, all) = (load.read_at(), load.get().map(|r| (r.list.len(), !r.missed.is_empty())));
         let stale = load.value.error().cloned().zip(read_at);
         let stale = stale.and_then(|(e, at)| states::stale_bar("registry-stale", &e, at, retry.clone(), cx));
+        // A failed refresh says more than the location that was missing before it.
+        let failed = self.catalog.read(cx).repositories.value.error().is_some();
         let missed = self
             .missed(cx)
+            .filter(|_| !failed)
             .map(|text| desk::missing("registry-missed", text, ("registry-again", &retry), []));
         let shown = self.listing.read(cx).len(cx);
         let words = all.map(|(all, short)| {

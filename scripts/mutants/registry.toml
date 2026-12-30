@@ -32,7 +32,7 @@ tests = ["a_repository_of_very_many_images_says_at_least"]
 
 [[mutant]]
 file = "crates/app/src/tools/registry/repository.rs"
-find = '''let sizes = self.images.value.error().map(|e| {'''
+find = '''let sizes = self.images.value.error().filter(|_| alone).map(|e| {'''
 replace = '''let sizes = self.images.value.error().filter(|_| false).map(|e| {'''
 tests = ["sizes_that_can_not_be_read_are_said_to_be_missing"]
 
@@ -108,3 +108,21 @@ file = "crates/app/src/tools/registry/versions.rs"
 find = '''let at = self.open.clone().or_else(|| self.desk.selected(cx));'''
 replace = '''let at = self.open.clone();'''
 tests = ["the_search_everywhere_copies_the_command_of_the_selected_row"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/mod.rs"
+find = '''(_, None, Some((page, _)), _) => page.read(cx).has_data(),'''
+replace = '''(_, None, Some(_), _) => true,'''
+tests = ["a_first_read_without_a_connection_is_told_once"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/mod.rs"
+find = '''(_, Some(_), _, Some((page, _))) => page.read(cx).has_data(),'''
+replace = '''(_, Some(_), _, Some(_)) => true,'''
+tests = ["a_first_read_is_not_called_a_refresh"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/repository.rs"
+find = '''.filter(|_| alone)'''
+replace = '''.filter(|_| alone || true)'''
+tests = ["a_failed_refresh_of_packages_is_told_once"]

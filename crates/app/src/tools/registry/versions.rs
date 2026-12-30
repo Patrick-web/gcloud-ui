@@ -101,6 +101,10 @@ impl Versions {
         self.repository.key() == repository && self.package == package
     }
 
+    pub fn has_data(&self) -> bool {
+        self.versions.get().is_some()
+    }
+
     pub fn busy(&self) -> bool {
         self.versions.value.is_busy()
     }
