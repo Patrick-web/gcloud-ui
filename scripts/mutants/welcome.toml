@@ -15,7 +15,7 @@ replace = """        self.welcome = None;"""
 [[mutant]]
 tests = ["the_keys_of_the_app_do_nothing_behind_the_welcome"]
 file = "crates/app/src/shell/view.rs"
-find = "if s.welcome.is_none() || TypeId::of::<A>() == TypeId::of::<Quit>() {"
+find = "if s.welcome.is_none() || allowed.contains(&TypeId::of::<A>()) {"
 replace = "if true {"
 
 [[mutant]]
@@ -29,3 +29,16 @@ tests = ["whoever_is_signed_in_is_told_as_whom"]
 file = "crates/app/src/shell/welcome.rs"
 find = """Some(email) => format!("Signed in as {email}"),"""
 replace = """Some(_) => "Signed in".to_string(),"""
+
+[[mutant]]
+tests = ["every_step_has_its_mark_at_the_top"]
+file = "crates/app/src/shell/welcome.rs"
+find = """        0 => return logo().into_any_element(),"""
+replace = """        0 => return logo().into_any_element(),
+        3 => return div().into_any_element(),"""
+
+[[mutant]]
+tests = ["the_button_that_opens_the_app_is_in_the_middle"]
+file = "crates/app/src/shell/welcome.rs"
+find = "true => (None, Some(next)),"
+replace = "true => (Some(next), None::<Button>),"

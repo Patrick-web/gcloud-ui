@@ -45,7 +45,8 @@ fn on(ui: &mut Ui, times: usize) {
 fn a_new_person_is_welcomed_step_by_step_and_then_uses_the_app(cx: &mut TestAppContext) {
     let mut ui = open(Settings::default(), None, cx);
     assert_eq!(step(&mut ui), "Step 1 of 5");
-    assert!(ui.shows("Google Cloud, without the waiting"));
+    assert!(ui.shows("GCloud UI"));
+    assert!(ui.shows("A desktop app for Google Cloud."));
     assert!(ui.find("welcome-back").is_none(), "there is nothing before the first");
     on(&mut ui, 4);
     assert_eq!(step(&mut ui), "Step 5 of 5");
@@ -54,6 +55,41 @@ fn a_new_person_is_welcomed_step_by_step_and_then_uses_the_app(cx: &mut TestAppC
     on(&mut ui, 2);
     assert!(ui.find("welcome-step").is_none());
     assert!(ui.settings().onboarded);
+}
+
+#[gpui_kit::test]
+fn every_step_has_its_mark_at_the_top(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    for n in 1..=5 {
+        let mark = ui
+            .find("welcome-mark")
+            .unwrap_or_else(|| panic!("step {n} has no mark"));
+        let body = ui.find("welcome-body").expect("the body");
+        assert!(
+            mark.bounds().size.height > gpui_kit::px(40.),
+            "step {n}: the mark is empty"
+        );
+        let off = mark.bounds().center().x - body.bounds().center().x;
+        assert!(off.abs() < gpui_kit::px(2.), "step {n}: the mark is not in the middle");
+        if n < 5 {
+            on(&mut ui, 1);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_button_that_opens_the_app_is_in_the_middle(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    on(&mut ui, 4);
+    assert!(!ui.shows("No tracking"), "nothing is left to read, only to press");
+    assert!(!ui.shows("one key away"));
+    let button = ui.find("welcome-next").expect("the button").bounds().center();
+    let body = ui.find("welcome-body").expect("the body").bounds();
+    assert!(
+        (button.x - body.center().x).abs() < gpui_kit::px(2.),
+        "not in the middle across"
+    );
+    assert!(button.y < body.bottom(), "still in the bar at the bottom");
 }
 
 #[gpui_kit::test]

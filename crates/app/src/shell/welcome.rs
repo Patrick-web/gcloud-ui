@@ -6,8 +6,6 @@ use super::view::{Leaving, Shell};
 use super::{settings_view, setup, shortcuts, state::Screen, update_section};
 use crate::state::AppState;
 use crate::tools::TOOLS;
-use crate::ui::controls::Tone;
-use crate::ui::dialog;
 use crate::ui::page::{Section, Setting};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{entrance, roles};
@@ -21,8 +19,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Global, Image, ImageFormat, Role, SharedString, TestSupportExt as _, Window, div, img,
-    transparent_black,
+    AnyElement, App, Context, Empty, Global, Image, ImageFormat, Role, SharedString, TestSupportExt as _, Window, div,
+    img, transparent_black,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -72,11 +70,7 @@ impl Shell {
 
     pub(super) fn render_welcome(&mut self, step: usize, cx: &mut Context<Self>) -> AnyElement {
         let (title, about, content): (&str, &str, AnyElement) = match step {
-            0 => (
-                "Google Cloud, without the waiting",
-                "A fast, native app for what you do in the console all day.",
-                tools(cx),
-            ),
+            0 => ("GCloud UI", "A desktop app for Google Cloud.", tools(cx)),
             1 => (
                 "Make it yours",
                 "You can change this at any time in Settings.",
@@ -95,11 +89,17 @@ impl Shell {
                 "Nothing changes in your projects until you switch editing on.",
                 keys(cx),
             ),
-            _ => (
-                "You're ready",
-                "No tracking. The app talks only to Google Cloud, and to GitHub for new versions.",
-                ready(cx),
-            ),
+            _ => ("You're ready", "", ready(cx)),
+        };
+        let last = step + 1 == STEPS;
+        let next = Button::new("welcome-next")
+            .primary()
+            .label(if last { "Open GCloud UI" } else { "Continue" })
+            .on_click(cx.listener(|this, _, _, cx| this.welcome_go(1, cx)));
+        // At the end it is the only thing to do, so it stands in the middle and not in the corner.
+        let (next, open) = match last {
+            true => (None, Some(next)),
+            false => (Some(next), None),
         };
         let muted = cx.theme().muted_foreground;
         let dots = h_flex()
@@ -147,31 +147,35 @@ impl Shell {
                                 .on_click(cx.listener(|this, _, _, cx| this.welcome_go(-1, cx))),
                         )
                     })
-                    .child(
-                        Button::new("welcome-next")
-                            .primary()
-                            .label(match step + 1 {
-                                STEPS => "Open GCloud UI",
-                                _ => "Continue",
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.welcome_go(1, cx))),
-                    ),
+                    .children(next),
             );
         let body = v_flex()
             .w_full()
             .max_w(width::DIALOG)
             .items_center()
             .gap(space::XL)
-            .when(step == 0, |col| col.child(logo()))
+            .child(div().id("welcome-mark").test_support().child(mark(step, cx)))
             .child(
                 v_flex()
                     .items_center()
                     .text_center()
                     .gap(space::SM)
                     .child(div().text_title().child(SharedString::from(title)))
-                    .child(div().text_body().text_color(muted).child(SharedString::from(about))),
+                    .when(!about.is_empty(), |col| {
+                        col.child(
+                            div()
+                                .id("welcome-about")
+                                .test_support()
+                                .role(Role::Status)
+                                .aria_label(about)
+                                .text_body()
+                                .text_color(muted)
+                                .child(SharedString::from(about)),
+                        )
+                    }),
             )
-            .child(content);
+            .child(content)
+            .children(open);
         v_flex()
             .id("welcome")
             .test_support()
@@ -202,6 +206,7 @@ impl Shell {
             .child(
                 v_flex()
                     .id("welcome-body")
+                    .test_support()
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
@@ -318,6 +323,27 @@ impl Shell {
     }
 }
 
+/// What a step is about, at its top: the app itself first, then one sign for each.
+fn mark(step: usize, cx: &App) -> AnyElement {
+    let sign = match step {
+        0 => return logo().into_any_element(),
+        1 => IconName::Palette,
+        2 => IconName::CircleUser,
+        3 => IconName::Keyboard,
+        _ => IconName::CircleCheck,
+    };
+    // A box as large as the app's icon, so that the titles start at the same height.
+    h_flex()
+        .size(width::LOGO)
+        .justify_center()
+        .rounded(cx.theme().radius)
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(cx.theme().background)
+        .child(Icon::new(sign).size(space::XXL).text_color(cx.theme().link))
+        .into_any_element()
+}
+
 /// The icon of the app, at the size of a greeting.
 fn logo() -> impl IntoElement {
     let picture = Arc::new(Image::from_bytes(ImageFormat::Png, crate::icon::PICTURE.to_vec()));
@@ -398,10 +424,9 @@ fn keys(cx: &App) -> AnyElement {
 }
 
 fn ready(cx: &App) -> AnyElement {
+    // A copy that can't update itself has nothing to set here.
     if !updates::works(cx) {
-        let text = "Settings and every shortcut are one key away.";
-        let says = dialog::says("welcome-ready", Tone::Quiet, text, cx);
-        return div().w_full().text_center().child(says).into_any_element();
+        return Empty.into_any_element();
     }
     div()
         .w_full()
