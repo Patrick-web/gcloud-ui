@@ -20,6 +20,8 @@ anyhow = "1"
 cloud-core.workspace = true
 cloud-gcp.workspace = true
 futures.workspace = true
+# New versions: found in the releases, checked for their signature, put in place.
+gpui-updater-core.workspace = true
 gpui-kit = { workspace = true, features = [
     "tree-sitter-bash", "tree-sitter-c", "tree-sitter-cpp", "tree-sitter-css", "tree-sitter-diff", "tree-sitter-go",
     "tree-sitter-html", "tree-sitter-java", "tree-sitter-javascript", "tree-sitter-kotlin", "tree-sitter-make",

@@ -1,0 +1,23 @@
+# New versions: the download, the button in the top bar, the question and the settings.
+# Run with GCLOUD_UI_PRETEND_UPDATE=1.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-,
+wait 300
+key end
+!until 10 id:check-updates
+!photo updates/idle
+click id:check-updates
+!until 10 id:update-progress
+wait 2000
+!snap updates/downloading
+!until 30 id:restart-update
+!photo updates/ready
+key escape
+!until 5 id:update-ready
+wait 500
+!photo updates/top-bar
+click id:update-ready
+!until 5 id:confirm-ok
+wait 500
+!photo updates/question

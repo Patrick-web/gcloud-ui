@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/gcp", "crates/fakecloud", "crates/app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.0.1"
 edition = "2024"
 publish = false
 
@@ -15,6 +15,7 @@ gpui-kit = "1.1.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "process", "sync", "fs", "io-util"] }
+gpui-updater-core = "=0.4.4"
 futures = "0.3"
 async-trait = "0.1"
 base64 = "0.22"

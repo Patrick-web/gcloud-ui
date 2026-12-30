@@ -105,6 +105,10 @@ pub struct Settings {
     pub twelve_hours: bool,
     /// The first-visit explanations that have been read and put away, by the key of their card.
     pub read_cards: BTreeSet<String>,
+    /// Look for and fetch new versions only when asked. Automatic is the way at the start.
+    pub manual_updates: bool,
+    /// When a new version was last looked for, in seconds since 1970.
+    pub last_update_check: Option<i64>,
 }
 
 /// Anybody can have an address there, so it says nothing about who somebody works for.
@@ -179,6 +183,8 @@ impl Default for Settings {
             appearance: Appearance::System,
             twelve_hours: false,
             read_cards: BTreeSet::new(),
+            manual_updates: false,
+            last_update_check: None,
             accent: Accent::default(),
             density: Density::default(),
             font_size: DEFAULT_FONT_SIZE,

@@ -17,6 +17,7 @@ use crate::ui::prompt::Confirm;
 use crate::ui::tokens::height;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, notice, states};
+use crate::updates;
 use cloud_core::copies::Origin;
 use cloud_core::explain::Card;
 use cloud_core::{CloudError, ErrorKind, console};
@@ -60,12 +61,29 @@ pub struct Shell {
     _subscriptions: Vec<Subscription>,
 }
 
+#[derive(Clone, Copy)]
+enum Leaving {
+    Quit,
+    /// Into the version that was just installed.
+    Restart,
+}
+
+impl Leaving {
+    fn go(self, cx: &mut App) {
+        match self {
+            Self::Quit => cx.quit(),
+            Self::Restart => updates::restart(cx),
+        }
+    }
+}
+
 impl Shell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let ids: Vec<_> = TOOLS.iter().map(|t| t.id).collect();
         let state = ShellState::new(AppState::settings(cx), &ids);
         let subscriptions = vec![
             cx.observe_global_in::<AppState>(window, |_, _, cx| cx.notify()),
+            cx.observe_global_in::<updates::Updates>(window, |_, _, cx| cx.notify()),
             // What the keyboard was on is gone, such as a button that did its work.
             cx.observe_keystrokes(|this, e, window, cx| {
                 let key = &e.keystroke;
@@ -198,6 +216,11 @@ impl Shell {
         on::<SwitchProject>(window, cx, Self::open_switcher);
         on::<OpenSettings>(window, cx, Self::open_settings);
         on::<OpenCopies>(window, cx, Self::open_copies);
+        on::<CheckForUpdates>(window, cx, |s, window, cx| {
+            s.settings_at(true, window, cx);
+            updates::check(cx);
+        });
+        on::<RestartToUpdate>(window, cx, |s, window, cx| s.leave(Leaving::Restart, window, cx));
         on::<OpenGuide>(window, cx, Self::open_guide);
         on::<WhatIsThis>(window, cx, |_, window, cx| cards::ask(!cards::asking(cx), window, cx));
         on::<notice::GoToMessages>(window, cx, |s, window, cx| {
@@ -210,26 +233,55 @@ impl Shell {
         on::<ZoomReset>(window, cx, |s, _, cx| s.zoom(None, cx));
     }
 
-    /// Asks first when something is not saved, in whichever project it is.
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(Leaving::Quit, window, cx);
+    }
+
+    /// Says what is new, and restarts only when told to.
+    pub(super) fn offer_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let updates::State::Ready(found) = updates::state(cx).clone() else {
+            return;
+        };
+        let mut ask = Confirm::new(format!("Restart to use {}?", found.version), "Restart now")
+            .cancel("Later")
+            .text("It is downloaded and installed. Otherwise it starts the next time you open the app.")
+            .start_on_action();
+        if !found.notes.trim().is_empty() {
+            ask = ask.fact("What is new", found.notes.trim().to_string());
+        }
+        let shell = cx.entity();
+        ask.ask(
+            move |window, cx| shell.update(cx, |s, cx| s.leave(Leaving::Restart, window, cx)),
+            window,
+            cx,
+        );
+    }
+
+    /// Asks first when something is not saved, in whichever project it is.
+    fn leave(&mut self, how: Leaving, window: &mut Window, cx: &mut Context<Self>) {
         let unsaved: Vec<String> = self.tools.values().flat_map(|t| t.unsaved(cx)).collect();
         let running: Vec<String> = self.tools.values().flat_map(|t| t.running(cx)).collect();
+        let word = match how {
+            Leaving::Quit => "quit",
+            Leaving::Restart => "restart",
+        };
         let action = match (unsaved.is_empty(), running.is_empty()) {
             (true, true) => {
-                cx.quit();
+                how.go(cx);
                 return;
             }
-            (true, false) => "Stop and quit",
-            (false, true) => "Roll back and quit",
-            (false, false) => "Roll back, stop and quit",
+            (true, false) => format!("Stop and {word}"),
+            (false, true) => format!("Roll back and {word}"),
+            (false, false) => format!("Roll back, stop and {word}"),
         };
         let mut ask = Confirm::new(format!("{action}?"), action)
             .cancel("Keep it open")
             .danger();
         if !unsaved.is_empty() {
-            ask = ask
-                .fact("Not saved", unsaved.join("\n"))
-                .text("Quitting undoes the changes that are not saved.");
+            ask = ask.fact("Not saved", unsaved.join("\n")).text(match how {
+                Leaving::Quit => "Quitting undoes the changes that are not saved.",
+                Leaving::Restart => "Restarting undoes the changes that are not saved.",
+            });
         }
         if !running.is_empty() {
             ask = ask
@@ -245,7 +297,7 @@ impl Shell {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(400))
                         .await;
-                    cx.update(|cx| cx.quit());
+                    cx.update(|cx| how.go(cx));
                 })
                 .detach();
             },
@@ -548,7 +600,12 @@ impl Shell {
     }
 
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_at(false, window, cx);
+    }
+
+    fn settings_at(&mut self, updates: bool, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.new(|cx| Settings::new(window, cx));
+        page.update(cx, |page, _| page.at_updates = updates);
         self.show_page("settings", page, window, cx);
     }
 

@@ -7,6 +7,7 @@ use crate::ui::controls::{Tone, Way, icon_button, segments};
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, dialog};
+use crate::updates;
 use cloud_core::format::plural;
 use cloud_core::settings::{Accent, Appearance, DEFAULT_FONT_SIZE, Density, domain};
 use gpui_kit::assets::IconName;
@@ -16,6 +17,8 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ClickEvent, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div};
+
+use super::update_section;
 
 pub fn set_appearance(appearance: Appearance, cx: &mut App) {
     AppState::edit_settings(cx, |s| s.appearance = appearance);
@@ -43,6 +46,8 @@ fn set_size(steps: Option<i32>, cx: &mut App) {
 
 pub struct Settings {
     focus: FocusHandle,
+    /// Opened to see about a new version, which is told at the end.
+    pub(super) at_updates: bool,
     new_domain: Entity<InputState>,
     /// What is wrong with the domain that was written.
     wrong: Option<String>,
@@ -54,9 +59,11 @@ impl Settings {
         let new_domain = cx.new(|cx| InputState::new(window, cx).placeholder("example.com"));
         Self {
             focus: cx.focus_handle(),
+            at_updates: false,
             wrong: None,
             _subscriptions: vec![
                 cx.observe_global::<AppState>(|_, cx| cx.notify()),
+                cx.observe_global::<updates::Updates>(|_, cx| cx.notify()),
                 cx.subscribe_in(&new_domain, window, |this, _, event, window, cx| match event {
                     InputEvent::PressEnter { .. } => this.add_domain(window, cx),
                     InputEvent::Change => {
@@ -239,9 +246,11 @@ impl Render for Settings {
         div().size_full().child(
             Page::new("settings", "Settings")
                 .closes(&self.focus)
+                .from_the_end(self.at_updates)
                 .child(self.look(cx))
                 .child(self.queries(cx))
                 .child(self.access(cx))
+                .child(update_section::section(cx))
                 .child(
                     div()
                         .text_body()

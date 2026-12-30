@@ -14,6 +14,7 @@ use gpui_kit::{
 /// A name, a line about it, and its sections below each other. It scrolls as a whole.
 #[derive(IntoElement)]
 pub struct Page {
+    from_the_end: bool,
     id: &'static str,
     name: SharedString,
     about: Option<SharedString>,
@@ -28,6 +29,7 @@ impl Page {
     /// As wide as is good for reading. `wide` is for lists.
     pub fn new(id: &'static str, name: impl Into<SharedString>) -> Self {
         Self {
+            from_the_end: false,
             id,
             name: name.into(),
             about: None,
@@ -55,6 +57,12 @@ impl Page {
         self
     }
 
+    /// The page starts scrolled to its last section, when somebody asked for that.
+    pub fn from_the_end(mut self, yes: bool) -> Self {
+        self.from_the_end = yes;
+        self
+    }
+
     /// Beside the name, the main one last.
     pub fn button(mut self, button: impl IntoElement) -> Self {
         self.buttons.push(button.into_any_element());
@@ -75,7 +83,13 @@ impl RenderOnce for Page {
             .tooltip_with_action("Close", &ClosePage, Some("Page"))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ClosePage), cx));
         let scroll = window
-            .use_keyed_state(self.id, cx, |_, _| ScrollHandle::new())
+            .use_keyed_state(self.id, cx, |_, _| {
+                let scroll = ScrollHandle::new();
+                if self.from_the_end {
+                    scroll.scroll_to_bottom();
+                }
+                scroll
+            })
             .read(cx)
             .clone();
         div()

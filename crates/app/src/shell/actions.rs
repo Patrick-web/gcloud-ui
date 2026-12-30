@@ -9,6 +9,8 @@ actions!(
         OpenPalette,
         SwitchProject,
         OpenSettings,
+        CheckForUpdates,
+        RestartToUpdate,
         OpenCopies,
         OpenGuide,
         WhatIsThis,
@@ -126,6 +128,7 @@ pub fn set_menus(cx: &mut App) {
     cx.set_menus(vec![
         Menu::new("gcloud-ui").items([
             MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action("Check for updates…", CheckForUpdates),
             MenuItem::separator(),
             MenuItem::action("Quit", Quit),
         ]),

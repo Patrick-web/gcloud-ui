@@ -13,6 +13,7 @@ mod shell;
 mod spanner;
 mod storage;
 mod support;
+mod updates;
 
 /// A file that is not named above would never run, and nobody would notice.
 #[test]

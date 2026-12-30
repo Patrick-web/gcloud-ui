@@ -15,6 +15,7 @@ fn main() {
         .with_assets(gcloud_ui::ui::icons::Assets)
         .run(move |cx| {
             gcloud_ui::init(cloud, data_dir, cx);
+            gcloud_ui::updates::install(updates(), cx);
             gcloud_ui::shell::actions::set_menus(cx);
             // The shell hears Quit as well, and asks when something is not saved.
             cx.on_action(|_: &gcloud_ui::shell::actions::Quit, cx| {
@@ -32,4 +33,38 @@ fn main() {
             gcloud_ui::icon::show_in_dock();
             gcloud_ui::open_main_window(cx).detach_and_log_err(cx);
         });
+}
+
+fn updates() -> Option<std::sync::Arc<dyn gcloud_ui::updates::Updater>> {
+    // For the photos of the app: a new version that is not there. Never in a release build.
+    #[cfg(feature = "driver")]
+    if std::env::var_os("GCLOUD_UI_PRETEND_UPDATE").is_some() {
+        return Some(std::sync::Arc::new(Pretend));
+    }
+    gcloud_ui::updates::releases()
+}
+
+#[cfg(feature = "driver")]
+struct Pretend;
+
+#[cfg(feature = "driver")]
+impl gcloud_ui::updates::Updater for Pretend {
+    fn check(&self) -> Result<Option<gcloud_ui::updates::Found>, gcloud_ui::updates::Problem> {
+        Ok(Some(gcloud_ui::updates::Found {
+            version: "0.0.2".into(),
+            notes: "Tables scroll faster. Logs can be saved as a file.".into(),
+        }))
+    }
+
+    fn install(&self, progress: &mut dyn FnMut(u8)) -> Result<(), gcloud_ui::updates::Problem> {
+        for percent in 1..=99 {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            progress(percent);
+        }
+        Ok(())
+    }
+
+    fn restart(&self, cx: &mut gpui_kit::App) {
+        cx.quit();
+    }
 }

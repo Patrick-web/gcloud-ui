@@ -16,6 +16,7 @@ pub mod state;
 mod status;
 mod switcher;
 mod title_bar;
+mod update_section;
 mod view;
 
 pub use view::Shell;

@@ -10,6 +10,7 @@ use crate::ui::controls;
 use crate::ui::controls::Fitted as _;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space};
+use crate::updates;
 use cloud_core::format::shorten_middle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -202,6 +203,19 @@ impl Shell {
                     .gap(space::SM)
                     .pr(space::SM)
                     .children(status.elements)
+                    .children(match updates::state(cx) {
+                        updates::State::Ready(found) => Some(
+                            Button::new("update-ready")
+                                .fitted()
+                                .outline()
+                                .icon(IconName::Download)
+                                .when(search_text, |b| b.label("Update ready"))
+                                .accessibility_label(format!("Update ready: version {}", found.version))
+                                .tooltip(format!("Version {} is installed. Restart to use it", found.version))
+                                .on_click(cx.listener(|this, _, window, cx| this.offer_update(window, cx))),
+                        ),
+                        _ => None,
+                    })
                     .children(elsewhere.map(|(place, minutes, key)| {
                         let full = match minutes {
                             0 => format!("Not saved in {place}"),

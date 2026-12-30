@@ -95,7 +95,7 @@ fn search(ui: &mut Ui, text: &str) {
     loaded(ui);
 }
 
-fn select(ui: &mut Ui, name: &str) {
+pub(crate) fn select(ui: &mut Ui, name: &str) {
     ui.click_role(Role::Row, name);
 }
 

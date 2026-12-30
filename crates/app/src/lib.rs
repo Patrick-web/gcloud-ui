@@ -10,6 +10,7 @@ pub mod store;
 pub mod theme;
 pub mod tools;
 pub mod ui;
+pub mod updates;
 
 use cloud_gcp::Cloud;
 use gpui_kit::component::TitleBar;
@@ -25,6 +26,7 @@ pub fn init(cloud: Cloud, data_dir: PathBuf, cx: &mut App) {
     gpui_kit::init(cx);
     theme::init(cx);
     AppState::install(cloud, data_dir, cx);
+    updates::install(None, cx);
     shell::actions::bind_keys(cx);
     ui::actions::bind_keys(cx);
     ui::notice::bind_keys(cx);

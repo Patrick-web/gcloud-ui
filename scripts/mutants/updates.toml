@@ -1,0 +1,31 @@
+# Breaks for the updates. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/app/src/updates.rs"
+find = '''if !AppState::settings(cx).manual_updates {'''
+replace = '''if true {'''
+tests = ["with_automatic_updates_off_the_user_starts_the_download"]
+
+[[mutant]]
+file = "crates/app/src/updates.rs"
+find = '''                wait = EVERY;'''
+replace = '''                wait = Duration::MAX / 4;'''
+tests = ["it_looks_again_every_few_hours"]
+
+[[mutant]]
+file = "crates/app/src/updates.rs"
+find = '''Err(Problem::Blocked(why)) => State::Blocked(found, why),'''
+replace = '''Err(Problem::Blocked(why)) => State::Failed(why),'''
+tests = ["an_update_that_cannot_be_installed_here_offers_the_download_page"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''        ask.ask(
+            move |_, cx| {'''
+replace = '''        if matches!(how, Leaving::Restart) {
+            how.go(cx);
+            return;
+        }
+        ask.ask(
+            move |_, cx| {'''
+tests = ["restarting_asks_first_while_work_is_running"]
