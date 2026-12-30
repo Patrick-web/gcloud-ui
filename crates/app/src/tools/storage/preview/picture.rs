@@ -145,7 +145,7 @@ fn unpack(bytes: &[u8], format: ImageFormat, svg: &SvgRenderer, moves: Moves) ->
 
 /// Whether a HEIC or AVIF stops too early. It is a row of boxes that each begin with their length and a name.
 /// The system does not notice, and draws a photo with a part missing.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 fn cut_off(bytes: &[u8]) -> bool {
     let number = |at: usize, long: usize| {
         let all = bytes.get(at..at + long)?;
@@ -450,6 +450,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_photo_that_is_cut_off_or_too_large_is_refused() {
         for whole in [HEIC, AVIF] {

@@ -477,3 +477,4 @@ None of them loses data:
 283. (Scheduler) Google gives only a status code for the last run of a job, not the HTTP line or how long it took as the mock-up shows. The app says "Succeeded" or "Failed: <name of the status>".
 284. (Tables) A cell of the shared table can now have a quiet second line, used for the description of a job, its cron line and the target of a task.
 11. The app does not yet read the "Reduce motion" setting of the Mac. The animations obey the switch inside the toolkit, but nothing sets it, so they always move.
+12. The `gcloud` commands that the app offers to copy are quoted for a POSIX shell. On Windows a name with a quote in it is not quoted correctly for PowerShell or cmd.

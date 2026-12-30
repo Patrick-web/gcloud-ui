@@ -599,6 +599,7 @@ fn pdf_files_are_shown_page_by_page(cx: &mut TestAppContext) {
 }
 
 /// Plays without a sound: time passes only when it is moved.
+#[cfg(target_os = "macos")]
 mod still {
     use gcloud_ui::tools::storage::preview::player::{Frame, Playing, Ready};
     use std::cell::Cell;
@@ -633,6 +634,7 @@ mod still {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn sound_and_film_play_with_a_position(cx: &mut TestAppContext) {
     use gcloud_ui::tools::storage::preview::player::Player;

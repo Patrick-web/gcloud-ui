@@ -88,6 +88,7 @@ mod tests {
     }
 
     /// What a real shell makes of the command.
+    #[cfg(unix)]
     fn words(command: &str) -> Vec<String> {
         let script = format!("gcloud() {{ printf '%s\\0' \"$@\"; }}\n{command}");
         let run = std::process::Command::new("/bin/sh")
@@ -138,6 +139,7 @@ mod tests {
         assert_eq!(acting_away("p", "--flag", &grant("user:b@b.example", None)), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_name_can_never_become_a_command() {
         for bad in [
@@ -164,6 +166,7 @@ mod tests {
         assert_eq!(account_off("p", "--impersonate-service-account=x"), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_role_under_a_condition_is_taken_away_with_that_condition() {
         let condition = Condition {

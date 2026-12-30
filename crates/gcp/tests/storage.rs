@@ -8,7 +8,6 @@ use cloud_gcp::*;
 use fakecloud::{FakeCloud, Fault, FaultKind, PROD};
 use serde_json::json;
 use std::future::Future;
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -666,7 +665,7 @@ fn files_on_this_mac_keep_their_folders() {
     }
     // Windows lets only some users make links.
     #[cfg(unix)]
-    std::os::unix::fs::symlink(Path::new("/etc"), root.join("link")).unwrap();
+    std::os::unix::fs::symlink("/etc", root.join("link")).unwrap();
     let names: Vec<_> = files_on_disk(&[root], "web/")
         .unwrap()
         .into_iter()
