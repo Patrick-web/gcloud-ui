@@ -1,15 +1,16 @@
 //! The page of one package: its versions, newest first, and one of them beside the list.
 
 use super::Named;
+use super::columns;
 use super::state::Memory;
 use super::version::{Asked, Copied, Shown, VersionPanel};
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::browse;
+use crate::ui::controls::search_field;
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
-use crate::ui::listing::{Act, Item, Row, heads_led};
-use crate::ui::toolbar::Toolbar;
+use crate::ui::header::Header;
+use crate::ui::listing::{Act, Item, Listing, Row, heads_led};
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
 use cloud_core::console::decode;
@@ -17,9 +18,8 @@ use cloud_core::format::{bytes, count, date_time, plural};
 use cloud_core::iam::file::table;
 use cloud_core::registry::{Format, Repository, Version, short_id};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
+use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
 
 /// What the search box asks for: only an image has a digest.
@@ -35,7 +35,10 @@ const COMMAND: &str = "command";
 const DIGEST: &str = "digest";
 
 pub struct Versions {
+    project: String,
     repository: Repository,
+    /// The lists of the repositories and of the packages, which stand before this one in columns.
+    before: [Entity<Listing>; 2],
     /// As Google writes it in the name of the package.
     package: String,
     versions: Load<Vec<Version>>,
@@ -51,6 +54,7 @@ impl Versions {
         project: String,
         repository: Repository,
         package: String,
+        before: [Entity<Listing>; 2],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -65,7 +69,7 @@ impl Versions {
             heads[2].number = true;
         }
         let panel = cx.new(VersionPanel::new);
-        let (read, kept) = (project.clone(), project);
+        let (read, kept) = (project.clone(), project.clone());
         let width = Width {
             id: "registry-panes",
             read: Box::new(move |cx| Memory::read(&read, cx).panel),
@@ -85,7 +89,9 @@ impl Versions {
             desk::Page::arrange(this, cx)
         }));
         let mut this = Self {
+            project,
             repository,
+            before,
             package,
             versions: Load::default(),
             open: None,
@@ -233,19 +239,17 @@ impl Versions {
         }
     }
 
-    fn render_heading(&self, cx: &App) -> AnyElement {
-        let all = self.versions.get().map(Vec::len);
+    /// How much the list holds, below the name of the package.
+    fn words(&self, cx: &App) -> Option<String> {
+        let all = self.versions.get()?.len();
         let shown = self.desk.listing.read(cx).len(cx);
         let sorted = self.desk.listing.read(cx).is_sorted(cx);
-        let words = all.map(|all| {
-            let whole = plural(all as i128, "version", "versions");
-            match shown == all {
-                true if !sorted => format!("{whole}, newest first"),
-                true => whole,
-                false => format!("{} of {whole}", count(shown as i128)),
-            }
-        });
-        browse::heading(self.name(), ("version-count", words), cx)
+        let whole = plural(all as i128, "version", "versions");
+        Some(match shown == all {
+            true if !sorted => format!("{whole}, newest first"),
+            true => whole,
+            false => format!("{} of {whole}", count(shown as i128)),
+        })
     }
 }
 
@@ -259,6 +263,15 @@ impl desk::Page for Versions {
 
     fn desk_mut(&mut self) -> &mut Desk<VersionPanel> {
         &mut self.desk
+    }
+
+    fn before(&self, cx: &App) -> Vec<Entity<Listing>> {
+        let columns = self.desk.listing.read(cx).is_column();
+        self.before.iter().filter(|_| columns).cloned().collect()
+    }
+
+    fn nothing_chosen(&self) -> &'static str {
+        "No version chosen"
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -403,21 +416,20 @@ impl Focusable for Versions {
 
 impl Render for Versions {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let heading = self.render_heading(cx);
-        let field = crate::ui::controls::search_field(&self.desk.search, find(&self.repository), cx);
-        let bar = Toolbar::new("registry-bar")
-            .left(
-                div()
-                    .w(crate::ui::tokens::width::TEXT)
-                    .max_w_full()
-                    .child(field.id("search-registry")),
-            )
+        columns::show(&self.project, &self.desk.listing, columns::version, cx);
+        if self.desk.listing.read(cx).is_column() {
+            let [repositories, packages] = self.before.clone();
+            let key = self.repository.key();
+            columns::way(&self.project, &repositories, columns::repository, &key, cx);
+            columns::way(&self.project, &packages, columns::package, &self.package, cx);
+        }
+        let count = ("version-count", self.words(cx));
+        let field = search_field(&self.desk.search, find(&self.repository), cx).id("search-registry");
+        let bar = Header::new("registry-bar")
+            .title(self.name(), count)
+            .search(field)
+            .right(columns::layout(&self.project, cx))
             .right(export::button(self, cx));
-        v_flex().size_full().child(heading).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .child(desk::frame(self, "versions", "Versions", bar, window, cx)),
-        )
+        desk::frame(self, "versions", "Versions", bar, window, cx)
     }
 }

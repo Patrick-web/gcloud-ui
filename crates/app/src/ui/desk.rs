@@ -165,9 +165,9 @@ pub trait Page: Render + Focusable + Sized + 'static {
         None
     }
 
-    /// The column that stands before the list, when the page is shown in columns.
-    fn before(&self, _: &App) -> Option<Entity<Listing>> {
-        None
+    /// The columns that stand before the list, when the page is shown in columns.
+    fn before(&self, _: &App) -> Vec<Entity<Listing>> {
+        vec![]
     }
 
     /// Said in the last column while nothing is picked.
@@ -398,7 +398,7 @@ fn beside<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> An
         let search = page.focus_handle(cx);
         window.defer(cx, move |window, cx| search.focus(window, cx));
     }
-    let mut lists = Vec::from_iter(page.before(cx));
+    let mut lists = page.before(cx);
     // Loading, failure and nothing to show speak in the column they are about.
     let own = page.desk().listing.clone();
     let shown = own.read(cx).len(cx) > 0;

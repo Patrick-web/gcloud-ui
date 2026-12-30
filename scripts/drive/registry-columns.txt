@@ -1,0 +1,23 @@
+# Repositories, packages and versions in columns, and the way back to the list.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-5
+!until 20 id:repository-count
+wait 500
+!photo registry/columns-repositories
+click label:"services"
+!until 20 id:package-count
+wait 1200
+!photo registry/columns-packages
+click label:"checkout-api"
+!until 20 id:version-count
+wait 800
+!photo registry/columns-versions
+click label:"latest, v2.41.0"
+!until 5 id:version-command
+wait 500
+!photo registry/columns-version
+click label:"List"
+wait 600
+!photo registry/columns-off

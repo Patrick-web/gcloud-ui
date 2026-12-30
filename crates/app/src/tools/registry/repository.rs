@@ -1,5 +1,6 @@
 //! The page of one repository: its packages, and how it is set up.
 
+use super::columns;
 use super::state::Place;
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -8,7 +9,7 @@ use crate::ui::controls::views;
 use crate::ui::desk;
 use crate::ui::export::{Exports, Sheet};
 use crate::ui::facts::Facts;
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::tokens::space;
 use crate::ui::{self, states};
 use cloud_core::Remote;
@@ -28,7 +29,10 @@ enum Part {
 }
 
 pub struct Packages {
+    project: String,
     pub repository: Repository,
+    /// The list of the repositories, which stands before this one in columns.
+    repositories: Entity<Listing>,
     part: Part,
     packages: Load<Vec<Package>>,
     /// What the images add up to. Only Docker says.
@@ -54,7 +58,18 @@ fn docker(repository: &Repository) -> bool {
 }
 
 impl Packages {
-    pub fn new(repository: Repository, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// The column before the versions.
+    pub fn listing_of(&self) -> Entity<Listing> {
+        self.listing.clone()
+    }
+
+    pub fn new(
+        project: String,
+        repository: Repository,
+        repositories: Entity<Listing>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let names: &[&'static str] = match docker(&repository) {
             true => &["Image", "Versions", "Size", "Last push"],
             false => &["Package", "Last push"],
@@ -69,7 +84,9 @@ impl Packages {
         let mut subscriptions = Vec::from(wired);
         subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| this.arrange(cx)));
         let mut this = Self {
+            project,
             repository,
+            repositories,
             part: Part::Packages,
             packages: Load::default(),
             images: Load::default(),
@@ -331,7 +348,14 @@ impl Render for Packages {
             },
         );
         let listed = self.part == Part::Packages;
-        let body = match self.part {
+        columns::show(&self.project, &self.listing, columns::package, cx);
+        self.listing.update(cx, |l, _| l.behind(false));
+        let in_columns = self.listing.read(cx).is_column();
+        if in_columns {
+            let key = self.repository.key();
+            columns::way(&self.project, &self.repositories, columns::repository, &key, cx);
+        }
+        let mut body = match self.part {
             Part::Packages => self.render_list(window, cx),
             Part::Settings => div()
                 .track_focus(&self.keyboard)
@@ -339,6 +363,17 @@ impl Render for Packages {
                 .child(self.render_settings())
                 .into_any_element(),
         };
+        if in_columns && listed {
+            let mut lists = vec![self.repositories.clone()];
+            let last = match self.listing.read(cx).len(cx) {
+                0 => body,
+                _ => {
+                    lists.push(self.listing.clone());
+                    states::empty("No package chosen", "One click shows its versions.", cx).into_any_element()
+                }
+            };
+            body = listing::side_by_side(&lists, last, cx);
+        }
         let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
         let read_at = self.packages.read_at();
         let stale = self.packages.value.error().cloned().zip(read_at);
@@ -371,7 +406,7 @@ impl Render for Packages {
             title: self.repository.id.clone(),
             count: ("package-count", words),
             parts: Some(parts.into_any_element()),
-            layout: None,
+            layout: Some(columns::layout(&self.project, cx)),
             find: listed.then_some("Find a package"),
             strips: strips.collect(),
             body,

@@ -6,9 +6,8 @@ use crate::ui::desk;
 use crate::ui::export::{self, Exports};
 use crate::ui::header::Header;
 use crate::ui::listing::{Head, Listing, ListingEvent};
-use crate::ui::tokens::{TextStyle as _, space};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable as _, Role, Subscription,
@@ -146,18 +145,6 @@ pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> im
         .children(around.strips)
         .child(div().flex_1().min_h_0().child(around.body))
         .children(below)
-}
-
-/// The name of a page with how much is on it.
-pub fn heading(title: String, (id, words): (&'static str, Option<String>), cx: &App) -> AnyElement {
-    h_flex()
-        .flex_none()
-        .px(space::MD)
-        .pt(space::MD)
-        .gap(space::MD)
-        .child(div().text_section().min_w_0().truncate().child(title))
-        .children(words.map(|words| desk::tally(id, words, cx)))
-        .into_any_element()
 }
 
 fn step<V: Browse>(page: &mut V, by: isize, cx: &mut Context<V>) {

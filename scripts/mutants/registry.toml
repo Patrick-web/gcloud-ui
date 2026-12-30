@@ -126,3 +126,29 @@ file = "crates/app/src/tools/registry/repository.rs"
 find = '''.filter(|_| alone)'''
 replace = '''.filter(|_| alone || true)'''
 tests = ["a_failed_refresh_of_packages_is_told_once"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''l.show_as(note, cx));
+}'''
+replace = '''l.show_as(note.filter(|_| false), cx));
+}'''
+tests = ["each_level_is_a_column_beside_the_one_before_and_a_version_fills_the_rest"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/columns.rs"
+find = '''Memory::edit(&project, cx, |m| m.list = list);'''
+replace = '''{ let _: (&str, bool, &App) = (&project, list, cx); };'''
+tests = ["the_list_is_one_click_away_and_stays"]
+
+[[mutant]]
+file = "crates/app/src/tools/registry/versions.rs"
+find = '''.title(self.name(), count)'''
+replace = '''.title("Versions", count)'''
+tests = ["the_page_of_a_package_has_the_shared_header_with_the_count_below"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''scroll.scroll_to_item(lists.len().saturating_sub(1));'''
+replace = '''scroll.scroll_to_item(0);'''
+tests = ["in_a_small_window_the_columns_scroll_and_nothing_covers_them"]

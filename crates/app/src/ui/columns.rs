@@ -186,3 +186,12 @@ pub fn column(
                 .on_drag(Grip(level), |_, _, _, cx| cx.new(|_| Empty)),
         )
 }
+
+/// The same choice, for a page: `keep` remembers it, and the page is drawn again.
+pub fn switch<V: 'static>(list: bool, keep: impl Fn(bool, &mut App) + 'static, cx: &mut Context<V>) -> AnyElement {
+    let page = cx.entity().downgrade();
+    choice(list, move |list, _, cx| {
+        keep(*list, cx);
+        page.update(cx, |_, cx| cx.notify()).ok();
+    })
+}

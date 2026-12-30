@@ -6,7 +6,7 @@ use crate::ui::browse::Go;
 use crate::ui::columns;
 use crate::ui::controls::{Fitted as _, Tone, folder_tabs};
 use crate::ui::listing::Item;
-use crate::ui::listing::{Listing, Note};
+use crate::ui::listing::{self, Listing, Note};
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
 use cloud_core::denied::{Sort, Unread};
@@ -134,19 +134,13 @@ pub fn counted<'a>(
     }
 }
 
-/// `shown` as a column, when the tool is not set to lists.
 pub fn in_columns(project: &str, listing: &Entity<Listing>, note: Note, cx: &mut App) {
-    let column = (!Memory::read(project, cx).list).then_some(note);
-    listing.update(cx, |l, cx| l.show_as(column, cx));
+    listing::in_columns(listing, note, Memory::read(project, cx).list, cx);
 }
 
 /// The choice between columns and lists.
-pub fn layout<V: 'static>(project: &str, cx: &mut Context<V>) -> impl IntoElement + use<V> {
+pub fn layout<V: 'static>(project: &str, cx: &mut Context<V>) -> AnyElement {
     let (list, project) = (Memory::read(project, cx).list, project.to_string());
-    let page = cx.entity().downgrade();
-    columns::choice(list, move |list, _, cx| {
-        let list = *list;
-        Memory::edit(&project, cx, |m| m.list = list);
-        page.update(cx, |_, cx| cx.notify()).ok();
-    })
+    let keep = move |list, cx: &mut App| Memory::edit(&project, cx, |m| m.list = list);
+    columns::switch(list, keep, cx)
 }

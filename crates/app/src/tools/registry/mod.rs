@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod catalog;
+mod columns;
 mod offers;
 mod repositories;
 mod repository;
@@ -137,7 +138,8 @@ impl Pages {
             .as_ref()
             .is_some_and(|(p, _)| p.read(cx).repository.key() == key)
         {
-            let page = cx.new(|cx| Packages::new(repository.clone(), window, cx));
+            let (project, repositories) = (self.project.clone(), self.repositories.read(cx).listing());
+            let page = cx.new(|cx| Packages::new(project, repository.clone(), repositories, window, cx));
             let gone = cx.subscribe_in(&page, window, |this, _, go: &Go<Place>, window, cx| {
                 this.go(go.0.clone(), window, cx);
             });
@@ -152,7 +154,10 @@ impl Pages {
                 .is_some_and(|(p, _)| p.read(cx).is_of(&key, &package))
         {
             let project = self.project.clone();
-            let page = cx.new(|cx| Versions::new(project, repository, package, window, cx));
+            let repositories = self.repositories.read(cx).listing();
+            let packages = self.packages.as_ref().map(|(p, _)| p.read(cx).listing_of());
+            let before = [repositories, packages.expect("made above")];
+            let page = cx.new(|cx| Versions::new(project, repository, package, before, window, cx));
             // Its path and its title change nothing here, only what is drawn.
             let changed = cx.observe(&page, |this, page, cx| {
                 this.keep_names(&page, cx);

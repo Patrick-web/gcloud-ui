@@ -17,7 +17,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, Context, DismissEvent, Edges, Empty, Entity, EventEmitter, FocusHandle, Focusable,
-    MouseButton, Pixels, Rems, Role, ScrollStrategy, SharedString, Subscription, TestSupportExt as _,
+    MouseButton, Pixels, Rems, Role, ScrollHandle, ScrollStrategy, SharedString, Subscription, TestSupportExt as _,
     UniformListScrollHandle, Window, canvas, div, px, rems, uniform_list,
 };
 use std::cell::Cell;
@@ -52,6 +52,11 @@ pub struct Item {
 }
 
 impl Item {
+    /// The words of the cell.
+    pub fn words(&self) -> &str {
+        &self.text
+    }
+
     pub fn text(text: impl Into<SharedString>) -> Self {
         let text = text.into();
         Self {
@@ -791,6 +796,9 @@ pub struct Listing {
     behind: bool,
     /// As wide as it was dragged, if it was.
     wide: Option<Rems>,
+    /// How far the columns that this list begins are scrolled, and for what they last were.
+    across: ScrollHandle,
+    at_end: Cell<(usize, Pixels)>,
     scroll: UniformListScrollHandle,
     menu: Option<(Entity<PopupMenu>, Subscription)>,
     rem: Pixels,
@@ -850,6 +858,8 @@ impl Listing {
             column: None,
             behind: false,
             wide: None,
+            across: ScrollHandle::new(),
+            at_end: Cell::default(),
             scroll: UniformListScrollHandle::new(),
             menu: None,
         }
@@ -969,6 +979,14 @@ impl Listing {
         });
         if let Some(row) = row {
             self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+        }
+    }
+
+    /// Marks the line with this id, as the way that leads to what stands after the list.
+    pub fn select_id(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.selected(cx).as_deref() != Some(id) {
+            let at = self.ids(cx).position(|line| line == id);
+            self.select(at, cx);
         }
     }
 
@@ -1189,7 +1207,20 @@ pub fn side_by_side(lists: &[Entity<Listing>], last: impl IntoElement, cx: &App)
         .map(|l| l.read(cx))
         .map(|l| l.wide.unwrap_or(if l.behind { width::FIELD } else { width::PANEL }))
         .collect();
-    let mut across = h_flex().size_full().items_start();
+    // Columns that don't fit are scrolled to the one being read, each time that changes or the
+    // room does.
+    let held = lists.first().map(|l| l.read(cx));
+    let scroll = held.map(|l| l.across.clone()).unwrap_or_default();
+    let now = (lists.len(), scroll.bounds().size.width);
+    if held.is_some_and(|l| l.at_end.replace(now) != now) {
+        scroll.scroll_to_item(lists.len().saturating_sub(1));
+    }
+    let mut across = h_flex()
+        .id("columns")
+        .size_full()
+        .items_start()
+        .overflow_x_scroll()
+        .track_scroll(&scroll);
     for (level, list) in lists.iter().enumerate() {
         let held = list.downgrade();
         let resize = move |wide: f32, _: &mut Window, cx: &mut App| {
@@ -1263,6 +1294,12 @@ impl Render for Listing {
             .child(table_of(&self.table, name, line, window, cx))
             .into_any_element()
     }
+}
+
+/// Shows a list as a column, or as the table it is.
+pub fn in_columns(listing: &Entity<Listing>, note: Note, list: bool, cx: &mut App) {
+    let note = (!list).then_some(note);
+    listing.update(cx, |l, cx| l.show_as(note, cx));
 }
 
 #[cfg(test)]

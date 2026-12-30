@@ -272,7 +272,7 @@ impl Render for Queues {
             title: "Task queues".into(),
             count: ("queue-count", words),
             parts: Some(parts::switch(View::Queues, cx)),
-            layout: Some(parts::layout(&self.project, cx).into_any_element()),
+            layout: Some(parts::layout(&self.project, cx)),
             find: Some(FIND),
             strips: strips.collect(),
             body,

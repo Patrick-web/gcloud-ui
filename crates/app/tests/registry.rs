@@ -15,6 +15,8 @@ const CENTRAL: &str = "locations/us-central1/repositories";
 fn settings(project: &str) -> Settings {
     let mut s = settings_for(project);
     s.last_tool = Some("registry".into());
+    // What a table shows is tested in the list. The columns have tests of their own.
+    s.set_tool_state(project, "registry", json!({ "list": true }));
     // Never into the real Downloads folder.
     s.download_folder = Some(tempfile::tempdir().unwrap().keep().display().to_string());
     s
@@ -684,4 +686,87 @@ fn a_first_read_is_not_called_a_refresh(cx: &mut TestAppContext) {
     enter(&mut ui, "checkout-api");
     ui.until_text("checkout-api");
     assert!(!ui.shows("Refreshing"), "{:#?}", ui.labels());
+}
+
+fn in_columns<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(PROD);
+    s.set_tool_state(PROD, "registry", json!({}));
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "repository-count");
+    ui
+}
+
+/// `last` stands after `column` and fills the page to its right edge.
+fn fills(ui: &mut Ui, column: &'static str, last: &'static str) {
+    let column = ui.find(column).unwrap_or_else(|| panic!("no {column}")).bounds();
+    let last = ui.find(last).unwrap_or_else(|| panic!("no {last}")).bounds();
+    let page = ui.find("registry-bar").unwrap().bounds();
+    let gap = last.left() - column.right();
+    assert!(
+        gap >= gpui_kit::px(0.) && gap < gpui_kit::px(12.),
+        "{gap:?} between them"
+    );
+    let left_over = page.right() - last.right();
+    assert!(left_over < gpui_kit::px(2.), "{left_over:?} left over at the right");
+}
+
+#[gpui_kit::test]
+fn each_level_is_a_column_beside_the_one_before_and_a_version_fills_the_rest(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    assert!(ui.find("column-0").is_some(), "columns are the default");
+    assert!(ui.labels_of(Role::ColumnHeader).is_empty(), "there is no table");
+    ui.click_role(Role::Row, "services");
+    until_id(&mut ui, "package-count");
+    assert!(ui.find("column-1").is_some(), "the packages beside the repositories");
+    ui.click_role(Role::Row, "checkout-api");
+    until_id(&mut ui, "version-count");
+    assert!(ui.find("column-2").is_some(), "the versions beside the packages");
+    ui.click_role(Role::Row, "latest, v2.41.0");
+    ui.until("the panel", |w, _| w.try_find("version-command").is_some());
+    fills(&mut ui, "column-2", "version-panel");
+    // Another repository, straight from the first column.
+    ui.click_role(Role::Row, "web");
+    until_id(&mut ui, "package-count");
+    assert!(ui.find("version-panel").is_none() && ui.find("column-2").is_none());
+}
+
+#[gpui_kit::test]
+fn the_list_is_one_click_away_and_stays(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_label("List");
+    ui.until("the table", |w, _| w.try_find("column-0").is_none());
+    assert!(!ui.labels_of(Role::ColumnHeader).is_empty());
+    ui.click_role(Role::Row, "services");
+    ui.press("enter");
+    until_id(&mut ui, "package-count");
+    assert!(ui.find("column-0").is_none(), "kept on the next page");
+    ui.click_label("Columns");
+    ui.until("columns again", |w, _| w.try_find("column-1").is_some());
+}
+
+#[gpui_kit::test]
+fn the_page_of_a_package_has_the_shared_header_with_the_count_below(cx: &mut TestAppContext) {
+    let mut ui = open_package(PROD, "services", "checkout-api", FakeCloud::start(), cx);
+    let at = |ui: &mut Ui, id: &str| ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
+    let (bar, name) = (at(&mut ui, "registry-bar"), at(&mut ui, "registry-bar-name"));
+    let count = at(&mut ui, "version-count");
+    assert!(count.top() >= name.bottom(), "below the name");
+    assert!(count.bottom() <= bar.bottom(), "inside the header");
+    assert_eq!(says(&mut ui, "registry-bar-name"), "checkout-api");
+}
+
+#[gpui_kit::test]
+fn in_a_small_window_the_columns_scroll_and_nothing_covers_them(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    let small = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, small);
+    ui.click_role(Role::Row, "services");
+    until_id(&mut ui, "package-count");
+    ui.click_role(Role::Row, "checkout-api");
+    until_id(&mut ui, "version-count");
+    ui.click_role(Role::Row, "latest, v2.41.0");
+    until_id(&mut ui, "version-command");
+    ui.settle();
+    // The last column of the lists ends where the details begin.
+    fills(&mut ui, "column-2", "version-panel");
 }

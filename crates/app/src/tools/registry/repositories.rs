@@ -1,6 +1,7 @@
 //! The page with every repository of the project.
 
 use super::catalog::Catalog;
+use super::columns;
 use super::state::Place;
 use crate::load::Load;
 use crate::state::AppState;
@@ -8,7 +9,7 @@ use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::controls::Fitted as _;
 use crate::ui::desk;
 use crate::ui::export::{Exports, Sheet};
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
 use cloud_core::Remote;
@@ -38,6 +39,11 @@ pub struct Repositories {
 impl EventEmitter<Go<Place>> for Repositories {}
 
 impl Repositories {
+    /// The first column of the pages below.
+    pub fn listing(&self) -> Entity<Listing> {
+        self.listing.clone()
+    }
+
     pub fn new(project: String, catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut heads = heads_led(&HEADS);
         heads[1].rest = true;
@@ -227,7 +233,13 @@ impl Focusable for Repositories {
 
 impl Render for Repositories {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.render_body(window, cx);
+        columns::show(&self.project, &self.listing, columns::repository, cx);
+        self.listing.update(cx, |l, _| l.behind(false));
+        let mut body = self.render_body(window, cx);
+        if self.listing.read(cx).is_column() && self.listing.read(cx).len(cx) > 0 {
+            let nothing = states::empty("No repository chosen", "One click shows what is in it.", cx);
+            body = listing::side_by_side(std::slice::from_ref(&self.listing), nothing, cx);
+        }
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load(cx));
         });
@@ -262,7 +274,7 @@ impl Render for Repositories {
             title: "Repositories".into(),
             count: ("repository-count", words),
             parts: None,
-            layout: None,
+            layout: Some(columns::layout(&self.project, cx)),
             find: Some("Find a repository"),
             strips: strips.collect(),
             body,

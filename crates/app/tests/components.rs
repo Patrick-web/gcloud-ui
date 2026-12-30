@@ -671,6 +671,8 @@ fn every_shared_piece_is_on_the_screen() {
         "lacks",         // no drawing: the words in a file that is not complete
         "save",          // what the Export button does: it writes into Downloads
         "button",        // the Export button, which needs something to export
+        "in_columns",    // no drawing: says how a list is shown
+        "switch",        // `choice` for a page, which remembers it
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();

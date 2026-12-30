@@ -269,8 +269,9 @@ impl desk::Page for QueuePage {
         &mut self.desk
     }
 
-    fn before(&self, cx: &App) -> Option<Entity<Listing>> {
-        Some(self.queues.clone()).filter(|q| q.read(cx).is_column())
+    fn before(&self, cx: &App) -> Vec<Entity<Listing>> {
+        let queues = Some(self.queues.clone()).filter(|q| q.read(cx).is_column());
+        Vec::from_iter(queues)
     }
 
     fn nothing_chosen(&self) -> &'static str {
@@ -408,10 +409,7 @@ impl Render for QueuePage {
         let key = self.key.clone();
         self.queues.update(cx, |queues, cx| {
             queues.behind(true);
-            let at = queues.ids(cx).position(|id| id == key);
-            if queues.selected(cx).as_deref() != Some(key.as_str()) {
-                queues.select(at, cx);
-            }
+            queues.select_id(&key, cx);
         });
         let count = ("task-count", self.words(cx));
         let (id, change) = act::of_queue(&self.queue);
