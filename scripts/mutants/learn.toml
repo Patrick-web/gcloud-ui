@@ -2,8 +2,8 @@
 
 [[mutant]]
 file = "crates/core/src/learn.rs"
-find = '''FIX => self.verdict().is_some_and(|c| c.right),'''
-replace = '''FIX => self.picked.is_some(),'''
+find = '''FIX | THING => self.verdict().is_some_and(|c| c.right),'''
+replace = '''FIX | THING => self.picked.is_some(),'''
 tests = ["a_guess_is_needed_and_then_the_right_role"]
 
 [[mutant]]

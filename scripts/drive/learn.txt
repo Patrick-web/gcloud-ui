@@ -1,4 +1,4 @@
-# Learn: the list, the six steps, and the picture open and shut.
+# Learn: the list, the seven steps, and the picture open and shut.
 !project northwind-prod-4481
 !until 10 id:rail-learn
 click id:rail-learn
@@ -50,15 +50,24 @@ wait 500
 click id:learn-choice-2
 wait 900
 !photo learn/step-5-shut
-click id:learn-choice-1
+click id:learn-choice-0
 wait 900
 !photo learn/step-5-too-much
-click id:learn-choice-0
+click id:learn-choice-1
 wait 900
 !photo learn/step-5-right
 key right
 wait 900
 !photo learn/step-6
+click id:learn-choice-0
+wait 900
+!photo learn/step-6-wrong
+click id:learn-choice-1
+wait 900
+!photo learn/step-6-right
+key right
+wait 900
+!photo learn/step-7
 key escape
 wait 500
 !photo learn/list-done

@@ -32,10 +32,10 @@ fn step(ui: &mut Ui) -> String {
 
 fn on(ui: &mut Ui, times: usize) {
     for _ in 0..times {
-        // Step 2 wants a guess first, and step 5 the right role.
+        // Step 2 wants a guess first, steps 5 and 6 the right answer.
         match step(ui).as_str() {
-            "Step 2 of 6" => ui.click("learn-choice-1"),
-            "Step 5 of 6" => ui.click("learn-choice-0"),
+            "Step 2 of 7" => ui.click("learn-choice-1"),
+            "Step 5 of 7" | "Step 6 of 7" => ui.click("learn-choice-1"),
             _ => {}
         }
         ui.click("learn-next");
@@ -52,34 +52,34 @@ fn the_course_list_names_the_course_its_lesson_and_how_far_you_are(cx: &mut Test
     ui.press("escape");
     assert_eq!(
         label(&mut ui, "learn-lesson-1"),
-        "Sam can’t open a file. On step 3 of 6"
+        "Sam can’t open a file. On step 3 of 7"
     );
 }
 
 #[gpui_kit::test]
 fn next_and_back_move_one_step(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
-    assert_eq!(step(&mut ui), "Step 1 of 6");
+    assert_eq!(step(&mut ui), "Step 1 of 7");
     assert_eq!(label(&mut ui, "learn-title"), "Sam can’t open a file");
     assert!(ui.find("learn-back").is_none(), "there is nothing before the first");
     ui.click("learn-next");
-    assert_eq!(step(&mut ui), "Step 2 of 6");
+    assert_eq!(step(&mut ui), "Step 2 of 7");
     ui.click("learn-back");
-    assert_eq!(step(&mut ui), "Step 1 of 6");
+    assert_eq!(step(&mut ui), "Step 1 of 7");
 }
 
 #[gpui_kit::test]
 fn the_arrows_move_and_the_right_one_waits_when_next_does(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
     ui.press("right");
-    assert_eq!(step(&mut ui), "Step 2 of 6");
+    assert_eq!(step(&mut ui), "Step 2 of 7");
     ui.press("right");
-    assert_eq!(step(&mut ui), "Step 2 of 6", "no guess yet");
+    assert_eq!(step(&mut ui), "Step 2 of 7", "no guess yet");
     ui.click("learn-choice-0");
     ui.press("right");
-    assert_eq!(step(&mut ui), "Step 3 of 6");
+    assert_eq!(step(&mut ui), "Step 3 of 7");
     ui.press("left");
-    assert_eq!(step(&mut ui), "Step 2 of 6");
+    assert_eq!(step(&mut ui), "Step 2 of 7");
 }
 
 #[gpui_kit::test]
@@ -88,7 +88,7 @@ fn every_guess_is_answered_and_next_waits_for_one(cx: &mut TestAppContext) {
     ui.click("learn-next");
     assert!(ui.find("learn-verdict").is_none());
     ui.click("learn-next");
-    assert_eq!(step(&mut ui), "Step 2 of 6", "Next is off");
+    assert_eq!(step(&mut ui), "Step 2 of 7", "Next is off");
     for (choice, answer) in [
         (
             "learn-choice-0",
@@ -104,17 +104,17 @@ fn every_guess_is_answered_and_next_waits_for_one(cx: &mut TestAppContext) {
         assert_eq!(label(&mut ui, "learn-verdict"), answer);
     }
     ui.click("learn-next");
-    assert_eq!(step(&mut ui), "Step 3 of 6");
+    assert_eq!(step(&mut ui), "Step 3 of 7");
 }
 
 #[gpui_kit::test]
 fn only_the_smallest_role_that_works_goes_on(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
     on(&mut ui, 4);
-    assert_eq!(step(&mut ui), "Step 5 of 6");
+    assert_eq!(step(&mut ui), "Step 5 of 7");
     for (choice, answer, picture) in [
         (
-            "learn-choice-1",
+            "learn-choice-0",
             "Not this one. It works, but Sam can now delete the bucket and every file in it. Too much.",
             "The gate is open.",
         ),
@@ -129,34 +129,59 @@ fn only_the_smallest_role_that_works_goes_on(cx: &mut TestAppContext) {
         let shown = label(&mut ui, "learn-picture");
         assert!(shown.contains(picture), "{choice}: {shown}");
         ui.click("learn-next");
-        assert_eq!(step(&mut ui), "Step 5 of 6", "{choice} must not go on");
+        assert_eq!(step(&mut ui), "Step 5 of 7", "{choice} must not go on");
     }
+    ui.click("learn-choice-1");
+    assert_eq!(
+        label(&mut ui, "learn-verdict"),
+        "Right. Sam can list and read the files here, and change nothing. It is the smallest one that works."
+    );
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 6 of 7");
+}
+
+#[gpui_kit::test]
+fn a_role_counts_only_on_the_thing_it_was_given_on(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    on(&mut ui, 5);
+    let asked = label(&mut ui, "learn-picture");
+    assert!(asked.contains("northwind-payroll"), "{asked}");
+    assert!(asked.contains("The gate has not answered yet."), "{asked}");
     ui.click("learn-choice-0");
     assert_eq!(
         label(&mut ui, "learn-verdict"),
-        "Right. Sam can list and read the files here, and change nothing. It is the smallest."
+        "Not this one. The role was given on northwind-invoices, and nowhere else."
     );
     ui.click("learn-next");
-    assert_eq!(step(&mut ui), "Step 6 of 6");
+    assert_eq!(step(&mut ui), "Step 6 of 7");
+    ui.click("learn-choice-1");
+    assert_eq!(
+        label(&mut ui, "learn-verdict"),
+        "Right. A role counts only on the thing it was given on."
+    );
+    let shown = label(&mut ui, "learn-picture");
+    assert!(shown.contains("The gate is shut."), "{shown}");
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 7 of 7");
 }
 
 #[gpui_kit::test]
 fn the_last_step_answers_as_a_table_and_starts_again(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
-    on(&mut ui, 5);
+    on(&mut ui, 6);
     assert_eq!(
         label(&mut ui, "learn-table"),
         "Who: Sam. Can do what (role): Storage Object Viewer. On which thing: northwind-invoices"
     );
     assert_eq!(label(&mut ui, "learn-next"), "Done");
     ui.click("learn-again");
-    assert_eq!(step(&mut ui), "Step 1 of 6");
+    assert_eq!(step(&mut ui), "Step 1 of 7");
 }
 
 #[gpui_kit::test]
 fn done_on_the_last_step_goes_back_to_the_list(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
-    on(&mut ui, 5);
+    on(&mut ui, 6);
     ui.click("learn-next");
     assert_eq!(label(&mut ui, "learn-lesson-1"), "Sam can’t open a file. Done");
 }
@@ -165,28 +190,30 @@ fn done_on_the_last_step_goes_back_to_the_list(cx: &mut TestAppContext) {
 fn the_picture_says_in_words_what_it_shows(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
     let mut seen = vec![];
-    for _ in 0..6 {
+    for _ in 0..7 {
         seen.push(label(&mut ui, "learn-picture"));
-        if seen.len() < 6 {
+        if seen.len() < 7 {
             on(&mut ui, 1);
         }
     }
     let scene = "Sam, a person. Google Cloud, a gate. northwind-invoices, a bucket with a file.";
+    let other = "Sam, a person. Google Cloud, a gate. northwind-payroll, a bucket with a file.";
     let stopped = format!("{scene} Sam's request stops at the gate. The gate is shut.");
+    let viewer = "Storage Object Viewer, a role: See the list of files, Read a file.";
     assert_eq!(
         seen,
         [
-            format!("{stopped} Sam has no role yet."),
-            format!("{stopped} Sam has no role yet."),
+            format!("{stopped} Sam has been given nothing yet."),
+            format!("{stopped} Sam has been given nothing yet."),
             format!("{stopped} Key: Read a file. Sam does not have this key."),
             format!(
-                "{stopped} Storage Object Viewer, a role: See the list of files, Read a file. \
-                 A role. Sam does not have it yet."
+                "{stopped} Storage Admin, a role: See the list of files, Read a file, \
+                 Add or delete a file, Delete the bucket. A role. Sam does not have it yet."
             ),
-            format!("{stopped} Sam has no role yet."),
+            format!("{stopped} Sam has been given nothing yet."),
+            format!("{other} The gate has not answered yet. {viewer} Given to Sam, on northwind-invoices."),
             format!(
-                "{scene} Sam's request reaches the bucket. The gate is open. \
-                 Storage Object Viewer, a role: See the list of files, Read a file. \
+                "{scene} Sam's request reaches the bucket. The gate is open. {viewer} \
                  Given to Sam, on this bucket."
             ),
         ]
@@ -207,7 +234,7 @@ fn a_lesson_left_in_the_middle_goes_on_from_there(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
     ui.click("rail-learn");
     ui.click("learn-lesson-1");
-    assert_eq!(step(&mut ui), "Step 4 of 6");
+    assert_eq!(step(&mut ui), "Step 4 of 7");
 }
 
 #[gpui_kit::test]
@@ -229,7 +256,7 @@ fn the_arrows_still_move_after_the_palette_is_closed(cx: &mut TestAppContext) {
     ui.press("escape");
     ui.press("escape");
     ui.press("right");
-    assert_eq!(step(&mut ui), "Step 2 of 6");
+    assert_eq!(step(&mut ui), "Step 2 of 7");
 }
 
 #[gpui_kit::test]
@@ -249,7 +276,7 @@ fn learn_opens_without_a_login(cx: &mut TestAppContext) {
     ui.until("the sign-in page", |w, _| w.try_find("learn-basics").is_some());
     ui.click("learn-basics");
     ui.click("learn-lesson-1");
-    assert_eq!(step(&mut ui), "Step 1 of 6");
+    assert_eq!(step(&mut ui), "Step 1 of 7");
 }
 
 #[gpui_kit::test]

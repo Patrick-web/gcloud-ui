@@ -831,7 +831,7 @@ impl Components {
     fn lessons(&self, cx: &mut Context<Self>) -> Section {
         let stopped = Lesson::at(0).scene();
         let mut arrives = Lesson::at(STEPS - 1);
-        arrives.pick(0);
+        arrives.pick(1);
         Section::new("Lessons")
             .about("The pictures and marks of Learn. Each picture also says in words what it shows.")
             .child(
@@ -855,18 +855,8 @@ impl Components {
                 true,
                 cx,
             )))
-            .child(specimen("Stage, stopped", cx).child(story::Stage::new(
-                "story-stopped",
-                "Sam",
-                "northwind-invoices",
-                stopped,
-            )))
-            .child(specimen("Stage, open", cx).child(story::Stage::new(
-                "story-open",
-                "Sam",
-                "northwind-invoices",
-                arrives.scene(),
-            )))
+            .child(specimen("Stage, stopped", cx).child(story::Stage::new("story-stopped", "Sam", stopped)))
+            .child(specimen("Stage, open", cx).child(story::Stage::new("story-open", "Sam", arrives.scene())))
             .child(specimen("dashes", cx).child(story::dashes("story-dashes", 1, STEPS, cx)))
             .child(
                 specimen("verdict", cx)

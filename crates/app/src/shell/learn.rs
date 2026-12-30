@@ -6,7 +6,7 @@ use crate::ui::controls::Fitted as _;
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::story;
 use crate::ui::tokens::{TextStyle as _, space, width};
-use cloud_core::learn::{BUCKET, COURSE, LESSON, Lesson, ROLES, STEPS, WHO};
+use cloud_core::learn::{BUCKET, COURSE, LESSON, Lesson, ROLES, STEPS, VIEWER, WHO};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, h_flex, v_flex};
@@ -61,9 +61,14 @@ impl Learn {
             n if n + 1 >= STEPS => "Read again",
             _ => "Go on",
         };
+        let done = step + 1 >= STEPS;
         let open = Button::new("learn-lesson-1")
             .fitted()
-            .primary()
+            // Once done, reading it again is nothing to push.
+            .map(|b| match done {
+                true => b.outline().icon(IconName::CircleCheck),
+                false => b.primary(),
+            })
             .label(word)
             .accessibility_label(format!("{LESSON}. {progress}"))
             .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)));
@@ -90,7 +95,12 @@ impl Learn {
                 .selected(lesson.picked() == Some(i))
                 .label(choice.name)
                 // Told by a mark too, not by the shade alone.
-                .when(lesson.picked() == Some(i), |b| b.icon(IconName::Check))
+                .when(lesson.picked() == Some(i), |b| {
+                    b.icon(match choice.right {
+                        true => IconName::CircleCheck,
+                        false => IconName::CircleSlash,
+                    })
+                })
                 .on_click(cx.listener(move |this, _, window, cx| this.change(|l| l.pick(i), window, cx)))
         });
         h_flex().flex_wrap().justify_center().gap(space::SM).children(choices)
@@ -151,7 +161,7 @@ impl Learn {
         let table = lesson.is_last().then(|| {
             let parts = [
                 ("Who", WHO),
-                ("Can do what (role)", ROLES[0].choice.name),
+                ("Can do what (role)", ROLES[VIEWER].choice.name),
                 ("On which thing", BUCKET),
             ];
             story::answer("learn-table", &parts, cx)
@@ -194,7 +204,7 @@ impl Learn {
                             .child(words("learn-title", lesson.title()).text_title())
                             .child(words("learn-about", lesson.about()).text_body().text_color(muted)),
                     )
-                    .child(story::Stage::new("learn-picture", WHO, BUCKET, lesson.scene()))
+                    .child(story::Stage::new("learn-picture", WHO, lesson.scene()))
                     // Held open, so that Back and Next stay where they are.
                     .child(
                         v_flex()

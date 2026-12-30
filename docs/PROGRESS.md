@@ -151,13 +151,17 @@ Review round 2 (`docs/reviews/learn-2.md`) did not pass: Keyboard and Look were 
 
 Still open from round 2: the disabled "Next" is hard to read in dark (the toolkit's own style), and the end of the lesson offers no way to the IAM tool.
 
-Next action: review round 3 by a fresh agent.
+Review round 3 (`docs/reviews/learn-3.md`) did not pass: Depth was 3, the rest 4. Fixed since: a seventh step asks about a second bucket ("on which thing"), Storage Admin shows that it can add files, step 4 shows Storage Admin so step 5 does not give its answer away, the chosen answer carries a right or wrong mark, "bucket" is explained, "role" is not used before step 4, and "Read again" is no longer the main button.
+
+Next action: review round 4, the last one, by a fresh agent.
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
 
 ## Decisions for the user to check
+
+- Learn: the first lesson has seven steps, not the planned six. The extra one practises "on which thing". On step 2 any guess goes on, on purpose; steps 5 and 6 wait for the right answer.
 
 - Learn: the lesson is one column with no card around it, and the picture stays in the same place on every step.
 - Learn: any guess on step 2 lets you go on. Step 5 goes on only with the right role.

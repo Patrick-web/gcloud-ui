@@ -32,16 +32,17 @@ Ways in: "Learn" at the foot of the left rail, "Learn" in Cmd+K, "Learn the basi
 1. **One column (chosen).** Words above, picture in the middle, choices below. The eye moves one way, and it fits the smallest window.
 2. **Words left, picture right.** Rejected: the eye goes back and forth, and the picture gets half the width.
 
-## The six steps
+## The seven steps
 
 | Step | Title | What happens |
 |---|---|---|
 | 1 | Sam can't open a file | A request travels to the gate and stops |
 | 2 | What is your guess? | One of three answers. "Next" waits for a pick |
 | 3 | Sam was not allowed | One key appears |
-| 4 | Keys come in bunches | A second key, and a frame named as the role |
+| 4 | Keys come in bunches | A frame named as a role (Storage Admin) with its keys |
 | 5 | Now you fix it | Give one of three roles. Only the smallest that works goes on |
-| 6 | Keep this one idea | The answer as a table, "Done" (back to the lessons) and "Start again" |
+| 6 | And another bucket? | The same role does nothing on a second bucket |
+| 7 | Keep this one idea | The answer as a table, "Done" (back to the lessons) and "Start again" |
 
 ## States
 

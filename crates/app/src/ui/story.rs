@@ -184,8 +184,9 @@ pub fn gate(state: Gate, cx: &App) -> AnyElement {
         Gate::Open => (IconName::Check, theme.success),
         Gate::TooWide => (IconName::TriangleAlert, theme.warning),
         Gate::Shut => (IconName::X, theme.danger),
+        Gate::Unasked => (IconName::X, gpui_kit::transparent_black()),
     };
-    let shut = state == Gate::Shut;
+    let shut = matches!(state, Gate::Shut | Gate::Unasked);
     let door = figure(cx, move |pen, inks, window| {
         if shut {
             pen.polygon(inks.shade, window, &[(22., 24.), (58., 24.), (58., 86.), (22., 86.)]);
@@ -229,11 +230,11 @@ fn no_role(who: &str, cx: &App) -> impl IntoElement + use<> {
         .py(space::LG)
         .border_2()
         .border_dashed()
-        .border_color(theme.border)
+        .border_color(theme.muted_foreground)
         .rounded(theme.radius_lg)
         .text_small()
         .text_color(theme.muted_foreground)
-        .child(format!("{who} has no role yet"))
+        .child(format!("Nothing given to {who} yet"))
 }
 
 /// Keys, and when they are a role, a frame with its name around them.
@@ -246,7 +247,11 @@ pub fn bunch(
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let list = v_flex().gap(space::XS).children(keys.iter().map(|k| key(*k, held, cx)));
-    let under = div().text_small().text_color(theme.muted_foreground).child(caption);
+    let under = div()
+        .text_small()
+        .whitespace_nowrap()
+        .text_color(theme.muted_foreground)
+        .child(caption);
     let Some(role) = role else {
         return v_flex().items_center().gap(space::XS).child(list).child(under);
     };
@@ -276,20 +281,19 @@ pub fn bunch(
 pub struct Stage {
     id: &'static str,
     who: &'static str,
-    bucket: &'static str,
     scene: Scene,
 }
 
 impl Stage {
-    pub fn new(id: &'static str, who: &'static str, bucket: &'static str, scene: Scene) -> Self {
-        Self { id, who, bucket, scene }
+    pub fn new(id: &'static str, who: &'static str, scene: Scene) -> Self {
+        Self { id, who, scene }
     }
 
     /// What stands over the figures: the role somebody has, the keys they lack, or an empty place.
     fn above(&self, cx: &App) -> AnyElement {
         let scene = &self.scene;
         // As wide as the figure it stands over.
-        let room = v_flex().min_w(SIDE).items_center();
+        let room = v_flex().w(SIDE).items_center();
         if scene.keys.is_empty() {
             return room.child(no_role(self.who, cx)).into_any_element();
         }
@@ -366,7 +370,7 @@ impl RenderOnce for Stage {
                     .child(way)
                     .child(person(self.who, "a person", cx))
                     .child(gate(self.scene.gate, cx))
-                    .child(bucket(self.bucket, "a bucket holding invoice-0412.pdf", cx)),
+                    .child(bucket(self.scene.bucket, "a bucket holding invoice-0412.pdf", cx)),
             )
     }
 }

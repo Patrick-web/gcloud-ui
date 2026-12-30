@@ -2,17 +2,22 @@
 
 pub const COURSE: &str = "IAM: who can do what";
 pub const LESSON: &str = "Sam can’t open a file";
-pub const STEPS: usize = 6;
+pub const STEPS: usize = 7;
 
 pub const WHO: &str = "Sam";
 pub const BUCKET: &str = "northwind-invoices";
+/// A second one, on which Sam was given nothing.
+pub const OTHER_BUCKET: &str = "northwind-payroll";
 
 const SEE: &str = "See the list of files";
 const READ: &str = "Read a file";
 
 /// Title and the line under it, for each step.
 const WORDS: [(&str, &str); STEPS] = [
-    (LESSON, "Sam asks for an invoice. Google Cloud says no."),
+    (
+        LESSON,
+        "Sam asks for an invoice in a bucket, Google’s name for a folder of files. Google Cloud says no.",
+    ),
     ("What is your guess?", "Why did Google Cloud stop Sam?"),
     (
         "Sam was not allowed",
@@ -27,6 +32,10 @@ const WORDS: [(&str, &str); STEPS] = [
         "Give Sam a role on this bucket. Choose the smallest one that works.",
     ),
     (
+        "And another bucket?",
+        "Sam now opens invoices. Can Sam read a file in northwind-payroll too?",
+    ),
+    (
         "Keep this one idea",
         "Who can do what, on which thing. Give the smallest role that works.",
     ),
@@ -34,6 +43,7 @@ const WORDS: [(&str, &str); STEPS] = [
 
 const GUESS: usize = 1;
 const FIX: usize = 4;
+const THING: usize = 5;
 const LAST: usize = STEPS - 1;
 
 pub struct Choice {
@@ -60,30 +70,45 @@ pub const GUESSES: [Choice; 3] = [
     },
 ];
 
+pub const THINGS: [Choice; 2] = [
+    Choice {
+        name: "Yes, Sam has the role",
+        right: false,
+        answer: "The role was given on northwind-invoices, and nowhere else.",
+    },
+    Choice {
+        name: "No, not on that bucket",
+        right: true,
+        answer: "A role counts only on the thing it was given on.",
+    },
+];
+
+/// Where the smallest role that works stands in `ROLES`.
+pub const VIEWER: usize = 1;
+
 pub struct Role {
     pub choice: Choice,
     pub keys: &'static [&'static str],
     pub opens: bool,
 }
 
-/// The first one is the smallest that works.
 pub const ROLES: [Role; 3] = [
-    Role {
-        choice: Choice {
-            name: "Storage Object Viewer",
-            right: true,
-            answer: "Sam can list and read the files here, and change nothing. It is the smallest.",
-        },
-        keys: &[SEE, READ],
-        opens: true,
-    },
     Role {
         choice: Choice {
             name: "Storage Admin",
             right: false,
             answer: "It works, but Sam can now delete the bucket and every file in it. Too much.",
         },
-        keys: &[SEE, READ, "Delete a file", "Delete the bucket"],
+        keys: &[SEE, READ, "Add or delete a file", "Delete the bucket"],
+        opens: true,
+    },
+    Role {
+        choice: Choice {
+            name: "Storage Object Viewer",
+            right: true,
+            answer: "Sam can list and read the files here, and change nothing. It is the smallest one that works.",
+        },
+        keys: &[SEE, READ],
         opens: true,
     },
     Role {
@@ -107,6 +132,8 @@ pub enum Request {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
     Shut,
+    /// Shut, and not yet asked: the picture must not answer the question.
+    Unasked,
     Open,
     /// It opens, and much more opens with it.
     TooWide,
@@ -115,6 +142,7 @@ pub enum Gate {
 /// What the picture of a step shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scene {
+    pub bucket: &'static str,
     pub gate: Gate,
     pub request: Option<Request>,
     pub keys: &'static [&'static str],
@@ -129,7 +157,8 @@ pub struct Scene {
 impl Scene {
     /// The picture in words, for whoever can't see it.
     pub fn describe(&self) -> String {
-        let mut said = format!("{WHO}, a person. Google Cloud, a gate. {BUCKET}, a bucket with a file.");
+        let bucket = self.bucket;
+        let mut said = format!("{WHO}, a person. Google Cloud, a gate. {bucket}, a bucket with a file.");
         match self.request {
             Some(Request::Stopped) => said.push_str(" Sam's request stops at the gate."),
             Some(Request::Arrives) => said.push_str(" Sam's request reaches the bucket."),
@@ -139,12 +168,13 @@ impl Scene {
             Gate::Open => " The gate is open.",
             Gate::TooWide => " The gate is open. Sam can do far too much.",
             Gate::Shut => " The gate is shut.",
+            Gate::Unasked => " The gate has not answered yet.",
         });
         let keys = self.keys.join(", ");
         match self.role {
             Some(role) => said.push_str(&format!(" {role}, a role: {keys}.")),
             None if !self.keys.is_empty() => said.push_str(&format!(" Key: {keys}.")),
-            None => said.push_str(" Sam has no role yet."),
+            None => said.push_str(" Sam has been given nothing yet."),
         }
         if !self.caption.is_empty() {
             said.push_str(&format!(" {}.", self.caption));
@@ -193,6 +223,7 @@ impl Lesson {
         match self.step {
             GUESS => GUESSES.iter().collect(),
             FIX => ROLES.iter().map(|r| &r.choice).collect(),
+            THING => THINGS.iter().collect(),
             _ => vec![],
         }
     }
@@ -208,11 +239,11 @@ impl Lesson {
         self.choices().get(self.picked?).copied()
     }
 
-    /// Any guess goes on. The role has to be the right one.
+    /// Any guess goes on. The answers after it have to be right.
     pub fn can_go_on(&self) -> bool {
         match self.step {
             GUESS => self.picked.is_some(),
-            FIX => self.verdict().is_some_and(|c| c.right),
+            FIX | THING => self.verdict().is_some_and(|c| c.right),
             _ => true,
         }
     }
@@ -231,8 +262,10 @@ impl Lesson {
     }
 
     pub fn scene(&self) -> Scene {
-        let viewer = &ROLES[0];
+        let viewer = &ROLES[VIEWER];
+        let admin = &ROLES[0];
         let shut = Scene {
+            bucket: BUCKET,
             gate: Gate::Shut,
             request: None,
             keys: &[],
@@ -241,6 +274,7 @@ impl Lesson {
             given: false,
         };
         let with = |role: &'static Role| Scene {
+            bucket: BUCKET,
             gate: match (role.opens, role.choice.right) {
                 (false, _) => Gate::Shut,
                 (true, true) => Gate::Open,
@@ -264,12 +298,19 @@ impl Lesson {
                 ..shut
             },
             3 => Scene {
-                keys: viewer.keys,
-                role: Some(viewer.choice.name),
+                keys: admin.keys,
+                role: Some(admin.choice.name),
                 caption: "A role. Sam does not have it yet",
                 ..shut
             },
             FIX => self.picked.map_or(shut, |i| with(&ROLES[i])),
+            THING => Scene {
+                bucket: OTHER_BUCKET,
+                gate: self.picked.map_or(Gate::Unasked, |_| Gate::Shut),
+                request: self.picked.map(|_| Request::Stopped),
+                caption: "Given to Sam, on northwind-invoices",
+                ..with(viewer)
+            },
             LAST => with(viewer),
             _ => shut,
         }
@@ -299,11 +340,11 @@ mod tests {
         assert_eq!(lesson.step(), GUESS + 1);
 
         let mut lesson = Lesson::at(FIX);
-        for wrong in [1, 2, 7] {
+        for wrong in [0, 2, 7] {
             lesson.pick(wrong);
             assert!(!lesson.can_go_on(), "{wrong}");
         }
-        lesson.pick(0);
+        lesson.pick(VIEWER);
         assert!(lesson.can_go_on());
     }
 
@@ -329,7 +370,7 @@ mod tests {
     #[test]
     fn the_course_list_says_how_far_somebody_is() {
         assert_eq!(Lesson::progress(0), "Not started");
-        assert_eq!(Lesson::progress(2), "On step 3 of 6");
-        assert_eq!(Lesson::progress(5), "Done");
+        assert_eq!(Lesson::progress(2), "On step 3 of 7");
+        assert_eq!(Lesson::progress(6), "Done");
     }
 }
