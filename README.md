@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="site/img/icon.svg" width="112" alt="">
+  <img src="site/img/banner.png" alt="GCloud UI, a fast desktop app for Google Cloud. Screens of the app on a dark background.">
 </p>
-
-<h1 align="center">GCloud UI</h1>
 
 <p align="center">
   A fast, native app for Google Cloud. For Mac, Windows and Linux.<br>
