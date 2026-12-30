@@ -1091,7 +1091,7 @@ impl Components {
             ))))
     }
 
-    fn states(&self, cx: &mut Context<Self>) -> Section {
+    fn states(&self, window: &mut Window, cx: &mut Context<Self>) -> Section {
         let again = handler(cx, |this: &mut Self, _, cx| this.say("Again", cx));
         let refused = CloudError::new(ErrorKind::Server { status: 503 }, "backend error");
         let loaded = OffsetDateTime::now_utc() - Duration::minutes(4);
@@ -1099,6 +1099,9 @@ impl Components {
         Section::new("States")
             .about("What a place shows when it has no data to show.")
             .child(specimen("loading_rows", cx).child(states::loading_rows("Loading tables", 3)))
+            .child(specimen("loading_stoppable", cx).child(stage(
+                states::loading_stoppable("Loading queues", 2, again.clone(), window, cx).into_any_element(),
+            )))
             .child(
                 specimen("empty", cx).child(stage(
                     states::empty(
@@ -1246,7 +1249,7 @@ impl Render for Components {
                 .child(self.split(window, cx))
                 .child(self.settings(cx))
                 .child(self.questions(cx))
-                .child(self.states(cx)),
+                .child(self.states(window, cx)),
         )
     }
 }

@@ -136,11 +136,9 @@ impl Jobs {
                 plural(all as i128, "job", "jobs")
             ));
         }
-        let mut words = plural(all as i128, "job", "jobs");
-        if !jobs.missed.is_empty() {
-            words = format!("At least {words}");
-        }
-        if !self.desk.listing.read(cx).is_sorted(cx) {
+        let locations = jobs.list.iter().map(|j| j.location.as_str());
+        let mut words = parts::counted(all, ("job", "jobs"), locations, !jobs.missed.is_empty());
+        if all > 0 && !self.desk.listing.read(cx).is_sorted(cx) {
             words += ", failed first";
         }
         Some(words)
@@ -208,7 +206,7 @@ impl desk::Page for Jobs {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     desk::Page::cancel(this, cx);
                 });
-                return states::loading("Loading jobs", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading jobs", 8, stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = ("You can't list scheduled jobs", "the jobs of Cloud Scheduler");

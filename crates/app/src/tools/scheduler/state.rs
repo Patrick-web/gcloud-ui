@@ -1,10 +1,11 @@
 //! Where one is in Scheduler and Tasks, and the words for what is there. Nothing here draws.
 
 use crate::state::AppState;
-use cloud_core::format::count;
+use cloud_core::format::{ago, count};
 use cloud_core::scheduling::Queue;
 use gpui_kit::App;
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 /// Which of the two lists is shown.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,13 +82,25 @@ fn wait(seconds: f64) -> String {
     }
 }
 
+/// Of a task whose time has come and that is still there.
+pub fn overdue(due: OffsetDateTime, now: OffsetDateTime) -> String {
+    match ago(due, now).as_str() {
+        "just now" => "Due now".to_string(),
+        past => format!("Due {past}"),
+    }
+}
+
 /// What a queue does with its tasks, in one sentence each.
 pub fn facts(queue: &Queue) -> String {
     let waiting = match &queue.numbers {
         Some(numbers) => format!("{} waiting. ", count(i128::from(numbers.waiting))),
         None => String::new(),
     };
-    let apart = format!("{} to {} apart", wait(queue.min_backoff), wait(queue.max_backoff));
+    let (least, most) = (wait(queue.min_backoff), wait(queue.max_backoff));
+    let apart = match least == most {
+        true => format!("{least} apart"),
+        false => format!("{least} to {most} apart"),
+    };
     let retries = match queue.attempts {
         -1 => format!("Tries again without limit, {apart}"),
         1 => "Tries once".to_string(),
@@ -100,6 +113,19 @@ pub fn facts(queue: &Queue) -> String {
     format!(
         "{waiting}{}, {} at once. {retries}.{paused}",
         rate(queue.per_second),
-        queue.at_once
+        count(i128::from(queue.at_once))
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::Duration;
+
+    #[test]
+    fn a_task_whose_time_has_passed_is_due() {
+        let now = OffsetDateTime::UNIX_EPOCH + Duration::days(100);
+        assert_eq!(overdue(now - Duration::seconds(5), now), "Due now");
+        assert_eq!(overdue(now - Duration::hours(3), now), "Due 3 hours ago");
+    }
 }

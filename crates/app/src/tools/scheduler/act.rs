@@ -154,6 +154,9 @@ impl Catalog {
             return;
         }
         cx.notify();
+        let about: SharedString = action.resource.clone().into();
+        let sending = format!("Asking Google to {} {}…", action.verb.word(), action.name);
+        notice::working(about.clone(), sending, window, cx);
         let cloud = AppState::cloud(cx);
         let (project, resource, verb, thing) = (
             self.project().to_string(),
@@ -175,15 +178,15 @@ impl Catalog {
                 // After a refusal nothing has changed, so nothing is read again.
                 let reread = match &result {
                     Ok(()) => {
-                        notice::done(format!("{} {}", action.done(), action.name), window, cx);
+                        notice::done_about(about, format!("{} {}", action.done(), action.name), window, cx);
                         true
                     }
                     Err(e) if e.may_have_happened() => {
-                        notice::important(action.failed(e), window, cx);
+                        notice::important_about(about, action.failed(e), window, cx);
                         true
                     }
                     Err(e) => {
-                        notice::failed(action.failed(e), window, cx);
+                        notice::failed_about(about, action.failed(e), window, cx);
                         e.kind == ErrorKind::NotFound
                     }
                 };

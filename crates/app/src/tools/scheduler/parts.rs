@@ -8,7 +8,7 @@ use crate::ui::listing::Item;
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
 use cloud_core::denied::{Sort, Unread};
-use cloud_core::format::{ago, parse_time};
+use cloud_core::format::{ago, parse_time, plural};
 use cloud_core::scheduling::{Outcome, State};
 use cloud_gcp::Missed;
 use gpui_kit::assets::IconName;
@@ -104,5 +104,30 @@ pub fn last_run(result: Option<&Outcome>, when: &str, now: OffsetDateTime) -> It
     match parse_time(when) {
         Some(t) => outcome(result).below(ago(t, now)).ordered(t.unix_timestamp() as f64),
         None => outcome(result),
+    }
+}
+
+/// `5 jobs in europe-west1 and us-central1`, or `No jobs`. `missed` says that some were not read.
+pub fn counted<'a>(
+    all: usize,
+    (one, many): (&str, &str),
+    locations: impl Iterator<Item = &'a str>,
+    missed: bool,
+) -> String {
+    if all == 0 && !missed {
+        return format!("No {many}");
+    }
+    let mut at: Vec<&str> = locations.collect();
+    at.sort_unstable();
+    at.dedup();
+    let mut words = plural(all as i128, one, many);
+    if missed {
+        words = format!("At least {words}");
+    }
+    match at[..] {
+        [] => words,
+        [only] => format!("{words} in {only}"),
+        [first, second] => format!("{words} in {first} and {second}"),
+        _ => format!("{words} in {} locations", at.len()),
     }
 }

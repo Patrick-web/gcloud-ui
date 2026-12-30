@@ -16,9 +16,9 @@ use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
-use cloud_core::format::{count, plural};
+use cloud_core::format::{count, date_time, parse_time, plural};
 use cloud_core::iam::file::table;
-use cloud_core::scheduling::{Outcome, Queue, Task};
+use cloud_core::scheduling::{Outcome, Queue, State, Task};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
@@ -77,8 +77,12 @@ impl QueuePage {
         // Its numbers and its state may have changed.
         subscriptions.push(cx.observe(&catalog, |this, catalog, cx| {
             if let Some(queue) = catalog.read(cx).queue(&this.key) {
-                this.queue = queue.clone();
-                cx.notify();
+                let was = std::mem::replace(&mut this.queue, queue.clone());
+                // A paused queue says other things about its tasks.
+                match was.state == this.queue.state {
+                    true => cx.notify(),
+                    false => desk::Page::arrange(this, cx),
+                }
             }
         }));
         subscriptions.push(cx.subscribe(&catalog, |this, _, _: &TasksChanged, cx| this.load(cx)));
@@ -162,7 +166,7 @@ impl QueuePage {
             .collect()
     }
 
-    fn row(task: &Task, now: OffsetDateTime) -> Row {
+    fn row(task: &Task, paused: bool, now: OffsetDateTime) -> Row {
         let answer = match &task.outcome {
             Some(outcome) => parts::outcome(outcome),
             None => Item::text("None").tone(Tone::Quiet),
@@ -174,7 +178,7 @@ impl QueuePage {
                     .icon(IconName::FileText)
                     .opens()
                     .below(task.sends.clone()),
-                Item::moment(&task.next, now, ui::local_offset()),
+                Self::next_try(task, paused, now),
                 Item::number(task.tries as f64, count(i128::from(task.tries))),
                 answer,
             ],
@@ -182,10 +186,24 @@ impl QueuePage {
         }
     }
 
+    fn next_try(task: &Task, paused: bool, now: OffsetDateTime) -> Item {
+        let zone = ui::local_offset();
+        match parse_time(&task.next) {
+            _ if paused => Item::text("Not while paused").tone(Tone::Quiet),
+            Some(due) if due <= now => Item::number(due.unix_timestamp() as f64, state::overdue(due, now))
+                .exact(date_time(&task.next, zone))
+                .tone(Tone::Warning),
+            _ => Item::moment(&task.next, now, zone),
+        }
+    }
+
     fn words(&self, cx: &App) -> Option<String> {
         let read = self.tasks.get()?.len();
         let shown = self.desk.listing.read(cx).len(cx);
         // Every page was read, so this counts them all. The queue's own number may be behind.
+        if read == 0 {
+            return Some("No tasks".to_string());
+        }
         let all = plural(read as i128, "task", "tasks");
         let mut words = format!("{} of {all}", count(shown as i128));
         if !self.desk.listing.read(cx).is_sorted(cx) && shown == read {
@@ -225,7 +243,8 @@ impl desk::Page for QueuePage {
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let now = OffsetDateTime::now_utc();
-        let rows = self.wanted(cx).into_iter().map(|t| Self::row(t, now)).collect();
+        let paused = self.queue.state == State::Paused;
+        let rows = self.wanted(cx).into_iter().map(|t| Self::row(t, paused, now)).collect();
         self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
         desk::keep_to_list(self, cx);
         self.show_asked(cx);
@@ -250,7 +269,7 @@ impl desk::Page for QueuePage {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     desk::Page::cancel(this, cx);
                 });
-                return states::loading("Loading tasks", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading tasks", 8, stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = (

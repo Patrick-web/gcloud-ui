@@ -433,6 +433,26 @@ pub fn settled(about: SharedString, window: &mut Window, cx: &mut App) {
     });
 }
 
+/// Something of this is on its way. What is said about it next takes this message's place.
+pub fn working(about: SharedString, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    said_about(about, New::plain(Tone::Busy, text.into()).stays(), window, cx);
+}
+
+/// `done`, in the place of what was said about this before.
+pub fn done_about(about: SharedString, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    said_about(about, New::plain(Tone::Good, text.into()), window, cx);
+}
+
+/// `failed`, in the place of what was said about this before.
+pub fn failed_about(about: SharedString, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    said_about(about, New::plain(Tone::Danger, text.into()).stays(), window, cx);
+}
+
+fn said_about(about: SharedString, mut new: New, window: &mut Window, cx: &mut App) {
+    new.about = Some(about);
+    new.push(window, cx);
+}
+
 /// Stays until it is closed.
 pub fn failed(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
     New::plain(Tone::Danger, text.into()).stays().push(window, cx);

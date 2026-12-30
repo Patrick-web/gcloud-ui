@@ -92,12 +92,15 @@ fn the_jobs_of_every_location_are_listed_failed_first(cx: &mut TestAppContext) {
             "weekly-report"
         ]
     );
-    assert_eq!(says(&mut ui, "job-count"), "5 jobs, failed first");
+    assert_eq!(
+        says(&mut ui, "job-count"),
+        "5 jobs in europe-west1 and us-central1, failed first"
+    );
     for part in [
         "Builds the invoices of the day",
         "Every day at 02:00",
         "0 2 * * *, Europe/Berlin",
-        "0,30 9-17 * * 1-5",
+        "Every 30 minutes from 09:00 to 17:30, Monday to Friday",
         "Failed: Deadline exceeded",
         "Succeeded",
         "Never ran",
@@ -159,7 +162,7 @@ fn the_panel_leads_to_the_log_of_the_runs_of_the_job(cx: &mut TestAppContext) {
 fn the_queues_are_listed_with_what_waits(cx: &mut TestAppContext) {
     let mut ui = queues(PROD, FakeCloud::start(), cx);
     assert_eq!(rows(&mut ui), ["emails", "payment-capture", "reindex", "webhooks"]);
-    assert_eq!(says(&mut ui, "queue-count"), "4 queues");
+    assert_eq!(says(&mut ui, "queue-count"), "4 queues in europe-west1 and us-central1");
     for part in ["1,284", "50 per second", "Paused", "Running"] {
         assert!(ui.shows(part), "{part} is not on screen");
     }
@@ -639,4 +642,93 @@ fn a_body_with_a_token_is_copied_but_not_kept(cx: &mut TestAppContext) {
     ui.until_text("not kept in Copies");
     let kept = ui.cx.update(|cx| gcloud_ui::state::AppState::copies(cx).all().len());
     assert_eq!(kept, 0);
+}
+
+#[gpui_kit::test]
+fn numbers_of_a_queue_are_said_the_short_way(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "reindex");
+    until_id(&mut ui, "task-count");
+    assert_eq!(says(&mut ui, "task-count"), "No tasks");
+    let facts = says(&mut ui, "queue-facts");
+    assert!(facts.contains("1,000 at once"), "{facts}");
+    assert!(facts.contains("1 s apart"), "{facts}");
+    assert!(!facts.contains("1 s to 1 s"), "{facts}");
+}
+
+#[gpui_kit::test]
+fn nothing_to_list_is_counted_as_no_jobs_and_no_queues(cx: &mut TestAppContext) {
+    let mut ui = open(EMPTY, FakeCloud::start(), cx);
+    assert_eq!(says(&mut ui, "job-count"), "No jobs");
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    assert_eq!(says(&mut ui, "queue-count"), "No queues");
+}
+
+#[gpui_kit::test]
+fn the_tasks_of_a_paused_queue_have_no_next_try(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    assert!(!ui.shows("Not while paused"));
+    ask(&mut ui, "queue-pause");
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until("the tasks of a paused queue", |w, _| {
+        w.try_find("queue-resume").is_some()
+    });
+    ui.settle();
+    assert!(ui.shows("Not while paused"));
+}
+
+#[gpui_kit::test]
+fn a_change_that_is_slow_says_at_once_that_it_is_being_sent(cx: &mut TestAppContext) {
+    let mut ui = open_job(PROD, "nightly-invoice-run", FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(":run", FaultKind::Slow(1500)));
+    ask(&mut ui, "job-run");
+    ui.input(PROD);
+    yes(&mut ui);
+    let sending = "Asking Google to run nightly-invoice-run…";
+    assert!(ui.shows(sending), "nothing says that it is on its way");
+    ui.until_text("Started nightly-invoice-run");
+    assert!(!ui.shows(sending));
+}
+
+#[gpui_kit::test]
+fn what_went_wrong_before_is_not_said_beside_a_success(cx: &mut TestAppContext) {
+    let mut ui = open_job(PROD, "nightly-invoice-run", FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(":run", FaultKind::Forbidden));
+    ask(&mut ui, "job-run");
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until_text("Could not run nightly-invoice-run");
+    ui.fake.clear_faults();
+    ask(&mut ui, "job-run");
+    ui.input(PROD);
+    yes(&mut ui);
+    ui.until_text("Started nightly-invoice-run");
+    assert!(!ui.shows("Could not run"));
+}
+
+#[gpui_kit::test]
+fn a_first_load_can_be_stopped_at_once(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("cloudscheduler", FaultKind::Slow(3000)));
+    let mut ui = start(PROD, fake, cx);
+    ui.until("the loading", |w, _| w.try_find("cancel-loading").is_some());
+    assert!(ui.shows("Loading jobs"));
+    assert!(
+        !ui.shows("This is taking longer than usual."),
+        "only there after a long wait"
+    );
+    ui.click("cancel-loading");
+    ui.settle();
+    assert!(ui.shows("Loading was cancelled"));
+}
+
+#[gpui_kit::test]
+fn the_path_leads_from_a_queue_back_to_the_queues(cx: &mut TestAppContext) {
+    let mut ui = queues(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    ui.click("path-queues");
+    until_id(&mut ui, "queue-count");
 }

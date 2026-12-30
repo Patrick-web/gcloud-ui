@@ -190,7 +190,7 @@ impl Pages {
                 let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
                     this.go(Place::view(View::Queues), window, cx);
                 });
-                return states::loading("Loading the queue", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading the queue", 8, stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = ("You can't list task queues", "the queues of Cloud Tasks");
@@ -259,18 +259,34 @@ impl Tool for Scheduler {
         };
         let name = key.rsplit('/').next().unwrap_or(key).to_string();
         let (to, place) = (self.0.downgrade(), pages.place.clone());
-        vec![PathPart {
-            id: "path-queue",
-            spoken: format!("Queue {name}").into(),
-            name: name.into(),
+        let back = self.0.downgrade();
+        let queues = PathPart {
+            id: "path-queues",
+            spoken: "Task queues".into(),
+            name: "Task queues".into(),
             icon: IconName::Clock,
             mark: None,
             open: Rc::new(move |window, cx| {
-                let place = place.clone();
-                to.update(cx, |p, cx| p.go(place, window, cx)).ok();
+                back.update(cx, |p, cx| p.go(Place::view(View::Queues), window, cx))
+                    .ok();
             }),
             switch: None,
-        }]
+        };
+        vec![
+            queues,
+            PathPart {
+                id: "path-queue",
+                spoken: format!("Queue {name}").into(),
+                name: name.into(),
+                icon: IconName::Clock,
+                mark: None,
+                open: Rc::new(move |window, cx| {
+                    let place = place.clone();
+                    to.update(cx, |p, cx| p.go(place, window, cx)).ok();
+                }),
+                switch: None,
+            },
+        ]
     }
 
     fn home(&self, window: &mut Window, cx: &mut App) {

@@ -14,7 +14,7 @@ use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::format::{bytes, date_time};
-use cloud_core::scheduling::{Body, Outcome, Task};
+use cloud_core::scheduling::{Body, Outcome, Queue, State, Task};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
@@ -108,14 +108,24 @@ impl TaskPanel {
         }
     }
 
+    fn paused(&self, task: &Task, cx: &App) -> bool {
+        let queues = self.catalog.read(cx).queues.get().into_iter().flat_map(|q| &q.list);
+        let of = |q: &&Queue| task.resource.starts_with(&format!("{}/", q.resource));
+        queues.into_iter().find(of).is_some_and(|q| q.state == State::Paused)
+    }
+
     fn render_task(&self, task: &Task, cx: &mut Context<Self>) -> AnyElement {
         let answer = match &task.outcome {
             Some(Outcome::Succeeded) => "Succeeded".to_string(),
             Some(Outcome::Failed(why)) => why.to_string(),
             None => "None".to_string(),
         };
+        let next = match self.paused(task, cx) {
+            true => "Not while paused".to_string(),
+            false => date_time(&task.next, ui::local_offset()),
+        };
         let facts = Facts::default()
-            .fact("Next try", date_time(&task.next, ui::local_offset()))
+            .fact("Next try", next)
             .fact("Tries", task.tries.to_string())
             .fact("Last answer", answer);
         let body = self.render_body_of(cx);

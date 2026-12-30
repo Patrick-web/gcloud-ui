@@ -97,3 +97,21 @@ file = "crates/app/src/tools/scheduler/offers.rs"
 find = '''(Some(_), Some((page, _)), _) => page.read(cx).actions(),'''
 replace = '''(Some(_), Some(_), _) => vec![],'''
 tests = ["cmd_k_offers_the_queue_and_the_open_task"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''notice::working(about.clone(), sending, window, cx);'''
+replace = '''let _ = sending;'''
+tests = ["a_change_that_is_slow_says_at_once_that_it_is_being_sent"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''notice::done_about(about, '''
+replace = '''notice::done('''
+tests = ["what_went_wrong_before_is_not_said_beside_a_success"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/queue.rs"
+find = '''_ if paused =>'''
+replace = '''_ if paused && task.tries < 0 =>'''
+tests = ["the_tasks_of_a_paused_queue_have_no_next_try"]

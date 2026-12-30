@@ -76,16 +76,41 @@ pub fn loading(
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let over = takes_long(label, window, cx);
-    let text = "This is taking longer than usual.";
+    let text = over.then_some(SharedString::from("This is taking longer than usual."));
+    waiting(label, rows, text, over.then_some(cancel), cx)
+}
+
+/// The same, with what is being loaded in words and a button to stop from the start.
+pub fn loading_stoppable(
+    label: &'static str,
+    rows: usize,
+    cancel: Handler,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let text = match takes_long(label, window, cx) {
+        true => "This is taking longer than usual.".into(),
+        false => SharedString::from(format!("{label}…")),
+    };
+    waiting(label, rows, Some(text), Some(cancel), cx)
+}
+
+fn waiting(
+    label: &'static str,
+    rows: usize,
+    text: Option<SharedString>,
+    cancel: Option<Handler>,
+    cx: &App,
+) -> impl IntoElement + use<> {
     v_flex()
         .size_full()
-        .when(over, |col| {
+        .when_some(text.zip(cancel), |col, (text, cancel)| {
             col.child(
                 h_flex()
                     .id("slow")
                     .test_support()
                     .role(Role::Status)
-                    .aria_label(text)
+                    .aria_label(text.clone())
                     .px(space::MD)
                     .pt(space::MD)
                     .gap(space::MD)

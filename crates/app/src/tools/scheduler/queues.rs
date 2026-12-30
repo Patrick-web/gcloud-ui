@@ -97,7 +97,7 @@ impl Queues {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading queues", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading queues", 8, stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = ("You can't list task queues", "the queues of Cloud Tasks");
@@ -232,13 +232,12 @@ impl Render for Queues {
             .filter(|_| !failed)
             .map(|text| desk::missing("scheduler-numbers", text, ("numbers-again", &retry), []));
         let shown = self.listing.read(cx).len(cx);
-        let words = all.map(|(all, short)| {
-            let whole = plural(all as i128, "queue", "queues");
-            match (shown == all, short) {
-                (true, false) => whole,
-                (true, true) => format!("At least {whole}"),
-                (false, _) => format!("{} of {whole}", count(shown as i128)),
+        let words = all.map(|(all, short)| match shown == all {
+            true => {
+                let list = load.get().into_iter().flat_map(|q| &q.list);
+                parts::counted(all, ("queue", "queues"), list.map(|q| q.location.as_str()), short)
             }
+            false => format!("{} of {}", count(shown as i128), plural(all as i128, "queue", "queues")),
         });
         let strips = [stale, missed, numbers]
             .into_iter()

@@ -154,6 +154,32 @@ const DAYS: [(&str, &str); 7] = [
     ("SAT", "Saturdays"),
 ];
 
+/// "Saturdays", of `SAT` or `6`.
+fn day_name(text: &str) -> Option<&'static str> {
+    let named = DAYS.iter().position(|(short, _)| short.eq_ignore_ascii_case(text));
+    // Sunday is 0, and also 7.
+    let index = named.or_else(|| text.parse::<usize>().ok().filter(|n| *n <= 7).map(|n| n % 7))?;
+    Some(DAYS[index].1)
+}
+
+/// How many minutes apart a minute field is, when it is the same all through the hour from :00.
+fn steps(minute: &str) -> Option<u8> {
+    let apart = match minute.strip_prefix("*/") {
+        Some(n) => n.parse::<u8>().ok()?,
+        None => {
+            let all: Option<Vec<u8>> = minute.split(',').map(|m| m.parse().ok()).collect();
+            let all = all?;
+            let apart = u8::try_from(60 / all.len().max(1)).ok()?;
+            let even = all
+                .iter()
+                .enumerate()
+                .all(|(i, m)| usize::from(*m) == i * usize::from(apart));
+            even.then_some(apart)?
+        }
+    };
+    (apart > 0 && 60 % apart == 0).then_some(apart)
+}
+
 /// A schedule in words, when it is one of the usual kinds. Anything else is shown as it is.
 pub fn cron_words(cron: &str) -> Option<String> {
     let parts: Vec<&str> = cron.split_whitespace().collect();
@@ -179,16 +205,28 @@ pub fn cron_words(cron: &str) -> Option<String> {
             return (minute == "0").then(|| format!("Every {n} hours"));
         }
     }
+    if day == "*"
+        && let Some((from, to)) = hour.split_once('-')
+    {
+        let (from, to) = (number(from, 23)?, number(to, 23)?);
+        let apart = steps(minute)?;
+        let days = match weekday {
+            "*" => ", every day".to_string(),
+            "1-5" | "MON-FRI" => ", Monday to Friday".to_string(),
+            one => format!(" on {}", day_name(one)?),
+        };
+        let often = match apart {
+            60 => "Every hour".to_string(),
+            n => format!("Every {n} minutes"),
+        };
+        let last = 60 - apart;
+        return (from < to).then(|| format!("{often} from {from:02}:00 to {to:02}:{last:02}{days}"));
+    }
     let at = format!("{:02}:{:02}", number(hour, 23)?, number(minute, 59)?);
     match (day, weekday) {
         ("*", "*") => Some(format!("Every day at {at}")),
         ("*", "1-5" | "MON-FRI") => Some(format!("Weekdays at {at}")),
-        ("*", one) => {
-            let named = DAYS.iter().position(|(short, _)| short.eq_ignore_ascii_case(one));
-            // Sunday is 0, and also 7.
-            let index = named.or_else(|| number(one, 7).map(|n| usize::from(n % 7)))?;
-            Some(format!("{} at {at}", DAYS[index].1))
-        }
+        ("*", one) => Some(format!("{} at {at}", day_name(one)?)),
         (one, "*") => {
             let day = number(one, 31).filter(|d| *d > 0)?;
             Some(format!("On day {day} of every month at {at}"))
@@ -215,6 +253,13 @@ mod tests {
             ("0 9 * * MON", "Mondays at 09:00"),
             ("0 8 * * 1-5", "Weekdays at 08:00"),
             ("15 3 1 * *", "On day 1 of every month at 03:15"),
+            (
+                "0,30 9-17 * * 1-5",
+                "Every 30 minutes from 09:00 to 17:30, Monday to Friday",
+            ),
+            ("*/15 8-10 * * *", "Every 15 minutes from 08:00 to 10:45, every day"),
+            ("0 9-17 * * MON-FRI", "Every hour from 09:00 to 17:00, Monday to Friday"),
+            ("0 9-17 * * 6", "Every hour from 09:00 to 17:00 on Saturdays"),
         ] {
             assert_eq!(cron_words(cron).as_deref(), Some(words), "{cron}");
         }
@@ -232,6 +277,9 @@ mod tests {
             "*/0 * * * *",
             "0 2 1 * 1",
             "0 2 * * 9",
+            "0,20 9-17 * * *",
+            "0 17-9 * * *",
+            "0 9-25 * * *",
         ] {
             assert_eq!(cron_words(cron), None, "{cron}");
         }
