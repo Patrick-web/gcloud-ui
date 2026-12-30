@@ -143,6 +143,8 @@ pub enum Gate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scene {
     pub bucket: &'static str,
+    /// The file the bucket holds.
+    pub file: &'static str,
     pub gate: Gate,
     pub request: Option<Request>,
     pub keys: &'static [&'static str],
@@ -157,8 +159,8 @@ pub struct Scene {
 impl Scene {
     /// The picture in words, for whoever can't see it.
     pub fn describe(&self) -> String {
-        let bucket = self.bucket;
-        let mut said = format!("{WHO}, a person. Google Cloud, a gate. {bucket}, a bucket with a file.");
+        let (bucket, file) = (self.bucket, self.file);
+        let mut said = format!("{WHO}, a person. Google Cloud, a gate. {bucket}, a bucket with {file}.");
         match self.request {
             Some(Request::Stopped) => said.push_str(" Sam's request stops at the gate."),
             Some(Request::Arrives) => said.push_str(" Sam's request reaches the bucket."),
@@ -266,6 +268,7 @@ impl Lesson {
         let admin = &ROLES[0];
         let shut = Scene {
             bucket: BUCKET,
+            file: "invoice-0412.pdf",
             gate: Gate::Shut,
             request: None,
             keys: &[],
@@ -275,6 +278,7 @@ impl Lesson {
         };
         let with = |role: &'static Role| Scene {
             bucket: BUCKET,
+            file: "invoice-0412.pdf",
             gate: match (role.opens, role.choice.right) {
                 (false, _) => Gate::Shut,
                 (true, true) => Gate::Open,
@@ -306,6 +310,7 @@ impl Lesson {
             FIX => self.picked.map_or(shut, |i| with(&ROLES[i])),
             THING => Scene {
                 bucket: OTHER_BUCKET,
+                file: "salaries.csv",
                 gate: self.picked.map_or(Gate::Unasked, |_| Gate::Shut),
                 request: self.picked.map(|_| Request::Stopped),
                 caption: "Given to Sam, on northwind-invoices",

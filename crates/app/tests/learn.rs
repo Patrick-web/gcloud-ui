@@ -145,7 +145,10 @@ fn a_role_counts_only_on_the_thing_it_was_given_on(cx: &mut TestAppContext) {
     let mut ui = lesson(cx);
     on(&mut ui, 5);
     let asked = label(&mut ui, "learn-picture");
-    assert!(asked.contains("northwind-payroll"), "{asked}");
+    assert!(
+        asked.contains("northwind-payroll, a bucket with salaries.csv."),
+        "{asked}"
+    );
     assert!(asked.contains("The gate has not answered yet."), "{asked}");
     ui.click("learn-choice-0");
     assert_eq!(
@@ -196,8 +199,8 @@ fn the_picture_says_in_words_what_it_shows(cx: &mut TestAppContext) {
             on(&mut ui, 1);
         }
     }
-    let scene = "Sam, a person. Google Cloud, a gate. northwind-invoices, a bucket with a file.";
-    let other = "Sam, a person. Google Cloud, a gate. northwind-payroll, a bucket with a file.";
+    let scene = "Sam, a person. Google Cloud, a gate. northwind-invoices, a bucket with invoice-0412.pdf.";
+    let other = "Sam, a person. Google Cloud, a gate. northwind-payroll, a bucket with salaries.csv.";
     let stopped = format!("{scene} Sam's request stops at the gate. The gate is shut.");
     let viewer = "Storage Object Viewer, a role: See the list of files, Read a file.";
     assert_eq!(

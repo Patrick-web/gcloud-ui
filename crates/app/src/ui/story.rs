@@ -370,7 +370,11 @@ impl RenderOnce for Stage {
                     .child(way)
                     .child(person(self.who, "a person", cx))
                     .child(gate(self.scene.gate, cx))
-                    .child(bucket(self.scene.bucket, "a bucket holding invoice-0412.pdf", cx)),
+                    .child(bucket(
+                        self.scene.bucket,
+                        format!("a bucket holding {}", self.scene.file),
+                        cx,
+                    )),
             )
     }
 }
