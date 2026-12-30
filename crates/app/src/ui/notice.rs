@@ -6,8 +6,8 @@ use crate::ui::controls::Tone;
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Global, KeyBinding, Pixels, ScrollHandle, SharedString, Task, WeakFocusHandle,
-    Window, actions, px,
+    App, Context, Entity, FocusHandle, Global, Pixels, ScrollHandle, SharedString, Task, WeakFocusHandle, Window,
+    actions, px,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
