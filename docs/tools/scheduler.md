@@ -30,7 +30,7 @@ Two views in one tool: "Scheduled jobs" and "Task queues". The path bar says whe
 - **Jobs:** name with its description below; the schedule in words with the cron line and time zone below; next run; last run (result and how long ago); state. Failed jobs first.
 - **Job panel:** "Run now", "Pause" or "Resume"; the last run with result, answer and start; "Earlier runs in Logs"; the schedule; what it sends.
 - **Queues:** name, waiting, oldest task, sends at most, at once, state.
-- **One queue:** its rate and retries in a sentence, "Pause queue" or "Resume queue", and its tasks, next first: name, next try, tries, answer.
+- **One queue:** "Details" with its rate and retries, "Pause queue" or "Resume queue", and its tasks, next first: name, next try, tries, answer.
 - **Task panel:** "Run now", next try, tries, last answer, what it sends, the body and "Copy body".
 
 Below each list: how many, in which locations, and when it was read.

@@ -113,31 +113,27 @@ pub fn time_there(rfc3339: &str, zone: &str) -> Option<String> {
     Some(format!("{} in {zone}", there.strftime("%-d %b %Y, %H:%M")))
 }
 
-/// What a queue does with its tasks, in one sentence each.
-pub fn facts(queue: &Queue) -> String {
-    let waiting = match &queue.numbers {
-        Some(numbers) => format!("{} waiting. ", count(i128::from(numbers.waiting))),
-        None => String::new(),
-    };
+/// What a queue is set to, each with its name.
+pub fn settings(queue: &Queue) -> Vec<(&'static str, String)> {
     let (least, most) = (wait(queue.min_backoff), wait(queue.max_backoff));
+    let tries = match queue.attempts {
+        -1 => "Without limit".to_string(),
+        1 => "Once".to_string(),
+        n => format!("Up to {n}"),
+    };
     let apart = match least == most {
-        true => format!("{least} apart"),
-        false => format!("{least} to {most} apart"),
+        true => least,
+        false => format!("{least} to {most}"),
     };
-    let retries = match queue.attempts {
-        -1 => format!("Tries again without limit, {apart}"),
-        1 => "Tries once".to_string(),
-        n => format!("Up to {n} tries, {apart}"),
-    };
-    let paused = match queue.state {
-        cloud_core::scheduling::State::Paused => " Paused: nothing is sent.",
-        _ => "",
-    };
-    format!(
-        "{waiting}{}, {} at once. {retries}.{paused}",
-        rate(queue.per_second),
-        count(i128::from(queue.at_once))
-    )
+    let mut all = vec![
+        ("Rate", rate(queue.per_second)),
+        ("At once", count(i128::from(queue.at_once))),
+        ("Tries", tries),
+    ];
+    if queue.attempts != 1 {
+        all.push(("Retry wait", apart));
+    }
+    all
 }
 
 #[cfg(test)]

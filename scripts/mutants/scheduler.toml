@@ -32,8 +32,8 @@ tests = ["the_page_one_was_on_is_restored"]
 
 [[mutant]]
 file = "crates/app/src/tools/scheduler/queue.rs"
-find = '''format!("{} of {all}", count(shown as i128));'''
-replace = '''format!("{} of {all}", count(read as i128));'''
+find = '''format!("{} of {words}", count(shown as i128));'''
+replace = '''format!("{} of {words}", count(read as i128));'''
 tests = ["a_queue_lists_its_tasks_next_first"]
 
 [[mutant]]
@@ -56,7 +56,7 @@ tests = ["in_production_the_name_of_the_project_is_typed"]
 
 [[mutant]]
 file = "crates/app/src/tools/scheduler/act.rs"
-find = '''let off = !AppState::can_edit(cx, now.project()) ||'''
+find = '''let off = read_only ||'''
 replace = '''let off ='''
 tests = ["a_read_only_project_offers_nothing_and_says_why"]
 
@@ -181,3 +181,22 @@ replace = '''let _ = (p, view, window, cx);
     });
     all.add('''
 tests = ["cmd_k_leads_with_this_tool_and_switches_to_its_queues"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/queue.rs"
+find = '''.right(self.details())
+'''
+replace = ''''''
+tests = ["a_queue_lists_its_tasks_next_first"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/act.rs"
+find = '''.when(read_only, |b| b.tooltip(READ_ONLY))'''
+replace = '''.when(false, |b| b.tooltip(READ_ONLY))'''
+tests = ["a_read_only_project_offers_nothing_and_says_why"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/queue.rs"
+find = '''words += ", paused";'''
+replace = '''words += "";'''
+tests = ["a_queue_is_paused_and_resumed_and_the_page_says_so"]

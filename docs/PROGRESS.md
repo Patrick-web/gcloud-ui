@@ -125,8 +125,13 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 Scores were 4 everywhere but Safety (3).
 
 - Fixed, each with a test: shown secrets have "Hide secrets" and hide again after 30 seconds; a shown body keeps its layout; a body whose secret is a field name is hidden whole (found by the commit's security check); Cmd+K starts with this tool's own entries and goes between jobs and queues; Enter after typing in a find box opens the first match.
+288. (Scheduler) Unlike the mock-up, the queue's settings are behind "Details" and no read-only sentence is written on the page (your request).
 - Fixed, seen in photos: why a run or a task failed is read in full at 1000 wide. A very long schedule in words is still cut there; the panel has it whole.
 - Not changed: finding 2, messages that stay and follow to other pages. That is the shared design (they wait while the window is not in front, and a change's result is said wherever you are). Finding 7, focus in the find box after a click: the mouse does not move the focus.
+
+### After the user saw the queue page
+
+Too much text above the tasks. The queue's settings are behind "Details", the count is just "3 tasks", and the read-only sentence is a tip on the buttons that are off (also in the job and task panels), because the top bar already says "Read-only".
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 

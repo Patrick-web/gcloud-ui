@@ -23,6 +23,11 @@ key enter
 !until 20 id:task-count
 wait 600
 !photo scheduler/queue
+click id:queue-details
+wait 400
+!photo scheduler/queue-details
+key escape
+wait 300
 key down
 key enter
 !until 10 id:copy-body

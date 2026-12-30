@@ -5,15 +5,14 @@ use super::catalog::Catalog;
 use crate::shell::questions;
 use crate::state::AppState;
 use crate::ui::controls::Fitted as _;
+use crate::ui::notice;
 use crate::ui::prompt::Confirm;
-use crate::ui::tokens::TextStyle as _;
-use crate::ui::{self, notice};
 use cloud_core::scheduling::{Job, Queue, State, Task, Verb};
 use cloud_core::{CloudError, ErrorKind, denied};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{App, Context, Entity, SharedString, Window};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Thing {
@@ -225,33 +224,19 @@ pub fn of_task(task: &Task) -> Action {
     Action::new(Thing::Task, Verb::Run, &task.id, &task.resource)
 }
 
+const READ_ONLY: &str = "Read-only. Switch editing on to run or pause.";
+
 /// The button of one change. Off while the project is read-only or the change is on its way.
 pub fn button(id: &'static str, action: Action, catalog: &Entity<Catalog>, cx: &App) -> Button {
     let now = catalog.read(cx);
-    let off = !AppState::can_edit(cx, now.project()) || now.sending.contains(&action.resource);
+    let read_only = !AppState::can_edit(cx, now.project());
+    let off = read_only || now.sending.contains(&action.resource);
     let catalog = catalog.clone();
     Button::new(id)
         .fitted()
         .label(action.label())
         .disabled(off)
+        .when(read_only, |b| b.tooltip(READ_ONLY))
         .when(action.verb == Verb::Run, |b| b.primary())
         .on_click(move |_, window, cx| ask(action.clone(), catalog.clone(), window, cx))
-}
-
-/// Why the buttons are off, when the project is read-only.
-pub fn why_not(catalog: &Entity<Catalog>, cx: &App) -> Option<impl IntoElement + use<>> {
-    if AppState::can_edit(cx, catalog.read(cx).project()) {
-        return None;
-    }
-    let words: SharedString = "Read-only. Switch editing on to run or pause.".into();
-    Some(
-        div()
-            .id("scheduler-read-only")
-            .test_support()
-            .role(Role::Status)
-            .aria_label(words.clone())
-            .text_label()
-            .text_color(ui::roles::roles(cx).quiet)
-            .child(words),
-    )
 }

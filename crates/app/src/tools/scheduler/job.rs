@@ -85,7 +85,6 @@ impl JobPanel {
         v_flex()
             .gap(space::XS)
             .child(h_flex().gap(space::SM).children(buttons))
-            .children(act::why_not(&self.catalog, cx))
             .into_any_element()
     }
 

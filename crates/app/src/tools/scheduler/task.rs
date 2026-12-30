@@ -172,8 +172,7 @@ impl TaskPanel {
         let run = act::of_task(task);
         let actions = v_flex()
             .gap(space::XS)
-            .child(h_flex().child(act::button("task-run", run, &self.catalog, cx)))
-            .children(act::why_not(&self.catalog, cx));
+            .child(h_flex().child(act::button("task-run", run, &self.catalog, cx)));
         v_flex()
             .id("task-scroll")
             .size_full()

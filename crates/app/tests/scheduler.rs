@@ -187,8 +187,13 @@ fn a_queue_lists_its_tasks_next_first(cx: &mut TestAppContext) {
         rows(&mut ui),
         ["capture-ord_77120", "capture-ord_77188", "capture-ord_77190"]
     );
-    assert_eq!(says(&mut ui, "task-count"), "3 of 3 tasks, next first");
-    assert!(says(&mut ui, "queue-facts").starts_with("3 waiting. 10 per second, 5 at once."));
+    assert_eq!(says(&mut ui, "task-count"), "3 tasks");
+    // What the queue is set to is asked for, not written over the list.
+    assert!(!ui.shows("10 per second"));
+    ui.click("queue-details");
+    ui.settle();
+    assert!(ui.shows("10 per second") && ui.shows("Up to 20"), "{:#?}", ui.labels());
+    ui.press("escape");
     assert!(ui.find("path-queue").is_some());
     ui.input("77188");
     ui.until("the search", |w, _| {
@@ -342,6 +347,11 @@ fn off(ui: &mut Ui, id: &str) -> bool {
     button.disabled() == Some(true)
 }
 
+fn tip(ui: &mut Ui, id: &str) -> String {
+    let button = ui.find(id).unwrap_or_else(|| panic!("{id} is not on screen"));
+    button.description().unwrap_or_default().to_string()
+}
+
 fn sent(ui: &Ui, part: &str) -> usize {
     let all = ui.fake.requests();
     all.iter()
@@ -382,10 +392,13 @@ fn a_read_only_project_offers_nothing_and_says_why(cx: &mut TestAppContext) {
     enter(&mut ui, "nightly-invoice-run");
     until_id(&mut ui, "job-run");
     assert!(off(&mut ui, "job-run") && off(&mut ui, "job-pause"));
-    assert!(ui.shows("Read-only. Switch editing on to run or pause"));
+    // The top bar says read-only. The reason is at the buttons, not a line of its own.
+    let why = "Read-only. Switch editing on to run or pause";
+    assert!(!ui.shows(why));
+    assert!(tip(&mut ui, "job-run").contains(why));
     edit(&mut ui, PROD);
     assert!(!off(&mut ui, "job-run") && !off(&mut ui, "job-pause"));
-    assert!(!ui.shows("Read-only. Switch editing on"));
+    assert!(!tip(&mut ui, "job-run").contains(why));
 }
 
 #[gpui_kit::test]
@@ -454,7 +467,7 @@ fn a_queue_is_paused_and_resumed_and_the_page_says_so(cx: &mut TestAppContext) {
     ui.input(PROD);
     yes(&mut ui);
     ui.until("paused", |w, _| w.try_find("queue-resume").is_some());
-    assert!(says(&mut ui, "queue-facts").contains("Paused"));
+    assert!(says(&mut ui, "task-count").ends_with(", paused"));
     ask(&mut ui, "queue-resume");
     ui.input(PROD);
     yes(&mut ui);
@@ -474,7 +487,7 @@ fn a_task_that_is_run_leaves_the_list(cx: &mut TestAppContext) {
     ui.until("the list", |w, _| {
         w.try_find("task-panel").is_none() && w.try_find("refreshing").is_none()
     });
-    ui.until_text("2 of 2 tasks");
+    ui.until_text("2 tasks");
 }
 
 #[gpui_kit::test]
@@ -489,7 +502,7 @@ fn a_task_that_is_already_gone_says_so(cx: &mut TestAppContext) {
     ui.input(PROD);
     yes(&mut ui);
     ui.until_text("capture-ord_77120 is gone");
-    ui.until_text("2 of 2 tasks");
+    ui.until_text("2 tasks");
 }
 
 #[gpui_kit::test]
@@ -650,10 +663,10 @@ fn numbers_of_a_queue_are_said_the_short_way(cx: &mut TestAppContext) {
     enter(&mut ui, "reindex");
     until_id(&mut ui, "task-count");
     assert_eq!(says(&mut ui, "task-count"), "No tasks");
-    let facts = says(&mut ui, "queue-facts");
-    assert!(facts.contains("1,000 at once"), "{facts}");
-    assert!(facts.contains("1 s apart"), "{facts}");
-    assert!(!facts.contains("1 s to 1 s"), "{facts}");
+    ui.click("queue-details");
+    ui.settle();
+    assert!(ui.shows("1,000"), "{:#?}", ui.labels());
+    assert!(ui.shows("1 s") && !ui.shows("1 s to 1 s"));
 }
 
 #[gpui_kit::test]
