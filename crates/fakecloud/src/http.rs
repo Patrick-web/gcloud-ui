@@ -1,5 +1,5 @@
 use crate::faults::FaultKind;
-use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, spanner, storage};
+use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, scheduling, spanner, storage};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -144,6 +144,9 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                         _ => "storage.objects.list",
                     },
                     Some("artifactregistry") => "artifactregistry.repositories.list",
+                    Some("cloudscheduler") => "cloudscheduler.jobs.list",
+                    Some("cloudtasks") if call.param("responseView") == "FULL" => "cloudtasks.tasks.fullView",
+                    Some("cloudtasks") => "cloudtasks.queues.list",
                     _ => "spanner.databases.select",
                 };
                 return forbidden(call, permission);
@@ -211,6 +214,8 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                 match call.host.as_str() {
                     "storage.googleapis.com" => "storage.buckets.list",
                     "artifactregistry.googleapis.com" => "artifactregistry.repositories.list",
+                    "cloudscheduler.googleapis.com" => "cloudscheduler.jobs.list",
+                    "cloudtasks.googleapis.com" => "cloudtasks.queues.list",
                     _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     _ => "spanner.instances.list",
                 },
@@ -230,6 +235,8 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "policyanalyzer.googleapis.com" => iam::last_use(call),
         "logging.googleapis.com" => logging::handle(state, call),
         "artifactregistry.googleapis.com" => registry::handle(call),
+        "cloudscheduler.googleapis.com" => scheduling::scheduler(call),
+        "cloudtasks.googleapis.com" => scheduling::cloud_tasks(call),
         _ => not_found("Unknown service"),
     }
 }

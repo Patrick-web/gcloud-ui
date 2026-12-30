@@ -16,3 +16,4 @@ click id:registry-error-action
 key cmd-r
 !until 20 id:registry-stale
 !photo registry/stale-packages
+!photo registry/stale

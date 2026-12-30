@@ -1,0 +1,220 @@
+//! Cloud Scheduler and Cloud Tasks: what jobs, queues and tasks are, and the words for them.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Running,
+    Paused,
+    /// Switched off by Google, for example because the queue was deleted.
+    Disabled,
+    /// A job whose last change could not be applied.
+    Broken,
+}
+
+impl State {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Running => "Running",
+            Self::Paused => "Paused",
+            Self::Disabled => "Disabled",
+            Self::Broken => "Update failed",
+        }
+    }
+}
+
+/// How the last try went. Google gives a status and no more: no HTTP line and no duration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Succeeded,
+    Failed(String),
+}
+
+impl Outcome {
+    /// From the code and message of a status. The code 0 means that it worked.
+    pub fn of(code: i64, message: &str) -> Self {
+        if code == 0 {
+            return Self::Succeeded;
+        }
+        let name = CODES.get(code as usize).copied().unwrap_or("Failed");
+        Self::Failed(match message.trim() {
+            "" => name.to_string(),
+            message => format!("{name}: {message}"),
+        })
+    }
+}
+
+/// The status codes of Google, by number.
+const CODES: [&str; 17] = [
+    "OK",
+    "Cancelled",
+    "Unknown error",
+    "Invalid argument",
+    "Deadline exceeded",
+    "Not found",
+    "Already exists",
+    "Permission denied",
+    "Resource exhausted",
+    "Failed precondition",
+    "Aborted",
+    "Out of range",
+    "Not implemented",
+    "Internal error",
+    "Unavailable",
+    "Data loss",
+    "Not signed in",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Job {
+    /// The full name, `projects/…/locations/…/jobs/…`.
+    pub resource: String,
+    pub id: String,
+    pub location: String,
+    pub description: String,
+    pub cron: String,
+    pub zone: String,
+    pub state: State,
+    /// When it runs next, and when it last ran. Empty when there is no such time.
+    pub next: String,
+    pub last: String,
+    /// Nothing for a job that never ran.
+    pub outcome: Option<Outcome>,
+    /// What it sends, in one line. Headers and bodies are never read.
+    pub sends: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Queue {
+    pub resource: String,
+    pub id: String,
+    pub location: String,
+    pub state: State,
+    pub per_second: f64,
+    pub at_once: u64,
+    /// -1 for no limit.
+    pub attempts: i64,
+    pub min_backoff: f64,
+    pub max_backoff: f64,
+    pub numbers: Option<Numbers>,
+}
+
+/// What waits in a queue right now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Numbers {
+    pub waiting: u64,
+    /// When the oldest task was to be sent. Empty when nothing waits.
+    pub oldest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    pub resource: String,
+    pub id: String,
+    /// When it is tried next.
+    pub next: String,
+    pub tries: u64,
+    pub outcome: Option<Outcome>,
+    pub sends: String,
+}
+
+/// The body of one task, which needs a permission of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Body {
+    Empty,
+    Text(String),
+    /// Bytes that are no text, by their number.
+    Binary(usize),
+}
+
+const DAYS: [(&str, &str); 7] = [
+    ("SUN", "Sundays"),
+    ("MON", "Mondays"),
+    ("TUE", "Tuesdays"),
+    ("WED", "Wednesdays"),
+    ("THU", "Thursdays"),
+    ("FRI", "Fridays"),
+    ("SAT", "Saturdays"),
+];
+
+/// A schedule in words, when it is one of the usual kinds. Anything else is shown as it is.
+pub fn cron_words(cron: &str) -> Option<String> {
+    let parts: Vec<&str> = cron.split_whitespace().collect();
+    let [minute, hour, day, month, weekday] = parts[..] else {
+        return None;
+    };
+    let number = |text: &str, most: u8| text.parse::<u8>().ok().filter(|n| *n <= most);
+    let every = |text: &str, most: u8| text.strip_prefix("*/").and_then(|n| number(n, most)).filter(|n| *n > 1);
+    if month != "*" {
+        return None;
+    }
+    if day == "*" && weekday == "*" {
+        if hour == "*" {
+            return match (minute, every(minute, 59), number(minute, 59)) {
+                ("*", ..) => Some("Every minute".into()),
+                (_, Some(n), _) => Some(format!("Every {n} minutes")),
+                (_, _, Some(0)) => Some("Every hour".into()),
+                (_, _, Some(n)) => Some(format!("Every hour, at {n} minutes past")),
+                _ => None,
+            };
+        }
+        if let Some(n) = every(hour, 23) {
+            return (minute == "0").then(|| format!("Every {n} hours"));
+        }
+    }
+    let at = format!("{:02}:{:02}", number(hour, 23)?, number(minute, 59)?);
+    match (day, weekday) {
+        ("*", "*") => Some(format!("Every day at {at}")),
+        ("*", "1-5" | "MON-FRI") => Some(format!("Weekdays at {at}")),
+        ("*", one) => {
+            let named = DAYS.iter().position(|(short, _)| short.eq_ignore_ascii_case(one));
+            // Sunday is 0, and also 7.
+            let index = named.or_else(|| number(one, 7).map(|n| usize::from(n % 7)))?;
+            Some(format!("{} at {at}", DAYS[index].1))
+        }
+        (one, "*") => {
+            let day = number(one, 31).filter(|d| *d > 0)?;
+            Some(format!("On day {day} of every month at {at}"))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usual_schedules_are_said_in_words() {
+        for (cron, words) in [
+            ("* * * * *", "Every minute"),
+            ("*/15 * * * *", "Every 15 minutes"),
+            ("0 * * * *", "Every hour"),
+            ("20 * * * *", "Every hour, at 20 minutes past"),
+            ("0 */6 * * *", "Every 6 hours"),
+            ("0 2 * * *", "Every day at 02:00"),
+            ("30 6 * * 1", "Mondays at 06:30"),
+            ("0 9 * * 0", "Sundays at 09:00"),
+            ("0 9 * * MON", "Mondays at 09:00"),
+            ("0 8 * * 1-5", "Weekdays at 08:00"),
+            ("15 3 1 * *", "On day 1 of every month at 03:15"),
+        ] {
+            assert_eq!(cron_words(cron).as_deref(), Some(words), "{cron}");
+        }
+    }
+
+    #[test]
+    fn other_schedules_are_left_as_they_are() {
+        for cron in [
+            "",
+            "every 5 mins",
+            "0 2 * 1 *",
+            "0,30 * * * *",
+            "0 25 * * *",
+            "70 * * * *",
+            "*/0 * * * *",
+            "0 2 1 * 1",
+            "0 2 * * 9",
+        ] {
+            assert_eq!(cron_words(cron), None, "{cron}");
+        }
+    }
+}

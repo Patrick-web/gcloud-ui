@@ -13,6 +13,7 @@ pub mod logging;
 pub mod projects;
 pub mod registry;
 pub mod remote;
+pub mod scheduling;
 pub mod settings;
 pub mod shell;
 pub mod spanner;

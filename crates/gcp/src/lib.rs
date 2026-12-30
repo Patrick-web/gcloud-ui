@@ -6,8 +6,10 @@ pub mod logging;
 mod projects;
 pub mod registry;
 mod runtime;
+pub mod scheduler;
 pub mod spanner;
 pub mod storage;
+pub mod tasks;
 mod transport;
 
 pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
@@ -16,8 +18,10 @@ pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
 pub use registry::{Missed, RegistryApi, Repositories, RestRegistry};
 pub use runtime::{Call, Runtime, pause};
+pub use scheduler::{Jobs, RestScheduler, SchedulerApi};
 pub use spanner::{RestSpanner, SpannerApi};
 pub use storage::{RestStorage, StorageApi};
+pub use tasks::{Queues, RestTasks, TasksApi};
 /// The channel that streamed answers arrive in.
 pub use tokio::sync::mpsc;
 pub use transport::{Endpoint, EndpointError, Method, Request, Transport};
@@ -35,6 +39,8 @@ pub struct Cloud {
     pub iam: Arc<dyn IamApi>,
     pub logging: Arc<dyn LoggingApi>,
     pub registry: Arc<dyn RegistryApi>,
+    pub scheduler: Arc<dyn SchedulerApi>,
+    pub tasks: Arc<dyn TasksApi>,
 }
 
 impl Cloud {
@@ -49,7 +55,9 @@ impl Cloud {
             storage: Arc::new(RestStorage::new(transport.clone())),
             iam: Arc::new(RestIam::new(transport.clone())),
             logging: Arc::new(RestLogging::new(transport.clone())),
-            registry: Arc::new(RestRegistry::new(transport)),
+            registry: Arc::new(RestRegistry::new(transport.clone())),
+            scheduler: Arc::new(RestScheduler::new(transport.clone())),
+            tasks: Arc::new(RestTasks::new(transport)),
         }
     }
 }
