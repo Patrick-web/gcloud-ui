@@ -31,6 +31,7 @@ pub mod row;
 pub mod search_list;
 pub mod split;
 pub mod states;
+pub mod story;
 pub mod table;
 pub mod text;
 pub mod time_card;

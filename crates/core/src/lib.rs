@@ -9,6 +9,7 @@ pub mod explain;
 pub mod format;
 pub mod fuzzy;
 pub mod iam;
+pub mod learn;
 pub mod logging;
 pub mod platform;
 pub mod projects;

@@ -86,6 +86,14 @@ impl Shell {
             keys: None,
             selected: page == Some("copies"),
         };
+        let learn = Line {
+            id: "rail-learn".into(),
+            name: "Learn",
+            icon: IconName::BookOpen,
+            keys: None,
+            selected: page == Some("learn"),
+        };
+        let learn = line(learn, open, cx).on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLearn), cx));
         let settings = Line {
             id: "rail-settings".into(),
             name: "Settings",
@@ -126,6 +134,7 @@ impl Shell {
                     line(l, open, cx).on_click(|_, window, cx| window.dispatch_action(Box::new(OpenCopies), cx))
                 }),
             )
+            .child(learn)
             .child(settings)
     }
 

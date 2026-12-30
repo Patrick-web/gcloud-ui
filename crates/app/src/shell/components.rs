@@ -27,12 +27,14 @@ use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading, group_name};
 use crate::ui::search_list::page_head;
 use crate::ui::split::{Span, Split};
+use crate::ui::story;
 use crate::ui::time_card::{Chose, TimeCard};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, notice, states};
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::explain;
+use cloud_core::learn::{Lesson, ROLES, STEPS};
 use cloud_core::logging::read::Time;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -826,6 +828,65 @@ impl Components {
             )
     }
 
+    fn lessons(&self, cx: &mut Context<Self>) -> Section {
+        let stopped = Lesson::at(0).scene();
+        let mut arrives = Lesson::at(STEPS - 1);
+        arrives.pick(0);
+        Section::new("Lessons")
+            .about("The pictures and marks of Learn. Each picture also says in words what it shows.")
+            .child(
+                specimen("person, bucket, gate, key", cx).child(
+                    h_flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap(space::XL)
+                        .child(story::person("Sam", "a person", cx))
+                        .child(story::bucket("northwind-invoices", "a bucket", cx))
+                        .child(story::gate(false, cx))
+                        .child(story::gate(true, cx))
+                        .child(story::key("Read a file", cx)),
+                ),
+            )
+            .child(specimen("bunch", cx).child(story::bunch(Some(ROLES[0].choice.name), ROLES[0].keys, cx)))
+            .child(specimen("Stage, stopped", cx).child(story::Stage::new(
+                "story-stopped",
+                "Sam",
+                "northwind-invoices",
+                stopped,
+            )))
+            .child(specimen("Stage, open", cx).child(story::Stage::new(
+                "story-open",
+                "Sam",
+                "northwind-invoices",
+                arrives.scene(),
+            )))
+            .child(specimen("dashes", cx).child(story::dashes("story-dashes", 1, STEPS, cx)))
+            .child(
+                specimen("verdict", cx)
+                    .child(story::verdict(
+                        "story-right",
+                        true,
+                        "That is the smallest role that works.",
+                        cx,
+                    ))
+                    .child(story::verdict(
+                        "story-wrong",
+                        false,
+                        "It opens the gate, and much more.",
+                        cx,
+                    )),
+            )
+            .child(specimen("answer", cx).child(story::answer(
+                "story-answer",
+                &[
+                    ("Who", "Sam"),
+                    ("Role", ROLES[0].choice.name),
+                    ("Thing", "northwind-invoices"),
+                ],
+                cx,
+            )))
+    }
+
     fn around(&self, cx: &mut Context<Self>) -> Section {
         let says = |what: &'static str| handler(cx, move |this: &mut Self, _, cx| this.say(what, cx));
         let (roles, all, log) = (
@@ -1305,6 +1366,7 @@ impl Render for Components {
                 .child(specimen("time_card::TimeCard", cx).child(div().w(width::LAYER).child(self.time.clone())))
                 .child(self.access(cx))
                 .child(self.around(cx))
+                .child(self.lessons(cx))
                 .child(self.tables(cx))
                 .child(self.split(window, cx))
                 .child(self.settings(cx))

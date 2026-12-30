@@ -1,0 +1,241 @@
+//! The Learn section: the course list and the first lesson.
+
+use crate::support::{Ui, gcloud, settings_for};
+use cloud_core::settings::Settings;
+use fakecloud::{FakeCloud, PROD};
+use gcloud_ui::shell::welcome;
+use gpui_kit::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
+
+fn label(ui: &mut Ui, id: &str) -> String {
+    let found = ui.find(id).unwrap_or_else(|| panic!("{id} is not on screen"));
+    found.label().unwrap_or_default().to_string()
+}
+
+/// The course list, opened from the rail.
+fn learn(cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = Ui::open(PROD, cx);
+    ui.click("rail-learn");
+    ui
+}
+
+/// The lesson, on its first step.
+fn lesson(cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = learn(cx);
+    ui.click("learn-lesson-1");
+    ui
+}
+
+fn step(ui: &mut Ui) -> String {
+    label(ui, "learn-step")
+}
+
+fn on(ui: &mut Ui, times: usize) {
+    for _ in 0..times {
+        // Step 2 wants a guess first, and step 5 the right role.
+        match step(ui).as_str() {
+            "Step 2 of 6" => ui.click("learn-choice-1"),
+            "Step 5 of 6" => ui.click("learn-choice-0"),
+            _ => {}
+        }
+        ui.click("learn-next");
+    }
+}
+
+#[gpui_kit::test]
+fn the_course_list_names_the_course_its_lesson_and_how_far_you_are(cx: &mut TestAppContext) {
+    let mut ui = learn(cx);
+    assert!(ui.shows("IAM: who can do what"));
+    assert_eq!(label(&mut ui, "learn-lesson-1"), "Sam can’t open a file. Not started");
+    ui.click("learn-lesson-1");
+    on(&mut ui, 2);
+    ui.press("escape");
+    assert_eq!(
+        label(&mut ui, "learn-lesson-1"),
+        "Sam can’t open a file. On step 3 of 6"
+    );
+}
+
+#[gpui_kit::test]
+fn next_and_back_move_one_step(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    assert_eq!(step(&mut ui), "Step 1 of 6");
+    assert_eq!(label(&mut ui, "learn-title"), "Sam can’t open a file");
+    assert!(ui.find("learn-back").is_none(), "there is nothing before the first");
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 2 of 6");
+    ui.click("learn-back");
+    assert_eq!(step(&mut ui), "Step 1 of 6");
+}
+
+#[gpui_kit::test]
+fn the_arrows_move_and_the_right_one_waits_when_next_does(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 2 of 6");
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 2 of 6", "no guess yet");
+    ui.click("learn-choice-0");
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 3 of 6");
+    ui.press("left");
+    assert_eq!(step(&mut ui), "Step 2 of 6");
+}
+
+#[gpui_kit::test]
+fn every_guess_is_answered_and_next_waits_for_one(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    ui.click("learn-next");
+    assert!(ui.find("learn-verdict").is_none());
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 2 of 6", "Next is off");
+    for (choice, answer) in [
+        (
+            "learn-choice-0",
+            "Not this one. The file is fine. Other people can read it.",
+        ),
+        ("learn-choice-2", "Not this one. Sam asked for the right file."),
+        (
+            "learn-choice-1",
+            "Right. Yes. Google Cloud says no unless something says yes.",
+        ),
+    ] {
+        ui.click(choice);
+        assert_eq!(label(&mut ui, "learn-verdict"), answer);
+    }
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 3 of 6");
+}
+
+#[gpui_kit::test]
+fn only_the_smallest_role_that_works_goes_on(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    on(&mut ui, 4);
+    assert_eq!(step(&mut ui), "Step 5 of 6");
+    for (choice, answer, picture) in [
+        (
+            "learn-choice-1",
+            "Not this one. It works, but Sam can now delete everything. Too much.",
+            "The gate is open.",
+        ),
+        (
+            "learn-choice-2",
+            "Not this one. These keys are for tables, not files. Still locked.",
+            "The gate is shut.",
+        ),
+    ] {
+        ui.click(choice);
+        assert_eq!(label(&mut ui, "learn-verdict"), answer);
+        let shown = label(&mut ui, "learn-picture");
+        assert!(shown.contains(picture), "{choice}: {shown}");
+        ui.click("learn-next");
+        assert_eq!(step(&mut ui), "Step 5 of 6", "{choice} must not go on");
+    }
+    ui.click("learn-choice-0");
+    assert_eq!(
+        label(&mut ui, "learn-verdict"),
+        "Right. Sam can read the file, and nothing more. That is the right role."
+    );
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 6 of 6");
+}
+
+#[gpui_kit::test]
+fn the_last_step_answers_as_a_table_and_starts_again(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    on(&mut ui, 5);
+    assert_eq!(
+        label(&mut ui, "learn-table"),
+        "Who: Sam. Can do what (role): Storage Object Viewer. On which thing: northwind-invoices"
+    );
+    assert_eq!(label(&mut ui, "learn-next"), "Start again");
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 1 of 6");
+}
+
+#[gpui_kit::test]
+fn the_picture_says_in_words_what_it_shows(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    let mut seen = vec![];
+    for _ in 0..6 {
+        seen.push(label(&mut ui, "learn-picture"));
+        if seen.len() < 6 {
+            on(&mut ui, 1);
+        }
+    }
+    let scene = "Sam, a person. A gate. northwind-invoices, a bucket with a file.";
+    assert_eq!(
+        seen,
+        [
+            format!("{scene} Sam's request stops at the gate. The gate is shut."),
+            format!("{scene} The gate is shut."),
+            format!("{scene} The gate is shut. Key: Read a file."),
+            format!("{scene} The gate is shut. Storage Object Viewer, a role: See the list of files, Read a file."),
+            format!("{scene} The gate is shut."),
+            format!(
+                "{scene} Sam's request reaches the bucket. The gate is open. \
+                 Storage Object Viewer, a role: See the list of files, Read a file."
+            ),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_step_is_remembered_after_a_restart(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    on(&mut ui, 2);
+    assert_eq!(ui.settings().learn_step, 2);
+}
+
+#[gpui_kit::test]
+fn a_lesson_left_in_the_middle_goes_on_from_there(cx: &mut TestAppContext) {
+    let mut settings = settings_for(PROD);
+    settings.learn_step = 3;
+    let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
+    ui.click("rail-learn");
+    ui.click("learn-lesson-1");
+    assert_eq!(step(&mut ui), "Step 4 of 6");
+}
+
+#[gpui_kit::test]
+fn escape_goes_back_to_the_list_and_then_closes(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    ui.press("escape");
+    assert!(ui.find("learn-lesson-1").is_some());
+    ui.press("escape");
+    assert!(ui.find("learn").is_none());
+}
+
+#[gpui_kit::test]
+fn learn_opens_from_the_palette(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.press("cmd-k");
+    ui.input("learn");
+    ui.press("enter");
+    ui.until("the course list", |w, _| w.try_find("learn-lesson-1").is_some());
+}
+
+#[gpui_kit::test]
+fn learn_opens_without_a_login(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "out");
+    let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
+    ui.until("the sign-in page", |w, _| w.try_find("learn-basics").is_some());
+    ui.click("learn-basics");
+    ui.click("learn-lesson-1");
+    assert_eq!(step(&mut ui), "Step 1 of 6");
+}
+
+#[gpui_kit::test]
+fn the_welcome_offers_to_learn_the_basics(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    gcloud_ui::store::save(dir.path(), &Settings::default()).unwrap();
+    let mut ui = Ui::start_after(dir, None, FakeCloud::start(), welcome::on_first_launch, cx);
+    for _ in 0..4 {
+        ui.click("welcome-next");
+    }
+    ui.click("welcome-learn");
+    assert!(ui.find("welcome-step").is_none());
+    assert!(ui.settings().onboarded);
+    assert!(ui.find("learn-lesson-1").is_some());
+}

@@ -139,12 +139,23 @@ Too much text above the tasks. The queue's settings are behind "Details", the co
 
 Open (small): after "Run now" is confirmed with the mouse the focus is in "Find a job"; long schedules and descriptions are cut at 1000 wide or beside a panel; Tab skips buttons that are off, so their reason can only be read by pointing at them.
 
+## Learn, lesson 1 (2026-12-30)
+
+Built from the approved plan `docs/tools/learn-plan.md`: the Learn place in the rail and Cmd+K, the course list, "Sam can’t open a file" in six steps, and "Learn the basics" on the sign-in page and the welcome. All 15 behaviours (L001 to L015) are recorded. Five deliberate faults in `scripts/mutants/learn.toml` are all caught.
+
+Fixed on the way: the welcome step about the look had no icon ("Palette" was never added to `scripts/phosphor.py`). `the_shell_works_without_a_mouse` presses Tab 13 times, not 12, because the rail has one more button.
+
+Next action: an independent review by a fresh agent (`docs/reviews/README.md`).
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
 
 ## Decisions for the user to check
 
+- Learn: the lesson is one column with no card around it, and the picture stays in the same place on every step.
+- Learn: any guess on step 2 lets you go on. Step 5 goes on only with the right role.
+- Learn: "Learn the basics" on the last welcome step ends the welcome and opens the course list.
 - Scheduler and Task queues open in columns (jobs, or queues then tasks, then the details filling the rest). One click drills in. The list, with sorting and export, is one click away in the header, and the choice is kept for each project.
 - The header never takes a second line now: in a small window the search moves off the middle and gives way.
 - On pages with tabs the count stands below the list, not under a title. In Cloud Storage the path and "In subfolders" and "Deleted" stay on a second line. Names used as titles keep their own case.

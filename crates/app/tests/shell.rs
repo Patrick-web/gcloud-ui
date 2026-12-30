@@ -556,7 +556,7 @@ fn the_shell_works_without_a_mouse(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.until_text("Commerce main, instance");
     let mut seen = vec![];
-    for _ in 0..12 {
+    for _ in 0..13 {
         ui.press("tab");
         let focused = ui.with(|w, _| {
             use gpui_kit::test::TestQueryExt;

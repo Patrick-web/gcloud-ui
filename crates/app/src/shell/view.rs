@@ -2,6 +2,7 @@ use super::actions::*;
 use super::components::Components;
 use super::copies::{self, Copies};
 use super::guide::{self, Guide};
+use super::learn::Learn;
 use super::palette::Palette;
 use super::settings_view::Settings;
 use super::state::{Screen, ShellState};
@@ -264,6 +265,7 @@ impl Shell {
         on::<LeaveSampleData>(window, cx, |s, window, cx| s.leave(Leaving::Sample(false), window, cx));
         on::<RestartToUpdate>(window, cx, |s, window, cx| s.leave(Leaving::Restart, window, cx));
         on::<OpenGuide>(window, cx, Self::open_guide);
+        on::<OpenLearn>(window, cx, Self::open_learn);
         on::<WhatIsThis>(window, cx, |_, window, cx| cards::ask(!cards::asking(cx), window, cx));
         on::<notice::GoToMessages>(window, cx, |s, window, cx| {
             s.messages.update(cx, |m, cx| m.toggle(window, cx))
@@ -669,6 +671,11 @@ impl Shell {
         self.show_page("guide", page, window, cx);
     }
 
+    pub(super) fn open_learn(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.new(Learn::new);
+        self.show_page("learn", page, window, cx);
+    }
+
     /// To where the card is about, with its tab shown.
     fn show_me(&mut self, card: &'static Card, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tool) = TOOLS.iter().position(|t| t.id == card.tool) {
@@ -1005,7 +1012,8 @@ impl Render for Shell {
         // The shell itself has nothing to type into: once there is a tool, that gets the keyboard. A tool
         // that opens while a layer is open must not take the keyboard away from it.
         let nowhere = window.focused(cx).is_none();
-        if (nowhere || self.focus.is_focused(window)) && !window.has_active_dialog(cx) && self.current().is_some() {
+        let something = self.page.is_some() || self.current().is_some();
+        if (nowhere || self.focus.is_focused(window)) && !window.has_active_dialog(cx) && something {
             self.focus_tool(window, cx);
         } else if nowhere {
             self.focus.focus(window, cx);

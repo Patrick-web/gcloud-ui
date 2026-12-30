@@ -11,7 +11,7 @@ use support::{Edge, Ui};
 /// The screen, in a window so high that nothing has to be scrolled to.
 fn components(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(14000.)));
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(17000.)));
     ui.press("cmd-k");
     ui.input("components");
     ui.press("enter");
@@ -698,6 +698,7 @@ fn every_shared_piece_is_on_the_screen() {
         "listing",
         "search_list",
         "desk",
+        "story",
         "export",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {

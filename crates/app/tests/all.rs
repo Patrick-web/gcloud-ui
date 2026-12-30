@@ -5,6 +5,7 @@ mod cards;
 mod components;
 mod copies;
 mod iam;
+mod learn;
 mod logging;
 mod messages;
 mod registry;

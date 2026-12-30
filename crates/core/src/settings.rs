@@ -109,6 +109,8 @@ pub struct Settings {
     pub manual_updates: bool,
     /// The welcome has been seen.
     pub onboarded: bool,
+    /// The step of the lesson that somebody stopped on.
+    pub learn_step: usize,
     /// The version that ran last, to say what is new after an update.
     pub last_version: String,
     /// When a new version was last looked for, in seconds since 1970.
@@ -189,6 +191,7 @@ impl Default for Settings {
             read_cards: BTreeSet::new(),
             manual_updates: false,
             onboarded: false,
+            learn_step: 0,
             last_version: String::new(),
             last_update_check: None,
             accent: Accent::default(),

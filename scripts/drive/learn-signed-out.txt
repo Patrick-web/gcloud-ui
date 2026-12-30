@@ -1,0 +1,10 @@
+# Learn without a login.
+!login out
+!project northwind-prod-4481
+!until 10 id:learn-basics
+wait 500
+!photo learn/sign-in
+click id:learn-basics
+!until 5 id:learn-lesson-1
+wait 500
+!photo learn/signed-out-list

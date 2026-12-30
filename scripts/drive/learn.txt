@@ -1,0 +1,40 @@
+# Learn: the list, the six steps, and the picture open and shut.
+!project northwind-prod-4481
+!until 10 id:rail-learn
+click id:rail-learn
+!until 5 id:learn-lesson-1
+wait 500
+!photo learn/list
+click id:learn-lesson-1
+!until 5 id:learn-title
+wait 900
+!photo learn/step-1
+key right
+wait 900
+!photo learn/step-2
+click id:learn-choice-0
+wait 900
+!photo learn/step-2-answered
+key right
+wait 900
+!photo learn/step-3
+key right
+wait 900
+!photo learn/step-4
+key right
+wait 500
+click id:learn-choice-2
+wait 900
+!photo learn/step-5-shut
+click id:learn-choice-1
+wait 900
+!photo learn/step-5-too-much
+click id:learn-choice-0
+wait 900
+!photo learn/step-5-right
+key right
+wait 900
+!photo learn/step-6
+key escape
+wait 500
+!photo learn/list-done

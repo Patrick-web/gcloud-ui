@@ -6,6 +6,7 @@ mod commands;
 pub mod components;
 mod copies;
 mod guide;
+mod learn;
 mod palette;
 mod path;
 pub mod questions;

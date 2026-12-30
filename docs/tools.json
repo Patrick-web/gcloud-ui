@@ -5867,6 +5867,146 @@
      ]
     }
    ]
+  },
+  "learn": {
+   "title": "Learn",
+   "behaviours": [
+    {
+     "id": "L001",
+     "text": "The course list names the course and its one lesson, and says where you are in it",
+     "passes": true,
+     "evidence": [
+      "test:the_course_list_names_the_course_its_lesson_and_how_far_you_are",
+      "screen:docs/screens/learn/list-light-1440.png"
+     ]
+    },
+    {
+     "id": "L002",
+     "text": "A lesson opens on step 1 of 6 and shows the progress",
+     "passes": true,
+     "evidence": [
+      "test:next_and_back_move_one_step",
+      "screen:docs/screens/learn/step-1-light-1440.png"
+     ]
+    },
+    {
+     "id": "L003",
+     "text": "Next and Back move one step, and the first step has no way back",
+     "passes": true,
+     "evidence": [
+      "test:next_and_back_move_one_step",
+      "screen:docs/screens/learn/step-2-light-1440.png"
+     ]
+    },
+    {
+     "id": "L004",
+     "text": "The right and left arrows move between steps, and the right arrow waits when Next does",
+     "passes": true,
+     "evidence": [
+      "test:the_arrows_move_and_the_right_one_waits_when_next_does",
+      "screen:docs/screens/learn/step-3-light-1440.png"
+     ]
+    },
+    {
+     "id": "L005",
+     "text": "Step 2 keeps Next off until one of the three guesses is picked, and every guess is answered",
+     "passes": true,
+     "evidence": [
+      "test:every_guess_is_answered_and_next_waits_for_one",
+      "screen:docs/screens/learn/step-2-answered-light-1440.png"
+     ]
+    },
+    {
+     "id": "L006",
+     "text": "Step 5 goes on only with the smallest role that works, and each other role says why not",
+     "passes": true,
+     "evidence": [
+      "test:only_the_smallest_role_that_works_goes_on",
+      "screen:docs/screens/learn/step-5-too-much-light-1440.png"
+     ]
+    },
+    {
+     "id": "L007",
+     "text": "A wrong pick can be changed as often as you like",
+     "passes": true,
+     "evidence": [
+      "test:only_the_smallest_role_that_works_goes_on",
+      "screen:docs/screens/learn/step-5-right-light-1440.png"
+     ]
+    },
+    {
+     "id": "L008",
+     "text": "The last step answers who, can do what, on which thing, as a table, and Start again returns to step 1",
+     "passes": true,
+     "evidence": [
+      "test:the_last_step_answers_as_a_table_and_starts_again",
+      "screen:docs/screens/learn/step-6-light-1440.png"
+     ]
+    },
+    {
+     "id": "L009",
+     "text": "The app remembers the step you stopped on, also after a restart",
+     "passes": true,
+     "evidence": [
+      "test:the_step_is_remembered_after_a_restart",
+      "screen:docs/screens/learn/list-done-light-1440.png"
+     ]
+    },
+    {
+     "id": "L010",
+     "text": "Escape goes back from a lesson to the course list, then closes the page",
+     "passes": true,
+     "evidence": [
+      "test:escape_goes_back_to_the_list_and_then_closes",
+      "screen:docs/screens/learn/list-done-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L011",
+     "text": "Learn opens from the left rail, and from Cmd+K",
+     "passes": true,
+     "evidence": [
+      "test:learn_opens_from_the_palette",
+      "screen:docs/screens/learn/list-dark-1440.png"
+     ]
+    },
+    {
+     "id": "L012",
+     "text": "Learn opens without a login, from the sign-in page",
+     "passes": true,
+     "evidence": [
+      "test:learn_opens_without_a_login",
+      "screen:docs/screens/learn/signed-out-list-light-1440.png"
+     ]
+    },
+    {
+     "id": "L013",
+     "text": "The last step of the welcome offers Learn the basics",
+     "passes": true,
+     "evidence": [
+      "test:the_welcome_offers_to_learn_the_basics",
+      "screen:docs/screens/learn/welcome-light-1000.png"
+     ]
+    },
+    {
+     "id": "L014",
+     "text": "The picture says in words what it shows, for each step",
+     "passes": true,
+     "evidence": [
+      "test:the_picture_says_in_words_what_it_shows",
+      "screen:docs/screens/learn/step-5-shut-light-1440.png"
+     ]
+    },
+    {
+     "id": "L015",
+     "text": "The pieces of the picture stand on the Components screen",
+     "passes": true,
+     "evidence": [
+      "test:every_shared_piece_is_on_the_screen",
+      "screen:docs/screens/learn/components-8700.png"
+     ]
+    }
+   ]
   }
  }
 }

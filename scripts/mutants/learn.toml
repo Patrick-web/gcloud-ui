@@ -1,0 +1,31 @@
+# Breaks for Learn. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/core/src/learn.rs"
+find = '''FIX => self.verdict().is_some_and(|c| c.right),'''
+replace = '''FIX => self.picked.is_some(),'''
+tests = ["a_guess_is_needed_and_then_the_right_role"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''AppState::edit_settings(cx, |s| s.learn_step = step);'''
+replace = '''let _ = step;'''
+tests = ["the_step_is_remembered_after_a_restart"]
+
+[[mutant]]
+file = "crates/app/src/shell/actions.rs"
+find = '''crate::ui::keys::bind("right", LearnNext, Some("Learn")),'''
+replace = '''crate::ui::keys::bind("down", LearnNext, Some("Learn")),'''
+tests = ["the_arrows_move"]
+
+[[mutant]]
+file = "crates/app/src/shell/setup.rs"
+find = '''window.dispatch_action(Box::new(OpenLearn), cx)'''
+replace = '''{ let _ = (window, cx, OpenLearn); }'''
+tests = ["learn_opens_without_a_login"]
+
+[[mutant]]
+file = "crates/app/src/shell/welcome.rs"
+find = '''this.open_learn(window, cx);'''
+replace = '''let _ = window;'''
+tests = ["the_welcome_offers"]

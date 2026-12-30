@@ -168,6 +168,7 @@ impl Shell {
             Box::new(OpenSettings),
         );
         let copies = command("Copies", "", None, IconName::Copy, Box::new(OpenCopies));
+        let learn = command("Learn", "", None, IconName::BookOpen, Box::new(OpenLearn));
         let guide = command("Guide", "", None, IconName::BookOpen, Box::new(OpenGuide));
         let what = command(
             "What is this?",
@@ -260,7 +261,7 @@ impl Shell {
                 Box::new(Refresh),
             ));
             out.push(settings);
-            out.extend([copies, guide, what, news, report]);
+            out.extend([copies, learn, guide, what, news, report]);
             out.extend(versions);
             out.push(shortcuts);
             out.push(components);
@@ -365,7 +366,7 @@ impl Shell {
             },
         ));
         out.push(settings);
-        out.extend([copies, guide, what, news, report]);
+        out.extend([copies, learn, guide, what, news, report]);
         out.extend(versions);
         out.push(shortcuts);
         out.push(components);

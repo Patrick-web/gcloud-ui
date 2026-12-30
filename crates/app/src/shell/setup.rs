@@ -1,6 +1,6 @@
 //! The page shown when there is no working login yet: exactly one thing to do.
 
-use super::actions::TrySampleData;
+use super::actions::{OpenLearn, TrySampleData};
 use super::view::Shell;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::{demo, ui};
@@ -105,16 +105,20 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                         )
                     }
                 }))
-                // Who only wants to look needs no login.
-                .when(!signing_in && demo::offered(cx) && !demo::showing(cx), |col| {
-                    col.child(
-                        h_flex().child(
-                            Button::new("sample-data")
-                                .outline()
-                                .label("Try with sample data")
-                                .on_click(|_, window, cx| window.dispatch_action(Box::new(TrySampleData), cx)),
-                        ),
-                    )
+                // Who only wants to look or to learn needs no login.
+                .when(!signing_in, |col| {
+                    let sample = (demo::offered(cx) && !demo::showing(cx)).then(|| {
+                        Button::new("sample-data")
+                            .outline()
+                            .label("Try with sample data")
+                            .on_click(|_, window, cx| window.dispatch_action(Box::new(TrySampleData), cx))
+                    });
+                    let learn = Button::new("learn-basics")
+                        .ghost()
+                        .icon(IconName::BookOpen)
+                        .label("Learn the basics")
+                        .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLearn), cx));
+                    col.child(h_flex().gap(space::SM).children(sample).child(learn))
                 }),
         )
 }

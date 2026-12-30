@@ -6,6 +6,7 @@ use super::view::{Leaving, Shell};
 use super::{settings_view, setup, shortcuts, state::Screen, update_section};
 use crate::state::AppState;
 use crate::tools::TOOLS;
+use crate::ui::controls::Fitted as _;
 use crate::ui::page::{Section, Setting};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{entrance, roles};
@@ -19,8 +20,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Empty, Global, Image, ImageFormat, Role, SharedString, TestSupportExt as _, Window, div,
-    img, transparent_black,
+    AnyElement, App, Context, Global, Image, ImageFormat, Role, SharedString, TestSupportExt as _, Window, div, img,
+    transparent_black,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -423,13 +424,27 @@ fn keys(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn ready(cx: &App) -> AnyElement {
+fn ready(cx: &mut Context<Shell>) -> AnyElement {
+    let learn = Button::new("welcome-learn")
+        .fitted()
+        .outline()
+        .icon(IconName::BookOpen)
+        .label("Learn the basics")
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.welcome_done(cx);
+            this.open_learn(window, cx);
+        }));
     // A copy that can't update itself has nothing to set here.
-    if !updates::works(cx) {
-        return Empty.into_any_element();
-    }
-    div()
+    let updates = updates::works(cx).then(|| {
+        div()
+            .w_full()
+            .child(Section::new("Updates").child(update_section::automatic(cx)))
+    });
+    v_flex()
         .w_full()
-        .child(Section::new("Updates").child(update_section::automatic(cx)))
+        .items_center()
+        .gap(space::LG)
+        .child(learn)
+        .children(updates)
         .into_any_element()
 }

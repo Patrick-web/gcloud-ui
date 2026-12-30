@@ -1,0 +1,394 @@
+//! The pictures of a lesson: a person, a bucket with a file, a gate, a key and a bunch of keys,
+//! and the stage where they stand. Each reads as a still, and says in words what it shows.
+
+use crate::ui::roles::roles;
+use crate::ui::tokens::{TextStyle as _, space};
+use cloud_core::learn::{Request, Scene};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    Animation, AnimationExt as _, AnyElement, App, BorderStyle, Bounds, ElementId, Hsla, PathBuilder, Pixels, Rems,
+    Role, SharedString, TestSupportExt as _, Window, canvas, div, ease_in_out, point, px, quad, relative, rems, size,
+};
+use std::time::Duration;
+
+/// The room of the person and of the bucket, with their names. Both sides are as wide, so that the
+/// gate stands in the middle.
+const SIDE: Rems = rems(11.);
+/// A figure.
+const FIGURE_WIDE: Rems = rems(5.);
+const FIGURE_HIGH: Rems = rems(5.5);
+/// The room above the figures for the keys: the longest bunch has three.
+const BUNCH: Rems = rems(10.);
+/// The request.
+const DOT: Rems = rems(1.);
+const GATE_WIDE: Rems = rems(0.875);
+/// How far along the way the gate stops the request.
+const AT_THE_GATE: f32 = 0.43;
+const TRAVEL: Duration = Duration::from_millis(600);
+
+/// What the figures are drawn on: a plain box of this many units, scaled to its place.
+const UNITS: (f32, f32) = (80., 88.);
+/// The line around a figure, in units.
+const LINE: f32 = 1.5;
+
+/// Draws in units.
+struct Pen {
+    bounds: Bounds<Pixels>,
+    unit: f32,
+    line: Hsla,
+}
+
+impl Pen {
+    fn at(&self, x: f32, y: f32) -> gpui_kit::Point<Pixels> {
+        self.bounds.origin + point(px(x * self.unit), px(y * self.unit))
+    }
+
+    /// A closed shape, filled and then outlined.
+    fn shape(&self, fill: Hsla, window: &mut Window, draw: impl Fn(&Self, &mut PathBuilder)) {
+        for (mut path, colour) in [
+            (PathBuilder::fill(), fill),
+            (PathBuilder::stroke(px(LINE * self.unit)), self.line),
+        ] {
+            draw(self, &mut path);
+            path.close();
+            if let Ok(path) = path.build() {
+                window.paint_path(path, colour);
+            }
+        }
+    }
+
+    /// An open line.
+    fn stroke(&self, window: &mut Window, from: (f32, f32), to: (f32, f32)) {
+        let mut path = PathBuilder::stroke(px(LINE * self.unit));
+        path.move_to(self.at(from.0, from.1));
+        path.line_to(self.at(to.0, to.1));
+        if let Ok(path) = path.build() {
+            window.paint_path(path, self.line);
+        }
+    }
+
+    fn polygon(&self, fill: Hsla, window: &mut Window, corners: &[(f32, f32)]) {
+        self.shape(fill, window, |pen, path| {
+            for (i, (x, y)) in corners.iter().enumerate() {
+                match i {
+                    0 => path.move_to(pen.at(*x, *y)),
+                    _ => path.line_to(pen.at(*x, *y)),
+                }
+            }
+        });
+    }
+}
+
+/// Outline, light fill and shaded fill.
+#[derive(Clone, Copy)]
+struct Inks {
+    line: Hsla,
+    light: Hsla,
+    shade: Hsla,
+}
+
+fn inks(cx: &App) -> Inks {
+    Inks {
+        line: cx.theme().muted_foreground,
+        light: roles(cx).card,
+        shade: cx.theme().secondary,
+    }
+}
+
+fn figure(cx: &App, paint: impl Fn(&Pen, Inks, &mut Window) + 'static) -> AnyElement {
+    let inks = inks(cx);
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let unit = f32::from(bounds.size.width) / UNITS.0;
+            let pen = Pen {
+                bounds,
+                unit,
+                line: inks.line,
+            };
+            paint(&pen, inks, window);
+        },
+    )
+    .w(FIGURE_WIDE)
+    .h(FIGURE_HIGH)
+    .into_any_element()
+}
+
+/// The name of a figure, and what kind of thing it is.
+fn named(drawing: impl IntoElement, name: SharedString, about: SharedString, cx: &App) -> AnyElement {
+    v_flex()
+        .w(SIDE)
+        .flex_none()
+        .items_center()
+        .gap(space::XS)
+        .child(drawing)
+        .child(div().text_body().child(name))
+        .child(div().text_small().text_color(cx.theme().muted_foreground).child(about))
+        .into_any_element()
+}
+
+pub fn person(name: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> AnyElement {
+    let body = figure(cx, |pen, inks, window| {
+        let head = Bounds::new(pen.at(24., 8.), size(px(32. * pen.unit), px(32. * pen.unit)));
+        window.paint_quad(quad(
+            head,
+            head.size.width / 2.,
+            inks.light,
+            px(LINE * pen.unit),
+            inks.line,
+            BorderStyle::Solid,
+        ));
+        pen.shape(inks.shade, window, |pen, path| {
+            path.move_to(pen.at(10., 84.));
+            path.line_to(pen.at(10., 70.));
+            path.cubic_bezier_to(pen.at(40., 46.), pen.at(10., 56.), pen.at(22., 46.));
+            path.cubic_bezier_to(pen.at(70., 70.), pen.at(58., 46.), pen.at(70., 56.));
+            path.line_to(pen.at(70., 84.));
+        });
+    });
+    named(body, name.into(), about.into(), cx).into_any_element()
+}
+
+/// With one file in it.
+pub fn bucket(name: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> AnyElement {
+    let body = figure(cx, |pen, inks, window| {
+        pen.polygon(inks.shade, window, &[(8., 20.), (72., 20.), (64., 84.), (16., 84.)]);
+        pen.polygon(inks.light, window, &[(4., 10.), (76., 10.), (76., 20.), (4., 20.)]);
+        pen.polygon(
+            inks.light,
+            window,
+            &[(27., 32.), (45., 32.), (55., 42.), (55., 72.), (27., 72.)],
+        );
+        pen.stroke(window, (45., 32.), (45., 42.));
+        pen.stroke(window, (45., 42.), (55., 42.));
+        pen.stroke(window, (33., 52.), (49., 52.));
+        pen.stroke(window, (33., 61.), (49., 61.));
+    });
+    named(body, name.into(), about.into(), cx).into_any_element()
+}
+
+/// Shut, its bar is down and a red cross stands above it. Open, the bar is up and the tick is green.
+pub fn gate(open: bool, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let inks = inks(cx);
+    let (icon, colour) = match open {
+        true => (IconName::Check, theme.success),
+        false => (IconName::X, theme.danger),
+    };
+    // Shut, one bar from top to bottom. Open, two stubs with the way free between them.
+    let piece = || div().w(GATE_WIDE).border_1().border_color(inks.line).bg(inks.shade);
+    let bar = v_flex().flex_1().justify_between();
+    let bar = match open {
+        true => bar.child(piece().h(space::LG)).child(piece().h(space::LG)),
+        false => bar.child(piece().flex_1()),
+    };
+    v_flex()
+        .h(FIGURE_HIGH)
+        .flex_none()
+        .items_center()
+        .child(Icon::new(icon).size(space::XL).text_color(colour))
+        .child(bar)
+}
+
+/// One permission: a key with what it lets somebody do.
+pub fn key(label: impl Into<SharedString>, cx: &App) -> AnyElement {
+    h_flex()
+        .gap(space::SM)
+        .child(
+            Icon::new(IconName::KeyRound)
+                .size(space::LG)
+                .text_color(roles(cx).accent),
+        )
+        .child(div().text_body().child(label.into()))
+        .into_any_element()
+}
+
+/// Keys, and when they are a role, a frame with its name around them.
+pub fn bunch(role: Option<&'static str>, keys: &[&'static str], cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let list = v_flex().gap(space::XS).children(keys.iter().map(|k| key(*k, cx)));
+    let Some(role) = role else {
+        return list;
+    };
+    v_flex()
+        .items_center()
+        .gap(space::XS)
+        .child(
+            v_flex()
+                .px(space::LG)
+                .py(space::SM)
+                .gap(space::XS)
+                .border_2()
+                .border_color(roles(cx).accent)
+                .rounded(theme.radius_lg)
+                .child(div().text_heading().child(role))
+                .child(list),
+        )
+        .child(div().text_small().text_color(theme.muted_foreground).child("a role"))
+}
+
+/// The person, the gate and the bucket in a row, with the keys above and the request on its way.
+#[derive(IntoElement)]
+pub struct Stage {
+    id: &'static str,
+    who: &'static str,
+    bucket: &'static str,
+    scene: Scene,
+}
+
+impl Stage {
+    pub fn new(id: &'static str, who: &'static str, bucket: &'static str, scene: Scene) -> Self {
+        Self { id, who, bucket, scene }
+    }
+
+    /// The dashed way from the person to the bucket, with the request on it.
+    fn way(&self, cx: &App) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let dot = self.scene.request.map(|request| {
+            let (end, colour) = match request {
+                Request::Stopped => (AT_THE_GATE, theme.danger),
+                Request::Arrives => (1., theme.success),
+            };
+            // A new picture sends a new request.
+            let journey = ElementId::Name(format!("{}-request-{}", self.id, self.scene.describe()).into());
+            div()
+                .absolute()
+                .top(-(DOT * 0.5))
+                .size(DOT)
+                .rounded_full()
+                .bg(colour)
+                .with_animation(
+                    journey,
+                    Animation::new(TRAVEL).with_easing(ease_in_out),
+                    move |dot, t| dot.left(relative(end * t)),
+                )
+        });
+        div()
+            .absolute()
+            .left(SIDE * 0.75)
+            .right(SIDE * 0.75)
+            .top(FIGURE_HIGH * 0.6)
+            .border_t_1()
+            .border_dashed()
+            .border_color(theme.muted_foreground)
+            .children(dot)
+    }
+}
+
+impl RenderOnce for Stage {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let way = self.way(cx).into_any_element();
+        v_flex()
+            .id(self.id)
+            .test_support()
+            .role(Role::Image)
+            .aria_label(self.scene.describe())
+            .w_full()
+            .gap(space::SM)
+            .child(
+                // As high without keys, so that the figures never move.
+                h_flex()
+                    .h(BUNCH)
+                    .items_end()
+                    .justify_center()
+                    .when(!self.scene.keys.is_empty(), |row| {
+                        row.child(bunch(self.scene.role, self.scene.keys, cx))
+                    }),
+            )
+            .child(
+                h_flex()
+                    .relative()
+                    .w_full()
+                    .items_start()
+                    .justify_between()
+                    .child(way)
+                    .child(person(self.who, "a person", cx))
+                    .child(gate(self.scene.open, cx))
+                    .child(bucket(self.bucket, "a bucket, a folder for files", cx)),
+            )
+    }
+}
+
+/// How far somebody is: a dash for each step, and the count in words.
+pub fn dashes(id: &'static str, step: usize, of: usize, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let said = format!("Step {} of {of}", step + 1);
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Status)
+        .aria_label(said)
+        .gap(space::SM)
+        .child(h_flex().gap(space::XS).children((0..of).map(|i| {
+            let colour = if i <= step { roles(cx).accent } else { theme.border };
+            div().w(space::XL).h(space::XS).rounded_full().bg(colour)
+        })))
+        .child(
+            div()
+                .text_small()
+                .text_color(theme.muted_foreground)
+                .child(format!("{} of {of}", step + 1)),
+        )
+}
+
+/// What follows a pick: right or not, as an icon, a word and a colour.
+pub fn verdict(id: &'static str, right: bool, text: &str, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let (icon, word, colour) = match right {
+        true => (IconName::CircleCheck, "Right", theme.success),
+        false => (IconName::CircleSlash, "Not this one", theme.danger),
+    };
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Status)
+        .aria_label(format!("{word}. {text}"))
+        .items_start()
+        .justify_center()
+        .gap(space::SM)
+        .text_body()
+        .child(
+            Icon::new(icon)
+                .flex_none()
+                .size(space::LG)
+                .mt(space::XXS)
+                .text_color(colour),
+        )
+        .child(div().text_color(colour).child(format!("{word}. {text}")))
+}
+
+/// The idea of a lesson as one row of a table: a heading over each part.
+pub fn answer(id: &'static str, parts: &[(&'static str, &'static str)], cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let said: Vec<_> = parts.iter().map(|(head, value)| format!("{head}: {value}")).collect();
+    let column = |i: usize| {
+        let (head, value) = parts[i];
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .px(space::MD)
+                    .py(space::SM)
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .text_small()
+                    .text_color(theme.muted_foreground)
+                    .child(head),
+            )
+            .child(div().px(space::MD).py(space::SM).text_body().child(value))
+    };
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Group)
+        .aria_label(said.join(". "))
+        .w_full()
+        .items_start()
+        .border_1()
+        .border_color(theme.border)
+        .rounded(theme.radius_lg)
+        .children((0..parts.len()).map(column))
+}
