@@ -65,6 +65,21 @@ fn the_key_of_the_tool_opens_the_jobs(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_rail_and_cmd_k_open_the_tool_too(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.click_label("Scheduler and Tasks");
+    until_id(&mut ui, "job-count");
+
+    ui.press("cmd-1");
+    ui.until("another tool", |w, _| w.try_find("job-count").is_none());
+    ui.press("cmd-k");
+    ui.input("Scheduler and Tasks");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "job-count");
+}
+
+#[gpui_kit::test]
 fn the_jobs_of_every_location_are_listed_failed_first(cx: &mut TestAppContext) {
     let mut ui = open(PROD, FakeCloud::start(), cx);
     assert_eq!(
@@ -293,6 +308,7 @@ fn the_page_one_was_on_is_restored(cx: &mut TestAppContext) {
     until_id(&mut ui, "task-count");
     let kept = ui.settings().tool_state(PROD, "scheduler").cloned().unwrap();
     assert_eq!(kept["place"]["queue"], "europe-west1/payment-capture");
+    assert_eq!(ui.settings().last_tool.as_deref(), Some("scheduler"));
 }
 
 #[gpui_kit::test]

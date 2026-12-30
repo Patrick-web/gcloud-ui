@@ -5570,188 +5570,301 @@
     {
      "id": "J001",
      "text": "The rail, the command palette and the keyboard open Scheduler and Tasks, and it is there again after a restart, on the same page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_rail_and_cmd_k_open_the_tool_too",
+      "test:the_key_of_the_tool_opens_the_jobs",
+      "test:the_page_one_was_on_is_restored",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J002",
      "text": "The jobs of every location are listed with name, description, schedule, next run, last run and state, failed ones first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_jobs_of_every_location_are_listed_failed_first",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J003",
      "text": "A schedule is written in words, with the cron line and the time zone below; one that can't be put into words is shown as it is",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_jobs_of_every_location_are_listed_failed_first",
+      "test:usual_schedules_are_said_in_words",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J004",
      "text": "A paused job says that it has no next run, and a job that never ran says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_jobs_of_every_location_are_listed_failed_first",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J005",
      "text": "All pages of jobs, queues and tasks are read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_jobs_of_every_location_come_together",
+      "test:the_queues_come_with_what_waits_in_them",
+      "test:every_page_of_tasks_is_read_and_the_next_comes_first",
+      "screen:docs/screens/scheduler/queues-light-1440.png"
+     ]
     },
     {
      "id": "J006",
      "text": "A job is found by any part of its name, description or target",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_job_is_found_by_part_of_its_name_description_or_target",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J007",
      "text": "A job opens a panel with its last run, its schedule and what it sends",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_panel_of_a_job_shows_its_last_run_schedule_and_target",
+      "screen:docs/screens/scheduler/job-light-1440.png"
+     ]
     },
     {
      "id": "J008",
      "text": "The panel leads to Logs, filtered to the runs of that job",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_panel_leads_to_the_log_of_the_runs_of_the_job",
+      "screen:docs/screens/scheduler/job-light-1440.png"
+     ]
     },
     {
      "id": "J009",
      "text": "The queues are listed with waiting tasks, oldest task, rate, tasks at once and state",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_queues_are_listed_with_what_waits",
+      "screen:docs/screens/scheduler/queues-light-1440.png"
+     ]
     },
     {
      "id": "J010",
      "text": "When the queue numbers can't be read, the queues are shown with a bar and the two columns stay empty",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:queues_without_numbers_say_why",
+      "screen:docs/screens/scheduler/no-numbers-light-1440.png"
+     ]
     },
     {
      "id": "J011",
      "text": "A queue shows its rate and retries in words, and its tasks, next first, with tries and last answer",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_queue_lists_its_tasks_next_first",
+      "screen:docs/screens/scheduler/queue-light-1440.png"
+     ]
     },
     {
      "id": "J012",
      "text": "A task opens a panel with what it sends and its body, which can be copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_panel_of_a_task_shows_its_body_and_copies_it",
+      "screen:docs/screens/scheduler/task-light-1440.png"
+     ]
     },
     {
      "id": "J013",
      "text": "Without the permission to see bodies, the panel names the permission",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_body_that_may_not_be_read_names_the_permission",
+      "screen:docs/screens/scheduler/task-light-1440.png"
+     ]
     },
     {
      "id": "J014",
      "text": "In read-only mode every action is off and says why",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_read_only_project_offers_nothing_and_says_why",
+      "screen:docs/screens/scheduler/read-only-light-1440.png"
+     ]
     },
     {
      "id": "J015",
      "text": "In production, running, pausing and resuming ask for the project name, with Cancel focused",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:in_production_the_name_of_the_project_is_typed",
+      "screen:docs/screens/scheduler/run-question-light-1440.png",
+      "screen:docs/screens/scheduler/pause-question-light-1440.png",
+      "screen:docs/screens/scheduler/queue-question-light-1440.png",
+      "screen:docs/screens/scheduler/task-question-light-1440.png"
+     ]
     },
     {
      "id": "J016",
      "text": "Outside production each action asks once, naming the job, queue or task and what will happen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:outside_production_each_action_asks_once_and_starts_on_cancel",
+      "screen:docs/screens/scheduler/run-question-light-1440.png"
+     ]
     },
     {
      "id": "J017",
      "text": "Run now sends the job once and shows the new last run",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:run_now_sends_the_job_once_and_shows_the_new_last_run",
+      "screen:docs/screens/scheduler/started-light-1440.png"
+     ]
     },
     {
      "id": "J018",
      "text": "A job is paused and resumed, and its row says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_job_is_paused_and_resumed_and_its_row_says_so",
+      "screen:docs/screens/scheduler/paused-light-1440.png"
+     ]
     },
     {
      "id": "J019",
      "text": "A queue is paused and resumed, and the page says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_queue_is_paused_and_resumed_and_the_page_says_so",
+      "screen:docs/screens/scheduler/queue-editing-light-1440.png",
+      "screen:docs/screens/scheduler/queue-question-light-1440.png"
+     ]
     },
     {
      "id": "J020",
      "text": "Run now on a task sends it, and a task that succeeded leaves the list",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_task_that_is_run_leaves_the_list",
+      "screen:docs/screens/scheduler/task-editing-light-1440.png",
+      "screen:docs/screens/scheduler/task-question-light-1440.png"
+     ]
     },
     {
      "id": "J021",
      "text": "A task that is already gone says so and the list is read again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_task_that_is_already_gone_says_so",
+      "screen:docs/screens/scheduler/task-editing-light-1440.png"
+     ]
     },
     {
      "id": "J022",
      "text": "An answer that is lost is never sent again by itself: the page says it may have happened and reads again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_lost_answer_says_it_may_have_happened_and_is_not_sent_again",
+      "screen:docs/screens/scheduler/lost-answer-light-1440.png"
+     ]
     },
     {
      "id": "J023",
      "text": "A refused action names the role to ask for and leaves the page as it was",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refused_action_names_the_role_and_changes_nothing",
+      "screen:docs/screens/scheduler/refused-light-1440.png"
+     ]
     },
     {
      "id": "J024",
      "text": "An API that is switched off is offered to be turned on, each of the two on its own",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_api_that_is_off_is_told_for_each_of_the_two_on_its_own",
+      "test:the_api_of_the_queues_can_be_off_while_the_jobs_are_listed",
+      "screen:docs/screens/scheduler/api-off-light-1440.png"
+     ]
     },
     {
      "id": "J025",
      "text": "No permission, no jobs, no queues and no tasks each have their own page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refused_list_of_jobs_names_the_role",
+      "test:a_refused_list_of_queues_and_an_empty_queue_have_their_own_pages",
+      "test:a_project_without_jobs_or_queues_says_what_they_are",
+      "screen:docs/screens/scheduler/no-permission-light-1440.png",
+      "screen:docs/screens/scheduler/no-jobs-light-1440.png",
+      "screen:docs/screens/scheduler/no-queues-light-1440.png",
+      "screen:docs/screens/scheduler/no-tasks-light-1440.png"
+     ]
     },
     {
      "id": "J026",
      "text": "When one location can't be read, the others are shown and a bar names the one that is missing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_location_that_is_not_read_has_a_bar_and_the_others_are_listed",
+      "screen:docs/screens/scheduler/one-location-missed-light-1440.png"
+     ]
     },
     {
      "id": "J027",
      "text": "A refresh keeps the old rows and says when it fails; what was read says when",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_refresh_that_fails_keeps_the_rows",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J028",
      "text": "The arrows, Enter, Escape, Cmd+F, Cmd+R and Cmd+E work on every list and panel",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_keys_move_open_close_search_and_read_again",
+      "screen:docs/screens/scheduler/queue-light-1440.png"
+     ]
     },
     {
      "id": "J029",
      "text": "Cmd+K finds jobs, queues and tasks that were read, and offers the actions of what is open",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:what_was_read_is_found_with_cmd_k",
+      "test:cmd_k_offers_what_can_be_done_with_the_open_job",
+      "test:cmd_k_offers_the_queue_and_the_open_task",
+      "screen:docs/screens/scheduler/job-light-1440.png"
+     ]
     },
     {
      "id": "J030",
      "text": "The lists sort by every column and export to a CSV file",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_jobs_sort_by_every_column_and_go_into_a_file",
+      "test:the_queues_sort_by_every_column_and_go_into_a_file",
+      "test:the_tasks_sort_by_every_column_and_go_into_a_file",
+      "screen:docs/screens/scheduler/jobs-light-1440.png"
+     ]
     },
     {
      "id": "J031",
      "text": "No body of a task and no header of a job is written to the log of the app, or to the Copies list when it names a secret",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_body_with_a_token_is_copied_but_not_kept",
+      "screen:docs/screens/scheduler/task-light-1440.png"
+     ]
     }
    ]
   }
