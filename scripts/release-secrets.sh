@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Store what GitHub needs to sign and notarise releases, as secrets only version
-# tags can use.
+# tags can use, and only after you approve.
 # Run it yourself, once: it asks for each value and sends it only to `gh secret set`.
 #
 # Before you start:
@@ -20,8 +20,11 @@ read -rsp "App-specific password: " apple_password; echo
 
 # The "release" environment: only version tags (v*) can read its secrets.
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-gh api -X PUT "repos/$repo/environments/release" --input - >/dev/null <<'JSON'
-{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+# Each job that uses them also waits until you approve it on the run's page.
+me=$(gh api user -q .id)
+gh api -X PUT "repos/$repo/environments/release" --input - >/dev/null <<JSON
+{"reviewers": [{"type": "User", "id": $me}], "prevent_self_review": false,
+ "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 JSON
 policies="repos/$repo/environments/release/deployment-branch-policies"
 if ! gh api "$policies" -q '.branch_policies[] | "\(.type) \(.name)"' | grep -qx 'tag v\*'; then

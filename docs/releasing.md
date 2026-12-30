@@ -12,6 +12,7 @@ Keep a backup of `~/.config/gcloud-ui-release/minisign.key`. Without it, install
 2. Commit and push.
 3. To rehearse: `gh workflow run Release`. It builds everything and signs the index with a key made for that run.
 4. `git tag v<version> && git push origin v<version>`.
+5. Approve the signing on the run's page when GitHub asks (it asks before the Mac signing, and again before the update list).
 
 Don't mark a release as a pre-release: the app looks for the latest release, and that leaves pre-releases out.
 

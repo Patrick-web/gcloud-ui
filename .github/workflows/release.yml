@@ -6,7 +6,9 @@
 #   index, signed with a key made for that run, kept as artifacts only.
 #
 # The secrets are in the "release" environment, which only v* tags can use (set up once
-# with scripts/release-secrets.sh). See docs/releasing.md.
+# with scripts/release-secrets.sh), and each job that uses them waits for the maintainer to
+# approve it. A later job takes only the files an earlier one reported (scripts/take.sh).
+# See docs/releasing.md.
 name: Release
 
 on:
@@ -25,23 +27,22 @@ env:
   RSIGN: "0.6.3"
 
 jobs:
-  build:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # One Mac job builds both: Mac runners are scarce.
-          - { name: macOS, os: macos-15, targets: aarch64-apple-darwin x86_64-apple-darwin }
-          - { name: Linux, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
-          - { name: Windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
+  build-mac:
+    name: macOS
+    runs-on: macos-15
+    env:
+      TARGETS: aarch64-apple-darwin x86_64-apple-darwin
+    outputs:
+      programs: ${{ steps.programs.outputs.sums }}
+      files: ${{ steps.files.outputs.sums }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Version
+      - &version
+        name: Version
         id: v
         shell: bash
         run: |
@@ -53,42 +54,81 @@ jobs:
           fi
           test -f "docs/releases/v$version.md"
 
-      - name: Rust and its targets
+      - &rust
+        name: Rust and its targets
         shell: bash
         run: |
           rustup show active-toolchain || rustup toolchain install
-          rustup target add ${{ matrix.targets }}
+          rustup target add ${{ env.TARGETS }}
 
       # Never for a tag: what is published is built from the locked sources alone,
       # not from a cache that another run could have written.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - &cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: "!startsWith(github.ref, 'refs/tags/')"
 
-      - name: Linux libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan-dev \
-            libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libzstd-dev
-
       - name: Build (macOS)
-        if: runner.os == 'macOS'
         run: |
           mkdir -p out programs
           python3 scripts/notices.py programs/THIRD-PARTY.txt
-          for t in ${{ matrix.targets }}; do
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
             NOTICES=programs/THIRD-PARTY.txt TARGET=$t scripts/package.sh
             mv dist/*.dmg out/
             cp "target/$t/release/gcloud-ui" "programs/$t"
           done
 
-      - name: Build (Linux)
-        if: runner.os == 'Linux'
+      - name: Fingerprints
+        id: programs
+        shell: bash
         run: |
-          cargo build --release --locked -p gcloud-ui --target ${{ matrix.targets }}
+          { echo "sums<<END"; (cd programs && shasum -a 256 *); echo END; } >> "$GITHUB_OUTPUT"
+
+      - name: Fingerprints of the rehearsal files
+        id: files
+        shell: bash
+        run: |
+          { echo "sums<<END"; (cd out && shasum -a 256 *); echo END; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macOS
+          path: out/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mac-programs
+          path: programs/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux
+    runs-on: ubuntu-22.04
+    env:
+      TARGETS: x86_64-unknown-linux-gnu
+    outputs:
+      files: ${{ steps.sums.outputs.sums }}
+    steps:
+      - *checkout
+
+      - *version
+
+      - *rust
+
+      - *cache
+
+      - name: Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan-dev \
+            libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libzstd-dev
+
+      - name: Build (Linux)
+        run: |
+          cargo build --release --locked -p gcloud-ui --target x86_64-unknown-linux-gnu
           name=GCloudUI-${{ steps.v.outputs.version }}-linux-x86_64
           mkdir -p "$name" out
-          cp target/${{ matrix.targets }}/release/gcloud-ui "$name/"
+          cp target/x86_64-unknown-linux-gnu/release/gcloud-ui "$name/"
           cp crates/app/assets/icon/icon.svg "$name/gcloud-ui.svg"
           cp packaging/gcloud-ui.desktop LICENSE "$name/"
           python3 scripts/notices.py "$name/THIRD-PARTY.txt"
@@ -97,7 +137,6 @@ jobs:
       # One file that needs no install. The tool and the runtime it puts in front of the app are
       # fixed versions, checked by their fingerprints.
       - name: AppImage (Linux)
-        if: runner.os == 'Linux'
         env:
           TOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
           RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
@@ -122,7 +161,6 @@ jobs:
 
       # It must start and stay open. 124 is what timeout answers when it had to stop it.
       - name: Start the AppImage (Linux)
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y xvfb mesa-vulkan-drivers
           export CLOUDSDK_CONFIG="$RUNNER_TEMP/no-login" HOME="$RUNNER_TEMP/home"
@@ -132,41 +170,69 @@ jobs:
           echo "ended with $status"
           test "$status" -eq 124
 
+      - name: Fingerprints
+        id: sums
+        shell: bash
+        run: |
+          { echo "sums<<END"; (cd out && sha256sum *); echo END; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Linux
+          path: out/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Windows
+    runs-on: windows-latest
+    env:
+      TARGETS: x86_64-pc-windows-msvc
+    outputs:
+      files: ${{ steps.sums.outputs.sums }}
+    steps:
+      - *checkout
+
+      - *version
+
+      - *rust
+
+      - *cache
+
       - name: Build (Windows)
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cargo build --release --locked -p gcloud-ui --target ${{ matrix.targets }}
+          cargo build --release --locked -p gcloud-ui --target x86_64-pc-windows-msvc
           $name = "GCloudUI-${{ steps.v.outputs.version }}-windows-x86_64"
           New-Item -ItemType Directory -Force -Path $name, out | Out-Null
-          Copy-Item "target/${{ matrix.targets }}/release/gcloud-ui.exe" "$name/GCloud UI.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/gcloud-ui.exe" "$name/GCloud UI.exe"
           Copy-Item LICENSE $name
           python scripts/notices.py "$name/THIRD-PARTY.txt"
           Compress-Archive -Path $name -DestinationPath "out/$name.zip"
           # The updater swaps in the bare program; the zip is for the first download.
           Copy-Item "$name/GCloud UI.exe" "out/$name.exe"
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: ${{ runner.os }}
-          path: out/*
-          if-no-files-found: error
+      - name: Fingerprints
+        id: sums
+        shell: bash
+        run: |
+          { echo "sums<<END"; (cd out && sha256sum *); echo END; } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: runner.os == 'macOS'
         with:
-          name: mac-programs
-          path: programs/*
+          name: Windows
+          path: out/*
           if-no-files-found: error
 
   # Signing has its own job, so the certificate is never on a machine that has run
   # third-party build code. It only packages what was built above.
   sign-mac:
     name: Sign and notarise the Mac app
-    needs: build
+    needs: build-mac
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-15
     environment: release
+    outputs:
+      files: ${{ steps.sums.outputs.sums }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -174,7 +240,11 @@ jobs:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: mac-programs
-          path: programs
+          path: downloaded
+      - name: Take the programs that were built
+        env:
+          SUMS: ${{ needs.build-mac.outputs.programs }}
+        run: scripts/take.sh downloaded programs '*'
       - name: Signing certificate and Apple login
         env:
           CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
@@ -212,6 +282,11 @@ jobs:
       - name: Remove the certificate
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - name: Fingerprints
+        id: sums
+        shell: bash
+        run: |
+          { echo "sums<<END"; (cd out && shasum -a 256 *); echo END; } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mac-signed
@@ -237,7 +312,7 @@ jobs:
   # A run by hand goes through the signing of the index too, with a key that is thrown away.
   rehearse:
     name: Rehearse the update index
-    needs: [build, signer]
+    needs: [build-mac, build-linux, build-windows, signer]
     if: "!startsWith(github.ref, 'refs/tags/v')"
     runs-on: ubuntu-latest
     steps:
@@ -246,9 +321,28 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          pattern: "{macOS,Linux,Windows}"
-          path: out
-          merge-multiple: true
+          name: macOS
+          path: downloaded/macOS
+      - name: Take the macOS files
+        env:
+          SUMS: ${{ needs.build-mac.outputs.files }}
+        run: scripts/take.sh downloaded/macOS out 'GCloudUI-*-macos-*.dmg'
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: Linux
+          path: downloaded/Linux
+      - name: Take the Linux files
+        env:
+          SUMS: ${{ needs.build-linux.outputs.files }}
+        run: scripts/take.sh downloaded/Linux out 'GCloudUI-*-linux-*'
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: Windows
+          path: downloaded/Windows
+      - name: Take the Windows files
+        env:
+          SUMS: ${{ needs.build-windows.outputs.files }}
+        run: scripts/take.sh downloaded/Windows out 'GCloudUI-*-windows-*'
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: signer
@@ -280,20 +374,40 @@ jobs:
   # The only job with the update key. It builds nothing and can't write to the repository.
   sign-index:
     name: Sign the downloads
-    needs: [build, sign-mac, signer]
+    needs: [build-linux, build-windows, sign-mac, signer]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: release
+    outputs:
+      files: ${{ steps.sums.outputs.sums }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          # Not the build job's Mac files: those are signed ad hoc.
-          pattern: "{Linux,Windows,mac-signed}"
-          path: out
-          merge-multiple: true
+          name: mac-signed
+          path: downloaded/mac-signed
+      - name: Take the mac-signed files
+        env:
+          SUMS: ${{ needs.sign-mac.outputs.files }}
+        run: scripts/take.sh downloaded/mac-signed out 'GCloudUI-*-macos-*.dmg'
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: Linux
+          path: downloaded/Linux
+      - name: Take the Linux files
+        env:
+          SUMS: ${{ needs.build-linux.outputs.files }}
+        run: scripts/take.sh downloaded/Linux out 'GCloudUI-*-linux-*'
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: Windows
+          path: downloaded/Windows
+      - name: Take the Windows files
+        env:
+          SUMS: ${{ needs.build-windows.outputs.files }}
+        run: scripts/take.sh downloaded/Windows out 'GCloudUI-*-windows-*'
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: signer
@@ -316,6 +430,11 @@ jobs:
           printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/minisign.key"
           SIGNING_KEY_FILE="$RUNNER_TEMP/minisign.key" scripts/release-index.sh out "${GITHUB_REF_NAME#v}"
           rm "$RUNNER_TEMP/minisign.key"
+      - name: Fingerprints
+        id: sums
+        shell: bash
+        run: |
+          { echo "sums<<END"; (cd out && sha256sum *); echo END; } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-files
@@ -337,7 +456,11 @@ jobs:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: release-files
-          path: out
+          path: downloaded
+      - name: Take the signed files
+        env:
+          SUMS: ${{ needs.sign-index.outputs.files }}
+        run: scripts/take.sh downloaded out '*'
       # Not a pre-release: the app looks for the latest release, which leaves those out.
       - name: Publish
         env:
