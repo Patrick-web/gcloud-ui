@@ -200,3 +200,9 @@ file = "crates/app/src/tools/scheduler/queue.rs"
 find = '''words += ", paused";'''
 replace = '''words += "";'''
 tests = ["a_queue_is_paused_and_resumed_and_the_page_says_so"]
+
+[[mutant]]
+file = "crates/app/src/ui/browse.rs"
+find = '''bar.search(field).right(export::button(page, cx))'''
+replace = '''bar.right(field).right(export::button(page, cx))'''
+tests = ["every_page_of_the_tool_has_the_same_header"]

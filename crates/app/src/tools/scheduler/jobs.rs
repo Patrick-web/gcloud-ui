@@ -6,20 +6,19 @@ use super::job::{Asked, JobPanel};
 use super::parts;
 use super::state::{Memory, Place, View};
 use crate::state::AppState;
-use crate::ui::browse::{self, Go};
+use crate::ui::browse::Go;
 use crate::ui::controls::{Tone, search_field};
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
+use crate::ui::header::Header;
 use crate::ui::listing::{Item, Row, heads_led};
-use crate::ui::tokens::{height, width};
-use crate::ui::toolbar::Toolbar;
+use crate::ui::tokens::height;
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
 use cloud_core::format::{count, plural};
 use cloud_core::iam::file::table;
 use cloud_core::scheduling::{Job, Outcome, cron_words};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -161,6 +160,10 @@ impl Jobs {
 impl desk::Page for Jobs {
     type Side = JobPanel;
     const KEYS: &'static str = "Scheduler";
+
+    fn counted(&self, cx: &App) -> Option<(&'static str, String)> {
+        self.words(cx).map(|words| ("job-count", words))
+    }
 
     fn desk(&self) -> &Desk<JobPanel> {
         &self.desk
@@ -334,17 +337,11 @@ impl Focusable for Jobs {
 
 impl Render for Jobs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let heading = browse::heading("Scheduled jobs".into(), ("job-count", self.words(cx)), cx);
         let field = search_field(&self.desk.search, FIND, cx).id("search-scheduler");
-        let bar = Toolbar::new("scheduler-bar")
-            .left(parts::switch(View::Jobs, cx))
-            .left(div().w(width::TEXT).max_w_full().child(field))
+        let bar = Header::new("scheduler-bar")
+            .tabs(parts::switch(View::Jobs, cx))
+            .search(field)
             .right(export::button(self, cx));
-        v_flex().size_full().child(heading).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .child(desk::frame(self, "jobs", "Jobs", bar, window, cx)),
-        )
+        desk::frame(self, "jobs", "Jobs", bar, window, cx)
     }
 }

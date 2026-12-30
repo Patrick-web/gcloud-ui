@@ -884,7 +884,7 @@ impl Components {
                         .child(desk::tally("tally-none", desk::no_match("No lines", true).into(), cx)),
                 ),
             )
-            .child(specimen("below", cx).child(desk::below(lacks, read, Some(desk::OPENS), cx)))
+            .child(specimen("below", cx).child(desk::below(lacks, read, Some(desk::OPENS), None, cx)))
     }
 
     fn tables(&self, cx: &App) -> Section {

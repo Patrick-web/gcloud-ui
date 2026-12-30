@@ -4,9 +4,9 @@ use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, Stop};
 use crate::ui::controls::search_field;
 use crate::ui::desk;
 use crate::ui::export::{self, Exports};
+use crate::ui::header::Header;
 use crate::ui::listing::{Head, Listing, ListingEvent};
-use crate::ui::tokens::{TextStyle as _, space, width};
-use crate::ui::toolbar::Toolbar;
+use crate::ui::tokens::{TextStyle as _, space};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -89,24 +89,27 @@ pub struct Around {
 
 pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> impl IntoElement + use<V> {
     let selected = page.listing().read(cx).selected(cx).is_some();
+    // With tabs on the left the count has no name to stand under, and goes below the list.
+    let (bar, counted) = match around.parts {
+        Some(parts) => {
+            let (id, words) = around.count;
+            (Header::new(around.bar).tabs(parts), words.map(|words| (id, words)))
+        }
+        None => (Header::new(around.bar).title(around.title.clone(), around.count), None),
+    };
     let below = around.read_at.map(|at| {
         desk::below(
             around.left_out,
             at,
             selected.then_some("Enter or a double click opens it"),
+            counted,
             cx,
         )
     });
-    let bar = Toolbar::new(around.bar);
-    let bar = match around.parts {
-        Some(parts) => bar.left(parts),
-        None => bar,
-    };
     let bar = match around.find {
         Some(find) => {
             let field = search_field(page.search(), find, cx).id(around.search);
-            let bar = bar.left(div().w(width::TEXT).max_w_full().child(field));
-            bar.right(export::button(page, cx))
+            bar.search(field).right(export::button(page, cx))
         }
         None => bar,
     };
@@ -136,7 +139,6 @@ pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> im
                 cx.propagate();
             }
         }))
-        .child(heading(around.title.clone(), around.count, cx))
         .child(bar)
         .children(around.strips)
         .child(div().flex_1().min_h_0().child(around.body))

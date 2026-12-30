@@ -868,3 +868,41 @@ fn a_task_that_cmd_k_cannot_find_is_explained(cx: &mut TestAppContext) {
     ui.settle();
     assert!(!ui.shows("Tasks are found"));
 }
+
+/// Tabs or name on the left, the search in the middle, what can be done on the right.
+fn headed(ui: &mut Ui, lead: &'static str) {
+    let header = ui.find("scheduler-bar").expect("the header").bounds();
+    let lead = ui.find(lead).expect("what stands left").bounds();
+    let search = ui.find("search-scheduler").expect("the search").bounds();
+    let export = ui.find("export").expect("Export").bounds();
+    for part in [lead, search, export] {
+        assert!(header.contains(&part.center()), "{part:?} stands in the header");
+    }
+    assert!(lead.right() < search.left() && search.right() < export.left());
+    let off = search.center().x - header.center().x;
+    assert!(off.abs() < gpui_kit::px(2.), "the search is {off:?} from the middle");
+}
+
+#[gpui_kit::test]
+fn every_page_of_the_tool_has_the_same_header(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    headed(&mut ui, "scheduler-view");
+    let count = ui.find("job-count").unwrap().bounds();
+    let header = ui.find("scheduler-bar").unwrap().bounds();
+    assert!(
+        count.top() > header.bottom(),
+        "the count is below the list, not beside the tabs"
+    );
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    headed(&mut ui, "scheduler-view");
+    enter(&mut ui, "payment-capture");
+    until_id(&mut ui, "task-count");
+    headed(&mut ui, "scheduler-bar-name");
+    let name = ui.find("scheduler-bar-name").unwrap().bounds();
+    let count = ui.find("task-count").unwrap().bounds();
+    assert!(
+        count.top() >= name.bottom() - gpui_kit::px(2.),
+        "the count is under the name"
+    );
+}

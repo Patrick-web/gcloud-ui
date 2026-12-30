@@ -3,7 +3,7 @@
 
 use super::state::{Place, View};
 use crate::ui::browse::Go;
-use crate::ui::controls::{Fitted as _, Tone, segments};
+use crate::ui::controls::{Fitted as _, Tone, folder_tabs};
 use crate::ui::listing::Item;
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
@@ -21,7 +21,7 @@ use time::OffsetDateTime;
 pub fn switch<V: EventEmitter<Go<Place>> + 'static>(shown: View, cx: &mut Context<V>) -> AnyElement {
     let page = cx.entity().downgrade();
     let ways = [(View::Jobs, "Scheduled jobs"), (View::Queues, "Task queues")];
-    segments("scheduler-view", ways, shown, move |view, _, cx| {
+    folder_tabs("scheduler-view", ways, shown, move |view, _, cx| {
         let view = *view;
         page.update(cx, |_, cx| cx.emit(Go(Place::view(view)))).ok();
     })

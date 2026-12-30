@@ -264,6 +264,6 @@ impl Render for Credentials {
                     .right(export::button(self, cx)),
             )
             .child(div().flex_1().min_h_0().child(body))
-            .children(read.map(|at| below(("keys-left-out", LEFT_OUT), at, None, cx)))
+            .children(read.map(|at| below(("keys-left-out", LEFT_OUT), at, None, None, cx)))
     }
 }

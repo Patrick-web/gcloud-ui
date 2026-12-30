@@ -11,7 +11,6 @@ use crate::ui::listing::{Head, Listing, ListingEvent};
 use crate::ui::note::Note;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space};
-use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::error::Remedy;
@@ -160,6 +159,11 @@ pub trait Page: Render + Focusable + Sized + 'static {
     const KEEPS_SEARCH: bool = false;
     /// The narrowest window that has room for the list beside the panel, in the size of the text.
     const BOTH: f32 = BOTH;
+
+    /// How much the list has, said below it, for a page whose header has tabs and no name.
+    fn counted(&self, _: &App) -> Option<(&'static str, String)> {
+        None
+    }
 
     fn desk(&self) -> &Desk<Self::Side>;
     fn desk_mut(&mut self) -> &mut Desk<Self::Side>;
@@ -383,18 +387,20 @@ fn under_head<P: Page>(page: &mut P, body: AnyElement, cx: &mut Context<P>) -> A
 }
 
 /// The whole page, with the keys that work in it. The tool adds its own.
-pub fn frame<P: Page>(
+pub fn frame<P: Page, B: IntoElement>(
     page: &mut P,
     id: &'static str,
     name: &'static str,
-    bar: Toolbar,
+    bar: B,
     window: &mut Window,
     cx: &mut Context<P>,
-) -> impl IntoElement + InteractiveElement + use<P> {
+) -> impl IntoElement + InteractiveElement + use<P, B> {
     let list = panes(page, window, cx);
     // A click only selects, so the line says how to go on.
     let hint = (!page.is_open() && page.desk().selected(cx).is_some()).then_some(OPENS);
-    let below = page.read_at(cx).map(|at| below(page.left_out(), at, hint, cx));
+    let below = page
+        .read_at(cx)
+        .map(|at| below(page.left_out(), at, hint, page.counted(cx), cx));
     v_flex()
         .id(id)
         .key_context(P::KEYS)
@@ -429,6 +435,7 @@ pub fn below(
     (id, text): (&'static str, &'static str),
     read: OffsetDateTime,
     hint: Option<&'static str>,
+    counted: Option<(&'static str, String)>,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let age = format!("Read {}", ago(read, clock::now()));
@@ -442,6 +449,7 @@ pub fn below(
         .border_color(cx.theme().border)
         .text_body()
         .text_color(cx.theme().muted_foreground)
+        .children(counted.map(|(id, words)| tally(id, words, cx)))
         .child(
             div()
                 .id(id)

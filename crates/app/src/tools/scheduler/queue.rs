@@ -7,15 +7,14 @@ use super::state::{self, Memory};
 use super::task::{Asked, TaskPanel};
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::browse;
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, search_field};
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
+use crate::ui::header::Header;
 use crate::ui::listing::{Item, Row, heads_led};
 use crate::ui::tokens::{height, width};
-use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
 use cloud_core::format::{count, date_time, parse_time, plural};
@@ -25,7 +24,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::FocusTrapElement as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
-use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use time::OffsetDateTime;
@@ -384,20 +382,16 @@ impl Focusable for QueuePage {
 
 impl Render for QueuePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let heading = browse::heading(self.queue.id.clone(), ("task-count", self.words(cx)), cx);
+        let count = ("task-count", self.words(cx));
         let (id, change) = act::of_queue(&self.queue);
         let change = act::button(id, change, &self.catalog, cx);
         let field = search_field(&self.desk.search, FIND, cx).id("search-scheduler");
-        let bar = Toolbar::new("scheduler-bar")
-            .left(div().w(width::TEXT).max_w_full().child(field))
+        let bar = Header::new("scheduler-bar")
+            .title(self.queue.id.clone(), count)
+            .search(field)
             .right(self.details())
-            .right(change)
-            .right(export::button(self, cx));
-        v_flex().size_full().child(heading).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .child(desk::frame(self, "tasks", "Tasks", bar, window, cx)),
-        )
+            .right(export::button(self, cx))
+            .right(change);
+        desk::frame(self, "tasks", "Tasks", bar, window, cx)
     }
 }
