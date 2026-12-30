@@ -261,7 +261,7 @@ impl Render for Settings {
                 .child(self.queries(cx))
                 .child(self.access(cx))
                 .child(update_section::section(cx))
-                .child(about_section::section())
+                .child(about_section::section(cx))
                 .child(
                     div()
                         .text_body()

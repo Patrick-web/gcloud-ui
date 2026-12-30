@@ -61,7 +61,7 @@ fn status(cx: &App) -> (String, Tone, Option<Button>) {
                     .on_click(|_, _, cx| updates::download(cx)),
             ),
         ),
-        State::Downloading(found, percent) => (format!("Downloading {}: {percent}%", found.version), Tone::Busy, None),
+        State::Downloading(found, percent) => (format!("Downloading {}: {percent}%", found.version), Tone::Quiet, None),
         State::Ready(found) => (
             format!("{} is installed. It starts when the app restarts.", found.version),
             Tone::Good,

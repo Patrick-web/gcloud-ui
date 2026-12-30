@@ -1,7 +1,7 @@
 //! What a new person sees once: what the app is, how it looks, whose login it uses, and the few keys
 //! worth knowing. Nothing has to be answered: Skip is always there.
 
-use super::actions::{WelcomeBack, WelcomeNext};
+use super::actions::{WelcomeBack, WelcomeEnter, WelcomeNext};
 use super::view::Shell;
 use super::{settings_view, setup, shortcuts, state::Screen, update_section};
 use crate::state::AppState;
@@ -63,7 +63,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn try_sample_data(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn try_sample_data(&mut self, cx: &mut Context<Self>) {
         AppState::edit_settings(cx, |s| s.onboarded = true);
         // The app closes in a moment, before the usual save.
         AppState::save_now(cx);
@@ -180,7 +180,20 @@ impl Shell {
             // A wash of the chosen theme from the top: picking another one is seen at once.
             .bg(roles::wash(cx))
             .text_color(cx.theme().foreground)
-            .on_action(cx.listener(|this, _: &WelcomeNext, _, cx| this.welcome_go(1, cx)))
+            // The arrow looks ahead. Only the button, or Enter, ends the welcome.
+            .on_action(cx.listener(move |this, _: &WelcomeNext, _, cx| {
+                if step + 1 < STEPS {
+                    this.welcome_go(1, cx);
+                }
+            }))
+            // On a button, Enter is that button's.
+            .on_action(cx.listener(|this, _: &WelcomeEnter, window, cx| {
+                if this.focus.is_focused(window) {
+                    this.welcome_go(1, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|this, _: &WelcomeBack, _, cx| this.welcome_go(-1, cx)))
             .child(TitleBar::new().bg(transparent_black()).border_b_0())
             .child(
@@ -286,7 +299,7 @@ impl Shell {
                         .border_color(cx.theme().border)
                         .child(
                             Button::new("sample-data")
-                                .ghost()
+                                .outline()
                                 .label("Try with sample data")
                                 .on_click(cx.listener(|this, _, _, cx| this.try_sample_data(cx))),
                         )
@@ -294,7 +307,7 @@ impl Shell {
                             div()
                                 .text_small()
                                 .text_color(cx.theme().muted_foreground)
-                                .child("Made-up projects inside the app. No account needed."),
+                                .child("Made-up projects inside the app. You can sign in later."),
                         ),
                 )
             })
@@ -384,7 +397,8 @@ fn keys(cx: &App) -> AnyElement {
 fn ready(cx: &App) -> AnyElement {
     if !updates::works(cx) {
         let text = "Settings and every shortcut are one key away.";
-        return dialog::says("welcome-ready", Tone::Quiet, text, cx).into_any_element();
+        let says = dialog::says("welcome-ready", Tone::Quiet, text, cx);
+        return div().w_full().text_center().child(says).into_any_element();
     }
     div()
         .w_full()

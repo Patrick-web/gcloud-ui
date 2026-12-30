@@ -4,7 +4,7 @@ use crate::support::{Ui, settings_for};
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, PROD};
 use gcloud_ui::report;
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px, size};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -61,6 +61,10 @@ fn a_problem_is_reported_on_github_without_saying_whose_cloud_it_is(cx: &mut Tes
     ui.press("cmd-,");
     ui.press("end");
     ui.click("report-problem");
+    assert_eq!(ui.cx.opened_url(), None, "first it says what would be shared");
+    assert!(ui.shows("Anyone can read it"));
+    assert!(ui.shows(&format!("GCloud UI {VERSION}")));
+    ui.click("confirm-ok");
     let url = ui.cx.opened_url().expect("a page was opened");
     assert!(
         url.starts_with("https://github.com/Patrick-web/gcloud-ui/issues/new?body="),
@@ -68,6 +72,34 @@ fn a_problem_is_reported_on_github_without_saying_whose_cloud_it_is(cx: &mut Tes
     );
     assert!(url.contains(VERSION), "{url}");
     assert!(!url.contains(PROD) && !url.contains("example.com"), "{url}");
+    ui.until_gone("Anyone can read it");
+}
+
+#[gpui_kit::test]
+fn a_report_that_is_not_wanted_opens_nothing(cx: &mut TestAppContext) {
+    let mut ui = open(last(VERSION), cx);
+    ui.press("cmd-,");
+    ui.press("end");
+    ui.click("report-problem");
+    ui.click_label("Cancel");
+    ui.until_gone("Anyone can read it");
+    assert_eq!(ui.cx.opened_url(), None);
+}
+
+/// A low window: what has the keyboard is scrolled to, down and up again.
+#[gpui_kit::test]
+fn the_settings_follow_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = open(last(VERSION), cx);
+    ui.cx.simulate_window_resize(ui.window, size(px(1000.), px(700.)));
+    ui.press("cmd-,");
+    let shown = |ui: &mut Ui, id: &str| {
+        let at = ui.find(id).unwrap().bounds();
+        assert!(at.top() >= px(0.) && at.bottom() <= px(700.), "{id} is at {at:?}");
+    };
+    ui.tab_to("tab", "Licences");
+    shown(&mut ui, "licences");
+    ui.tab_to("shift-tab", "Smaller");
+    shown(&mut ui, "smaller");
 }
 
 #[gpui_kit::test]
@@ -79,8 +111,21 @@ fn after_a_crash_the_app_says_so_once_and_offers_the_report(cx: &mut TestAppCont
     let mut ui = Ui::start_in(dir, None, FakeCloud::start(), cx);
     assert!(ui.shows("Something went wrong last time"));
     ui.click_label("Report a problem");
+    assert!(ui.shows("The last crash"));
+    ui.click("confirm-ok");
     let url = ui.cx.opened_url().expect("a page was opened");
     assert!(url.contains("app%2Fsrc%2Fshell%2Fview.rs%3A42"), "{url}");
     assert!(!url.contains("somebody"), "{url}");
     assert!(report::new_crash(&path).is_none(), "it is not said twice");
+}
+
+#[gpui_kit::test]
+fn the_note_of_a_crash_gets_out_of_the_way_of_the_settings(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    gcloud_ui::store::save(dir.path(), &last(VERSION)).unwrap();
+    report::record(dir.path(), "app/src/shell/view.rs", 42);
+    let mut ui = Ui::start_in(dir, None, FakeCloud::start(), cx);
+    assert!(ui.shows("Something went wrong last time"));
+    ui.press("cmd-,");
+    ui.until_gone("Something went wrong last time");
 }

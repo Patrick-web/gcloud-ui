@@ -221,3 +221,20 @@ fn restarting_asks_first_while_work_is_running(cx: &mut TestAppContext) {
     ui.until_gone("Stop and restart?");
     assert_eq!(feed.restarts.load(Ordering::SeqCst), 0);
 }
+
+#[gpui_kit::test]
+fn the_search_looks_for_a_new_version_and_restarts_into_it(cx: &mut TestAppContext) {
+    let feed = Feed::with_news();
+    let mut ui = app(&feed, false, cx);
+    ui.press("cmd-k");
+    assert!(!ui.shows("Restart to update"), "nothing is waiting yet");
+    ui.input("check for updates");
+    ui.press("enter");
+    ui.until_label("Version 0.0.2 is available");
+    ui.click("download-update");
+    ui.until_label("0.0.2 is installed. It starts when the app restarts.");
+    ui.press("cmd-k");
+    ui.input("restart to update");
+    ui.press("enter");
+    ui.until("the restart", |_, _| feed.restarts.load(Ordering::SeqCst) == 1);
+}

@@ -6,6 +6,7 @@ use super::state::Screen;
 use super::view::Shell;
 use crate::state::{AppState, Leads, PaletteEntry, PalettePage};
 use crate::tools::{TOOLS, Tool};
+use crate::{demo, updates};
 use cloud_core::settings::Appearance;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -183,6 +184,31 @@ impl Shell {
             IconName::CircleQuestionMark,
             Box::new(ReportProblem),
         );
+        let mut versions = vec![command(
+            "Check for updates",
+            "",
+            None,
+            IconName::RotateCw,
+            Box::new(CheckForUpdates),
+        )];
+        if matches!(updates::state(cx), updates::State::Ready(_)) {
+            versions.push(command(
+                "Restart to update",
+                "",
+                None,
+                IconName::RotateCw,
+                Box::new(RestartToUpdate),
+            ));
+        }
+        if demo::offered(cx) && !demo::showing(cx) {
+            versions.push(command(
+                "Try with sample data",
+                "",
+                None,
+                IconName::Blocks,
+                Box::new(TrySampleData),
+            ));
+        }
         let shortcuts = command(
             "Shortcuts",
             "",
@@ -226,6 +252,7 @@ impl Shell {
             ));
             out.push(settings);
             out.extend([copies, guide, what, news, report]);
+            out.extend(versions);
             out.push(shortcuts);
             out.push(components);
             out.extend(looks());
@@ -330,6 +357,7 @@ impl Shell {
         ));
         out.push(settings);
         out.extend([copies, guide, what, news, report]);
+        out.extend(versions);
         out.push(shortcuts);
         out.push(components);
         out.extend(looks());

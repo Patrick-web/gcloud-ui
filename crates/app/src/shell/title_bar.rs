@@ -209,7 +209,7 @@ impl Shell {
                                 .fitted()
                                 .outline()
                                 .icon(IconName::Download)
-                                .when(search_text, |b| b.label("Update ready"))
+                                .label("Update ready")
                                 .accessibility_label(format!("Update ready: version {}", found.version))
                                 .tooltip(format!("Version {} is installed. Restart to use it", found.version))
                                 .on_click(cx.listener(|this, _, window, cx| this.offer_update(window, cx))),

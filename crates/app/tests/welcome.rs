@@ -182,3 +182,82 @@ fn real_data_says_nothing_about_samples(cx: &mut TestAppContext) {
     let mut ui = open_after(settings_for(PROD), None, install, cx);
     assert!(ui.find("leave-sample-data").is_none());
 }
+
+#[gpui_kit::test]
+fn enter_presses_the_button_that_has_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    on(&mut ui, 2);
+    ui.tab_to("tab", "Back");
+    ui.press("enter");
+    assert_eq!(step(&mut ui), "Step 2 of 5");
+    ui.tab_to("tab", "Skip");
+    ui.press("enter");
+    assert!(ui.find("welcome-step").is_none());
+}
+
+#[gpui_kit::test]
+fn the_keyboard_is_not_lost_when_the_button_it_was_on_goes_away(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    on(&mut ui, 1);
+    ui.tab_to("tab", "Back");
+    ui.press("enter");
+    assert_eq!(step(&mut ui), "Step 1 of 5");
+    ui.press("enter");
+    assert_eq!(step(&mut ui), "Step 2 of 5");
+}
+
+#[gpui_kit::test]
+fn an_arrow_does_not_end_the_welcome(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    for _ in 0..8 {
+        ui.press("right");
+    }
+    assert_eq!(step(&mut ui), "Step 5 of 5");
+    ui.press("enter");
+    assert!(ui.find("welcome-step").is_none());
+}
+
+#[gpui_kit::test]
+fn the_text_can_be_made_larger_during_the_welcome(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    let before = ui.settings().font_size;
+    ui.press("cmd-=");
+    assert!(ui.settings().font_size > before);
+}
+
+/// The sample data stays within reach of who has left the welcome.
+#[gpui_kit::test]
+fn the_sample_data_can_be_tried_from_the_settings(cx: &mut TestAppContext) {
+    let (asked, install) = switching(false);
+    let mut ui = open_after(settings_for(PROD), None, install, cx);
+    ui.press("cmd-,");
+    ui.press("end");
+    ui.click("sample-data");
+    assert_eq!(*asked.borrow(), [true]);
+}
+
+#[gpui_kit::test]
+fn the_sample_data_can_be_tried_from_the_search(cx: &mut TestAppContext) {
+    let (asked, install) = switching(false);
+    let mut ui = open_after(settings_for(PROD), None, install, cx);
+    ui.press("cmd-k");
+    ui.input("sample data");
+    ui.press("enter");
+    ui.settle();
+    assert_eq!(*asked.borrow(), [true]);
+}
+
+#[gpui_kit::test]
+fn the_sample_data_can_be_tried_where_there_is_no_login(cx: &mut TestAppContext) {
+    let tools = tempfile::tempdir().unwrap();
+    let path = gcloud(tools.path(), "out");
+    let (asked, install) = switching(false);
+    let seen = Settings {
+        onboarded: true,
+        ..Settings::default()
+    };
+    let mut ui = open_after(seen, Some(path), install, cx);
+    ui.until_label("Sign in with your browser");
+    ui.click("sample-data");
+    assert_eq!(*asked.borrow(), [true]);
+}

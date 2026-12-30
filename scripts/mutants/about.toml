@@ -39,3 +39,45 @@ file = 'crates/app/src/report.rs'
 find = '''body.push_str(&format!('''
 replace = '''drop(format!('''
 tests = ['after_a_crash_the_app_says_so_once']
+
+[[mutant]]
+file = 'crates/app/src/ui/page.rs'
+find = '''window.request_autoscroll(bounds);'''
+replace = ''''''
+tests = ['the_settings_follow_the_keyboard']
+
+[[mutant]]
+file = 'crates/app/src/ui/page.rs'
+find = '''offset.y += above;'''
+replace = ''''''
+tests = ['the_settings_follow_the_keyboard']
+
+[[mutant]]
+file = 'crates/app/src/shell/welcome.rs'
+find = '''if this.focus.is_focused(window) {'''
+replace = '''if true {'''
+tests = ['enter_presses_the_button_that_has_the_keyboard']
+
+[[mutant]]
+file = 'crates/app/src/shell/welcome.rs'
+find = '''if step + 1 < STEPS {'''
+replace = '''if true {'''
+tests = ['an_arrow_does_not_end_the_welcome']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''TypeId::of::<ZoomIn>(),'''
+replace = ''''''
+tests = ['the_text_can_be_made_larger_during_the_welcome']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''notice::settled("crash".into(), window, cx);'''
+replace = ''''''
+tests = ['the_note_of_a_crash_gets_out_of_the_way']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''ask.ask(move |_, cx| cx.open_url(&report::issue(&text)), window, cx);'''
+replace = '''cx.open_url(&report::issue(&text));'''
+tests = ['a_report_that_is_not_wanted_opens_nothing']

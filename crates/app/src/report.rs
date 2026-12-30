@@ -53,13 +53,18 @@ fn last_crash(data_dir: &Path) -> Option<String> {
     read(CRASH).or_else(|| read(TOLD))
 }
 
-/// A new issue with what helps to find the fault, and room to say what happened.
-pub fn issue(data_dir: &Path) -> String {
+/// What a report starts with: what helps to find the fault, and room to say what happened.
+pub fn text(data_dir: &Path) -> String {
     let mut body = format!("**What happened**\n\n\n**What you expected**\n\n\n---\n{}\n", running());
     if let Some(crash) = last_crash(data_dir) {
         body.push_str(&format!("\nThe last crash:\n```\n{crash}```\n"));
     }
-    format!("{REPOSITORY}/issues/new?body={}", encoded(&body))
+    body
+}
+
+/// A new issue on GitHub with that text filled in.
+pub fn issue(text: &str) -> String {
+    format!("{REPOSITORY}/issues/new?body={}", encoded(text))
 }
 
 fn encoded(text: &str) -> String {

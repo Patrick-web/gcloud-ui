@@ -121,7 +121,12 @@ rm -f "$dmg"
 stage=$(mktemp -d)
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
-hdiutil create -quiet -volname "GCloud UI ${version}" -srcfolder "$stage" -ov -format UDZO "$dmg"
+# On GitHub's Macs this now and then fails with "Resource busy", so it is tried again.
+for attempt in 1 2 3 4 5; do
+  hdiutil create -volname "GCloud UI ${version}" -srcfolder "$stage" -ov -format UDZO "$dmg" && break
+  [[ $attempt == 5 ]] && exit 1
+  sleep 10
+done
 rm -rf "$stage"
 if [[ -n $identity ]]; then
   codesign --force --timestamp --sign "$identity" "$dmg"

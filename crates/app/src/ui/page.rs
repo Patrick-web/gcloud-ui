@@ -8,7 +8,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, FocusHandle, Rems, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, div,
+    AnyElement, App, Div, FocusHandle, Rems, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, canvas,
+    div, px,
 };
 
 /// A name, a line about it, and its sections below each other. It scrolls as a whole.
@@ -92,6 +93,7 @@ impl RenderOnce for Page {
             })
             .read(cx)
             .clone();
+        let follows = scroll.clone();
         div()
             .id(self.id)
             .test_support()
@@ -132,9 +134,65 @@ impl RenderOnce for Page {
                                     .when(self.keyboard.is_some(), |row| row.child(close)),
                             ),
                     )
-                    .children(self.sections),
+                    .children(self.sections)
+                    // Last, so that everything above has said by now what is to be shown.
+                    .child(follow(follows)),
             )
     }
+}
+
+/// Scrolls to what a line of the page asked for: the one that the keyboard came to.
+fn follow(scroll: ScrollHandle) -> impl IntoElement {
+    canvas(
+        move |_, window, _| {
+            let Some(wanted) = window.take_autoscroll() else {
+                return;
+            };
+            let (view, mut offset) = (scroll.bounds(), scroll.offset());
+            let margin = space::XL.to_pixels(window.rem_size());
+            let below = wanted.bottom() + margin - view.bottom();
+            let above = view.top() + margin - wanted.top();
+            if below > px(0.) {
+                offset.y -= below;
+            } else if above > px(0.) {
+                offset.y += above;
+            } else {
+                return;
+            }
+            scroll.set_offset(offset);
+            window.on_next_frame(|window, _| window.refresh());
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
+/// Asks the page to show this line when the keyboard comes to something in it.
+fn reveals(line: Div, key: SharedString, window: &mut Window, cx: &mut App) -> Div {
+    let seen = window.use_keyed_state(key, cx, |_, cx| (cx.focus_handle(), None));
+    let inside = seen.read(cx).0.clone();
+    // Only when the keyboard moves, so that the page can still be scrolled away from it.
+    let here = window.focused(cx).filter(|_| inside.contains_focused(window, cx));
+    let moved = here != seen.read(cx).1;
+    if moved {
+        seen.update(cx, |s, _| s.1 = here.clone());
+    }
+    let wanted = moved && here.is_some();
+    line.relative().track_focus(&inside).child(
+        canvas(
+            move |bounds, window, _| {
+                if wanted {
+                    window.request_autoscroll(bounds);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    )
 }
 
 /// A card with a name above it. What is in it is divided by thin lines.
@@ -167,9 +225,24 @@ impl ParentElement for Section {
 }
 
 impl RenderOnce for Section {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let line = cx.theme().border;
+        let name = self.name.clone();
+        let lines: Vec<_> = self
+            .lines
+            .into_iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let drawn = div()
+                    .w_full()
+                    .px(space::LG)
+                    .py(space::line_pad(space::MD))
+                    .when(i > 0, |d| d.border_t_1().border_color(line))
+                    .child(l);
+                reveals(drawn, format!("line-{name}-{i}").into(), window, cx)
+            })
+            .collect();
         let theme = cx.theme();
-        let line = theme.border;
         v_flex()
             .id(self.name.clone())
             .test_support()
@@ -193,14 +266,7 @@ impl RenderOnce for Section {
                     .border_1()
                     .border_color(line)
                     .bg(theme.group_box)
-                    .children(self.lines.into_iter().enumerate().map(|(i, l)| {
-                        div()
-                            .w_full()
-                            .px(space::LG)
-                            .py(space::line_pad(space::MD))
-                            .when(i > 0, |d| d.border_t_1().border_color(line))
-                            .child(l)
-                    })),
+                    .children(lines),
             )
     }
 }

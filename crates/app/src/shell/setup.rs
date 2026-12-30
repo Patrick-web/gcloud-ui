@@ -1,8 +1,9 @@
 //! The page shown when there is no working login yet: exactly one thing to do.
 
+use super::actions::TrySampleData;
 use super::view::Shell;
-use crate::ui;
 use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::{demo, ui};
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -103,7 +104,18 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                                 .on_click(ui::on_click(&check)),
                         )
                     }
-                })),
+                }))
+                // Who only wants to look needs no login.
+                .when(!signing_in && demo::offered(cx) && !demo::showing(cx), |col| {
+                    col.child(
+                        h_flex().child(
+                            Button::new("sample-data")
+                                .ghost()
+                                .label("Try with sample data")
+                                .on_click(|_, window, cx| window.dispatch_action(Box::new(TrySampleData), cx)),
+                        ),
+                    )
+                }),
         )
 }
 

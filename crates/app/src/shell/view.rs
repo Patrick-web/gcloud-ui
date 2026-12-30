@@ -117,17 +117,15 @@ impl Shell {
             cx.on_focus_lost(window, |_, window, cx| {
                 let lost = window.focused(cx);
                 cx.defer_in(window, move |this, window, cx| {
-                    if this.welcome.is_some() {
-                        return this.focus.focus(window, cx);
-                    }
                     // Unless somebody gave the keyboard a new place meanwhile.
-                    if window.focused(cx) != lost || window.has_active_dialog(cx) {
+                    if this.welcome.is_none() && (window.focused(cx) != lost || window.has_active_dialog(cx)) {
                         return;
                     }
                     match this.tabbed.take() {
                         // The kit has a stop that shows nothing: go on to the next.
                         Some(true) => window.focus_prev(cx),
                         Some(false) => window.focus_next(cx),
+                        None if this.welcome.is_some() => this.focus.focus(window, cx),
                         None => this.focus_tool(window, cx),
                     }
                 });
@@ -226,7 +224,14 @@ impl Shell {
                         .update(cx, |_, window, cx| {
                             shell.update(cx, |s, cx| {
                                 // Behind the welcome only quitting makes sense.
-                                if s.welcome.is_none() || TypeId::of::<A>() == TypeId::of::<Quit>() {
+                                // The size of the text is wanted there as well.
+                                let allowed = [
+                                    TypeId::of::<Quit>(),
+                                    TypeId::of::<ZoomIn>(),
+                                    TypeId::of::<ZoomOut>(),
+                                    TypeId::of::<ZoomReset>(),
+                                ];
+                                if s.welcome.is_none() || allowed.contains(&TypeId::of::<A>()) {
                                     run(s, window, cx)
                                 }
                             })
@@ -244,9 +249,16 @@ impl Shell {
             updates::check(cx);
         });
         on::<ShowWhatsNew>(window, cx, |_, window, cx| whats_new::open(window, cx));
-        on::<ReportProblem>(window, cx, |_, _, cx| {
-            cx.open_url(&report::issue(AppState::data_dir(cx)))
+        on::<ReportProblem>(window, cx, |_, window, cx| {
+            // What is shared is read before the browser opens.
+            let text = report::text(AppState::data_dir(cx));
+            let ask = Confirm::new("Report a problem", "Open on GitHub")
+                .text("Your browser opens with this text, for you to finish and send. Anyone can read it once it is sent.")
+                .code(text.clone())
+                .start_on_action();
+            ask.ask(move |_, cx| cx.open_url(&report::issue(&text)), window, cx);
         });
+        on::<TrySampleData>(window, cx, |s, _, cx| s.try_sample_data(cx));
         on::<RestartToUpdate>(window, cx, |s, window, cx| s.leave(Leaving::Restart, window, cx));
         on::<OpenGuide>(window, cx, Self::open_guide);
         on::<WhatIsThis>(window, cx, |_, window, cx| cards::ask(!cards::asking(cx), window, cx));
@@ -663,6 +675,8 @@ impl Shell {
     }
 
     fn settings_at(&mut self, updates: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // It has been seen, and would lie on top of the page. A report still includes the crash.
+        notice::settled("crash".into(), window, cx);
         let page = cx.new(|cx| Settings::new(window, cx));
         page.update(cx, |page, _| page.at_updates = updates);
         self.show_page("settings", page, window, cx);

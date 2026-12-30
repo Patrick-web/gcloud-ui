@@ -11,3 +11,16 @@ click id:show-whats-new
 !until 5 id:whats-new
 wait 500
 !photo about/whats-new
+key escape
+wait 500
+click id:report-problem
+!until 5 id:confirm-ok
+wait 500
+!photo about/report
+key escape
+wait 800
+key cmd-k
+wait 500
+type check for
+wait 300
+!photo about/search

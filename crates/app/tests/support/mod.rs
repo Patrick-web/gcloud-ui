@@ -283,6 +283,23 @@ impl<'a> Ui<'a> {
         self.find(id).is_some_and(|e| e.try_focused() == Ok(Some(true)))
     }
 
+    /// Presses Tab (or Shift+Tab) until the button of this name has the keyboard.
+    pub fn tab_to(&mut self, key: &str, name: &str) {
+        for _ in 0..60 {
+            self.press(key);
+            // Also what stands around it counts as having the keyboard, so look for this one.
+            let there = self.with(|w, _| {
+                w.elements().iter().any(|e| {
+                    e.role() == Some(Role::Button) && e.label() == Some(name) && e.try_focused() == Ok(Some(true))
+                })
+            });
+            if there {
+                return;
+            }
+        }
+        panic!("{key} never reached {name}");
+    }
+
     /// The role and the name of what has the keyboard, such as "Button Export".
     pub fn keyboard_on(&mut self) -> Option<String> {
         self.settle();

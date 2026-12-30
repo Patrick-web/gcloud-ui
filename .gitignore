@@ -6,3 +6,4 @@
 /docs/screens
 /AGENTS.local.md
 /CLAUDE.local.md
+__pycache__/
