@@ -31,6 +31,11 @@ wait 400
 click label:"capture-ord_77188"
 wait 500
 !photo scheduler/task-hidden
+click id:show-secrets
+wait 400
+!photo scheduler/task-shown
+click id:hide-secrets
+wait 300
 key cmd-k
 type capture-ord_9
 wait 600

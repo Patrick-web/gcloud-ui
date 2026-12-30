@@ -15,7 +15,7 @@ use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
 use cloud_core::format::bytes;
-use cloud_core::scheduling::{Body, Outcome, Queue, State, Task, covered};
+use cloud_core::scheduling::{Body, Outcome, Queue, State, Task, covered, laid_out};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
@@ -24,6 +24,7 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Rems, Role, Subscription,
     TestSupportExt as _, Window, div, rems,
 };
+use std::time::Duration;
 
 /// As high as a target and a body grow before they scroll.
 const TARGET: Rems = rems(8.);
@@ -34,12 +35,15 @@ pub enum Asked {
     Close,
 }
 
+/// How long secrets that were asked for stay on the screen.
+const SHOWN_FOR: Duration = Duration::from_secs(30);
+
 pub struct TaskPanel {
     project: String,
     shown: Option<Task>,
     body: Load<Body>,
-    /// The secrets of this body were asked for.
-    revealed: bool,
+    /// The secrets of this body were asked for. They hide again when this runs out.
+    revealed: Option<gpui_kit::Task<()>>,
     keyboard: FocusHandle,
     catalog: Entity<Catalog>,
     _sending: Subscription,
@@ -55,7 +59,7 @@ impl TaskPanel {
             catalog,
             shown: None,
             body: Load::default(),
-            revealed: false,
+            revealed: None,
             keyboard: cx.focus_handle(),
         }
     }
@@ -64,7 +68,7 @@ impl TaskPanel {
         let other = self.shown.as_ref().is_none_or(|t| t.resource != task.resource);
         self.shown = Some(task);
         if other {
-            self.revealed = false;
+            self.revealed = None;
             self.body = Load::default();
             self.read_body(cx);
         }
@@ -78,6 +82,18 @@ impl TaskPanel {
         let (cloud, project, task) = (AppState::cloud(cx), self.project.clone(), task.resource.clone());
         let work = async move { cloud.tasks.body(&project, &task).await };
         load::start(self, cx, load::place(|p: &mut Self| &mut p.body), work);
+    }
+
+    fn reveal(&mut self, cx: &mut Context<Self>) {
+        self.revealed = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHOWN_FOR).await;
+            this.update(cx, |this, cx| {
+                this.revealed = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     fn render_body_of(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -95,17 +111,25 @@ impl TaskPanel {
                 }
                 Some(Body::Text(text)) => {
                     let copied = text.clone();
-                    let cover = covered(text).filter(|_| !self.revealed);
-                    let show = cover.is_some().then(|| {
-                        Button::new("show-secrets")
-                            .fitted()
-                            .outline()
-                            .label("Show secrets")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.revealed = true;
-                                cx.notify();
-                            }))
-                    });
+                    let cover = covered(text);
+                    let shown = self.revealed.is_some();
+                    let secrets =
+                        cover.is_some().then(|| {
+                            let (id, label) = match shown {
+                                true => ("hide-secrets", "Hide secrets"),
+                                false => ("show-secrets", "Show secrets"),
+                            };
+                            Button::new(id).fitted().outline().label(label).on_click(cx.listener(
+                                move |this, _, _, cx| match shown {
+                                    true => {
+                                        this.revealed = None;
+                                        cx.notify();
+                                    }
+                                    false => this.reveal(cx),
+                                },
+                            ))
+                        });
+                    let body = cover.filter(|_| !shown).unwrap_or_else(|| laid_out(text));
                     let button = Button::new("copy-body")
                         .fitted()
                         .icon(IconName::Copy)
@@ -116,8 +140,8 @@ impl TaskPanel {
                         }));
                     v_flex()
                         .gap(space::SM)
-                        .child(code("task-body", cover.unwrap_or_else(|| text.clone()), BODY))
-                        .child(h_flex().gap(space::SM).child(button).children(show))
+                        .child(code("task-body", body, BODY))
+                        .child(h_flex().gap(space::SM).child(button).children(secrets))
                         .into_any_element()
                 }
             },

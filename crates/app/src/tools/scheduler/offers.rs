@@ -57,6 +57,13 @@ pub(super) fn entries(pages: &Entity<Pages>, cx: &App) -> Vec<PaletteEntry> {
             act::ask(action.clone(), p.catalog.clone(), window, cx)
         });
     }
+    let (label, icon, view) = match now.place.view {
+        View::Jobs if now.place.queue.is_none() => ("Task queues", IconName::ListVideo, View::Queues),
+        _ => ("Scheduled jobs", IconName::Clock, View::Jobs),
+    };
+    all.add(label, "", icon, None, move |p, window, cx| {
+        p.go(Place::view(view), window, cx)
+    });
     all.add(
         "Export the list",
         "To a CSV file",

@@ -181,9 +181,33 @@ pub fn covered(body: &str) -> Option<String> {
     if let Ok(mut value) = serde_json::from_str::<Value>(body)
         && cover(&mut value)
     {
-        return serde_json::to_string_pretty(&value).ok();
+        let shown = serde_json::to_string_pretty(&value).unwrap_or_default();
+        // A token written as a name is still there.
+        return Some(match is_secret_in_names(&value) {
+            true => HIDDEN.to_string(),
+            false => shown,
+        });
     }
-    is_secret(body).then(|| "Hidden: this body holds what looks like a password or a token.".to_string())
+    is_secret(body).then(|| HIDDEN.to_string())
+}
+
+const HIDDEN: &str = "Hidden: this body holds what looks like a password or a token.";
+
+fn is_secret_in_names(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => fields
+            .iter()
+            .any(|(name, value)| is_secret(name) || is_secret_in_names(value)),
+        Value::Array(all) => all.iter().any(is_secret_in_names),
+        _ => false,
+    }
+}
+
+/// A body set out over lines when it is JSON, as it is shown while its secrets are covered.
+pub fn laid_out(body: &str) -> String {
+    serde_json::from_str::<Value>(body)
+        .and_then(|value| serde_json::to_string_pretty(&value))
+        .unwrap_or_else(|_| body.to_string())
 }
 
 /// "Saturdays", of `SAT` or `6`.
@@ -306,6 +330,9 @@ mod tests {
         assert!(!shown.contains(&token) && !shown.contains(r#""k""#), "{shown}");
         assert!(!covered(&format!("token {token}")).unwrap().contains(&token));
         assert_eq!(covered(r#"{"order": "ord_1"}"#), None);
+        // A token written as a name can't be covered in its place, so nothing is shown.
+        let named = format!(r#"{{"{token}": 1, "password": "p"}}"#);
+        assert!(!covered(&named).unwrap().contains(&token));
     }
 
     #[test]

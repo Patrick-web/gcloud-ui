@@ -41,6 +41,9 @@ impl Jobs {
     pub fn new(project: String, catalog: Entity<Catalog>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut heads = heads_led(&HEADS);
         heads[0].rest = true;
+        // The schedule and why the last run failed are read in full.
+        heads[1].share = 2.2;
+        heads[3].share = 2.2;
         let panel = cx.new(|cx| JobPanel::new(project.clone(), catalog.clone(), cx));
         let (read, kept) = (project.clone(), project.clone());
         let width = Width {

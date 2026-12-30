@@ -248,7 +248,13 @@ pub fn search<P: Page>(page: &mut P, text: &str, window: &mut Window, cx: &mut C
 
 /// Shows the selected row in the panel.
 pub fn open_selected<P: Page>(page: &mut P, cx: &mut Context<P>) {
-    if let Some(row) = page.desk().selected(cx) {
+    // Enter right after typing opens the first that was found.
+    let found = || {
+        let desk = page.desk();
+        let first = desk.listing.read(cx).ids(cx).next().map(str::to_string);
+        first.filter(|_| !desk.query(cx).is_empty())
+    };
+    if let Some(row) = page.desk().selected(cx).or_else(found) {
         page.open(&row, cx);
     }
 }

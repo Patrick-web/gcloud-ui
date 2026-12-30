@@ -118,30 +118,66 @@ tests = ["the_tasks_of_a_paused_queue_have_no_next_try"]
 
 [[mutant]]
 file = "crates/app/src/tools/scheduler/task.rs"
-find = '''covered(text).filter(|_| !self.revealed)'''
-replace = '''covered(text).filter(|_| false)'''
+find = '''cover.filter(|_| !shown)'''
+replace = '''cover.filter(|_| false)'''
 tests = ["a_token_in_a_body_is_hidden_until_it_is_asked_for"]
 
 [[mutant]]
 file = "crates/app/src/tools/scheduler/task.rs"
-find = '''self.revealed = false;'''
-replace = ''''''
+find = '''        if other {
+            self.revealed = None;
+            self.body = Load::default();'''
+replace = '''        if other {
+            self.body = Load::default();'''
 tests = ["a_token_in_a_body_is_hidden_until_it_is_asked_for"]
 
 [[mutant]]
 file = "crates/app/src/tools/scheduler/job.rs"
-find = '''schedule = schedule.fact("Next run there", there);'''
+find = '''schedule = schedule.fact("Job's time", there);'''
 replace = '''let _ = there;'''
 tests = ["the_times_of_a_job_name_their_zones"]
 
 [[mutant]]
 file = "crates/app/src/shell/palette.rs"
-find = '''matches!(e.leads, Leads::Page(_)) && TOOLS.iter().any(|t| t.name == *group)'''
-replace = '''false'''
-tests = ["cmd_k_does_not_lead_with_what_other_tools_open"]
+find = '''g if g == current && !pages => 0,'''
+replace = '''g if g == current && !pages => 2,'''
+tests = ["cmd_k_leads_with_this_tool_and_switches_to_its_queues"]
 
 [[mutant]]
 file = "crates/app/src/shell/palette.rs"
-find = '''let tasks = TOOLS[self.shell.read(cx).state.tool].id == crate::tools::scheduler::INFO.id;'''
-replace = '''let tasks = false;'''
+find = '''query.contains(|c: char| c.is_ascii_digit() || c == '-' || c == '_');'''
+replace = '''query.is_empty();'''
 tests = ["a_task_that_cmd_k_cannot_find_is_explained"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/task.rs"
+find = '''this.revealed = None;
+                cx.notify();
+            })
+            .ok();'''
+replace = '''cx.notify();
+            })
+            .ok();'''
+tests = ["secrets_that_were_shown_hide_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/task.rs"
+find = '''unwrap_or_else(|| laid_out(text))'''
+replace = '''unwrap_or_else(|| text.clone())'''
+tests = ["secrets_that_were_shown_hide_again"]
+
+[[mutant]]
+file = "crates/app/src/ui/desk.rs"
+find = '''first.filter(|_| !desk.query(cx).is_empty())'''
+replace = '''first.filter(|_| false)'''
+tests = ["enter_in_the_search_opens_the_first_match"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/offers.rs"
+find = '''p.go(Place::view(view), window, cx)
+    });
+    all.add('''
+replace = '''let _ = (p, view, window, cx);
+    });
+    all.add('''
+tests = ["cmd_k_leads_with_this_tool_and_switches_to_its_queues"]

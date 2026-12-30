@@ -783,16 +783,57 @@ fn the_times_of_a_job_name_their_zones(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn cmd_k_does_not_lead_with_what_other_tools_open(cx: &mut TestAppContext) {
+fn cmd_k_leads_with_this_tool_and_switches_to_its_queues(cx: &mut TestAppContext) {
     let mut ui = open(PROD, FakeCloud::start(), cx);
     ui.press("cmd-k");
     ui.settle();
     let labels = ui.labels();
-    let at = |part: &str| labels.iter().position(|l| l.contains(part));
-    let (Some(mine), Some(other)) = (at("Switch project…"), at("Choose a database…")) else {
-        panic!("{labels:#?}");
-    };
-    assert!(mine < other, "{labels:#?}");
+    let first = labels.iter().find(|l| l.starts_with("ListBoxOption"));
+    assert_eq!(
+        first.map(String::as_str),
+        Some("ListBoxOption Task queues"),
+        "{labels:#?}"
+    );
+    ui.press("enter");
+    until_id(&mut ui, "queue-count");
+}
+
+#[gpui_kit::test]
+fn enter_in_the_search_opens_the_first_match(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-f");
+    ui.input("weekly");
+    ui.press("enter");
+    until_id(&mut ui, "job-panel");
+    assert!(ui.shows("Mails the sales report"));
+    ui.click_role(Role::Tab, "Task queues");
+    until_id(&mut ui, "queue-count");
+    ui.press("cmd-f");
+    ui.input("payment");
+    ui.press("enter");
+    until_id(&mut ui, "task-count");
+    ui.press("cmd-f");
+    ui.input("77188");
+    ui.press("enter");
+    until_id(&mut ui, "copy-body");
+}
+
+#[gpui_kit::test]
+fn secrets_that_were_shown_hide_again(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    enter(&mut ui, "capture-ord_77188");
+    until_id(&mut ui, "show-secrets");
+    ui.click("show-secrets");
+    // Laid out as it was while hidden.
+    assert!(ui.shows("{\n  \""), "{:#?}", ui.labels());
+    ui.click("hide-secrets");
+    assert!(!ui.shows("ya29."));
+    ui.click("show-secrets");
+    for _ in 0..31 {
+        ui.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        ui.settle();
+    }
+    assert!(!ui.shows("ya29."), "still in the clear after half a minute");
 }
 
 #[gpui_kit::test]
@@ -803,4 +844,10 @@ fn a_task_that_cmd_k_cannot_find_is_explained(cx: &mut TestAppContext) {
     ui.settle();
     assert!(ui.shows("Nothing matches"));
     assert!(ui.shows("Tasks are found once their queue was opened."));
+    ui.press("escape");
+    ui.until_faded();
+    ui.press("cmd-k");
+    ui.input("zzz qqq");
+    ui.settle();
+    assert!(!ui.shows("Tasks are found"));
 }

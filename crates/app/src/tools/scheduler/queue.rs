@@ -55,6 +55,8 @@ impl QueuePage {
     ) -> Self {
         let mut heads = heads_led(&HEADS);
         heads[0].rest = true;
+        // Why a task failed is read in full.
+        heads[3].share = 3.2;
         heads[2].number = true;
         let panel = cx.new(|cx| TaskPanel::new(project.clone(), catalog.clone(), cx));
         let (read, kept) = (project.clone(), project.clone());

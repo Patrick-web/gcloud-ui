@@ -161,21 +161,22 @@ impl Palette {
             return vec![(group, vec![entry])];
         }
         let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
-        // A tool with no page of its own doesn't lead with those of another tool.
         let current = TOOLS[self.shell.read(cx).state.tool].name;
-        if !entries
+        // A tool with pages of its own has them among the ways to a page.
+        let pages = entries
             .iter()
-            .any(|(group, e)| *group == current && matches!(e.leads, Leads::Page(_)))
-        {
-            entries
-                .sort_by_key(|(group, e)| matches!(e.leads, Leads::Page(_)) && TOOLS.iter().any(|t| t.name == *group));
-        }
+            .any(|(group, e)| *group == current && matches!(e.leads, Leads::Page(_)));
         for (group, _) in entries.iter_mut().filter(|(_, e)| matches!(e.leads, Leads::Page(_))) {
             *group = GO_TO;
         }
         // The ways to a page come first, but not before what has to be done, such as signing in.
         let urgent = entries.iter().take_while(|(group, _)| *group == ACTIONS).count();
-        entries[urgent..].sort_by_key(|(group, _)| *group != GO_TO);
+        // A tool without them doesn't lead with those of another tool.
+        entries[urgent..].sort_by_key(|(group, _)| match *group {
+            g if g == current && !pages => 0,
+            GO_TO => 1,
+            _ => 2,
+        });
         if self.query.trim().is_empty() {
             // Hundreds of tables would hide everything after them.
             let mut seen = HashMap::new();
@@ -291,7 +292,11 @@ impl Render for Palette {
             None => ("Find a table, bucket, job, queue, account or action", "Find anything"),
         };
         let nothing_typed = self.query.trim().is_empty();
-        let tasks = TOOLS[self.shell.read(cx).state.tool].id == crate::tools::scheduler::INFO.id;
+        // A task's name is one word with a number or a dash in it.
+        let query = self.query.trim();
+        let tasks = TOOLS[self.shell.read(cx).state.tool].id == crate::tools::scheduler::INFO.id
+            && !query.contains(' ')
+            && query.contains(|c: char| c.is_ascii_digit() || c == '-' || c == '_');
         let (try_this, not_yet) = match tasks {
             true => (
                 "Try fewer letters. Tasks are found once their queue was opened.",
