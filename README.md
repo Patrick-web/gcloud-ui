@@ -2,24 +2,6 @@
   <img src="site/img/banner.png" alt="GCloud UI. The everyday parts of Google Cloud, made simple. Screens of the app on a dark background.">
 </p>
 
-<p align="center">
-  <b>The everyday parts of Google Cloud, made simple.</b><br>
-  A fast, native app for Mac, Windows and Linux. Read-only until you switch editing on.
-</p>
-
-<p align="center">
-  <a href="https://patrick-web.github.io/gcloud-ui/"><b>Website</b></a> &nbsp;|&nbsp;
-  <a href="https://github.com/Patrick-web/gcloud-ui/releases/latest"><b>Download</b></a> &nbsp;|&nbsp;
-  <a href="#install"><b>How to install</b></a>
-</p>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/img/spanner-dark.webp">
-  <img src="site/img/spanner-light.webp" alt="GCloud UI showing the rows of a Spanner table beside the list of tables.">
-</picture>
-
-<sub>The company, its people and its data are made up.</sub>
-
 > **Alpha.** This is version 0.0.1. Expect rough edges, and please [report them](https://github.com/Patrick-web/gcloud-ui/issues).
 
 ## What it does
