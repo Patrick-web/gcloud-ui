@@ -107,6 +107,10 @@ Scores were 4 or 5 except States (3). Fixed, each with a test: a page with nothi
 
 Open: opening a list again while reads are slow shows grey rows, not the rows that were just read (finding 3).
 
+### After review 4 (docs/reviews/registry-4.md)
+
+Every score is 4: the tool has passed its review. Small findings left open: a list opened again starts with grey rows; the bar about counts and sizes can stand above old counts and sizes; the offline bar gives no age; the first Escape during a first load only cancels.
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
