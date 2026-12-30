@@ -50,6 +50,25 @@ pub trait TokenSource: Send + Sync {
 /// Used with the test endpoint, so the real gcloud is never run.
 pub struct FixedToken;
 
+/// A token that somebody else made up, for a stand-in that answers only who knows it.
+pub struct GivenToken(pub String);
+
+#[async_trait]
+impl TokenSource for GivenToken {
+    async fn token(&self) -> Result<Token, CloudError> {
+        Ok(Token::new(self.0.clone()))
+    }
+    async fn refresh(&self, _: &Token) -> Result<Token, CloudError> {
+        self.token().await
+    }
+    async fn account(&self) -> Result<Account, CloudError> {
+        FixedToken.account().await
+    }
+    async fn sign_in(&self) -> Result<Account, CloudError> {
+        FixedToken.sign_in().await
+    }
+}
+
 #[async_trait]
 impl TokenSource for FixedToken {
     async fn token(&self) -> Result<Token, CloudError> {

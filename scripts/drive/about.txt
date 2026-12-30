@@ -1,0 +1,13 @@
+# What the app says about itself. Run with GCLOUD_UI_PRETEND_UPDATE=1.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-,
+wait 300
+key end
+!until 10 id:report-problem
+wait 500
+!photo about/settings
+click id:show-whats-new
+!until 5 id:whats-new
+wait 500
+!photo about/whats-new

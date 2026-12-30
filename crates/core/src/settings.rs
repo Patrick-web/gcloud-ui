@@ -109,6 +109,8 @@ pub struct Settings {
     pub manual_updates: bool,
     /// The welcome has been seen.
     pub onboarded: bool,
+    /// The version that ran last, to say what is new after an update.
+    pub last_version: String,
     /// When a new version was last looked for, in seconds since 1970.
     pub last_update_check: Option<i64>,
 }
@@ -187,6 +189,7 @@ impl Default for Settings {
             read_cards: BTreeSet::new(),
             manual_updates: false,
             onboarded: false,
+            last_version: String::new(),
             last_update_check: None,
             accent: Accent::default(),
             density: Density::default(),

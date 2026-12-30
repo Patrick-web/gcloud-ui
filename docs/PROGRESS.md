@@ -436,9 +436,13 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 285. (Scheduler) A tool with no pages of its own in Cmd+K (this one) lists its own "Task queues" or "Scheduled jobs" first, and then "Switch project".
 286. (Scheduler) Shown secrets hide again after 30 seconds.
 287. (Lists) In the job and queue lists, Enter in the find box opens the first match.
-285. (Welcome) It shows only to somebody new: no settings yet and no project ever opened. People who already use the app don't get it after an update.
-286. (Welcome) "Try with sample data" restarts the app with `--sample-data`. It runs the stand-in cloud inside the app, keeps its settings apart in `sample-data/`, and never reads your Google login. So the stand-in (`fakecloud`) now ships inside the app.
-287. (Welcome) Version 0.0.1 opens with five steps. Skip leaves at any point, and it never comes back.
+289. (Welcome) It shows only to somebody new: no settings yet and no project ever opened. People who already use the app don't get it after an update.
+290. (Welcome) "Try with sample data" restarts the app with `--sample-data`. It runs the stand-in cloud inside the app, keeps its settings apart in `sample-data/`, and never reads your Google login. So the stand-in (`fakecloud`) now ships inside the app.
+291. (Welcome) Version 0.0.1 opens with five steps. Skip leaves at any point, and it never comes back.
+292. (Reports) A crash leaves a note with the version, the system and the place in the code, never the message, which could hold data. "Report a problem" opens a filled-in GitHub issue in the browser; nothing is sent by the app.
+293. (What's new) After an update the notes of the new version show once, from `docs/releases/v<version>.md`. A first start shows none.
+294. (Sample data) The stand-in inside the app answers only requests with a random secret of that run, keeps its seed files in a private folder, and its database can open no other file. An automated security review found the gap.
+295. (Licence) MIT, copyright "Patrick-web". Notices are in `docs/NOTICES.md`.
 
 ## Open problems
 

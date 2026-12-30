@@ -1,5 +1,6 @@
 //! The window around the tools: project, login, palette, settings.
 
+mod about_section;
 pub mod actions;
 mod commands;
 pub mod components;
@@ -19,5 +20,6 @@ mod title_bar;
 mod update_section;
 mod view;
 pub mod welcome;
+mod whats_new;
 
 pub use view::Shell;

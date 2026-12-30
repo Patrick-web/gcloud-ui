@@ -1,0 +1,41 @@
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''let updated = !last.is_empty() && last != version;'''
+replace = '''let updated = last != version;'''
+tests = ['a_first_start_has_nothing_new_to_tell']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''let updated = !last.is_empty() && last != version;'''
+replace = '''let updated = false;'''
+tests = ['after_an_update_the_app_says_what_is_new']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''AppState::edit_settings(cx, |s| s.last_version = version.into());'''
+replace = ''''''
+tests = ['a_first_start_has_nothing_new_to_tell', 'after_an_update_the_app_says_what_is_new']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''report::new_crash(AppState::data_dir(cx)).is_some()'''
+replace = '''false'''
+tests = ['after_a_crash_the_app_says_so_once']
+
+[[mutant]]
+file = 'crates/app/src/report.rs'
+find = '''std::fs::rename(data_dir.join(CRASH), data_dir.join(TOLD)).ok();'''
+replace = ''''''
+tests = ['after_a_crash_the_app_says_so_once']
+
+[[mutant]]
+file = 'crates/app/src/report.rs'
+find = '''running(), place(file)'''
+replace = '''running(), file'''
+tests = ['after_a_crash_the_app_says_so_once']
+
+[[mutant]]
+file = 'crates/app/src/report.rs'
+find = '''body.push_str(&format!('''
+replace = '''drop(format!('''
+tests = ['after_a_crash_the_app_says_so_once']

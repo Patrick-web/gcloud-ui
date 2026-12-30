@@ -12,7 +12,7 @@ pub mod storage;
 pub mod tasks;
 mod transport;
 
-pub use auth::{Account, FixedToken, Gcloud, Token, TokenSource, find_gcloud};
+pub use auth::{Account, FixedToken, Gcloud, GivenToken, Token, TokenSource, find_gcloud};
 pub use iam::{IamApi, RestIam};
 pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};

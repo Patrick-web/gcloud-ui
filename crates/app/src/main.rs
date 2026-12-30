@@ -17,6 +17,7 @@ fn main() {
     // Scripts and local work against a stand-in go straight to the app, unless they ask.
     let welcome = config.endpoint.is_google() && !sample || std::env::var_os("GCLOUD_UI_ONBOARDING").is_some();
     let data_dir = config.data_dir.clone();
+    gcloud_ui::report::keep_crashes(data_dir.clone());
     let cloud = config.cloud();
     gpui_kit::application()
         .with_assets(gcloud_ui::ui::icons::Assets)
@@ -50,10 +51,10 @@ const SAMPLE: &str = "--sample-data";
 
 /// Points the app at a stand-in of its own, with settings of its own: the real ones are not touched.
 fn sample_data(config: &mut Config) -> fakecloud::FakeCloud {
-    let stand_in = fakecloud::FakeCloud::start();
-    config.endpoint = Endpoint::local(&stand_in.url()).expect("an address on this computer");
-    config.login = Login::MadeUp;
     config.data_dir = config.data_dir.join("sample-data");
+    let (stand_in, secret) = fakecloud::FakeCloud::start_private(config.data_dir.join("seeds"));
+    config.endpoint = Endpoint::local(&stand_in.url()).expect("an address on this computer");
+    config.login = Login::Secret(secret);
     if !config.data_dir.join("settings.json").exists() {
         let mut settings = Settings {
             onboarded: true,

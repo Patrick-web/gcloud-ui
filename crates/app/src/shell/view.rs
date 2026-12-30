@@ -6,8 +6,10 @@ use super::palette::Palette;
 use super::settings_view::Settings;
 use super::state::{Screen, ShellState};
 use super::switcher::Switcher;
+use super::whats_new;
 use super::{questions, setup, shortcuts};
 use crate::demo;
+use crate::report;
 use crate::state::AppState;
 use crate::tools::{TOOLS, Tool};
 use crate::ui::cards;
@@ -183,6 +185,7 @@ impl Shell {
             cx,
         );
         this.check_login(window, cx);
+        this.say_what_happened(window, cx);
         if let Some(aside) = AppState::take_damaged_settings(cx) {
             // The window's layers exist only after this view does.
             cx.defer_in(window, move |_, window, cx| {
@@ -239,6 +242,10 @@ impl Shell {
         on::<CheckForUpdates>(window, cx, |s, window, cx| {
             s.settings_at(true, window, cx);
             updates::check(cx);
+        });
+        on::<ShowWhatsNew>(window, cx, |_, window, cx| whats_new::open(window, cx));
+        on::<ReportProblem>(window, cx, |_, _, cx| {
+            cx.open_url(&report::issue(AppState::data_dir(cx)))
         });
         on::<RestartToUpdate>(window, cx, |s, window, cx| s.leave(Leaving::Restart, window, cx));
         on::<OpenGuide>(window, cx, Self::open_guide);
@@ -600,6 +607,38 @@ impl Shell {
                 tool.return_to(place, window, cx);
             }
         }
+    }
+
+    /// What happened since the app last ran: it broke, or it was updated.
+    fn say_what_happened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let version = env!("CARGO_PKG_VERSION");
+        let last = AppState::settings(cx).last_version.clone();
+        if last != version {
+            AppState::edit_settings(cx, |s| s.last_version = version.into());
+        }
+        // Somebody who is being welcomed has nothing to catch up on.
+        if self.welcome.is_some() {
+            return;
+        }
+        let crashed = report::new_crash(AppState::data_dir(cx)).is_some();
+        let updated = !last.is_empty() && last != version;
+        // The window's layers exist only after this view does.
+        cx.defer_in(window, move |_, window, cx| {
+            if updated {
+                whats_new::open(window, cx);
+            }
+            if crashed {
+                notice::offer(
+                    "crash".into(),
+                    (Tone::Warning, "Something went wrong last time".into()),
+                    ("Report a problem", |window: &mut Window, cx: &mut App| {
+                        window.dispatch_action(Box::new(ReportProblem), cx)
+                    }),
+                    window,
+                    cx,
+                );
+            }
+        });
     }
 
     fn open_guide(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -10,6 +10,8 @@ actions!(
         SwitchProject,
         OpenSettings,
         CheckForUpdates,
+        ShowWhatsNew,
+        ReportProblem,
         RestartToUpdate,
         OpenCopies,
         OpenGuide,
@@ -134,6 +136,8 @@ pub fn set_menus(cx: &mut App) {
         Menu::new("gcloud-ui").items([
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Check for updates…", CheckForUpdates),
+            MenuItem::action("What's New", ShowWhatsNew),
+            MenuItem::action("Report a Problem…", ReportProblem),
             MenuItem::separator(),
             MenuItem::action("Quit", Quit),
         ]),

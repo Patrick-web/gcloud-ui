@@ -5,6 +5,7 @@ pub mod config;
 pub mod demo;
 pub mod icon;
 pub mod load;
+pub mod report;
 pub mod shell;
 pub mod state;
 pub mod store;

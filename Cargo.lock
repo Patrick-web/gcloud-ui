@@ -1999,6 +1999,7 @@ dependencies = [
  "cloud-core",
  "flate2",
  "futures",
+ "getrandom 0.3.4",
  "image",
  "jiff 0.2.46",
  "prost-reflect",

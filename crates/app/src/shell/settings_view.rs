@@ -20,6 +20,7 @@ use gpui_kit::{
     App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div,
 };
 
+use super::about_section;
 use super::update_section;
 
 pub fn set_appearance(appearance: Appearance, cx: &mut App) {
@@ -260,6 +261,7 @@ impl Render for Settings {
                 .child(self.queries(cx))
                 .child(self.access(cx))
                 .child(update_section::section(cx))
+                .child(about_section::section())
                 .child(
                     div()
                         .text_body()

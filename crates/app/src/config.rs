@@ -1,6 +1,6 @@
 //! What the environment decides at the start. See docs/decisions/0004-endpoint-override.md.
 
-use cloud_gcp::{Cloud, Endpoint, FixedToken, Gcloud, TokenSource};
+use cloud_gcp::{Cloud, Endpoint, FixedToken, Gcloud, GivenToken, TokenSource};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,6 +14,8 @@ pub enum Login {
     GcloudAt(PathBuf),
     /// None at all: a made-up token for the test endpoint.
     MadeUp,
+    /// The secret of the stand-in that the app started itself.
+    Secret(String),
 }
 
 pub struct Config {
@@ -52,6 +54,7 @@ impl Config {
             Login::Gcloud => Arc::new(Gcloud::installed()),
             Login::GcloudAt(path) => Arc::new(Gcloud::at(path)),
             Login::MadeUp => Arc::new(FixedToken),
+            Login::Secret(secret) => Arc::new(GivenToken(secret)),
         };
         Cloud::new(self.endpoint, auth)
     }

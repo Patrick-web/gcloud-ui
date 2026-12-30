@@ -175,6 +175,14 @@ impl Shell {
             IconName::CircleQuestionMark,
             Box::new(WhatIsThis),
         );
+        let news = command("What's new", "", None, IconName::BookOpen, Box::new(ShowWhatsNew));
+        let report = command(
+            "Report a problem",
+            "",
+            None,
+            IconName::CircleQuestionMark,
+            Box::new(ReportProblem),
+        );
         let shortcuts = command(
             "Shortcuts",
             "",
@@ -217,7 +225,7 @@ impl Shell {
                 Box::new(Refresh),
             ));
             out.push(settings);
-            out.extend([copies, guide, what]);
+            out.extend([copies, guide, what, news, report]);
             out.push(shortcuts);
             out.push(components);
             out.extend(looks());
@@ -321,7 +329,7 @@ impl Shell {
             },
         ));
         out.push(settings);
-        out.extend([copies, guide, what]);
+        out.extend([copies, guide, what, news, report]);
         out.push(shortcuts);
         out.push(components);
         out.extend(looks());

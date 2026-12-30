@@ -14,7 +14,7 @@ use prost_reflect::prost_types::{
 use prost_reflect::{DescriptorPool, DynamicMessage};
 use serde_json::{Value, json};
 use std::hash::{Hash as _, Hasher as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const ORDERS_DDL: &str = r#"
@@ -112,7 +112,7 @@ CREATE VIEW OpenOrders SQL SECURITY INVOKER AS SELECT o.OrderId, o.CustomerId, o
 pub const EARLIEST: &str = "2026-12-21T08:00:00Z";
 
 /// A fresh copy of a seeded database.
-pub fn copy(id: &str, path: PathBuf) -> Database {
+pub fn copy(id: &str, path: PathBuf, folder: &Path) -> Database {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut print = std::hash::DefaultHasher::new();
@@ -124,8 +124,7 @@ pub fn copy(id: &str, path: PathBuf) -> Database {
         include_str!("information.rs"),
     ]
     .hash(&mut print);
-    let folder = std::env::temp_dir().join("gcloud-ui-fakecloud-seeds");
-    std::fs::create_dir_all(&folder).expect("a folder for the seeds");
+    own_folder(folder).expect("a folder for the seeds");
     let kept = folder.join(format!("{id}-{:016x}.db", print.finish()));
     if !kept.exists() {
         let making = folder.join(format!("{id}-{}.making", std::process::id()));
@@ -149,6 +148,14 @@ pub fn copy(id: &str, path: PathBuf) -> Database {
     fill(id, &mut db);
     db.filled = false;
     db
+}
+
+fn own_folder(folder: &Path) -> std::io::Result<()> {
+    let mut make = std::fs::DirBuilder::new();
+    make.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
+    make.create(folder)
 }
 
 fn fill(id: &str, db: &mut Database) {
@@ -638,4 +645,18 @@ pub fn events(db: &mut Database) -> Result<(), String> {
         })
         .collect();
     db.insert("BeaconFrames", &frames)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn the_folder_of_the_seeds_is_for_this_user_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("data").join("seeds");
+        super::own_folder(&folder).unwrap();
+        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
 }

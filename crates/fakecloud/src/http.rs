@@ -73,6 +73,17 @@ pub(crate) fn router(state: Arc<State>) -> Router {
 
 async fn handle(state: Arc<State>, request: Request) -> Response {
     let (head, body) = request.into_parts();
+    // Before anything is read or done: see `FakeCloud::start_private`.
+    if let Some(secret) = &state.secret {
+        let given = head.headers.get("authorization").and_then(|v| v.to_str().ok());
+        if given != Some(format!("Bearer {secret}").as_str()) {
+            return error(
+                401,
+                "UNAUTHENTICATED",
+                "Request had invalid authentication credentials.",
+            );
+        }
+    }
     let line = format!("{} {}", head.method, head.uri.to_string().trim_start_matches('/'));
     let body = to_bytes(body, usize::MAX).await.unwrap_or_default();
     if head.uri.path() == "/__faults" {

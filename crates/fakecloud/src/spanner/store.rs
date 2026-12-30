@@ -65,6 +65,9 @@ pub struct Answer {
 
 pub fn open(path: &Path) -> Result<Connection, String> {
     let c = Connection::open_with_flags(path, OpenFlags::default()).map_err(|e| e.to_string())?;
+    // A query comes from outside: it gets the one file, and no other (ATTACH, VACUUM INTO).
+    c.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_ATTACHED, 0)
+        .map_err(|e| e.to_string())?;
     c.busy_timeout(std::time::Duration::from_millis(50))
         .map_err(|e| e.to_string())?;
     c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; PRAGMA foreign_keys=ON;")
@@ -471,5 +474,18 @@ fn from_stored(t: &Type, v: &Stored) -> Value {
         (_, Stored::Real(f)) => json!(f),
         (_, Stored::Text(s)) => json!(s),
         (_, Stored::Blob(b)) => json!(base64(b)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_query_cannot_reach_other_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let c = super::open(&folder.path().join("a.db")).unwrap();
+        let other = folder.path().join("written.db");
+        assert!(c.execute_batch(&format!("ATTACH '{}' AS x", other.display())).is_err());
+        assert!(c.execute_batch(&format!("VACUUM INTO '{}'", other.display())).is_err());
+        assert!(!other.exists());
     }
 }

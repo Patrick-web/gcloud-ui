@@ -17,6 +17,7 @@ pub use faults::{Fault, FaultKind};
 
 use faults::Faults;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// Projects with a special behaviour. The rest hold ordinary data.
@@ -38,6 +39,8 @@ pub(crate) struct State {
     pub storage: storage::Shelf,
     pub written: logging::Written,
     pub scheduling: scheduling::Changes,
+    /// When set, a request without it gets nothing at all.
+    pub secret: Option<String>,
 }
 
 /// A running server. It stops when dropped.
@@ -59,6 +62,20 @@ impl FakeCloud {
     }
 
     pub fn start_on(port: u16) -> Self {
+        Self::launch(port, None, spanner::Store::default())
+    }
+
+    /// What the app starts for its sample data. Only who knows the secret, which comes back with it,
+    /// is answered, and the files it keeps stay in `seeds`, a folder of this user alone.
+    pub fn start_private(seeds: PathBuf) -> (Self, String) {
+        let mut bytes = [0u8; 32];
+        getrandom::fill(&mut bytes).expect("random numbers of the system");
+        let secret: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let cloud = Self::launch(0, Some(secret.clone()), spanner::Store::with_seeds(seeds));
+        (cloud, secret)
+    }
+
+    fn launch(port: u16, secret: Option<String>, spanner: spanner::Store) -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
             .thread_name("fakecloud")
@@ -69,7 +86,8 @@ impl FakeCloud {
             faults: Faults::default(),
             log: Mutex::default(),
             abandoned: Mutex::default(),
-            spanner: spanner::Store::default(),
+            spanner,
+            secret,
             storage: storage::Shelf::default(),
             written: logging::Written::default(),
             scheduling: scheduling::Changes::default(),

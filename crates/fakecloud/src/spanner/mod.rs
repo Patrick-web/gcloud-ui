@@ -22,6 +22,8 @@ use store::{Database, Refusal};
 /// Everything Spanner remembers while the server runs.
 pub(crate) struct Store {
     dir: tempfile::TempDir,
+    /// Filled databases that are kept, so that a start doesn't write them again.
+    seeds: std::path::PathBuf,
     databases: Mutex<HashMap<String, Arc<Mutex<Database>>>>,
     /// Databases that were created here, by restoring.
     restored: Mutex<Vec<String>>,
@@ -36,6 +38,7 @@ impl Default for Store {
                 .prefix("fakecloud-")
                 .tempdir()
                 .expect("a temporary folder"),
+            seeds: std::env::temp_dir().join("gcloud-ui-fakecloud-seeds"),
             databases: Mutex::default(),
             restored: Mutex::default(),
             data: data::Sessions::default(),
@@ -45,6 +48,13 @@ impl Default for Store {
 }
 
 impl Store {
+    pub(crate) fn with_seeds(seeds: std::path::PathBuf) -> Self {
+        Self {
+            seeds,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn lose_sessions(&self) {
         self.data.drop_all();
     }
@@ -70,7 +80,7 @@ impl Store {
             return Some(found.clone());
         }
         let path = self.dir.path().join(format!("{}.db", all.len()));
-        let db = seed::copy(if restored { "orders" } else { id }, path);
+        let db = seed::copy(if restored { "orders" } else { id }, path, &self.seeds);
         let db = Arc::new(Mutex::new(db));
         all.insert(name.to_string(), db.clone());
         Some(db)
