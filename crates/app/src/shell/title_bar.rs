@@ -127,7 +127,11 @@ impl Shell {
         // With large text the project gives its icon, so that the last name can stay.
         let tight = room < 56.;
         let fixed = if tight { 9.5 } else { 14.25 };
-        let taken = window_buttons + fixed + mark + search + waiting + status.room + marks;
+        let update = match updates::state(cx) {
+            updates::State::Ready(_) => 9.,
+            _ => 0.,
+        };
+        let taken = window_buttons + fixed + mark + search + waiting + update + status.room + marks;
         let left = room - taken;
 
         let id = project.as_deref().filter(|_| name != project);

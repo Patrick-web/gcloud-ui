@@ -25,7 +25,7 @@ pub(crate) fn with_database(project: &str, instance: &str, id: &str) -> Settings
 }
 
 /// The app with the orders database open and its tables listed.
-fn orders(cx: &mut TestAppContext) -> Ui<'_> {
+pub(crate) fn orders(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::start(
         with_database(PROD, "commerce-main", "orders"),
         None,

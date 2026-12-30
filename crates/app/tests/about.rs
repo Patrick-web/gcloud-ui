@@ -102,6 +102,18 @@ fn the_settings_follow_the_keyboard(cx: &mut TestAppContext) {
     shown(&mut ui, "smaller");
 }
 
+/// Somebody may press Enter only to get rid of it.
+#[gpui_kit::test]
+fn enter_on_a_new_report_opens_nothing(cx: &mut TestAppContext) {
+    let mut ui = open(last(VERSION), cx);
+    ui.press("cmd-,");
+    ui.press("end");
+    ui.click("report-problem");
+    ui.until_text("Anyone can read it");
+    ui.press("enter");
+    assert_eq!(ui.cx.opened_url(), None);
+}
+
 #[gpui_kit::test]
 fn after_a_crash_the_app_says_so_once_and_offers_the_report(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

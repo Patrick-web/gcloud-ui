@@ -184,6 +184,25 @@ fn real_data_says_nothing_about_samples(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn sample_data_can_be_left_from_the_search(cx: &mut TestAppContext) {
+    let (asked, install) = switching(true);
+    let mut ui = open_after(settings_for(PROD), None, install, cx);
+    ui.press("cmd-k");
+    ui.input("use your own account");
+    ui.press("enter");
+    assert_eq!(*asked.borrow(), [false]);
+}
+
+#[gpui_kit::test]
+fn the_last_step_has_nothing_left_to_skip(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    on(&mut ui, 3);
+    assert!(ui.find("welcome-skip").is_some());
+    on(&mut ui, 1);
+    assert!(ui.find("welcome-skip").is_none());
+}
+
+#[gpui_kit::test]
 fn enter_presses_the_button_that_has_the_keyboard(cx: &mut TestAppContext) {
     let mut ui = open(Settings::default(), None, cx);
     on(&mut ui, 2);

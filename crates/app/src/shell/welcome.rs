@@ -1,5 +1,5 @@
 //! What a new person sees once: what the app is, how it looks, whose login it uses, and the few keys
-//! worth knowing. Nothing has to be answered: Skip is always there.
+//! worth knowing. Nothing has to be answered: Skip is there until the last step.
 
 use super::actions::{WelcomeBack, WelcomeEnter, WelcomeNext};
 use super::view::Shell;
@@ -114,9 +114,9 @@ impl Shell {
                     .w(if n == step { space::XL } else { space::SM })
                     .rounded_full()
                     .bg(if n == step {
-                        cx.theme().primary
+                        cx.theme().link
                     } else {
-                        cx.theme().border
+                        cx.theme().muted_foreground
                     })
             }));
         let footer = h_flex()
@@ -124,12 +124,15 @@ impl Shell {
             .p(space::XL)
             .justify_between()
             .child(
-                h_flex().flex_1().child(
-                    Button::new("welcome-skip")
-                        .ghost()
-                        .label("Skip")
-                        .on_click(cx.listener(|this, _, _, cx| this.welcome_done(cx))),
-                ),
+                // On the last step there is nothing left to skip.
+                h_flex().flex_1().when(step + 1 < STEPS, |row| {
+                    row.child(
+                        Button::new("welcome-skip")
+                            .ghost()
+                            .label("Skip")
+                            .on_click(cx.listener(|this, _, _, cx| this.welcome_done(cx))),
+                    )
+                }),
             )
             .child(dots)
             .child(

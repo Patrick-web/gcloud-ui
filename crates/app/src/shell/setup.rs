@@ -110,7 +110,7 @@ pub fn render(error: &CloudError, signing_in: bool, cx: &mut Context<Shell>) -> 
                     col.child(
                         h_flex().child(
                             Button::new("sample-data")
-                                .ghost()
+                                .outline()
                                 .label("Try with sample data")
                                 .on_click(|_, window, cx| window.dispatch_action(Box::new(TrySampleData), cx)),
                         ),

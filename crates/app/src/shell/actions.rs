@@ -14,6 +14,7 @@ actions!(
         ReportProblem,
         RestartToUpdate,
         TrySampleData,
+        LeaveSampleData,
         OpenCopies,
         OpenGuide,
         WhatIsThis,

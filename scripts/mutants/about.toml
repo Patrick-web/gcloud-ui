@@ -81,3 +81,27 @@ file = 'crates/app/src/shell/view.rs'
 find = '''ask.ask(move |_, cx| cx.open_url(&report::issue(&text)), window, cx);'''
 replace = '''cx.open_url(&report::issue(&text));'''
 tests = ['a_report_that_is_not_wanted_opens_nothing']
+
+[[mutant]]
+file = 'crates/app/src/shell/view.rs'
+find = '''.code(text.clone());'''
+replace = '''.code(text.clone()).start_on_action();'''
+tests = ['enter_on_a_new_report_opens_nothing']
+
+[[mutant]]
+file = 'crates/app/src/shell/title_bar.rs'
+find = '''updates::State::Ready(_) => 9.,'''
+replace = '''updates::State::Ready(_) => 0.,'''
+tests = ['in_a_small_window_the_menu_stays_whole']
+
+[[mutant]]
+file = 'crates/app/src/shell/commands.rs'
+find = '''if demo::showing(cx) {'''
+replace = '''if false {'''
+tests = ['sample_data_can_be_left_from_the_search']
+
+[[mutant]]
+file = 'crates/app/src/shell/welcome.rs'
+find = '''when(step + 1 < STEPS,'''
+replace = '''when(true,'''
+tests = ['the_last_step_has_nothing_left_to_skip']

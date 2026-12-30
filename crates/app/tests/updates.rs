@@ -238,3 +238,20 @@ fn the_search_looks_for_a_new_version_and_restarts_into_it(cx: &mut TestAppConte
     ui.press("enter");
     ui.until("the restart", |_, _| feed.restarts.load(Ordering::SeqCst) == 1);
 }
+
+/// The fullest top bar there is, in the smallest window: nothing may be cut off.
+#[gpui_kit::test]
+fn in_a_small_window_the_menu_stays_whole_when_an_update_waits(cx: &mut TestAppContext) {
+    let mut ui = crate::spanner::orders(cx);
+    ui.cx.update(|cx| {
+        gcloud_ui::state::AppState::edit_settings(cx, |s| s.set_production(PROD, true));
+        gcloud_ui::state::AppState::set_editing(cx, PROD, true);
+        updates::install(Some(Feed::with_news()), cx);
+    });
+    ui.cx
+        .simulate_window_resize(ui.window, gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.)));
+    wait_for_the_first_look(&mut ui);
+    ui.until_label("Update ready: version 0.0.2");
+    let menu = ui.find("more").unwrap().bounds();
+    assert!(menu.right() <= gpui_kit::px(1000.), "the menu is at {menu:?}");
+}

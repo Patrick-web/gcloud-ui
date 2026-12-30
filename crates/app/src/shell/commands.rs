@@ -209,6 +209,15 @@ impl Shell {
                 Box::new(TrySampleData),
             ));
         }
+        if demo::showing(cx) {
+            versions.push(command(
+                "Use your own account",
+                "",
+                None,
+                IconName::Blocks,
+                Box::new(LeaveSampleData),
+            ));
+        }
         let shortcuts = command(
             "Shortcuts",
             "",

@@ -254,11 +254,11 @@ impl Shell {
             let text = report::text(AppState::data_dir(cx));
             let ask = Confirm::new("Report a problem", "Open on GitHub")
                 .text("Your browser opens with this text, for you to finish and send. Anyone can read it once it is sent.")
-                .code(text.clone())
-                .start_on_action();
+                .code(text.clone());
             ask.ask(move |_, cx| cx.open_url(&report::issue(&text)), window, cx);
         });
         on::<TrySampleData>(window, cx, |s, _, cx| s.try_sample_data(cx));
+        on::<LeaveSampleData>(window, cx, |_, _, cx| demo::switch(false, cx));
         on::<RestartToUpdate>(window, cx, |s, window, cx| s.leave(Leaving::Restart, window, cx));
         on::<OpenGuide>(window, cx, Self::open_guide);
         on::<WhatIsThis>(window, cx, |_, window, cx| cards::ask(!cards::asking(cx), window, cx));

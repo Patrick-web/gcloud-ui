@@ -1,6 +1,7 @@
 # New versions: the download, the button in the top bar, the question and the settings.
 # Run with GCLOUD_UI_PRETEND_UPDATE=1.
 !project northwind-prod-4481
+!production northwind-prod-4481
 !until 10 id:account
 key cmd-,
 wait 300
@@ -21,3 +22,14 @@ click id:update-ready
 !until 5 id:confirm-ok
 wait 500
 !photo updates/question
+key escape
+!gone 5 id:confirm-ok
+# The fullest top bar there is.
+click label:"orders in Commerce main"
+wait 800
+key shift-cmd-e
+!until 5 id:confirm-ok
+click id:confirm-ok
+!gone 5 id:confirm-ok
+wait 800
+!photo updates/top-bar-full

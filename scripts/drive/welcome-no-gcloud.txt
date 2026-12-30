@@ -6,3 +6,7 @@ click id:welcome-next
 !until 10 id:other-ways
 wait 600
 !photo welcome/3-no-gcloud
+click id:welcome-skip
+!until 10 id:sample-data
+wait 600
+!photo welcome/setup-no-gcloud
