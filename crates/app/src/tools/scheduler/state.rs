@@ -1,11 +1,11 @@
 //! Where one is in Scheduler and Tasks, and the words for what is there. Nothing here draws.
 
 use crate::state::AppState;
-use cloud_core::format::{ago, count};
+use cloud_core::format::{ago, count, date_time};
 use cloud_core::scheduling::Queue;
 use gpui_kit::App;
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
+use time::{OffsetDateTime, UtcOffset};
 
 /// Which of the two lists is shown.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +90,29 @@ pub fn overdue(due: OffsetDateTime, now: OffsetDateTime) -> String {
     }
 }
 
+/// `UTC`, `UTC+3` or `UTC+5:30`.
+fn offset_name(zone: UtcOffset) -> String {
+    let (hours, minutes, _) = zone.as_hms();
+    let sign = if zone.is_negative() { '-' } else { '+' };
+    match (hours.unsigned_abs(), minutes.unsigned_abs()) {
+        (0, 0) => "UTC".to_string(),
+        (h, 0) => format!("UTC{sign}{h}"),
+        (h, m) => format!("UTC{sign}{h}:{m:02}"),
+    }
+}
+
+/// A date and a time that say by which clock they are.
+pub fn zoned(rfc3339: &str, zone: UtcOffset) -> String {
+    format!("{} {}", date_time(rfc3339, zone), offset_name(zone))
+}
+
+/// The same moment by the clock of a job. None for a zone that this Mac doesn't know.
+pub fn time_there(rfc3339: &str, zone: &str) -> Option<String> {
+    let at: jiff::Timestamp = rfc3339.parse().ok()?;
+    let there = at.in_tz(zone).ok()?;
+    Some(format!("{} in {zone}", there.strftime("%-d %b %Y, %H:%M")))
+}
+
 /// What a queue does with its tasks, in one sentence each.
 pub fn facts(queue: &Queue) -> String {
     let waiting = match &queue.numbers {
@@ -121,6 +144,17 @@ pub fn facts(queue: &Queue) -> String {
 mod tests {
     use super::*;
     use time::Duration;
+
+    #[test]
+    fn a_time_says_by_which_clock_it_is() {
+        let at = "2026-12-30T01:00:00Z";
+        let india = UtcOffset::from_hms(5, 30, 0).unwrap();
+        assert_eq!(zoned(at, UtcOffset::UTC), "30 Dec 2026, 01:00 UTC");
+        assert_eq!(zoned(at, india), "30 Dec 2026, 06:30 UTC+5:30");
+        let berlin = "30 Dec 2026, 02:00 in Europe/Berlin";
+        assert_eq!(time_there(at, "Europe/Berlin").as_deref(), Some(berlin));
+        assert_eq!(time_there(at, "Nowhere/Much"), None);
+    }
 
     #[test]
     fn a_task_whose_time_has_passed_is_due() {

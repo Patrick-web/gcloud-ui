@@ -2,6 +2,7 @@
 
 use super::act;
 use super::catalog::Catalog;
+use super::state;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::controls::{Fitted as _, Tone, icon_button};
@@ -13,8 +14,8 @@ use crate::ui::note::Note;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
-use cloud_core::format::{bytes, date_time};
-use cloud_core::scheduling::{Body, Outcome, Queue, State, Task};
+use cloud_core::format::bytes;
+use cloud_core::scheduling::{Body, Outcome, Queue, State, Task, covered};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
@@ -37,6 +38,8 @@ pub struct TaskPanel {
     project: String,
     shown: Option<Task>,
     body: Load<Body>,
+    /// The secrets of this body were asked for.
+    revealed: bool,
     keyboard: FocusHandle,
     catalog: Entity<Catalog>,
     _sending: Subscription,
@@ -52,6 +55,7 @@ impl TaskPanel {
             catalog,
             shown: None,
             body: Load::default(),
+            revealed: false,
             keyboard: cx.focus_handle(),
         }
     }
@@ -60,6 +64,7 @@ impl TaskPanel {
         let other = self.shown.as_ref().is_none_or(|t| t.resource != task.resource);
         self.shown = Some(task);
         if other {
+            self.revealed = false;
             self.body = Load::default();
             self.read_body(cx);
         }
@@ -90,6 +95,17 @@ impl TaskPanel {
                 }
                 Some(Body::Text(text)) => {
                     let copied = text.clone();
+                    let cover = covered(text).filter(|_| !self.revealed);
+                    let show = cover.is_some().then(|| {
+                        Button::new("show-secrets")
+                            .fitted()
+                            .outline()
+                            .label("Show secrets")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.revealed = true;
+                                cx.notify();
+                            }))
+                    });
                     let button = Button::new("copy-body")
                         .fitted()
                         .icon(IconName::Copy)
@@ -100,8 +116,8 @@ impl TaskPanel {
                         }));
                     v_flex()
                         .gap(space::SM)
-                        .child(code("task-body", text.clone(), BODY))
-                        .child(h_flex().child(button))
+                        .child(code("task-body", cover.unwrap_or_else(|| text.clone()), BODY))
+                        .child(h_flex().gap(space::SM).child(button).children(show))
                         .into_any_element()
                 }
             },
@@ -122,7 +138,7 @@ impl TaskPanel {
         };
         let next = match self.paused(task, cx) {
             true => "Not while paused".to_string(),
-            false => date_time(&task.next, ui::local_offset()),
+            false => state::zoned(&task.next, ui::local_offset()),
         };
         let facts = Facts::default()
             .fact("Next try", next)

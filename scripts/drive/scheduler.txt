@@ -28,3 +28,20 @@ key enter
 !until 10 id:copy-body
 wait 400
 !photo scheduler/task
+click label:"capture-ord_77188"
+wait 500
+!photo scheduler/task-hidden
+key cmd-k
+type capture-ord_9
+wait 600
+!photo scheduler/palette-nothing
+key escape
+wait 300
+key cmd-k
+wait 600
+!photo scheduler/palette
+key escape
+wait 300
+move id:tool-scheduler
+wait 800
+!photo scheduler/rail

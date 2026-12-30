@@ -113,6 +113,13 @@ Open: opening a list again while reads are slow shows grey rows, not the rows th
 
 Every score is 4: the tool has passed its review. Small findings left open: a list opened again starts with grey rows; the bar about counts and sizes can stand above old counts and sizes; the offline bar gives no age; the first Escape during a first load only cancels.
 
+## Scheduler and Tasks (2026-12-30)
+
+### After review 1 (docs/reviews/scheduler-1.md)
+
+- Fixed: a slow run says it is being sent; a first load can be stopped at once; the path leads back to the queues; hour ranges are said in words; a paused queue has no next try; counts name their locations; new notices replace old ones; wording; times name their zone and a job also shows its own clock; secrets in a task body are covered until asked for; Cmd+K no longer leads with other tools' pages and says why a task isn't found; the sidebar shows the full name.
+- Not reproduced: focus going to "Find a job" after a question. By keyboard it returns to "Run now" (a test now holds that).
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
@@ -401,6 +408,9 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 279. (Scheduler and Tasks) The number of waiting tasks and the oldest one come from Google's preview version of the Tasks API (v2beta3); the stable one does not give them. Everything else uses the stable one.
 280. (Build) `CLOUDSDK_CONFIG` was empty in this session, against `docs/RUN.md`. No gcloud command was run; tests and photos use a made-up token.
 281. (Artifact Registry) Install commands name your repository (`--registry`, `--index-url`, `GOPROXY`), which the mock-up does not. Without that, npm and pip look in the public registry, where anybody can publish a package with the same name. A side effect for pip, Go and npm packages without a scope: what they depend on must be reachable through the repository too (a virtual repository does that).
+
+284. (Scheduler) "Show secrets" in a task body is new and not in the mock-up. "Copy body" still copies the real body.
+285. (Scheduler) A tool with no pages of its own in Cmd+K (this one) lists "Switch project" before the pages of other tools.
 
 ## Open problems
 

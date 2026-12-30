@@ -104,6 +104,20 @@ fn post(service: &str, path: &str) -> Value {
         "headers": {"Authorization": "Bearer not-to-be-read"}}})
 }
 
+/// Minutes until a job that runs once a day is due again, so its times agree with its schedule.
+/// The second number is the minutes since it was due last.
+fn daily(hour: i8, zone: &str) -> (f64, f64) {
+    let until = jiff::Timestamp::now()
+        .in_tz(zone)
+        .ok()
+        .map(|now| {
+            let now = i32::from(now.hour()) * 60 + i32::from(now.minute());
+            (i32::from(hour) * 60 - now).rem_euclid(1440)
+        })
+        .unwrap_or_default();
+    (f64::from(until), f64::from(1440 - until))
+}
+
 fn jobs(project: &str) -> Vec<Job> {
     let job = |id, location, about, cron, zone, next, last, target| Job {
         id,
@@ -125,8 +139,8 @@ fn jobs(project: &str) -> Vec<Job> {
             "Builds the invoices of the day",
             "0 2 * * *",
             "Europe/Berlin",
-            600.0,
-            Some((840.0, 4)),
+            daily(2, "Europe/Berlin").0,
+            Some((daily(2, "Europe/Berlin").1, 4)),
             post("invoice-render", "run"),
         ),
         job(
@@ -169,7 +183,7 @@ fn jobs(project: &str) -> Vec<Job> {
                 "",
                 "0,30 9-17 * * 1-5",
                 "America/Chicago",
-                300.0,
+                daily(9, "America/Chicago").0,
                 None,
                 json!({"appEngineHttpTarget": {"relativeUri": "/tasks/reindex", "httpMethod": "GET"}}),
             ));

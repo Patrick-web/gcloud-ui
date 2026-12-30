@@ -16,7 +16,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Keystroke, Rems, Role, TestSupportExt as _, Window, div, rems};
 
 /// Room for the longest name and its shortcut.
-const WIDE: Rems = rems(14.);
+const WIDE: Rems = rems(15.5);
 
 struct Line {
     id: String,

@@ -15,6 +15,7 @@ workspace = true
 driver = ["gpui-kit/driver"]
 
 [dependencies]
+jiff = "0.2"
 anyhow = "1"
 cloud-core.workspace = true
 cloud-gcp.workspace = true

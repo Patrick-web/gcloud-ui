@@ -13,7 +13,7 @@ replace = '''has(&j.id)'''
 tests = ["a_job_is_found_by_part_of_its_name_description_or_target"]
 
 [[mutant]]
-file = "crates/app/src/tools/scheduler/jobs.rs"
+file = "crates/app/src/tools/scheduler/parts.rs"
 find = '''words = format!("At least {words}");'''
 replace = '''words = words.clone();'''
 tests = ["a_location_that_is_not_read_has_a_bar_and_the_others_are_listed"]
@@ -115,3 +115,33 @@ file = "crates/app/src/tools/scheduler/queue.rs"
 find = '''_ if paused =>'''
 replace = '''_ if paused && task.tries < 0 =>'''
 tests = ["the_tasks_of_a_paused_queue_have_no_next_try"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/task.rs"
+find = '''covered(text).filter(|_| !self.revealed)'''
+replace = '''covered(text).filter(|_| false)'''
+tests = ["a_token_in_a_body_is_hidden_until_it_is_asked_for"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/task.rs"
+find = '''self.revealed = false;'''
+replace = ''''''
+tests = ["a_token_in_a_body_is_hidden_until_it_is_asked_for"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/job.rs"
+find = '''schedule = schedule.fact("Next run there", there);'''
+replace = '''let _ = there;'''
+tests = ["the_times_of_a_job_name_their_zones"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''matches!(e.leads, Leads::Page(_)) && TOOLS.iter().any(|t| t.name == *group)'''
+replace = '''false'''
+tests = ["cmd_k_does_not_lead_with_what_other_tools_open"]
+
+[[mutant]]
+file = "crates/app/src/shell/palette.rs"
+find = '''let tasks = TOOLS[self.shell.read(cx).state.tool].id == crate::tools::scheduler::INFO.id;'''
+replace = '''let tasks = false;'''
+tests = ["a_task_that_cmd_k_cannot_find_is_explained"]

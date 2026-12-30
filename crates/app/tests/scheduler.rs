@@ -706,6 +706,7 @@ fn what_went_wrong_before_is_not_said_beside_a_success(cx: &mut TestAppContext) 
     yes(&mut ui);
     ui.until_text("Started nightly-invoice-run");
     assert!(!ui.shows("Could not run"));
+    assert!(!ui.shows("Asking Google"), "still said to be on its way");
 }
 
 #[gpui_kit::test]
@@ -731,4 +732,75 @@ fn the_path_leads_from_a_queue_back_to_the_queues(cx: &mut TestAppContext) {
     until_id(&mut ui, "task-count");
     ui.click("path-queues");
     until_id(&mut ui, "queue-count");
+}
+
+#[gpui_kit::test]
+fn a_change_made_by_keyboard_leaves_the_keyboard_where_it_was(cx: &mut TestAppContext) {
+    let mut ui = open_job(STAGING, "nightly-invoice-run", FakeCloud::start(), cx);
+    let on_run = |ui: &mut Ui| ui.find("job-run").and_then(|b| b.focused()) == Some(true);
+    for _ in 0..40 {
+        if on_run(&mut ui) {
+            break;
+        }
+        ui.press("tab");
+    }
+    assert!(on_run(&mut ui), "Tab never reaches Run now");
+    ui.press("enter");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    yes(&mut ui);
+    ui.until_text("Started nightly-invoice-run");
+    assert!(on_run(&mut ui), "the keyboard went elsewhere");
+}
+
+#[gpui_kit::test]
+fn a_token_in_a_body_is_hidden_until_it_is_asked_for(cx: &mut TestAppContext) {
+    let mut ui = open_queue("payment-capture", FakeCloud::start(), cx);
+    enter(&mut ui, "capture-ord_77188");
+    until_id(&mut ui, "copy-body");
+    assert!(!ui.shows("ya29."), "the token is in the clear");
+    assert!(ui.shows("ord_77188"), "the rest of the body is hidden too");
+    ui.click("show-secrets");
+    assert!(ui.shows("ya29."));
+    // The next task starts hidden again.
+    ui.click_role(Role::Row, "capture-ord_77190");
+    ui.press("enter");
+    ui.click_role(Role::Row, "capture-ord_77188");
+    ui.press("enter");
+    until_id(&mut ui, "show-secrets");
+    assert!(!ui.shows("ya29."));
+}
+
+#[gpui_kit::test]
+fn the_times_of_a_job_name_their_zones(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    enter(&mut ui, "nightly-invoice-run");
+    until_id(&mut ui, "job-panel");
+    let has = |labels: &[String], start: &str, part: &str| labels.iter().any(|l| l.contains(start) && l.contains(part));
+    let labels = ui.labels();
+    assert!(has(&labels, "Next run", "UTC"), "{labels:#?}");
+    assert!(has(&labels, "Started", "UTC"), "{labels:#?}");
+    assert!(has(&labels, "Job's time", "in Europe/Berlin"), "{labels:#?}");
+}
+
+#[gpui_kit::test]
+fn cmd_k_does_not_lead_with_what_other_tools_open(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    ui.settle();
+    let labels = ui.labels();
+    let at = |part: &str| labels.iter().position(|l| l.contains(part));
+    let (Some(mine), Some(other)) = (at("Switch project…"), at("Choose a database…")) else {
+        panic!("{labels:#?}");
+    };
+    assert!(mine < other, "{labels:#?}");
+}
+
+#[gpui_kit::test]
+fn a_task_that_cmd_k_cannot_find_is_explained(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    ui.input("capture-ord_77");
+    ui.settle();
+    assert!(ui.shows("Nothing matches"));
+    assert!(ui.shows("Tasks are found once their queue was opened."));
 }

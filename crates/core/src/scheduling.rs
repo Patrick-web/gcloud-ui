@@ -1,5 +1,8 @@
 //! Cloud Scheduler and Cloud Tasks: what jobs, queues and tasks are, and the words for them.
 
+use crate::copies::{is_secret, is_secret_name};
+use serde_json::Value;
+
 /// What can be done to a job, a queue or a task. Nothing else is ever sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verb {
@@ -154,6 +157,35 @@ const DAYS: [(&str, &str); 7] = [
     ("SAT", "Saturdays"),
 ];
 
+/// A body with its passwords and tokens covered, to show until they are asked for. None when it
+/// has none.
+pub fn covered(body: &str) -> Option<String> {
+    const COVER: &str = "••••••";
+    fn cover(value: &mut Value) -> bool {
+        match value {
+            Value::Object(fields) => fields.iter_mut().fold(false, |found, (name, value)| {
+                if is_secret_name(name) && !value.is_null() {
+                    *value = Value::from(COVER);
+                    return true;
+                }
+                cover(value) || found
+            }),
+            Value::Array(all) => all.iter_mut().map(cover).fold(false, |found, one| found | one),
+            Value::String(text) if is_secret(text) => {
+                *value = Value::from(COVER);
+                true
+            }
+            _ => false,
+        }
+    }
+    if let Ok(mut value) = serde_json::from_str::<Value>(body)
+        && cover(&mut value)
+    {
+        return serde_json::to_string_pretty(&value).ok();
+    }
+    is_secret(body).then(|| "Hidden: this body holds what looks like a password or a token.".to_string())
+}
+
 /// "Saturdays", of `SAT` or `6`.
 fn day_name(text: &str) -> Option<&'static str> {
     let named = DAYS.iter().position(|(short, _)| short.eq_ignore_ascii_case(text));
@@ -263,6 +295,17 @@ mod tests {
         ] {
             assert_eq!(cron_words(cron).as_deref(), Some(words), "{cron}");
         }
+    }
+
+    #[test]
+    fn a_token_in_a_body_is_covered_and_the_rest_stays() {
+        let token = format!("ya29.{}", "a".repeat(30));
+        let body = format!(r#"{{"order": "ord_1", "auth": "Bearer {token}", "api_key": "k"}}"#);
+        let shown = covered(&body).unwrap();
+        assert!(shown.contains("ord_1"), "{shown}");
+        assert!(!shown.contains(&token) && !shown.contains(r#""k""#), "{shown}");
+        assert!(!covered(&format!("token {token}")).unwrap().contains(&token));
+        assert_eq!(covered(r#"{"order": "ord_1"}"#), None);
     }
 
     #[test]

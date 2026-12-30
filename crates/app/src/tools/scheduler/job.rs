@@ -2,6 +2,7 @@
 
 use super::act;
 use super::catalog::Catalog;
+use super::state;
 use crate::shell::actions::Visit;
 use crate::ui::controls::{Fitted as _, icon_button};
 use crate::ui::desk::Side;
@@ -11,7 +12,6 @@ use crate::ui::facts::Facts;
 use crate::ui::states;
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self};
-use cloud_core::format::date_time;
 use cloud_core::logging::read::{Span, Time};
 use cloud_core::logging::share::View;
 use cloud_core::scheduling::{Job, Outcome, cron_words};
@@ -93,7 +93,7 @@ impl JobPanel {
         let zone = ui::local_offset();
         let when = |time: &str, none: &str| match time.is_empty() {
             true => none.to_string(),
-            false => date_time(time, zone),
+            false => state::zoned(time, zone),
         };
         let last = match &job.outcome {
             None => Facts::default().fact("Result", "Never ran"),
@@ -109,10 +109,13 @@ impl JobPanel {
         if let Some(words) = cron_words(&job.cron) {
             schedule = schedule.fact("When", words);
         }
-        let schedule = schedule
+        schedule = schedule
             .fact("Cron", job.cron.clone())
             .fact("Time zone", job.zone.clone())
             .fact("Next run", when(&job.next, "Not while paused"));
+        if let Some(there) = state::time_there(&job.next, &job.zone) {
+            schedule = schedule.fact("Job's time", there);
+        }
         let mut about = Facts::default()
             .fact("State", job.state.word())
             .fact("Location", job.location.clone());

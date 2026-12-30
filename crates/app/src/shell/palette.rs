@@ -161,6 +161,15 @@ impl Palette {
             return vec![(group, vec![entry])];
         }
         let mut entries = self.shell.read(cx).palette_entries(&self.shell, cx);
+        // A tool with no page of its own doesn't lead with those of another tool.
+        let current = TOOLS[self.shell.read(cx).state.tool].name;
+        if !entries
+            .iter()
+            .any(|(group, e)| *group == current && matches!(e.leads, Leads::Page(_)))
+        {
+            entries
+                .sort_by_key(|(group, e)| matches!(e.leads, Leads::Page(_)) && TOOLS.iter().any(|t| t.name == *group));
+        }
         for (group, _) in entries.iter_mut().filter(|(_, e)| matches!(e.leads, Leads::Page(_))) {
             *group = GO_TO;
         }
@@ -169,7 +178,6 @@ impl Palette {
         entries[urgent..].sort_by_key(|(group, _)| *group != GO_TO);
         if self.query.trim().is_empty() {
             // Hundreds of tables would hide everything after them.
-            let current = TOOLS[self.shell.read(cx).state.tool].name;
             let mut seen = HashMap::new();
             entries.retain(|(group, _)| {
                 let n = seen.entry(*group).or_insert(0);
@@ -280,20 +288,27 @@ impl Render for Palette {
         };
         let (words, name) = match page {
             Some(p) => (p.find, p.find),
-            None => ("Find a table, bucket, account, project or action", "Find anything"),
+            None => ("Find a table, bucket, job, queue, account or action", "Find anything"),
         };
         let nothing_typed = self.query.trim().is_empty();
+        let tasks = TOOLS[self.shell.read(cx).state.tool].id == crate::tools::scheduler::INFO.id;
+        let (try_this, not_yet) = match tasks {
+            true => (
+                "Try fewer letters. Tasks are found once their queue was opened.",
+                "Not everything is here yet. Tasks are found once their queue was opened.",
+            ),
+            false => (
+                "Try fewer letters.",
+                "Not everything is here yet, so this may be incomplete.",
+            ),
+        };
         let mut command = self
             .list
             .command(words, name, false, cx)
             .max_h(ui::list_height(27.5, incomplete || page.is_some(), window))
             .empty(move |_, _, cx| match (incomplete, page) {
-                (true, _) => states::empty(
-                    "Nothing matches yet",
-                    "Not everything is here yet, so this may be incomplete.",
-                    cx,
-                ),
-                (false, None) => states::empty("Nothing matches", "Try fewer letters.", cx),
+                (true, _) => states::empty("Nothing matches yet", not_yet, cx),
+                (false, None) => states::empty("Nothing matches", try_this, cx),
                 (false, Some(p)) if nothing_typed => states::empty(p.none, "Press Backspace to look everywhere.", cx),
                 (false, Some(p)) => states::empty(
                     p.no_match,
