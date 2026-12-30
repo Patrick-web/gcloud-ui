@@ -1,0 +1,17 @@
+# Scheduler and Tasks: an API that is off, and a queue with no tasks.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!fault cloudscheduler switched_off
+!until 10 id:account
+key cmd-6
+!until 20 id:scheduler-error
+wait 500
+!photo scheduler/api-off
+click label:"Task queues"
+!until 20 id:queue-count
+click id:search-scheduler
+type reindex
+key enter
+!until 20 id:task-count
+wait 600
+!photo scheduler/no-tasks

@@ -225,9 +225,36 @@ fn an_api_that_is_off_is_told_for_each_of_the_two_on_its_own(cx: &mut TestAppCon
     fake.fault(Fault::new("cloudscheduler", FaultKind::SwitchedOff));
     let mut ui = start(PROD, fake, cx);
     ui.until("the failure", |w, _| w.try_find("scheduler-error").is_some());
+    assert!(ui.shows("Enable in the console"));
     ui.click_label("Task queues");
     until_id(&mut ui, "queue-count");
     assert_eq!(rows(&mut ui).len(), 4);
+}
+
+#[gpui_kit::test]
+fn the_api_of_the_queues_can_be_off_while_the_jobs_are_listed(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("cloudtasks", FaultKind::SwitchedOff));
+    let mut ui = open(PROD, fake, cx);
+    assert_eq!(rows(&mut ui).len(), 5);
+    ui.click_label("Task queues");
+    ui.until("the failure", |w, _| w.try_find("scheduler-error").is_some());
+    assert!(ui.shows("Enable in the console"));
+}
+
+#[gpui_kit::test]
+fn a_refused_list_of_queues_and_an_empty_queue_have_their_own_pages(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("cloudtasks", FaultKind::Forbidden));
+    let mut ui = open(PROD, fake, cx);
+    ui.click_label("Task queues");
+    ui.until("the refusal", |w, _| w.try_find("scheduler-barred").is_some());
+    assert!(ui.shows("cloudtasks.queues.list") || ui.shows("Cloud Tasks Viewer"));
+    ui.fake.clear_faults();
+    ui.press("cmd-r");
+    until_id(&mut ui, "queue-count");
+    enter(&mut ui, "reindex");
+    ui.until_text("No tasks");
 }
 
 #[gpui_kit::test]
@@ -252,6 +279,7 @@ fn a_location_that_is_not_read_has_a_bar_and_the_others_are_listed(cx: &mut Test
 #[gpui_kit::test]
 fn a_refresh_that_fails_keeps_the_rows(cx: &mut TestAppContext) {
     let mut ui = open(PROD, FakeCloud::start(), cx);
+    assert!(ui.shows("Read just now"));
     ui.fake.fault(Fault::new("cloudscheduler", FaultKind::Unavailable));
     ui.press("cmd-r");
     ui.until("the old age", |w, _| w.try_find("scheduler-stale").is_some());

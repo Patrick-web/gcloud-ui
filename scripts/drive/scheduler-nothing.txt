@@ -1,0 +1,10 @@
+# Scheduler and Tasks: a project with no jobs and no queues.
+!project empty-sandbox
+!until 10 id:account
+key cmd-6
+!until 20 id:copy-create
+wait 500
+!photo scheduler/no-jobs
+click label:"Task queues"
+wait 800
+!photo scheduler/no-queues

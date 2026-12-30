@@ -82,6 +82,8 @@
 | foundation | new look finished, findings of round 5 fixed, no further review |
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
+| registry | built, every behaviour proven, passed review 4 |
+| scheduler | built, with Run now, Pause and Resume; tests, breaks and lint pass; photos, proof records and the independent review are next |
 
 ## Artifact Registry (2026-12-30)
 

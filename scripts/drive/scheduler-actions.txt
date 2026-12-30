@@ -1,0 +1,76 @@
+# Scheduler and Tasks: the buttons, each question in production, and what is said after.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-6
+!until 20 id:job-count
+wait 500
+key down
+key enter
+!until 5 id:job-run
+wait 400
+!photo scheduler/read-only
+
+# Switching editing on: tab to the button, as the name is typed first.
+click label:"Read-only"
+!until 5 id:confirm-ok
+wait 400
+type northwind-prod-4481
+click id:confirm-ok
+wait 600
+!photo scheduler/editing
+click id:job-run
+!until 10 id:confirm-ok
+wait 400
+!photo scheduler/run-question
+type northwind-prod-4481
+click id:confirm-ok
+wait 500
+!photo scheduler/started
+wait 4000
+click id:job-pause
+!until 10 id:confirm-ok
+wait 400
+!photo scheduler/pause-question
+type northwind-prod-4481
+click id:confirm-ok
+wait 600
+!photo scheduler/paused
+wait 4000
+key escape
+click label:"Task queues"
+!until 20 id:queue-count
+click id:search-scheduler
+type payment
+key enter
+!until 20 id:task-count
+wait 500
+!photo scheduler/queue-editing
+click id:queue-pause
+!until 10 id:confirm-ok
+wait 400
+!photo scheduler/queue-question
+key escape
+wait 400
+key down
+key enter
+!until 10 id:task-run
+wait 400
+!photo scheduler/task-editing
+!fault :run unavailable
+click id:task-run
+!until 10 id:confirm-ok
+wait 400
+!photo scheduler/task-question
+type northwind-prod-4481
+click id:confirm-ok
+wait 800
+!photo scheduler/lost-answer
+!faults clear
+!fault :run forbidden
+click id:task-run
+!until 10 id:confirm-ok
+type northwind-prod-4481
+click id:confirm-ok
+wait 800
+!photo scheduler/refused

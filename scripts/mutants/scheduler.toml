@@ -85,3 +85,15 @@ file = "crates/app/src/tools/scheduler/act.rs"
 find = '''let role = denied::role(&[p.as_str()]);'''
 replace = '''let role = denied::role(&[]);'''
 tests = ["a_refused_action_names_the_role_and_changes_nothing"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/offers.rs"
+find = '''(None, _, View::Jobs) => now.jobs.read(cx).actions(cx),'''
+replace = '''(None, _, View::Jobs) => vec![],'''
+tests = ["cmd_k_offers_what_can_be_done_with_the_open_job"]
+
+[[mutant]]
+file = "crates/app/src/tools/scheduler/offers.rs"
+find = '''(Some(_), Some((page, _)), _) => page.read(cx).actions(),'''
+replace = '''(Some(_), Some(_), _) => vec![],'''
+tests = ["cmd_k_offers_the_queue_and_the_open_task"]
