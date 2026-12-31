@@ -1,27 +1,29 @@
-//! The courses of Learn: what each is about and which lessons it has, written and planned.
+//! The courses of Learn: what each is about, and its lessons in the reading order of the list.
 
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use super::{Script, scripts};
+use super::{Lesson, lessons};
 
-#[derive(Debug, PartialEq, Deserialize)]
+/// The reading order: `1. [title](folder/file.md)` under `### Level n`.
+const ORDER: &str = include_str!("../../../../docs/courses/README.md");
+
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Course {
+    /// The folder of its lessons.
     pub id: String,
     pub group: String,
     /// The short name, for the side list.
     pub name: String,
-    #[serde(default)]
     pub title: String,
-    #[serde(default)]
     pub about: String,
     pub cover: Option<Cover>,
     /// What somebody can do after it.
     #[serde(default)]
     pub can: Vec<String>,
-    #[serde(default, rename = "part")]
+    #[serde(skip)]
     pub parts: Vec<Part>,
 }
 
@@ -37,33 +39,43 @@ pub enum Cover {
     Lines,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub struct Part {
     pub name: String,
-    #[serde(rename = "lesson")]
-    pub lessons: Vec<Planned>,
-}
-
-/// A lesson in the list of a course.
-#[derive(Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Planned {
-    /// The file of a written lesson.
-    pub id: Option<String>,
-    pub title: String,
-    pub minutes: u32,
-}
-
-impl Planned {
-    pub fn script(&self) -> Option<&'static Script> {
-        scripts().iter().find(|s| Some(&s.id) == self.id.as_ref())
-    }
+    pub lessons: Vec<&'static Lesson>,
 }
 
 impl Course {
-    pub fn lessons(&self) -> impl Iterator<Item = &Planned> {
-        self.parts.iter().flat_map(|p| &p.lessons)
+    pub fn lessons(&self) -> impl Iterator<Item = &'static Lesson> {
+        self.parts.iter().flat_map(|p| p.lessons.iter().copied())
+    }
+
+    fn read_parts(&mut self) {
+        let folder = format!("]({}/", self.id);
+        let mut level = "";
+        for line in ORDER.lines() {
+            if line.starts_with("## ") {
+                level = "";
+            } else if let Some(name) = line.strip_prefix("### ") {
+                level = name;
+            } else if let Some((_, rest)) = line.split_once(&folder) {
+                let Some(file) = rest.strip_suffix(".md)") else {
+                    continue;
+                };
+                let id = format!("{}/{file}", self.id);
+                let Some(lesson) = lessons().iter().find(|l| l.id == id) else {
+                    continue;
+                };
+                let name = if level.is_empty() { "The basics" } else { level };
+                match self.parts.last_mut().filter(|p| p.name == name) {
+                    Some(part) => part.lessons.push(lesson),
+                    None => self.parts.push(Part {
+                        name: name.into(),
+                        lessons: vec![lesson],
+                    }),
+                }
+            }
+        }
     }
 }
 
@@ -73,8 +85,9 @@ struct File {
 }
 
 static COURSES: LazyLock<Vec<Course>> = LazyLock::new(|| {
-    let file: File =
+    let mut file: File =
         toml::from_str(include_str!("../../lessons/courses.toml")).expect("a list that the tests have read");
+    file.course.iter_mut().for_each(Course::read_parts);
     file.course
 });
 

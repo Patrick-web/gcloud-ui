@@ -24,7 +24,7 @@ use crate::ui::{self, notice, states};
 use crate::updates;
 use cloud_core::copies::Origin;
 use cloud_core::explain::Card;
-use cloud_core::learn::Script;
+use cloud_core::learn::Lesson;
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
@@ -681,7 +681,7 @@ impl Shell {
     pub(super) fn open_learn_at(
         &mut self,
         course: usize,
-        lesson: Option<&'static Script>,
+        lesson: Option<&'static Lesson>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

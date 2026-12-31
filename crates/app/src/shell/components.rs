@@ -29,14 +29,14 @@ use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading, group_name};
 use crate::ui::search_list::page_head;
 use crate::ui::split::{Span, Split};
-use crate::ui::story;
 use crate::ui::time_card::{Chose, TimeCard};
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use crate::ui::toolbar::{Selection, Toolbar};
+use crate::ui::turn;
 use crate::ui::{self, handler, notice, states};
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::explain;
-use cloud_core::learn::{Cover, Gate, Lesson, scripts};
+use cloud_core::learn::{Block, Cover};
 use cloud_core::logging::read::Time;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -831,55 +831,20 @@ impl Components {
     }
 
     fn lessons(&self, cx: &mut Context<Self>) -> Section {
-        let sam = &scripts()[0];
-        let stopped = Lesson::new(sam, 0).scene();
-        let arrives = Lesson::new(sam, sam.steps.len() - 1).scene();
-        let role = Lesson::new(sam, 3).scene();
-        // The second move of the second lesson's second step: figures, a table, a message and a bubble.
-        let mut spanner = Lesson::new(&scripts()[1], 1);
-        spanner.on();
+        let turn = cloud_core::learn::lessons()
+            .iter()
+            .flat_map(|l| &l.sections)
+            .flat_map(|s| &s.blocks)
+            .find_map(|b| match b {
+                Block::Turn(turn) => Some(turn),
+                Block::Prose(_) => None,
+            })
+            .expect("a lesson asks something");
+        let right = turn.choices.iter().position(|c| c.right);
         Section::new("Lessons")
-            .about("The pictures and marks of Learn. Each picture also says in words what it shows.")
-            .child(
-                specimen("person, bucket, gate, key", cx).child(
-                    h_flex()
-                        .flex_wrap()
-                        .items_start()
-                        .gap(space::XL)
-                        .child(story::person("Sam", "a person", cx))
-                        .child(story::bucket("northwind-invoices", "a bucket", cx))
-                        .child(story::gate(Gate::Shut, cx))
-                        .child(story::gate(Gate::Open, cx))
-                        .child(story::gate(Gate::TooWide, cx))
-                        .child(story::key("Read a file", true, cx)),
-                ),
-            )
-            .children(
-                role.map(|r| specimen("bunch", cx).child(story::bunch(r.role.as_deref(), &r.keys, "A role", true, cx))),
-            )
-            .children(
-                stopped.map(|s| specimen("Stage, stopped", cx).child(story::Stage::new("story-stopped", "Sam", s))),
-            )
-            .children(arrives.map(|s| specimen("Stage, open", cx).child(story::Stage::new("story-open", "Sam", s))))
-            .child(specimen("Board", cx).child(super::learn::board("story-board", &spanner, 0)))
-            .child(specimen("moves", cx).child(story::moves("story-moves", 1, 3, cx)))
-            .child(specimen("dashes", cx).child(story::dashes("story-dashes", 1, sam.steps.len(), cx)))
-            .child(
-                specimen("verdict", cx)
-                    .child(story::verdict(
-                        "story-right",
-                        Some(true),
-                        "That is the smallest role that works.",
-                        cx,
-                    ))
-                    .child(story::verdict(
-                        "story-wrong",
-                        Some(false),
-                        "It opens the gate, and much more.",
-                        cx,
-                    ))
-                    .child(story::verdict("story-guess", None, "Spanner does something else.", cx)),
-            )
+            .about("The pictures of the courses, a lesson on the route, and a question inside a lesson.")
+            .child(specimen("turn", cx).child(turn::turn(1, turn, None, |_, _, _| {}, cx)))
+            .child(specimen("turn, answered", cx).child(turn::turn(2, turn, right, |_, _, _| {}, cx)))
             .child(
                 specimen("cover", cx).child(
                     h_flex()
@@ -897,23 +862,13 @@ impl Components {
                         .max_w(width::TEXT)
                         .child(Stop::new("story-done", 1, "A lesson that is done", At::Done).note("2 min"))
                         .child(Stop::new("story-next", 2, "The one to go on with", At::Next).note("3 min"))
-                        .child(Stop::new("story-later", 3, "One for later", At::Later).note("3 min"))
                         .child(
-                            Stop::new("story-unwritten", 4, "One still to be written", At::Unwritten)
-                                .note("4 min")
+                            Stop::new("story-later", 3, "One for later", At::Later)
+                                .note("3 min")
                                 .last(true),
                         ),
                 ),
             )
-            .child(specimen("answer", cx).child(story::answer(
-                "story-answer",
-                &[
-                    ("Who", "Sam"),
-                    ("Role", "Storage Admin"),
-                    ("Thing", "northwind-invoices"),
-                ],
-                cx,
-            )))
     }
 
     fn around(&self, cx: &mut Context<Self>) -> Section {

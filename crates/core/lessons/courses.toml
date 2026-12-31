@@ -1,5 +1,13 @@
-# The courses of Learn, in the order of the list. A course with no lessons is still to come.
-# A lesson with an `id` is written and has a file of its own; the others are only planned.
+# The courses of Learn, in the order of the list. Their lessons and the order of them are the files in
+# docs/courses and the list in docs/courses/README.md. `id` is the folder of a course.
+
+[[course]]
+id = "start"
+group = "Start here"
+name = "From zero"
+title = "Google Cloud from zero"
+about = "What the cloud is, where your things run, and who pays."
+can = ["Say what a project is", "Choose a region", "Know what costs money"]
 
 [[course]]
 id = "iam"
@@ -10,20 +18,13 @@ about = "Give people exactly the access they need, and nothing more."
 cover = "access"
 can = ["Read who has access to what", "Pick the smallest role that works", "Fix “permission denied”"]
 
-[[course.part]]
-name = "The basics"
-lesson = [
-  { id = "sam-cannot-open-a-file", title = "Sam can’t open a file", minutes = 2 },
-  { title = "Who, what, on which thing", minutes = 3 },
-  { title = "Roles are bunches of keys", minutes = 3 },
-]
-
-[[course.part]]
-name = "In real projects"
-lesson = [
-  { title = "Robots need access too", minutes = 3 },
-  { title = "Why did it say no?", minutes = 4 },
-]
+[[course]]
+id = "storage"
+group = "Start here"
+name = "Cloud Storage"
+title = "Cloud Storage: keep your files"
+about = "Put files somewhere safe, and share only what you mean to."
+can = ["Say what a bucket is", "Share one file safely", "Get a deleted file back"]
 
 [[course]]
 id = "spanner"
@@ -34,26 +35,6 @@ about = "Tables that survive a whole building losing power."
 cover = "copies"
 can = ["Say what a database holds", "Explain why there are three copies", "Know when Spanner is the wrong choice"]
 
-[[course.part]]
-name = "The basics"
-lesson = [
-  { id = "what-is-spanner", title = "What is Spanner?", minutes = 3 },
-  { title = "Rows, keys and tables", minutes = 4 },
-  { title = "Asking a question in SQL", minutes = 4 },
-]
-
-[[course.part]]
-name = "Keeping it fast"
-lesson = [
-  { title = "Keys that crowd one machine", minutes = 4 },
-  { title = "What an index is for", minutes = 3 },
-]
-
-[[course]]
-id = "storage"
-group = "Start here"
-name = "Cloud Storage"
-
 [[course]]
 id = "logs"
 group = "Next"
@@ -61,21 +42,28 @@ name = "Logs"
 title = "Logs: find out what happened"
 about = "Read what your programs wrote down."
 cover = "lines"
-can = ["Say what one log line tells you", "Filter down to the problem"]
-
-[[course.part]]
-name = "The basics"
-lesson = [
-  { title = "What a log line says", minutes = 3 },
-  { title = "Filter down to the problem", minutes = 4 },
-]
-
-[[course]]
-id = "speed"
-group = "Next"
-name = "Speed"
+can = ["Say what one log line tells you", "Filter down to the problem", "Find why an order failed"]
 
 [[course]]
 id = "bigquery"
 group = "Next"
 name = "BigQuery"
+title = "BigQuery: ask big questions"
+about = "Questions over millions of rows, without surprising bills."
+can = ["Ask a question in SQL", "Know what a query costs", "Get a lost table back"]
+
+[[course]]
+id = "registry"
+group = "Next"
+name = "Artifact Registry"
+title = "Artifact Registry: keep what you build"
+about = "One place for the images and packages your programs are shipped as."
+can = ["Say what an image is", "Know which version is running", "Clean up old versions safely"]
+
+[[course]]
+id = "scheduler"
+group = "Next"
+name = "Scheduler and Tasks"
+title = "Scheduler and Tasks: work that runs later"
+about = "Run things on time, and try again when they fail."
+can = ["Run a job on a timetable", "Send work to a queue", "Find why a job did not run"]

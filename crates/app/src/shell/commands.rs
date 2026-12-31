@@ -7,7 +7,7 @@ use super::view::Shell;
 use crate::state::{AppState, Leads, PaletteEntry, PalettePage};
 use crate::tools::{TOOLS, Tool};
 use crate::{demo, updates};
-use cloud_core::learn::{Script, courses};
+use cloud_core::learn::{Lesson, courses};
 use cloud_core::settings::Appearance;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -51,25 +51,24 @@ fn direct(
     (ACTIONS, entry)
 }
 
+/// What the names of courses and lessons begin with in search.
+pub(super) const LEARNING: &str = "Learn: ";
+
 /// Every course that opens and every written lesson, so that search finds them by name.
 fn learning(shell: &Entity<Shell>) -> Vec<(&'static str, PaletteEntry)> {
-    let line = |name: &str, course: usize, lesson: Option<&'static Script>| {
+    let line = |name: &str, course: usize, lesson: Option<&'static Lesson>| {
         let shell = shell.clone();
-        direct(format!("Learn: {name}"), IconName::BookOpen, None, move |window, cx| {
-            shell.update(cx, |s, cx| s.open_learn_at(course, lesson, window, cx))
-        })
+        direct(
+            format!("{LEARNING}{name}"),
+            IconName::BookOpen,
+            None,
+            move |window, cx| shell.update(cx, |s, cx| s.open_learn_at(course, lesson, window, cx)),
+        )
     };
     let mut out = vec![];
     for (i, course) in courses().iter().enumerate() {
-        if course.lessons().next().is_some() {
-            out.push(line(&course.name, i, None));
-        }
-        out.extend(
-            course
-                .lessons()
-                .filter_map(|l| l.script())
-                .map(|s| line(&s.title, i, Some(s))),
-        );
+        out.push(line(&course.name, i, None));
+        out.extend(course.lessons().map(|l| line(&l.title, i, Some(l))));
     }
     out
 }

@@ -1,5 +1,6 @@
 //! What the page of a course is made of: its head with the picture, and its lessons as a route.
 
+use crate::ui::controls::line_icon;
 use crate::ui::cover::cover;
 use crate::ui::tokens::{TextStyle as _, height, space, width};
 use cloud_core::learn::Cover;
@@ -9,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Role, SharedString, TestSupportExt as _, Window, div};
 
 /// The head of a course: its name, a line about it, and its picture.
-pub fn head(title: &str, about: &str, picture: Cover, cx: &App) -> impl IntoElement + use<> {
+pub fn head(title: &str, about: &str, picture: Option<Cover>, cx: &App) -> impl IntoElement + use<> {
     let theme = cx.theme();
     h_flex()
         .flex_wrap()
@@ -34,7 +35,7 @@ pub fn head(title: &str, about: &str, picture: Cover, cx: &App) -> impl IntoElem
                         .child(about.to_string()),
                 ),
         )
-        .child(cover("learn-cover", picture, cx))
+        .children(picture.map(|picture| cover("learn-cover", picture, cx)))
 }
 
 /// Where somebody stands with a lesson.
@@ -44,7 +45,6 @@ pub enum At {
     /// The one to go on with.
     Next,
     Later,
-    Unwritten,
 }
 
 /// One lesson on the route of a course.
@@ -93,11 +93,7 @@ impl RenderOnce for Stop {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (line, muted) = (theme.border, theme.muted_foreground);
-        let unwritten = self.at == At::Unwritten;
-        let spoken = match unwritten {
-            true => format!("{}. Not written yet", self.title),
-            false => format!("{}. {}", self.title, self.note),
-        };
+        let spoken = format!("{}. {}", self.title, self.note);
         let mark = div()
             .flex()
             .flex_none()
@@ -118,12 +114,9 @@ impl RenderOnce for Stop {
                 .border_color(theme.primary)
                 .text_color(theme.primary)
                 .child(Icon::new(IconName::Play).small()),
-            At::Later | At::Unwritten => mark.child(self.number.to_string()),
+            At::Later => mark.child(self.number.to_string()),
         };
-        let note = match unwritten {
-            true => format!("{} · Not written yet", self.note).into(),
-            false => self.note,
-        };
+        let note = self.note;
         h_flex()
             .id(self.id)
             .test_support()
@@ -150,18 +143,13 @@ impl RenderOnce for Stop {
                         .rounded(theme.radius_lg)
                         .border_1()
                         .border_color(line)
-                        .when(!unwritten, |card| card.bg(theme.group_box))
+                        .bg(theme.group_box)
                         .child(
                             v_flex()
                                 .flex_1()
                                 .min_w_0()
                                 .gap(space::XXS)
-                                .child(
-                                    div()
-                                        .text_body()
-                                        .when(unwritten, |t| t.text_color(muted))
-                                        .child(self.title),
-                                )
+                                .child(div().text_body().child(self.title))
                                 .child(div().text_small().text_color(muted).child(note)),
                         )
                         .children(self.button),
@@ -177,7 +165,7 @@ pub fn outcomes(can: &[String], cx: &App) -> impl IntoElement + use<> {
         h_flex()
             .items_start()
             .gap(space::SM)
-            .child(Icon::new(IconName::Check).small().text_color(theme.primary))
+            .child(line_icon(Icon::new(IconName::Check).text_color(theme.primary)))
             .child(div().flex_1().min_w_0().text_body().child(line.clone()))
     });
     v_flex()

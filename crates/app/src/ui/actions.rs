@@ -113,7 +113,7 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("down", ClockKey::Earlier, clock),
     ]);
     // A search field on top of the list hears them first.
-    for context in ["Page", "Shortcuts", "Shortcuts > Input", "Code"] {
+    for context in ["Page", "Shortcuts", "Shortcuts > Input", "Code", "Learn"] {
         cx.bind_keys(ScrollList::KEYS.map(|(key, step)| crate::ui::keys::bind(key, step, Some(context))));
     }
 }

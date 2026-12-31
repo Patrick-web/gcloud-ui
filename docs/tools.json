@@ -5874,82 +5874,90 @@
     {
      "id": "L001",
      "text": "The course list names the course and its one lesson, and says where you are in it",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_course_list_names_the_course_its_lesson_and_how_far_you_are",
       "screen:docs/screens/learn/list-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L002",
      "text": "A lesson opens on step 1 of 6 and shows the progress",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:next_and_back_move_one_step",
       "screen:docs/screens/learn/step-1-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L003",
      "text": "Next and Back move one step, and the first step has no way back",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:next_and_back_move_one_step",
       "screen:docs/screens/learn/step-2-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L004",
      "text": "The right and left arrows move between steps, and the right arrow waits when Next does",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_arrows_move_and_the_right_one_waits_when_next_does",
       "screen:docs/screens/learn/step-3-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L005",
      "text": "Step 2 keeps Next off until one of the three guesses is picked, and every guess is answered",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:every_guess_is_answered_and_next_waits_for_one",
       "screen:docs/screens/learn/step-2-answered-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L006",
      "text": "Step 5 goes on only with the smallest role that works, and each other role says why not",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:only_the_smallest_role_that_works_goes_on",
       "screen:docs/screens/learn/step-5-too-much-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L007",
      "text": "A wrong pick can be changed as often as you like",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:only_the_smallest_role_that_works_goes_on",
       "screen:docs/screens/learn/step-5-right-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L008",
      "text": "The last step answers who, can do what, on which thing, as a table, and Start again returns to step 1",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_last_step_answers_as_a_table_and_starts_again",
       "screen:docs/screens/learn/step-6-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L009",
      "text": "The app remembers the step you stopped on, also after a restart",
      "passes": true,
      "evidence": [
-      "test:the_step_is_remembered_after_a_restart",
-      "screen:docs/screens/learn/list-done-light-1440.png"
+      "test:a_lesson_under_way_opens_on_its_course_and_at_its_place",
+      "screen:docs/screens/learn/w-iam-dark-dark-1440.png"
      ]
     },
     {
@@ -5957,8 +5965,7 @@
      "text": "Escape goes back from a lesson to the course list, then closes the page",
      "passes": true,
      "evidence": [
-      "test:escape_goes_back_to_the_list_and_then_closes",
-      "screen:docs/screens/learn/list-done-dark-1000.png"
+      "test:escape_goes_back_to_the_list_and_then_closes"
      ]
     },
     {
@@ -5967,7 +5974,7 @@
      "passes": true,
      "evidence": [
       "test:learn_opens_from_the_palette",
-      "screen:docs/screens/learn/list-dark-1440.png"
+      "screen:docs/screens/learn/w-start-light-1440.png"
      ]
     },
     {
@@ -5975,8 +5982,7 @@
      "text": "Learn opens without a login, from the sign-in page",
      "passes": true,
      "evidence": [
-      "test:learn_opens_without_a_login",
-      "screen:docs/screens/learn/signed-out-list-light-1440.png"
+      "test:learn_opens_without_a_login"
      ]
     },
     {
@@ -5984,18 +5990,18 @@
      "text": "The last step of the welcome offers Learn the basics",
      "passes": true,
      "evidence": [
-      "test:the_welcome_offers_to_learn_the_basics",
-      "screen:docs/screens/learn/welcome-light-1000.png"
+      "test:the_welcome_offers_to_learn_the_basics"
      ]
     },
     {
      "id": "L014",
      "text": "The picture says in words what it shows, for each step",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_picture_says_in_words_what_it_shows",
       "screen:docs/screens/learn/step-5-shut-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L015",
@@ -6003,91 +6009,181 @@
      "passes": true,
      "evidence": [
       "test:every_shared_piece_is_on_the_screen",
-      "screen:docs/screens/learn/components-9200.png"
+      "screen:docs/screens/learn/components-8400.png"
      ]
     },
     {
      "id": "L016",
      "text": "The course list has a second course about Spanner, with its own place",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_list_has_a_second_course_about_spanner",
       "test:the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own",
       "screen:docs/screens/learn/spanner-list-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L017",
      "text": "A step of the Spanner lesson is seen one move at a time, with a bubble naming who says it",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_step_is_seen_one_move_at_a_time_with_who_says_it",
       "screen:docs/screens/learn/spanner-1b-dark-1000.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L018",
      "text": "A question's answer shows after its moves have been seen",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_question_is_answered_after_its_moves",
       "screen:docs/screens/learn/spanner-3e-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L019",
      "text": "A guess that misses is not marked as a fault, and what nobody says stands above the picture",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_guess_that_misses_is_no_fault_and_says_what_happens_meanwhile",
       "screen:docs/screens/learn/spanner-4-guess-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L020",
      "text": "With two zones off, Next waits for the right answer",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:two_zones_off_needs_the_right_answer",
       "screen:docs/screens/learn/spanner-7-wrong-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L021",
      "text": "The picture says in words what is on it, also which zone is off",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_picture_says_in_words_what_it_shows",
       "test:the_picture_says_which_zone_is_off",
       "screen:docs/screens/learn/spanner-6a-dark-1000.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L022",
      "text": "A move can be played again by button or the R key",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:a_move_can_be_played_again_and_keeps_its_place",
       "screen:docs/screens/learn/spanner-1a-dark-1000.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L023",
      "text": "The last step is a table, and each lesson remembers its own place",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own",
       "screen:docs/screens/learn/spanner-8-light-1440.png"
-     ]
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
     },
     {
      "id": "L024",
      "text": "No speech bubble covers a piece of its picture",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:no_bubble_covers_a_piece_of_its_picture",
       "screen:docs/screens/learn/spanner-2a-dark-1000.png"
+     ],
+     "reason": "The click-through player this describes was removed: the user chose written lessons instead"
+    },
+    {
+     "id": "L025",
+     "text": "The course list has eight courses, each saying how many lessons are done, and a course lists its lessons by level",
+     "passes": true,
+     "evidence": [
+      "test:learn_opens_on_the_first_course_with_every_course_beside_it",
+      "screen:docs/screens/learn/w-iam-light-1000.png",
+      "screen:docs/screens/learn/w-start-light-1440.png"
      ]
+    },
+    {
+     "id": "L026",
+     "text": "A lesson is read as one scrolling page, with its text, tables and questions",
+     "passes": true,
+     "evidence": [
+      "test:a_course_lists_its_lessons_and_opens_one",
+      "screen:docs/screens/learn/w-lesson-light-1440.png",
+      "screen:docs/screens/learn/w-table-light-1000.png",
+      "screen:docs/screens/learn/w-lesson-dark-dark-1440.png"
+     ]
+    },
+    {
+     "id": "L027",
+     "text": "Every answer to Your turn says why, and can be changed",
+     "passes": true,
+     "evidence": [
+      "test:an_answer_says_why_and_can_be_changed",
+      "screen:docs/screens/learn/w-wrong-light-1000.png",
+      "screen:docs/screens/learn/w-right-light-1000.png"
+     ]
+    },
+    {
+     "id": "L028",
+     "text": "Done marks a lesson and goes back to its course",
+     "passes": true,
+     "evidence": [
+      "test:done_marks_the_lesson_and_goes_back_to_its_course",
+      "screen:docs/screens/learn/w-end-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L029",
+     "text": "The place in a lesson is kept, also after a restart, and the lesson opens there again",
+     "passes": true,
+     "evidence": [
+      "test:the_place_in_a_lesson_is_kept",
+      "screen:docs/screens/learn/w-iam-dark-dark-1440.png"
+     ]
+    },
+    {
+     "id": "L030",
+     "text": "A question in a lesson can be answered with the keyboard",
+     "passes": true,
+     "evidence": [
+      "test:a_question_is_answered_with_the_keyboard"
+     ]
+    },
+    {
+     "id": "L031",
+     "text": "Search finds courses and lessons by name",
+     "passes": true,
+     "evidence": [
+      "test:search_opens_a_course_and_a_lesson_by_name",
+      "screen:docs/screens/learn/keys-search-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L032",
+     "text": "Every written lesson listed for a course is in the app, with one right answer to each question",
+     "passes": true,
+     "evidence": [
+      "test:every_lesson_stands_once_in_the_list_of_its_course"
+     ]
+    },
+    {
+     "id": "L033",
+     "text": "The diagrams that a lesson describes are shown beside its text",
+     "passes": false,
+     "evidence": [],
+     "reason": "Not built yet: the next pass"
     }
    ]
   }

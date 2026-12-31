@@ -1,6 +1,6 @@
 //! Cmd+K: everything by name.
 
-use super::commands::{ACTIONS, GO_TO, PROJECTS};
+use super::commands::{ACTIONS, GO_TO, LEARNING, PROJECTS};
 use super::switcher::projects_note;
 use super::view::Shell;
 use crate::state::{Leads, PaletteEntry, PalettePage};
@@ -178,6 +178,8 @@ impl Palette {
             _ => 2,
         });
         if self.query.trim().is_empty() {
+            // The lessons are found by name: there are too many of them to stand here.
+            entries.retain(|(_, e)| !e.label.starts_with(LEARNING));
             // Hundreds of tables would hide everything after them.
             let mut seen = HashMap::new();
             entries.retain(|(group, _)| {

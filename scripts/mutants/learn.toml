@@ -1,22 +1,22 @@
 # Breaks for Learn. Each one must be caught by the named tests.
 
 [[mutant]]
-file = "crates/core/src/learn/mod.rs"
-find = '''GoesOn::Right => self.chosen().is_some_and(|c| c.right),'''
-replace = '''GoesOn::Right => self.picked.is_some(),'''
-tests = ["a_guess_is_needed_and_then_the_right_role"]
-
-[[mutant]]
 file = "crates/app/src/shell/learn.rs"
-find = '''AppState::edit_settings(cx, |s| s.set_lesson_step(id, step));'''
-replace = '''let _ = (id, step);'''
-tests = ["the_step_is_remembered_after_a_restart"]
+find = '''let part = reading.scroll.top_item().saturating_sub(BEFORE_PARTS);'''
+replace = '''let part = 0;'''
+tests = ["the_place_in_a_lesson_is_kept"]
 
 [[mutant]]
-file = "crates/app/src/shell/actions.rs"
-find = '''crate::ui::keys::bind("right", LearnNext, Some("Learn")),'''
-replace = '''crate::ui::keys::bind("down", LearnNext, Some("Learn")),'''
-tests = ["the_arrows_move"]
+file = "crates/app/src/ui/turn.rs"
+find = '''.children(verdict)'''
+replace = '''.children(None::<AnyElement>.filter(|_| verdict.is_some()))'''
+tests = ["an_answer_says_why"]
+
+[[mutant]]
+file = "crates/app/src/ui/turn.rs"
+find = '''true => ("Right", theme.primary, IconName::Check),'''
+replace = '''true => ("Not this one", theme.primary, IconName::Check),'''
+tests = ["an_answer_says_why"]
 
 [[mutant]]
 file = "crates/app/src/shell/setup.rs"
@@ -31,75 +31,7 @@ replace = '''let _ = window;'''
 tests = ["the_welcome_offers"]
 
 [[mutant]]
-file = "crates/core/src/learn/mod.rs"
-find = '''self.chosen().filter(|_| self.at_end())'''
-replace = '''self.chosen()'''
-tests = ["the_question_is_answered_after_its_moves"]
-package = "gcloud-ui"
-
-[[mutant]]
-file = "crates/core/src/learn/mod.rs"
-find = '''self.beat = self.moves().len().saturating_sub(1);'''
-replace = '''self.beat = 0;'''
-tests = ["a_step_is_seen_one_move_at_a_time_with_who_says_it"]
-package = "gcloud-ui"
-
-[[mutant]]
-file = "crates/app/src/shell/learn.rs"
-find = '''false if guess && is_drawn_on_a_board(lesson.script()) => None,'''
-replace = '''false if guess && is_drawn_on_a_board(lesson.script()) => Some(false),'''
-tests = ["a_guess_that_misses_is_no_fault"]
-
-[[mutant]]
-file = "crates/core/src/learn/diagram.rs"
-find = '''covered * 1_000_000. + close * 100.'''
-replace = '''covered * 0. + close * 0.'''
-tests = ["no_bubble_covers_a_piece_of_its_picture"]
-
-[[mutant]]
-file = "crates/core/src/learn/diagram.rs"
-find = '''theirs(r) || gap.overlap(r) <= 0.'''
-replace = '''theirs(r) || gap.overlap(r) >= 0.'''
-tests = ["a_bubble_has_a_tail_only_straight_to_its_speaker"]
-
-[[mutant]]
-file = "crates/app/src/shell/learn.rs"
-find = '''self.played += 1;'''
-replace = '''self.played += 0;'''
-tests = ["a_move_can_be_played_again"]
-
-[[mutant]]
-file = "crates/app/src/shell/learn.rs"
-find = '''if first && self.back.is_focused(window) {'''
-replace = '''if true {'''
-tests = ["enter_presses_continue_again_and_again", "the_picked_answer_keeps_the_keyboard"]
-
-[[mutant]]
-file = "crates/app/src/shell/learn.rs"
-find = '''.chosen(i == self.course)'''
-replace = '''.chosen(i == 0)'''
-tests = ["the_side_list_opens_one_course_at_a_time"]
-
-[[mutant]]
-file = "crates/app/src/shell/learn.rs"
-find = '''self.course = at;'''
-replace = '''self.course = at.min(0);'''
-tests = ["the_side_list_opens_one_course_at_a_time", "leaving_a_lesson_comes_back_to_its_course"]
-
-[[mutant]]
-file = "crates/app/src/shell/commands.rs"
-find = '''out.push(line(&course.name, i, None));'''
-replace = '''out.push(line(&course.name, 0, None));'''
-tests = ["search_opens_a_course_by_its_name"]
-
-[[mutant]]
-file = "crates/app/src/shell/view.rs"
-find = '''p.show(course, lesson, window, cx)'''
-replace = '''p.show(course, None, window, cx)'''
-tests = ["search_starts_a_lesson_by_its_name"]
-
-[[mutant]]
-file = "crates/app/src/shell/learn.rs"
-find = '''course: course.unwrap_or(0),'''
-replace = '''course: course.map_or(0, |_| 0),'''
-tests = ["learn_opens_on_the_course_of_the_lesson_under_way"]
+file = "crates/app/src/shell/palette.rs"
+find = '''entries.retain(|(_, e)| !e.label.starts_with(LEARNING));'''
+replace = '''entries.retain(|_| true);'''
+tests = ["many_tables_do_not_hide_the_rest_of_the_palette"]

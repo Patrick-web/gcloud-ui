@@ -698,7 +698,7 @@ fn every_shared_piece_is_on_the_screen() {
         "listing",
         "search_list",
         "desk",
-        "story",
+        "turn",
         "export",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {

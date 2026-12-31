@@ -169,7 +169,17 @@ Review round 5 (`docs/reviews/learn-5.md`) did not pass: Keyboard was 3, the res
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
 
+## Learn: written lessons (2026-12-31)
+
+The click-through player is replaced by one scrolling page per lesson, read from `docs/courses/`. All eight courses are in. New lessons are picked up at the next build from `docs/courses/README.md`. Text, tables, code and "Your turn" work; the diagrams are not shown yet (L033, next). L001 to L008, L014 and L016 to L024 described the player and are now marked as not passing, with that reason. Six deliberate faults are all caught. Search lists lessons only once something is typed, or about 90 of them would hide everything else. Not independently reviewed yet.
+
 ## Decisions for the user to check
+
+- Learn: diagrams are left out for now, so some lessons mention a picture's subject in words only.
+- Learn: the planned "Speed" course is gone, because nothing is written for it.
+- Learn: only IAM, Spanner and Logs have a cover picture. The names and one-line texts of From zero, Cloud Storage, BigQuery, Artifact Registry and Scheduler are mine.
+- Learn: your place is remembered by part, the part at the top of the window. Progress from the old player is dropped.
+- Learn: the old player and its pictures were deleted. They stay in Git history.
 
 - 2026-12-31, Learn after review 6 (docs/reviews/learn-6.md, Keyboard 2 and States 3): fixed findings 1, 4 and 5 (a ring on the course line that has the keyboard; Learn opens on the course of the lesson under way; search finds courses and lessons as "Learn: …"). Findings 2, 3, 6 and 9 belong to the click-through player, which the user decided to replace with written lessons; open until then, with 7, 8 and 10 to 13. Not reviewed again yet.
 - 2026-12-31: the written courses in docs/courses/ are committed but not pushed until the user has read some of them.
