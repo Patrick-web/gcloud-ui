@@ -143,11 +143,25 @@ pub struct Code {
     id: &'static str,
     text: SharedString,
     most: Rems,
+    label: Option<&'static str>,
 }
 
 pub fn code(id: &'static str, text: impl Into<SharedString>, most: Rems) -> Code {
     let text = text.into();
-    Code { id, text, most }
+    Code {
+        id,
+        text,
+        most,
+        label: None,
+    }
+}
+
+impl Code {
+    /// Named by this and not by what it holds: for a secret, which a label must never carry.
+    pub fn labelled(mut self, label: &'static str) -> Self {
+        self.label = Some(label);
+        self
+    }
 }
 
 impl RenderOnce for Code {
@@ -181,7 +195,10 @@ impl RenderOnce for Code {
                     .id(self.id)
                     .test_support()
                     .role(Role::Code)
-                    .aria_label(self.text.clone())
+                    .map(|d| match self.label {
+                        Some(label) => d.aria_label(label).aria_value(self.text.clone()),
+                        None => d.aria_label(self.text.clone()),
+                    })
                     .when(more, |d| d.track_focus(&focus))
                     .w_full()
                     .max_h(self.most)

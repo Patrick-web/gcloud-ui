@@ -212,6 +212,14 @@ impl Render for Pages {
 }
 
 impl Tool for Secrets {
+    fn conceal(&self, cx: &mut App) {
+        self.0.update(cx, |pages, cx| {
+            if let Some((page, _)) = &pages.secret {
+                page.update(cx, |p, cx| p.conceal(cx));
+            }
+        });
+    }
+
     fn view(&self) -> AnyView {
         self.0.clone().into()
     }

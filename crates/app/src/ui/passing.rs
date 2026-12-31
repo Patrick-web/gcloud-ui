@@ -68,7 +68,8 @@ pub fn copy_secret(value: String, cx: &mut App) {
     });
     cx.set_global(Copied(Some((mark, over))));
     cx.defer(|cx| {
-        if let Some(window) = cx.active_window() {
+        // The window need not be in front.
+        if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
             let said = "Copied. It leaves the clipboard in 45 seconds";
             window.update(cx, |_, window, cx| notice::done(said, window, cx)).ok();
         }

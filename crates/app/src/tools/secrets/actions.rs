@@ -2,7 +2,9 @@
 
 use crate::shell::actions::Shortcut;
 pub use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbove, RowBelow, ShowPanel, Stop};
-use gpui_kit::App;
+use gpui_kit::{App, actions};
+
+actions!(secrets, [Reveal, CopyValue]);
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {
@@ -18,10 +20,12 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("up", "The row above"),
     s("enter", "Open the secret, or show the version"),
     s("space", "Show or hide the panel of a version"),
+    s("r", "Reveal the value of the chosen version, or hide it"),
+    s("cmd-c", "Copy the value of the chosen version"),
     s("cmd-e", "Export the list, never a value, to a CSV file"),
     s(
         "escape",
-        "Close the panel, clear the search, stop loading, or go back to the secrets",
+        "Hide the value, close the panel, clear the search, or go back to the secrets",
     ),
 ];
 
@@ -36,6 +40,10 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("down", RowBelow, Some("SecretVersionPanel")),
         crate::ui::keys::bind("escape", Stop, tool),
         crate::ui::keys::bind("space", ShowPanel, Some("Secrets > Listing")),
+        crate::ui::keys::bind("r", Reveal, Some("Secrets > Listing")),
+        crate::ui::keys::bind("r", Reveal, Some("SecretVersionPanel")),
+        crate::ui::keys::bind("cmd-c", CopyValue, Some("Secrets > DataTable")),
+        crate::ui::keys::bind("cmd-c", CopyValue, Some("SecretVersionPanel")),
         crate::ui::keys::bind("alt-down", RowBelow, tool),
         crate::ui::keys::bind("alt-up", RowAbove, tool),
         // Before the table's own Escape, which only lets go of the selection.

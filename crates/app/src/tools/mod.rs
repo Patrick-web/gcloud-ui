@@ -62,6 +62,8 @@ pub trait Tool {
     fn home(&self, window: &mut Window, cx: &mut App);
     /// Moves the keyboard into the tool.
     fn focus(&self, window: &mut Window, cx: &mut App);
+    /// The tool is not on screen: drops what must not stay in memory unseen.
+    fn conceal(&self, _cx: &mut App) {}
     /// Loads again what is on screen.
     fn refresh(&self, window: &mut Window, cx: &mut App);
     /// True while something on screen is being loaded.

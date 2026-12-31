@@ -115,7 +115,7 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 
 ## Secret Manager (2026-12-31)
 
-Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. 16 of 51 behaviours pass. No value can be read in the app yet. Next: reveal and copy (V030 to V042), then changes (V050 to V062), access (V070 to V076), the independent review. V009 and V026 stay open until creating and adding exist.
+Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. 29 of 51 behaviours pass. A value can be revealed, copied and, when it is not text, saved to a file. Next: changes (V050 to V062), access (V070 to V076), the independent review. V009 and V026 stay open until creating and adding exist.
 
 ## Scheduler and Tasks (2026-12-30)
 
@@ -562,4 +562,7 @@ None of them loses data:
 290. (Secret Manager) Built before Cloud Run, with the defaults of section 11 of the plan: a value shows for 30 seconds and stays on the clipboard for 45; a whole secret can't be deleted; secrets can be created; production does not ask before each reveal.
 291. (Secret Manager) Its key is ⌘7. The list has no columns layout, only the list and a panel.
 292. (Secret Manager) The clipboard is also emptied of a copied value when the app quits, and Copies keeps only a fingerprint of what it must refuse.
-
+293. (Secret Manager) "Copy value" without revealing reads the value, puts it on the clipboard and keeps nothing in the app.
+294. (Secret Manager) A value that is not text is saved to a file you pick, readable only by your account.
+295. (Secret Manager) A long value scrolls in a box of fixed height. R reveals and ⌘C copies; while the keyboard is in the search field R types a letter.
+296. (Secret Manager) Leaving the version, the page, the tool, the project or closing the window drops a shown value. Esc first hides it, then closes the panel.

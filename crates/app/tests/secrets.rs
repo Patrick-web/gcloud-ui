@@ -4,9 +4,11 @@ use crate::support;
 
 use cloud_core::settings::Settings;
 use fakecloud::{DISABLED, EMPTY, FLOOD, FakeCloud, Fault, FaultKind, LOCKED, PROD, STAGING};
+use gcloud_ui::state::AppState;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Role, TestAppContext};
 use serde_json::json;
+use std::time::Duration;
 use support::{Ui, settings_for};
 
 fn settings(project: &str) -> Settings {
@@ -349,4 +351,298 @@ fn a_column_of_secrets_is_made_wider_and_stays_so(cx: &mut TestAppContext) {
     assert!((after[0] - before[0] - 60.).abs() < 8., "{before:?} {after:?}");
     ui.input("database");
     assert_eq!(widths(&mut ui), after, "other rows keep the width");
+}
+
+const ORDERS: &str = "postgres://app:example@db.northwind.example/orders";
+
+/// Opens a secret and the panel of one of its versions.
+fn open_version(ui: &mut Ui, name: &str, number: &str) {
+    open_secret(ui, name);
+    ui.click_role(Role::Row, number);
+    ui.press("enter");
+    until_id(ui, "secret-version-panel");
+}
+
+/// The value that is drawn, as a screen reader is told it.
+fn revealed(ui: &mut Ui) -> Option<String> {
+    ui.find("secret-value").and_then(|e| e.value().map(str::to_string))
+}
+
+/// True when a value of a secret is among the copies.
+fn kept(ui: &mut Ui) -> bool {
+    ui.cx.update(|cx| {
+        AppState::copies(cx)
+            .all()
+            .iter()
+            .any(|c| c.text.contains("app:example@"))
+    })
+}
+
+fn reveal(ui: &mut Ui) {
+    ui.press("r");
+    until_id(ui, "secret-value");
+}
+
+fn pass(ui: &mut Ui, secs: u64) {
+    ui.cx.executor().advance_clock(Duration::from_secs(secs));
+    ui.settle();
+}
+
+fn reads(ui: &mut Ui) -> Vec<String> {
+    let all = ui.fake.requests().into_iter();
+    all.filter(|r| r.contains(":access")).collect()
+}
+
+#[gpui_kit::test]
+fn a_value_is_read_only_when_asked_and_by_the_number_of_the_version(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "1");
+    assert_eq!(reads(&mut ui), Vec::<String>::new());
+    reveal(&mut ui);
+    assert!(revealed(&mut ui).unwrap().ends_with("/old"));
+    let asked = reads(&mut ui);
+    assert!(asked.len() == 1 && asked[0].contains("/versions/1:access"), "{asked:?}");
+    assert!(!ui.fake.requests().iter().any(|r| r.contains("latest")));
+}
+
+#[gpui_kit::test]
+fn a_revealed_value_says_which_version_it_is_and_its_label_never_holds_it(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+    ui.click("reveal-value");
+    until_id(&mut ui, "secret-value");
+    assert_eq!(says(&mut ui, "secret-value"), "Secret value, shown");
+    assert_eq!(revealed(&mut ui).as_deref(), Some(ORDERS));
+    assert!(ui.shows("Version 2"));
+    assert!(!ui.shows("example:"), "{:#?}", ui.labels());
+}
+
+#[gpui_kit::test]
+fn a_revealed_value_hides_after_30_seconds_and_at_once_with_hide_or_escape(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+    reveal(&mut ui);
+    pass(&mut ui, 29);
+    assert!(revealed(&mut ui).is_some());
+    pass(&mut ui, 2);
+    assert!(revealed(&mut ui).is_none());
+    reveal(&mut ui);
+    ui.press("r");
+    assert!(revealed(&mut ui).is_none(), "r again");
+    reveal(&mut ui);
+    ui.click("hide-value");
+    assert!(revealed(&mut ui).is_none(), "Hide");
+    reveal(&mut ui);
+    ui.press("escape");
+    assert!(revealed(&mut ui).is_none(), "Esc");
+    assert!(ui.find("secret-version-panel").is_some(), "Esc first only hides");
+}
+
+#[gpui_kit::test]
+fn a_value_is_gone_after_leaving_the_version_the_page_the_tool_or_the_project(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+
+    reveal(&mut ui);
+    ui.press("alt-down");
+    ui.press("alt-up");
+    assert!(revealed(&mut ui).is_none(), "another version");
+
+    reveal(&mut ui);
+    ui.press("escape");
+    ui.press("escape");
+    ui.press("enter");
+    assert!(revealed(&mut ui).is_none(), "the panel");
+
+    reveal(&mut ui);
+    ui.press("cmd-1");
+    ui.press("cmd-7");
+    assert!(
+        ui.find("secret-version-panel").is_some(),
+        "the tool comes back as it was"
+    );
+    assert!(revealed(&mut ui).is_none(), "another tool");
+
+    // The keyboard is in the search field now, where R is a letter.
+    ui.click("reveal-value");
+    until_id(&mut ui, "secret-value");
+    ui.press("cmd-k");
+    ui.input("Components");
+    ui.press("enter");
+    ui.press("escape");
+    until_id(&mut ui, "version-count");
+    assert!(revealed(&mut ui).is_none(), "another page");
+
+    ui.click("reveal-value");
+    until_id(&mut ui, "secret-value");
+    for project in ["northwind-staging-2207", PROD] {
+        ui.press("cmd-p");
+        ui.input(project);
+        ui.press("enter");
+        assert_eq!(ui.project().as_deref(), Some(project));
+    }
+    assert!(revealed(&mut ui).is_none(), "another project");
+}
+
+#[gpui_kit::test]
+fn closing_the_window_drops_a_value(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+    reveal(&mut ui);
+    let window = ui.window;
+    gpui_kit::VisualTestContext::from_window(window, ui.cx).simulate_close();
+    assert!(revealed(&mut ui).is_none());
+}
+
+#[gpui_kit::test]
+fn a_value_that_comes_late_is_dropped(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new(":access", FaultKind::Slow(400)).times(2));
+    let mut ui = open(PROD, fake, cx);
+    open_version(&mut ui, "database-url", "2");
+    ui.press("r");
+    ui.until_asked(":access");
+    ui.press("alt-down");
+    ui.press("alt-up");
+    std::thread::sleep(Duration::from_millis(700));
+    ui.settle();
+    assert!(revealed(&mut ui).is_none());
+    // A copy that is still on its way when the panel is closed never reaches the clipboard.
+    ui.click_role(Role::Row, "2");
+    ui.press("enter");
+    ui.press("cmd-c");
+    ui.until("the second read", |_, _| true);
+    ui.click("close-panel");
+    std::thread::sleep(Duration::from_millis(700));
+    ui.settle();
+    assert_eq!(clipboard(&mut ui), "");
+    assert_eq!(reads(&mut ui).len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_value_that_is_no_text_is_not_shown_and_can_be_saved_to_a_picked_file(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "tls-keystore", "1");
+    ui.press("r");
+    until_id(&mut ui, "save-value");
+    assert!(ui.find("secret-value").is_none());
+    assert!(ui.shows("5 B") || ui.shows("5 bytes"), "{:#?}", ui.labels());
+    let folder = tempfile::tempdir().unwrap();
+    let target = folder.path().join("keystore.bin");
+    ui.click("save-value");
+    let picked = target.clone();
+    ui.cx.simulate_new_path_selection(move |_| Some(picked));
+    ui.until("the file", |_, _| target.exists());
+    assert_eq!(std::fs::read(&target).unwrap(), [0x30, 0x82, 0x00, 0xff, 0x01]);
+    let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&target).unwrap().permissions());
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[gpui_kit::test]
+fn a_value_whose_checksum_does_not_match_is_refused(cx: &mut TestAppContext) {
+    let mut ui = open(STAGING, FakeCloud::start(), cx);
+    ui.input("wrong-checksum");
+    ui.press("enter");
+    until_id(&mut ui, "version-count");
+    ui.click_role(Role::Row, "1");
+    ui.press("enter");
+    ui.press("r");
+    ui.until_text("did not match its checksum");
+    assert!(ui.find("secret-value").is_none());
+    ui.press("cmd-c");
+    ui.settle();
+    assert!(!clipboard(&mut ui).contains("example-"), "{}", clipboard(&mut ui));
+}
+
+#[gpui_kit::test]
+fn a_copied_value_is_not_kept_in_copies_and_leaves_the_clipboard(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+    // Without showing it first.
+    ui.press("cmd-c");
+    ui.until("the copy", |_, cx| {
+        cx.read_from_clipboard().and_then(|c| c.text()).as_deref() == Some(ORDERS)
+    });
+    ui.until_text("leaves the clipboard in 45 seconds");
+    assert!(revealed(&mut ui).is_none());
+    assert!(!kept(&mut ui), "a value is in Copies");
+    pass(&mut ui, 46);
+    assert_eq!(clipboard(&mut ui), "");
+    reveal(&mut ui);
+    ui.click("copy-value");
+    ui.settle();
+    assert_eq!(clipboard(&mut ui), ORDERS);
+    assert_eq!(reads(&mut ui).len(), 2, "what is shown is copied as it is");
+    assert!(!kept(&mut ui), "a value is in Copies");
+}
+
+#[gpui_kit::test]
+fn a_value_is_written_nowhere(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+    reveal(&mut ui);
+    ui.press("cmd-c");
+    pass(&mut ui, 46);
+    assert!(revealed(&mut ui).is_none());
+    assert!(!ui.shows("example:"), "{:#?}", ui.labels());
+    let mut left = vec![ui.dir.path().to_path_buf()];
+    while let Some(path) = left.pop() {
+        if path.is_dir() {
+            left.extend(std::fs::read_dir(path).unwrap().map(|e| e.unwrap().path()));
+        } else {
+            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            assert!(!text.contains("app:example@"), "{}", path.display());
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_refused_reveal_names_the_permission_and_the_page_keeps_working(cx: &mut TestAppContext) {
+    let mut ui = open(FLOOD, FakeCloud::start(), cx);
+    open_version(&mut ui, "ingest-key", "1");
+    ui.press("r");
+    ui.until_text("secretmanager.versions.access");
+    assert!(ui.find("secret-value").is_none());
+    assert_eq!(says(&mut ui, "version-count"), "1 version");
+    ui.press("escape");
+    assert!(ui.find("secret-version-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn a_value_is_revealed_while_read_only_and_production_is_marked(cx: &mut TestAppContext) {
+    let mut s = settings(PROD);
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "secret-count");
+    assert!(!ui.can_edit(PROD));
+    open_version(&mut ui, "database-url", "2");
+    assert!(ui.find("secret-production").is_some());
+    reveal(&mut ui);
+    assert_eq!(revealed(&mut ui).as_deref(), Some(ORDERS));
+}
+
+#[gpui_kit::test]
+fn a_version_that_is_off_offers_no_value(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "payments-api-key", "2");
+    assert!(ui.find("reveal-value").is_none() && ui.find("copy-value").is_none());
+    assert!(ui.shows("disabled, so its value can't be read"));
+    ui.press("r");
+    ui.press("cmd-c");
+    ui.settle();
+    assert_eq!(reads(&mut ui), Vec::<String>::new());
+}
+
+#[gpui_kit::test]
+fn a_large_value_scrolls_and_a_refresh_keeps_no_value(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "certificate-bundle", "1");
+    reveal(&mut ui);
+    assert_eq!(revealed(&mut ui).unwrap().len(), 64 * 1024);
+    let window = ui.with(|w, _| w.viewport_size());
+    let bounds = ui.find("secret-value").unwrap().bounds();
+    assert!(bounds.bottom() <= window.height, "{bounds:?} in {window:?}");
+    ui.press("cmd-r");
+    ui.settle();
+    assert!(revealed(&mut ui).is_none());
 }

@@ -155,6 +155,9 @@ impl Shell {
                 all.any(|t| !t.unsaved(cx).is_empty() || !t.running(cx).is_empty())
             };
             if !shell.read_with(cx, |s, cx| waits(s, cx)).unwrap_or(false) {
+                shell
+                    .update(cx, |s, cx| s.tools.values().for_each(|t| t.conceal(cx)))
+                    .ok();
                 return true;
             }
             shell.update(cx, |s, cx| s.quit(window, cx)).ok();
@@ -381,6 +384,14 @@ impl Shell {
     /// The project whose state is on screen. None on the pages before that.
     pub(super) fn open_project_id(&self) -> Option<String> {
         self.state.project.clone().filter(|_| self.screen() == Screen::Tool)
+    }
+
+    /// Every tool that is not on screen drops what must not stay unseen.
+    fn conceal_unseen(&self, cx: &mut App) {
+        let on_tool = self.page.is_none() && self.screen() == Screen::Tool;
+        let seen = self.current_key().filter(|_| on_tool);
+        let unseen = self.tools.iter().filter(|(key, _)| Some(*key) != seen.as_ref());
+        unseen.for_each(|(_, tool)| tool.conceal(cx));
     }
 
     fn current_key(&self) -> Option<(String, usize)> {
@@ -1035,6 +1046,7 @@ impl Render for Shell {
         if let Some(step) = self.welcome {
             return self.render_welcome(step, cx);
         }
+        self.conceal_unseen(cx);
         self.remember_visit(cx);
         let work_area = self.render_work_area(window, cx);
         v_flex()

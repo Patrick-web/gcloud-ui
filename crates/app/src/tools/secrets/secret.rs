@@ -1,5 +1,6 @@
 //! The page of one secret: its facts, its versions newest first, and one of them beside the list.
 
+use super::actions::{CopyValue, Reveal};
 use super::list::{labels, stored};
 use super::state::Memory;
 use super::version::{Asked, VersionPanel, state_cell};
@@ -37,7 +38,8 @@ impl SecretPage {
     pub fn new(project: String, secret: Secret, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut heads = heads_led(&["Version", "State", "Aliases", "Created"]);
         heads[1].rest = true;
-        let panel = cx.new(VersionPanel::new);
+        let of = (project.clone(), secret.name.clone());
+        let panel = cx.new(|cx| VersionPanel::new(of.0, of.1, cx));
         let (read, kept) = (project.clone(), project.clone());
         let width = Width {
             id: "secrets-panes",
@@ -88,7 +90,16 @@ impl SecretPage {
         self.versions.value.is_busy()
     }
 
+    /// Drops a value that is shown or on its way.
+    pub fn conceal(&mut self, cx: &mut Context<Self>) {
+        self.desk.panel.update(cx, |p, cx| {
+            p.hide(cx);
+        });
+    }
+
     pub fn load(&mut self, cx: &mut Context<Self>) {
+        // A value is never kept for a refresh.
+        self.conceal(cx);
         let (cloud, project, name) = (AppState::cloud(cx), self.project.clone(), self.secret.name.clone());
         let work = async move { cloud.secrets.versions(&project, &name).await };
         let keep = |_: &mut Self, found: Vec<Version>, cx: &mut Context<Self>| {
@@ -322,6 +333,22 @@ impl Render for SecretPage {
             .title(self.secret.name.clone(), count)
             .search(field)
             .right(export::button(self, cx));
-        desk::frame(self, "secret-versions", "Versions", bar, window, cx)
+        let page = desk::frame(self, "secret-versions", "Versions", bar, window, cx);
+        div()
+            .size_full()
+            .on_action(cx.listener(|this, _: &Reveal, window, cx| {
+                if this.open.is_none() {
+                    return cx.propagate();
+                }
+                this.desk.panel.update(cx, |p, cx| p.reveal(window, cx));
+            }))
+            .on_action(cx.listener(|this, _: &CopyValue, window, cx| {
+                // Without a chosen version, this copies the row.
+                if this.open.is_none() {
+                    return cx.propagate();
+                }
+                this.desk.panel.update(cx, |p, cx| p.copy(window, cx));
+            }))
+            .child(page)
     }
 }

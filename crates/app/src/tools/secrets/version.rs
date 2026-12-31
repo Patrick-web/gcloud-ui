@@ -1,19 +1,33 @@
 //! One version of a secret, beside the list.
 
-use crate::ui::controls::{Tone, icon_button};
+use crate::state::AppState;
+use crate::ui::controls::{Fitted as _, Tone, icon_button, production};
 use crate::ui::desk::Side;
 use crate::ui::details::Head;
 use crate::ui::facts::Facts;
 use crate::ui::listing::Item;
-use crate::ui::tokens::space;
-use crate::ui::{self, states};
-use cloud_core::format::{ago, at_time};
-use cloud_core::secrets::{State, Version};
+use crate::ui::note::Note;
+use crate::ui::passing::Shown;
+use crate::ui::tokens::{TextStyle as _, space};
+use crate::ui::{self, dialog, disk, notice, states};
+use cloud_core::CloudError;
+use cloud_core::format::{ago, at_time, bytes};
+use cloud_core::secrets::{State, Value, Version};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, EventEmitter, FocusHandle, Focusable, Role, TestSupportExt as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, Rems, Role, Task, TestSupportExt as _, Window, div,
+    rems,
+};
+use std::io::Write as _;
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::path::Path;
 use time::OffsetDateTime;
+
+/// As high as a value grows before it scrolls.
+const VALUE: Rems = rems(16.);
 
 /// The state as icon, word and colour together, with when a waiting destroy happens.
 pub fn state_cell(version: &Version, now: OffsetDateTime) -> Item {
@@ -34,35 +48,221 @@ pub enum Asked {
     Close,
 }
 
+/// What the value is read for.
+#[derive(Clone, Copy)]
+enum Then {
+    Show,
+    Copy,
+}
+
 pub struct VersionPanel {
+    project: String,
+    secret: String,
     shown: Option<(Version, String)>,
+    /// Held only while it is on screen.
+    value: Shown<Value>,
+    /// Dropping it stops the request, so that a late answer goes nowhere.
+    asking: Option<Task<()>>,
+    failed: Option<CloudError>,
     keyboard: FocusHandle,
 }
 
 impl EventEmitter<Asked> for VersionPanel {}
 
 impl VersionPanel {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(project: String, secret: String, cx: &mut Context<Self>) -> Self {
         Self {
+            project,
+            secret,
             shown: None,
+            value: Shown::default(),
+            asking: None,
+            failed: None,
             keyboard: cx.focus_handle(),
         }
     }
 
     pub fn show(&mut self, version: Version, aliases: String, cx: &mut Context<Self>) {
+        let same = self.shown.as_ref().is_some_and(|(v, _)| v.number == version.number);
+        if !same || !version.can_reveal() {
+            self.hide(cx);
+        }
         self.shown = Some((version, aliases));
         cx.notify();
     }
+
+    /// Drops the value, and what was asked for one. True when there was something to drop.
+    pub fn hide(&mut self, cx: &mut Context<Self>) -> bool {
+        let held = self.value.get().is_some() || self.asking.is_some();
+        if held || self.failed.is_some() {
+            self.value.hide();
+            self.asking = None;
+            self.failed = None;
+            cx.notify();
+        }
+        held
+    }
+
+    pub fn reveal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.value.get() {
+            Some(_) => {
+                self.hide(cx);
+            }
+            None => self.read(Then::Show, window, cx),
+        }
+    }
+
+    pub fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.value.get().cloned() {
+            Some(value) => take(&value, window, cx),
+            None => self.read(Then::Copy, window, cx),
+        }
+    }
+
+    /// The one place a value is asked for: one version, by its number.
+    fn read(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(number) = self
+            .shown
+            .as_ref()
+            .filter(|(v, _)| v.can_reveal())
+            .map(|(v, _)| v.number)
+        else {
+            return;
+        };
+        let (cloud, project, secret) = (AppState::cloud(cx), self.project.clone(), self.secret.clone());
+        let runtime = cloud.runtime.clone();
+        let call = runtime.run(async move { cloud.secrets.value(&project, &secret, number).await });
+        self.failed = None;
+        self.asking = Some(cx.spawn_in(window, async move |this, cx| {
+            let got = call.await;
+            this.update_in(cx, |this, window, cx| {
+                this.asking = None;
+                let health = got.as_ref().map(|_| ()).map_err(Clone::clone);
+                AppState::report(cx, &health);
+                match got {
+                    Ok(value) => match then {
+                        Then::Show => this.value.show(value, |p: &mut Self| &mut p.value, cx),
+                        Then::Copy => take(&value, window, cx),
+                    },
+                    Err(e) => this.failed = Some(e),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// The one way a value reaches the disk: into a file that the user picks.
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(value) = self.value.get().cloned() else {
+            return;
+        };
+        let folder = disk::whole_path(&disk::downloads(cx));
+        let picked = cx.prompt_for_new_path(&folder, Some(&self.secret));
+        cx.spawn_in(window, async move |_, cx| {
+            let Ok(Ok(Some(path))) = picked.await else {
+                return;
+            };
+            let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let work = cx
+                .background_executor()
+                .spawn(async move { write(&path, value.bytes()) });
+            let written = work.await;
+            cx.update(|window, cx| match written {
+                Ok(()) => notice::done(format!("Saved the value to “{name}”."), window, cx),
+                Err(e) => notice::failed(format!("The value could not be saved. {e}"), window, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn render_value(&self, version: &Version, cx: &mut Context<Self>) -> AnyElement {
+        if !version.can_reveal() {
+            let why = match version.state {
+                State::Destroyed => "This version is destroyed, so it has no value any more.",
+                _ => "This version is disabled, so its value can't be read.",
+            };
+            return said("value-off", why.to_string()).into_any_element();
+        }
+        let failed = self.failed.as_ref().map(|e| {
+            let text = format!("The value could not be read. {}", e.explanation());
+            Note::new("value-error", Tone::Warning, text)
+        });
+        let button = |id: &'static str, label: &'static str| Button::new(id).fitted().outline().label(label);
+        let asking = self.asking.is_some();
+        let copy = button("copy-value", "Copy value")
+            .icon(IconName::Copy)
+            .disabled(asking)
+            .tooltip(cloud_core::platform::on_mac("Copy value (⌘C)", "Copy value (Ctrl+C)"))
+            .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)));
+        let hide = button("hide-value", "Hide")
+            .tooltip("Hide (R or Esc)")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.hide(cx);
+            }));
+        let body = match self.value.get().map(|v| (v.text(), v.bytes().len())) {
+            None => {
+                let reveal = button("reveal-value", "Reveal")
+                    .loading(asking)
+                    .tooltip("Reveal (R)")
+                    .on_click(cx.listener(|this, _, window, cx| this.reveal(window, cx)));
+                v_flex().child(h_flex().gap(space::SM).child(reveal).child(copy))
+            }
+            Some((Some(text), _)) => v_flex()
+                .gap(space::SM)
+                .child(dialog::code("secret-value", text.to_string(), VALUE).labelled("Secret value, shown"))
+                .child(h_flex().gap(space::SM).child(hide).child(copy)),
+            Some((None, size)) => {
+                let save = button("save-value", "Save to a file")
+                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
+                let what = format!("The value is not text ({}), so it is not shown.", bytes(size as u64));
+                v_flex()
+                    .gap(space::SM)
+                    .child(said("value-binary", what))
+                    .child(h_flex().gap(space::SM).child(save).child(hide))
+            }
+        };
+        body.gap(space::SM).children(failed).into_any_element()
+    }
+}
+
+/// A line of the panel that a screen reader is told too.
+fn said(id: &'static str, text: String) -> impl IntoElement {
+    let line = div().id(id).test_support().role(Role::Label);
+    line.aria_label(text.clone()).text_body().child(text)
+}
+
+/// Puts a value on the clipboard, or says why it can't be.
+fn take(value: &Value, window: &mut Window, cx: &mut App) {
+    match value.text() {
+        Some(text) => ui::copy_secret(text.to_string(), cx),
+        None => notice::warn("This value is not text. Reveal it to save it to a file.", window, cx),
+    }
+}
+
+/// Writes a file that only its owner can read.
+fn write(path: &Path, value: &[u8]) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.write_all(value)
 }
 
 impl Side for VersionPanel {
     fn restart(&mut self, cx: &mut Context<Self>) {
+        self.hide(cx);
         self.shown = None;
         cx.notify();
     }
 
-    fn back(&mut self, _: &mut Context<Self>) -> bool {
-        false
+    fn back(&mut self, cx: &mut Context<Self>) -> bool {
+        self.hide(cx)
     }
 }
 
@@ -123,13 +323,21 @@ impl Render for VersionPanel {
                 if let Some(t) = version.destroyed {
                     facts = facts.fact("Destroyed", moment(t, now));
                 }
+                let marked = AppState::settings(cx).is_production(&self.project);
+                let marked = marked.then(|| {
+                    let tag = production(cx);
+                    h_flex().id("secret-production").test_support().child(tag)
+                });
+                let value = self.render_value(version, cx);
                 v_flex()
                     .id("secret-version-body")
                     .size_full()
                     .overflow_y_scroll()
                     .p(space::MD)
                     .gap(space::MD)
+                    .children(marked)
                     .child(facts)
+                    .child(value)
                     .into_any_element()
             }
             None => states::empty("No version chosen", "Choose one in the list.", cx).into_any_element(),
