@@ -163,7 +163,7 @@ Review round 4 (`docs/reviews/learn-4.md`) passed: every score is 4. Small fault
 
 Built from that mock-up, at the user's request. Lessons are now files in `crates/core/lessons/`, lesson 1 included, and one player runs both. L015 to L024 are recorded. The faults in `scripts/mutants/learn.toml` are all caught. The tests of lesson 2 were written after its code, so those faults are what shows that they notice.
 
-Next: an independent review by a fresh agent (round 5 of `learn`).
+Review round 5 (`docs/reviews/learn-5.md`) did not pass: Keyboard was 3, the rest 4. The serious fault is that keyboard focus is lost after "Continue" or after an answer. Next: fix that first, then the other findings in the review.
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
