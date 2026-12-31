@@ -8,6 +8,7 @@ pub mod logging;
 mod projects;
 pub mod registry;
 mod scheduling;
+mod secrets;
 mod spanner;
 mod storage;
 pub use spanner::descriptors;
@@ -39,6 +40,7 @@ pub(crate) struct State {
     pub storage: storage::Shelf,
     pub written: logging::Written,
     pub scheduling: scheduling::Changes,
+    pub secrets: secrets::Vault,
     /// When set, a request without it gets nothing at all.
     pub secret: Option<String>,
 }
@@ -91,6 +93,7 @@ impl FakeCloud {
             storage: storage::Shelf::default(),
             written: logging::Written::default(),
             scheduling: scheduling::Changes::default(),
+            secrets: secrets::Vault::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))

@@ -7,6 +7,7 @@ mod projects;
 pub mod registry;
 mod runtime;
 pub mod scheduler;
+pub mod secrets;
 pub mod spanner;
 pub mod storage;
 pub mod tasks;
@@ -19,6 +20,7 @@ pub use projects::{ProjectsApi, RestProjects};
 pub use registry::{Missed, RegistryApi, Repositories, RestRegistry};
 pub use runtime::{Call, Runtime, pause};
 pub use scheduler::{Jobs, RestScheduler, SchedulerApi};
+pub use secrets::{RestSecrets, SecretsApi};
 pub use spanner::{RestSpanner, SpannerApi};
 pub use storage::{RestStorage, StorageApi};
 pub use tasks::{Queues, RestTasks, TasksApi};
@@ -41,6 +43,7 @@ pub struct Cloud {
     pub registry: Arc<dyn RegistryApi>,
     pub scheduler: Arc<dyn SchedulerApi>,
     pub tasks: Arc<dyn TasksApi>,
+    pub secrets: Arc<dyn SecretsApi>,
 }
 
 impl Cloud {
@@ -57,6 +60,7 @@ impl Cloud {
             logging: Arc::new(RestLogging::new(transport.clone())),
             registry: Arc::new(RestRegistry::new(transport.clone())),
             scheduler: Arc::new(RestScheduler::new(transport.clone())),
+            secrets: Arc::new(RestSecrets::new(transport.clone())),
             tasks: Arc::new(RestTasks::new(transport)),
         }
     }

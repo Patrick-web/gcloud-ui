@@ -1,5 +1,7 @@
 use crate::faults::FaultKind;
-use crate::{DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, scheduling, spanner, storage};
+use crate::{
+    DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, scheduling, secrets, spanner, storage,
+};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -161,6 +163,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                         _ => "storage.objects.list",
                     },
                     Some("artifactregistry") => "artifactregistry.repositories.list",
+                    Some("secretmanager") => secrets::permission(call),
                     Some("cloudscheduler") => match call.verb() {
                         "run" => "cloudscheduler.jobs.run",
                         "pause" => "cloudscheduler.jobs.pause",
@@ -242,6 +245,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                     "storage.googleapis.com" => "storage.buckets.list",
                     "artifactregistry.googleapis.com" => "artifactregistry.repositories.list",
                     "cloudscheduler.googleapis.com" => "cloudscheduler.jobs.list",
+                    "secretmanager.googleapis.com" => secrets::permission(call),
                     "cloudtasks.googleapis.com" => "cloudtasks.queues.list",
                     _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     _ => "spanner.instances.list",
@@ -264,6 +268,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "artifactregistry.googleapis.com" => registry::handle(call),
         "cloudscheduler.googleapis.com" => scheduling::scheduler(&state.scheduling, call),
         "cloudtasks.googleapis.com" => scheduling::cloud_tasks(&state.scheduling, call),
+        "secretmanager.googleapis.com" => secrets::handle(&state.secrets, call),
         _ => not_found("Unknown service"),
     }
 }

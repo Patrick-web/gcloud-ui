@@ -38,6 +38,11 @@ impl Crc32c {
         }
     }
 
+    /// The number itself, which Secret Manager writes in decimal.
+    pub fn number(&self) -> u32 {
+        !self.0
+    }
+
     /// As Cloud Storage writes it: big-endian, in base64.
     pub fn text(&self) -> String {
         base64::engine::general_purpose::STANDARD.encode((!self.0).to_be_bytes())
