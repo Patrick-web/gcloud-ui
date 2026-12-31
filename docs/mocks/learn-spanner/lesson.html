@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Spanner?</title>
+<style>
+:root{--ease:cubic-bezier(.22,1,.36,1);--paper:#fcfcfc;--card:#fff;--ink:#1c1f1e;--muted:#5f6662;--line:#dfe3e1;--tint:#dff3e8;--icon:#1f8a5b;--accent:#0a7a4b;--on:#fff;--bad:#b3362b}
+body.dark{--paper:#151515;--card:#1c1c1c;--ink:#ececec;--muted:#a6aca9;--line:#323634;--tint:#17382a;--icon:#3ecf8e;--accent:#3ecf8e;--on:#07140d;--bad:#f0877b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Google Sans Flex","Google Sans",system-ui,sans-serif;padding:20px}
+main{max-width:900px;margin:0 auto}
+.stage{display:flex;flex-direction:column;gap:14px}
+.stage>#picture{width:100%}
+#side{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;min-height:44px;transition:opacity .45s var(--ease),translate .45s var(--ease)}
+#side.off{opacity:0;translate:0 -8px;pointer-events:none}
+#side h2{margin:0;font-size:12px;font-weight:600;color:var(--muted)}
+#side{order:-1}
+#side button{font-size:14px;padding:6px 12px;border-radius:6px;background:transparent}
+#side button[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+#note{margin:0;font-size:14px;line-height:1.45}
+#note:empty{display:none}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.top span{color:var(--muted);font-size:13px}
+.progress{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:18px}
+.progress i{display:block;height:100%;background:var(--accent);transition:width .6s var(--ease)}
+h1{font-size:22px;margin:0 0 4px;font-weight:600}
+#about{margin:0;color:var(--muted);min-height:46px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}
+button.go{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button:disabled{opacity:.45;cursor:default}
+svg{display:block;width:100%;height:auto;margin:8px 0}
+text{fill:var(--ink);font-size:14px}
+text.sub{fill:var(--muted);font-size:12px}
+.icon{color:var(--icon)} .idle .icon,.off .icon{color:var(--muted)}
+.top label{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center}
+input[type=range]{accent-color:var(--accent);width:120px}
+.wire{stroke:var(--muted);stroke-opacity:.75;stroke-width:1.5;fill:none;stroke-dasharray:4 5;stroke-linecap:round}
+.box{fill:none;stroke:var(--line);stroke-width:1.25}
+.box.off{stroke:var(--bad);stroke-dasharray:4 4}
+.bubble rect,.bubble path{fill:var(--card);stroke:var(--muted);stroke-width:1;stroke-linejoin:round}
+.cell{stroke:var(--line);stroke-width:1;fill:var(--card)}
+.cell.head{fill:var(--paper)} .cell.hit{fill:var(--tint);stroke:var(--accent)}
+.choices{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.choices:empty{display:none}
+#answer{margin:0;font-size:14px;line-height:1.45}
+#answer:empty{display:none}
+#say{display:flex;gap:12px;align-items:center;justify-content:center;width:640px;max-width:100%;min-height:62px;margin:8px auto;padding:10px 18px;font-size:17px;text-align:center;border:1px solid transparent;border-radius:12px;transition:opacity .35s var(--ease),background-color .35s var(--ease),border-color .35s var(--ease)}
+#say.empty{opacity:0}
+#say .w{display:inline-block;white-space:pre}
+#say .who{display:none}
+.say-bubble #say{position:absolute;z-index:3;display:block;width:max-content;max-width:250px;min-height:0;margin:0;padding:11px 16px;font-size:15px;line-height:1.4;text-align:left;background:var(--card);border-color:var(--accent);border-radius:18px;box-shadow:0 8px 22px rgb(0 0 0/.18);pointer-events:none;transition:opacity .35s var(--ease),background-color .35s var(--ease)}
+.say-bubble #say::after{content:"";position:absolute;width:12px;height:12px;background:var(--card);border:solid var(--accent);border-width:0 1px 1px 0;border-radius:0 0 3px 0}
+.say-bubble #say[data-side=above]::after{left:var(--tail);top:100%;margin:-6.5px 0 0 -6px;transform:rotate(45deg)}
+.say-bubble #say[data-side=below]::after{left:var(--tail);bottom:100%;margin:0 0 -6.5px -6px;transform:rotate(225deg)}
+.say-bubble #say[data-side=left]::after{top:var(--tail);left:100%;margin:-6px 0 0 -6.5px;transform:rotate(-45deg)}
+.say-bubble #say[data-side=right]::after{top:var(--tail);right:100%;margin:-6px -6.5px 0 0;transform:rotate(135deg)}
+.say-bubble #say[data-side=none]::after{display:none}
+button,.top label{transition:background-color .25s var(--ease),border-color .25s var(--ease),color .25s var(--ease),opacity .25s var(--ease),visibility .25s}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#replay{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:99px}
+#replay svg{margin:0}
+#dots i{transition:width .45s var(--ease),background-color .35s var(--ease),opacity .35s var(--ease)}
+body,.progress,.foot,.wire,.box,.cell,text{transition:background-color .35s var(--ease),color .35s var(--ease),border-color .35s var(--ease),fill .35s var(--ease),stroke .35s var(--ease)}
+#picture{min-height:370px}
+#dots{display:flex;gap:6px;align-items:center}
+#dots i{width:8px;height:8px;border-radius:8px;background:var(--line)}
+#dots i.on{background:var(--accent);opacity:.55}
+#dots i.now{width:26px;opacity:1}
+.mid{display:flex;gap:14px;align-items:center}
+#answer.right{color:var(--accent)} #answer.wrong{color:var(--bad)}
+.foot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}
+table{margin:30px auto;border-collapse:collapse}
+td{border-bottom:1px solid var(--line);padding:10px 18px;text-align:left}
+td:first-child{color:var(--muted)}
+.still *{animation:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<span id="count" style="font-size:13px;color:var(--muted)"></span>
+<div class="progress"><i id="bar"></i></div>
+<div class="head"><h1 id="title"></h1><button id="replay" aria-label="Play this move again" title="Play this move again (R)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5"/></svg></button></div>
+<p id="about"></p>
+<div class="stage"><div id="picture"></div>
+<p id="say" aria-live="polite"></p>
+<aside id="side" class="off"><h2 id="sidehead"></h2><p id="note" aria-live="polite"></p><div class="choices" id="choices"></div><p id="answer" aria-live="polite"></p></aside></div>
+<div class="foot"><button id="back">Back</button><span class="mid"><span id="dots"></span></span><button id="next" class="go">Next</button></div>
+<p style="font-size:12px;color:var(--muted)">Space or right arrow: go on. Left arrow: go back. R: play this move again. Icons: Phosphor, MIT license.</p>
+</main>
+<script>
+const ICONS={"regular": {"person": "<g fill=\"currentColor\"><path d=\"M192 96a64 64 0 1 1-64-64a64 64 0 0 1 64 64\" opacity=\".2\"/><path d=\"M230.92 212c-15.23-26.33-38.7-45.21-66.09-54.16a72 72 0 1 0-73.66 0c-27.39 8.94-50.86 27.82-66.09 54.16a8 8 0 1 0 13.85 8c18.84-32.56 52.14-52 89.07-52s70.23 19.44 89.07 52a8 8 0 1 0 13.85-8M72 96a56 56 0 1 1 56 56a56.06 56.06 0 0 1-56-56\"/></g>", "browser": "<g fill=\"currentColor\"><path d=\"M224 56v40H32V56a8 8 0 0 1 8-8h176a8 8 0 0 1 8 8\" opacity=\".2\"/><path d=\"M216 40H40a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16m0 16v32H40V56Zm0 144H40v-96h176z\"/></g>", "server": "<g fill=\"currentColor\"><path d=\"M216 152v48a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8v-48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8m-8-104H48a8 8 0 0 0-8 8v48a8 8 0 0 0 8 8h160a8 8 0 0 0 8-8V56a8 8 0 0 0-8-8\" opacity=\".2\"/><path d=\"M208 136H48a16 16 0 0 0-16 16v48a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16v-48a16 16 0 0 0-16-16m0 64H48v-48h160zm0-160H48a16 16 0 0 0-16 16v48a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16m0 64H48V56h160zm-16-24a12 12 0 1 1-12-12a12 12 0 0 1 12 12m0 96a12 12 0 1 1-12-12a12 12 0 0 1 12 12\"/></g>", "database": "<g fill=\"currentColor\"><path d=\"M216 80c0 26.51-39.4 48-88 48s-88-21.49-88-48s39.4-48 88-48s88 21.49 88 48\" opacity=\".2\"/><path d=\"M128 24c-53.83 0-96 24.6-96 56v96c0 31.4 42.17 56 96 56s96-24.6 96-56V80c0-31.4-42.17-56-96-56m80 104c0 9.62-7.88 19.43-21.61 26.92C170.93 163.35 150.19 168 128 168s-42.93-4.65-58.39-13.08C55.88 147.43 48 137.62 48 128v-16.64c17.06 15 46.23 24.64 80 24.64s62.94-9.68 80-24.64ZM69.61 53.08C85.07 44.65 105.81 40 128 40s42.93 4.65 58.39 13.08C200.12 60.57 208 70.38 208 80s-7.88 19.43-21.61 26.92C170.93 115.35 150.19 120 128 120s-42.93-4.65-58.39-13.08C55.88 99.43 48 89.62 48 80s7.88-19.43 21.61-26.92m116.78 149.84C170.93 211.35 150.19 216 128 216s-42.93-4.65-58.39-13.08C55.88 195.43 48 185.62 48 176v-16.64c17.06 15 46.23 24.64 80 24.64s62.94-9.68 80-24.64V176c0 9.62-7.88 19.43-21.61 26.92\"/></g>", "request": "<g fill=\"currentColor\"><path d=\"M227.91 134.86L59.93 231a8 8 0 0 1-11.44-9.67L80 128L48.49 34.72a8 8 0 0 1 11.44-9.67l168 95.85a8 8 0 0 1-.02 13.96\" opacity=\".2\"/><path d=\"m231.87 114l-168-95.89a16 16 0 0 0-22.95 19.23L71.55 128l-30.63 90.67A16 16 0 0 0 56 240a16.15 16.15 0 0 0 7.93-2.1l167.92-96.05a16 16 0 0 0 .05-27.89ZM56 224a.6.6 0 0 0 0-.12L85.74 136H144a8 8 0 0 0 0-16H85.74L56.06 32.16A.5.5 0 0 0 56 32l168 95.83Z\"/></g>", "answer": "<g fill=\"currentColor\"><path d=\"m224 96l-78.55 56h-34.9L32 96l96-64Z\" opacity=\".2\"/><path d=\"m228.44 89.34l-96-64a8 8 0 0 0-8.88 0l-96 64A8 8 0 0 0 24 96v104a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V96a8 8 0 0 0-3.56-6.66M96.72 152L40 192v-80.47Zm16.37 8h29.82l56.63 40H56.46Zm46.19-8L216 111.53V192ZM128 41.61l81.91 54.61l-67 47.78h-29.8l-67-47.78Z\"/></g>", "off": "<g fill=\"currentColor\"><path d=\"m96 240l16-80l-64-24L160 16l-16 80l64 24Z\" opacity=\".2\"/><path d=\"M53.92 34.62a8 8 0 1 0-11.84 10.76l39.25 43.18l-39.18 42a8 8 0 0 0 3 13l57.63 21.61l-14.62 73.26a8 8 0 0 0 13.69 7l61.86-66.28l38.37 42.2a8 8 0 1 0 11.84-10.76ZM109.37 214l10.47-52.38a8 8 0 0 0-5-9.06L62 132.71l30.12-32.27l60.78 66.86Zm-.71-143a8 8 0 0 1-.39-11.31l45.88-49.16a8 8 0 0 1 13.69 7L153.18 90.9l57.63 21.61a8 8 0 0 1 3 12.95l-22.3 23.89a8 8 0 0 1-11.7-10.91L194 123.29l-52.8-19.8a8 8 0 0 1-5-9.06l10.47-52.38L120 70.62a8 8 0 0 1-11.34.38\"/></g>", "done": "<g fill=\"currentColor\"><path d=\"M224 128a96 96 0 1 1-96-96a96 96 0 0 1 96 96\" opacity=\".2\"/><path d=\"M173.66 98.34a8 8 0 0 1 0 11.32l-56 56a8 8 0 0 1-11.32 0l-24-24a8 8 0 0 1 11.32-11.32L112 148.69l50.34-50.35a8 8 0 0 1 11.32 0M232 128A104 104 0 1 1 128 24a104.11 104.11 0 0 1 104 104m-16 0a88 88 0 1 0-88 88a88.1 88.1 0 0 0 88-88\"/></g>"}, "light": {"person": "<g fill=\"currentColor\"><path d=\"M192 96a64 64 0 1 1-64-64a64 64 0 0 1 64 64\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M229.19 213c-15.81-27.32-40.63-46.49-69.47-54.62a70 70 0 1 0-63.44 0C67.44 166.5 42.62 185.67 26.81 213a6 6 0 1 0 10.38 6c19.21-33.19 53.15-53 90.81-53s71.6 19.81 90.81 53a6 6 0 1 0 10.38-6M70 96a58 58 0 1 1 58 58a58.07 58.07 0 0 1-58-58\"/>", "browser": "<g fill=\"currentColor\"><path d=\"M224 56v40H32V56a8 8 0 0 1 8-8h176a8 8 0 0 1 8 8\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M216 42H40a14 14 0 0 0-14 14v144a14 14 0 0 0 14 14h176a14 14 0 0 0 14-14V56a14 14 0 0 0-14-14M40 54h176a2 2 0 0 1 2 2v34H38V56a2 2 0 0 1 2-2m176 148H40a2 2 0 0 1-2-2v-98h180v98a2 2 0 0 1-2 2\"/>", "server": "<g fill=\"currentColor\"><path d=\"M216 152v48a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8v-48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8m-8-104H48a8 8 0 0 0-8 8v48a8 8 0 0 0 8 8h160a8 8 0 0 0 8-8V56a8 8 0 0 0-8-8\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M208 138H48a14 14 0 0 0-14 14v48a14 14 0 0 0 14 14h160a14 14 0 0 0 14-14v-48a14 14 0 0 0-14-14m2 62a2 2 0 0 1-2 2H48a2 2 0 0 1-2-2v-48a2 2 0 0 1 2-2h160a2 2 0 0 1 2 2Zm-2-158H48a14 14 0 0 0-14 14v48a14 14 0 0 0 14 14h160a14 14 0 0 0 14-14V56a14 14 0 0 0-14-14m2 62a2 2 0 0 1-2 2H48a2 2 0 0 1-2-2V56a2 2 0 0 1 2-2h160a2 2 0 0 1 2 2Zm-20-24a10 10 0 1 1-10-10a10 10 0 0 1 10 10m0 96a10 10 0 1 1-10-10a10 10 0 0 1 10 10\"/>", "database": "<g fill=\"currentColor\"><path d=\"M216 80c0 26.51-39.4 48-88 48s-88-21.49-88-48s39.4-48 88-48s88 21.49 88 48\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M128 26c-52.71 0-94 23.72-94 54v96c0 30.28 41.29 54 94 54s94-23.72 94-54V80c0-30.28-41.29-54-94-54m0 12c44.45 0 82 19.23 82 42s-37.55 42-82 42s-82-19.23-82-42s37.55-42 82-42m82 138c0 22.77-37.55 42-82 42s-82-19.23-82-42v-21.21C62 171.16 92.37 182 128 182s66-10.84 82-27.21Zm0-48c0 22.77-37.55 42-82 42s-82-19.23-82-42v-21.21C62 123.16 92.37 134 128 134s66-10.84 82-27.21Z\"/>", "request": "<g fill=\"currentColor\"><path d=\"M227.91 134.86L59.93 231a8 8 0 0 1-11.44-9.67L80 128L48.49 34.72a8 8 0 0 1 11.44-9.67l168 95.85a8 8 0 0 1-.02 13.96\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"m230.88 115.69l-168-95.88a14 14 0 0 0-20 16.87L73.66 128l-30.85 91.33A14 14 0 0 0 56 238a14.15 14.15 0 0 0 6.93-1.83l167.91-96.07a14 14 0 0 0 0-24.41Zm-5.95 14L57 225.73a2 2 0 0 1-2.86-2.42a.4.4 0 0 0 0-.1L84.3 134H144a6 6 0 0 0 0-12H84.3L54.17 32.8a.3.3 0 0 0 0-.1a1.87 1.87 0 0 1 .6-2.2a1.85 1.85 0 0 1 2.23-.25l168 95.89a1.93 1.93 0 0 1 1 1.74a2 2 0 0 1-1.07 1.78Z\"/>", "answer": "<g fill=\"currentColor\"><path d=\"m224 96l-78.55 56h-34.9L32 96l96-64Z\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"m227.33 91l-96-64a6 6 0 0 0-6.66 0l-96 64A6 6 0 0 0 26 96v104a14 14 0 0 0 14 14h176a14 14 0 0 0 14-14V96a6 6 0 0 0-2.67-5m-127.15 61L38 195.9v-88.25Zm12.27 6h31.1l62.29 44H50.16Zm43.37-6L218 107.65v88.25ZM128 39.21l85.43 57l-69.9 49.79h-31.06l-69.9-49.83Z\"/>", "off": "<g fill=\"currentColor\"><path d=\"m96 240l16-80l-64-24L160 16l-16 80l64 24Z\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M52.44 36a6 6 0 0 0-8.88 8l40.49 44.58l-40.44 43.33a6 6 0 0 0 2.28 9.71l59.23 22.21l-15 75a6 6 0 0 0 3.14 6.52A6.1 6.1 0 0 0 96 246a6 6 0 0 0 4.39-1.91l63.34-67.87L203.56 220a6 6 0 0 0 8.88-8.08ZM106 220.46l11.85-59.28a6 6 0 0 0-3.77-6.8l-55.6-20.85l33.64-36l63.48 69.83Zm4-150.91a6 6 0 0 1-.29-8.48l45.88-49.16a6 6 0 0 1 10.27 5.27l-15 75l59.23 22.21a6 6 0 0 1 2.28 9.71L190.08 148a6 6 0 1 1-8.77-8.19l16.18-17.33l-55.6-20.85a6 6 0 0 1-3.77-6.8L150 35.54l-31.5 33.71a6 6 0 0 1-8.5.3\"/>", "done": "<g fill=\"currentColor\"><path d=\"M224 128a96 96 0 1 1-96-96a96 96 0 0 1 96 96\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M172.24 99.76a6 6 0 0 1 0 8.48l-56 56a6 6 0 0 1-8.48 0l-24-24a6 6 0 0 1 8.48-8.48L112 151.51l51.76-51.75a6 6 0 0 1 8.48 0M230 128A102 102 0 1 1 128 26a102.12 102.12 0 0 1 102 102m-12 0a90 90 0 1 0-90 90a90.1 90.1 0 0 0 90-90\"/>"}, "thin": {"person": "<g fill=\"currentColor\"><path d=\"M192 96a64 64 0 1 1-64-64a64 64 0 0 1 64 64\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M227.46 214c-16.52-28.56-43-48.06-73.68-55.09a68 68 0 1 0-51.56 0c-30.64 7-57.16 26.53-73.68 55.09a4 4 0 0 0 6.92 4C55 184.19 89.62 164 128 164s73 20.19 92.54 54a4 4 0 0 0 3.46 2a3.93 3.93 0 0 0 2-.54a4 4 0 0 0 1.46-5.46M68 96a60 60 0 1 1 60 60a60.07 60.07 0 0 1-60-60\"/>", "browser": "<g fill=\"currentColor\"><path d=\"M224 56v40H32V56a8 8 0 0 1 8-8h176a8 8 0 0 1 8 8\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M216 44H40a12 12 0 0 0-12 12v144a12 12 0 0 0 12 12h176a12 12 0 0 0 12-12V56a12 12 0 0 0-12-12M40 52h176a4 4 0 0 1 4 4v36H36V56a4 4 0 0 1 4-4m176 152H40a4 4 0 0 1-4-4V100h184v100a4 4 0 0 1-4 4\"/>", "server": "<g fill=\"currentColor\"><path d=\"M216 152v48a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8v-48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8m-8-104H48a8 8 0 0 0-8 8v48a8 8 0 0 0 8 8h160a8 8 0 0 0 8-8V56a8 8 0 0 0-8-8\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M208 140H48a12 12 0 0 0-12 12v48a12 12 0 0 0 12 12h160a12 12 0 0 0 12-12v-48a12 12 0 0 0-12-12m4 60a4 4 0 0 1-4 4H48a4 4 0 0 1-4-4v-48a4 4 0 0 1 4-4h160a4 4 0 0 1 4 4Zm-4-156H48a12 12 0 0 0-12 12v48a12 12 0 0 0 12 12h160a12 12 0 0 0 12-12V56a12 12 0 0 0-12-12m4 60a4 4 0 0 1-4 4H48a4 4 0 0 1-4-4V56a4 4 0 0 1 4-4h160a4 4 0 0 1 4 4Zm-24 72a8 8 0 1 1-8-8a8 8 0 0 1 8 8m0-96a8 8 0 1 1-8-8a8 8 0 0 1 8 8\"/>", "database": "<g fill=\"currentColor\"><path d=\"M216 80c0 26.51-39.4 48-88 48s-88-21.49-88-48s39.4-48 88-48s88 21.49 88 48\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M192.14 42.55C174.94 33.17 152.16 28 128 28s-46.94 5.17-64.14 14.55C45.89 52.35 36 65.65 36 80v96c0 14.35 9.89 27.65 27.86 37.45c17.2 9.38 40 14.55 64.14 14.55s46.94-5.17 64.14-14.55c18-9.8 27.86-23.1 27.86-37.45V80c0-14.35-9.89-27.65-27.86-37.45M212 176c0 11.29-8.41 22.1-23.69 30.43C172.27 215.18 150.85 220 128 220s-44.27-4.82-60.31-13.57C52.41 198.1 44 187.29 44 176v-26.52c4.69 5.93 11.37 11.34 19.86 16c17.2 9.38 40 14.55 64.14 14.55s46.94-5.17 64.14-14.55c8.49-4.63 15.17-10 19.86-16Zm0-48c0 11.29-8.41 22.1-23.69 30.43C172.27 167.18 150.85 172 128 172s-44.27-4.82-60.31-13.57C52.41 150.1 44 139.29 44 128v-26.52c4.69 5.93 11.37 11.34 19.86 16c17.2 9.38 40 14.55 64.14 14.55s46.94-5.17 64.14-14.55c8.49-4.63 15.17-10 19.86-16Zm-23.69-17.57C172.27 119.18 150.85 124 128 124s-44.27-4.82-60.31-13.57C52.41 102.1 44 91.29 44 80s8.41-22.1 23.69-30.43C83.73 40.82 105.15 36 128 36s44.27 4.82 60.31 13.57C203.59 57.9 212 68.71 212 80s-8.41 22.1-23.69 30.43\"/>", "request": "<g fill=\"currentColor\"><path d=\"M227.91 134.86L59.93 231a8 8 0 0 1-11.44-9.67L80 128L48.49 34.72a8 8 0 0 1 11.44-9.67l168 95.85a8 8 0 0 1-.02 13.96\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"m229.89 117.43l-168-95.88A12 12 0 0 0 44.7 36l31.08 92l-31.07 92A12 12 0 0 0 56 236a12.13 12.13 0 0 0 5.93-1.57l167.94-96.08a12 12 0 0 0 0-20.92Zm-4 14L58 227.47a4 4 0 0 1-5.72-4.83v-.07L82.87 132H144a4 4 0 0 0 0-8H82.87L52.26 33.37A3.89 3.89 0 0 1 53.44 29A4.13 4.13 0 0 1 56 28a3.9 3.9 0 0 1 1.93.54l168 95.87a4 4 0 0 1 0 7Z\"/>", "answer": "<g fill=\"currentColor\"><path d=\"m224 96l-78.55 56h-34.9L32 96l96-64Z\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"m226.22 92.67l-96-64a4 4 0 0 0-4.44 0l-96 64A4 4 0 0 0 28 96v104a12 12 0 0 0 12 12h176a12 12 0 0 0 12-12V96a4 4 0 0 0-1.78-3.33M103.63 152L36 199.76v-96Zm8.19 4h32.36l68 48H43.86Zm40.55-4L220 103.76v96ZM128 36.81l89 59.3L144.17 148h-32.34L39.05 96.11Z\"/>", "off": "<g fill=\"currentColor\"><path d=\"m96 240l16-80l-64-24L160 16l-16 80l64 24Z\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M51 37.31a4 4 0 0 0-6 5.38L86.77 88.6l-41.69 44.67a4 4 0 0 0 1.52 6.47l60.81 22.81l-15.33 76.67a4 4 0 0 0 6.84 3.51l64.83-69.46L205 218.69a4 4 0 1 0 5.92-5.38ZM102.68 227l13.24-66.2a4 4 0 0 0-2.52-4.53L55 134.36l37.17-39.82l66.18 72.79Zm8.71-158.9a4 4 0 0 1-.2-5.65l45.89-49.16a4 4 0 0 1 6.84 3.51l-15.33 76.65l60.81 22.8a4 4 0 0 1 2.49 2.84a4 4 0 0 1-1 3.64l-22.3 23.89a4 4 0 0 1-5.85-5.45L201 121.64l-58.4-21.9a4 4 0 0 1-2.52-4.52L153.32 29L117 67.89a4 4 0 0 1-5.61.19Z\"/>", "done": "<g fill=\"currentColor\"><path d=\"M224 128a96 96 0 1 1-96-96a96 96 0 0 1 96 96\" opacity=\".2\"/></g><path fill=\"currentColor\" d=\"M170.83 101.17a4 4 0 0 1 0 5.66l-56 56a4 4 0 0 1-5.66 0l-24-24a4 4 0 0 1 5.66-5.66L112 154.34l53.17-53.17a4 4 0 0 1 5.66 0M228 128A100 100 0 1 1 128 28a100.11 100.11 0 0 1 100 100m-8 0a92 92 0 1 0-92 92a92.1 92.1 0 0 0 92-92\"/>"}};
+let weight="light", moving=!matchMedia("(prefers-reduced-motion:reduce)").matches, step=0;
+let size=.6, onlyActive=true, lit={}, beat=0; // lit: node -> seconds until it takes part
+const picked={}; // step -> choice
+const $=id=>document.getElementById(id);
+const icon=(n,x,y,s,cls="",id="")=>{
+  const idle=onlyActive&&id&&lit[id]===undefined, z=s*size;
+  return `<g data-u="${n}" data-id="${id||""}" class="${cls}${idle?" idle":""}" ${id&&!idle&&!cls?`data-lit="${lit[id]||0}"`:""} transform="translate(${x-z/2} ${y-z/2})"><g class="icon" transform="scale(${z/256})">${ICONS[weight][n]}</g></g>`};
+const under=(y,s)=>y+(size-1)*s/2; // labels stay below a bigger or smaller picture
+const label=(x,y,a,b="")=>`<text x="${x}" y="${y}" text-anchor="middle">${a}</text>`+(b?`<text class="sub" x="${x}" y="${y+17}" text-anchor="middle">${b}</text>`:"");
+const bubble=(x,y,t,delay=0)=>{const w=t.length*7.2+28;return `<g class="bubble pop" style="animation-delay:${delay}s"><rect x="${x-w/2}" y="${y-17}" width="${w}" height="34" rx="10"/><path d="M${x-7} ${y+17}l7 10l7-10"/><text x="${x}" y="${y+5}" text-anchor="middle">${t}</text></g>`};
+// a message travels once, then waits there until the learner goes on
+const send=(kind,from,to,text="",delay=0)=>`<g class="travel" transform="translate(${to[0]} ${to[1]})" data-from="${from}" data-to="${to}" data-delay="${delay}">${icon(kind,0,0,40)}${text?`<text class="sub" y="${under(34,40)}" text-anchor="middle">${text}</text>`:""}</g>`;
+const wire=(a,b)=>`<path class="wire" d="M${a}L${b}"/>`;
+
+const ROWS=[["101","Ana","£12"],["102","Sam","£40"],["103","Sam","£8"]];
+const table=(x,y,rows,hits=[])=>{const W=[70,70,60],H=26;return [["Order","Who","Total"],...rows].map((r,i)=>{let cx=x;return `<g class="${i===rows.length&&rows.length>3?"pop":""}">`+r.map((v,j)=>{const g=`<rect class="cell ${i===0?"head":hits.includes(i-1)?"hit":""}" x="${cx}" y="${y+i*H}" width="${W[j]}" height="${H}"/><text class="${i?"":"sub"}" x="${cx+10}" y="${y+i*H+17}">${v}</text>`;cx+=W[j];return g}).join("")+`</g>`}).join("")};
+
+// the people side, the same on every step
+const left=()=>icon("person",50,190,72,"","sam")+label(50,under(246,72),"Sam")
+  +icon("browser",170,180,96,"","browser")+label(170,under(246,96),"Browser","the shop's page")
+  +icon("server",370,180,92,"","server")+label(370,under(246,92),"Server","the shop's program")
+  +wire("225,180","318,180");
+
+const ZY=[70,185,300];
+const zones=(off,done=[])=>ZY.map((y,i)=>{const dead=off.includes(i);return `<g class="${dead?"off":""}"><rect class="box ${dead?"off":""}" x="640" y="${y-48}" width="240" height="96" rx="12"/>${icon("database",690,y,58,"","z"+i)}<text x="735" y="${y-4}">Zone ${"ABC"[i]}</text><text class="sub" x="735" y="${y+14}">${dead?"no power":"a full copy"}</text>${dead?icon("off",850,y,30,"pop"):done.includes(i)?icon("done",850,y,30,"pop"):""}</g>`}).join("");
+const fan=off=>ZY.map((y,i)=>off.includes(i)?"":wire("420,180",`640,${y}`)).join("");
+const oneDb=(y=110)=>icon("database",640,y,88,"","db")+label(640,under(y+60,88),"Spanner");
+const line=()=>left()+wire("422,180","560,180");
+const AT={b:[222,180],s:[318,180],s2:[424,180],d:[505,180]};
+
+// A step is a few moves ("beats"). Each has one sentence, what takes part, and a picture.
+// "who" lists what has colour: 0 from the start, .9 when the message arrives.
+const m=(say,who,draw)=>({say,who,draw});
+const STEPS=[
+ {title:"Sam's shop takes orders", about:"The shop has to remember what Sam buys, today and next year.", h:300, moves:()=>{
+  const q=`<rect class="box" x="640" y="130" width="120" height="100" rx="12" stroke-dasharray="4 5"/><text x="700" y="187" text-anchor="middle" style="font-size:26px">?</text>`+label(700,250,"Where do orders live?"), base=()=>left()+wire("422,180","640,180")+q;
+  return [m("Sam presses Buy.",{sam:0,browser:0},()=>base()+bubble(170,95,"Buy")),
+   m("The browser sends the order to the shop's server.",{browser:0,server:.9},()=>base()+send("request",AT.b,AT.s,"new order")),
+   m("The server has to keep this order somewhere. Where?",{server:0},()=>base()+bubble(370,95,"Where do I keep it?"))]}},
+ {title:"Orders live in a database", about:"A database keeps information in tables: one row for each order.", h:300, moves:()=>{
+  const old=ROWS.slice(0,2);
+  return [m("Spanner is Google Cloud's database. It holds a table of orders.",{db:0},()=>line()+oneDb()+table(550,190,old)),
+   m("The server sends Sam's new order to Spanner.",{server:0,db:.9},()=>line()+oneDb()+table(550,190,old)+send("request",AT.s2,AT.d,"new order")),
+   m("Spanner writes it down as one new row.",{db:0},()=>line()+oneDb()+table(550,190,ROWS,[2]))]}},
+ {title:"Sam asks for their orders", about:"Sam opens \"My orders\". Start the question, then follow it one move at a time.", h:300,
+  still:()=>line()+oneDb()+table(550,190,ROWS),
+  choices:[["Ask for Sam's orders",true,"Only Sam's rows made the trip. Ana's order stayed where it is."]],
+  moves:()=>{const t=hit=>line()+oneDb()+table(550,190,ROWS,hit?[1,2]:[]);
+  return [m("The browser asks the server for Sam's orders.",{browser:0,server:.9},()=>t()+send("request",AT.b,AT.s,"my orders")),
+   m("The server asks Spanner for the rows where Who is Sam.",{server:0,db:.9},()=>t()+send("request",AT.s2,AT.d,"Sam's rows?")),
+   m("Spanner finds two rows.",{db:0},()=>t(true)),
+   m("The two rows go back to the server.",{db:0,server:.9},()=>t(true)+send("answer",[560,145],[470,145],"2 rows")),
+   m("The browser shows Sam the two orders.",{server:0,browser:.9,sam:.9},()=>t(true)+send("answer",[318,145],[245,145],"2 orders"))]}},
+ {title:"What if the power goes out?", about:"The database runs on real computers, and real computers can stop. Guess what happens to the shop.", h:300, guess:true,
+  still:()=>line()+icon("database",640,160,110,"","db")+label(640,under(240,110),"One database, one place")+icon("off",720,100,40,"pop"),
+  who:{db:0},
+  choices:[["The shop stops working",false,"True for one database in one place. Spanner does something else."],["The shop keeps working",true,"It does with Spanner. Next, how."]],
+  moves:()=>[m("The power goes out.",{},()=>line()+icon("database",640,160,110,"off","db")+label(640,under(240,110),"One database, one place")+icon("off",720,100,40,"pop"))]},
+ {title:"Spanner keeps three copies", about:"A region is a place, such as London. It has zones that fail separately.", h:360, moves:()=>[
+  m("A region has several zones. Spanner uses three of them.",{},()=>left()+zones([])),
+  m("Spanner puts a full copy of the orders in each one.",{server:0,z0:.9,z1:.9,z2:.9},()=>left()+fan([])+zones([])+ZY.map(y=>send("request",AT.s2,[612,y])).join("")),
+  m("Now every order exists three times.",{z0:0,z1:0,z2:0},()=>left()+fan([])+zones([],[0,1,2]))]},
+ {title:"Turn one zone off", about:"Choose a zone to cut. Then Sam places an order.", h:360,
+  still:()=>left()+fan([])+zones([]), who:{z0:0,z1:0,z2:0},
+  choices:[0,1,2].map(i=>["Cut zone "+"ABC"[i],true,"One zone was off, and the shop kept taking orders."]),
+  moves:p=>{const on=[0,1,2].filter(i=>i!==p), base=done=>left()+fan([p])+zones([p],done), lit=(t,v)=>Object.fromEntries(on.map(i=>["z"+i,t]).concat(v));
+  return [m(`Zone ${"ABC"[p]} loses power. Two copies are left.`,lit(0,[]),()=>base()),
+   m("The server sends Sam's order to the zones that are on.",lit(.9,[["server",0]]),()=>base()+on.map(i=>send("request",AT.s2,[612,ZY[i]])).join("")),
+   m("Two of the three copies agree, so the order is saved.",lit(0,[]),()=>base(on)),
+   m("Sam is told the order is saved.",{server:0,browser:.9,sam:.9},()=>base(on)+send("answer",AT.s,AT.b,"saved"))]}},
+ {title:"Now two zones are off", about:"Only zone C has power. Sam places another order. Is it saved?", h:360,
+  still:()=>left()+fan([0,1])+zones([0,1]), who:{z2:0},
+  choices:[["Yes, one copy is enough",false,"One copy could be out of step with the others, and nobody could tell."],["No, two copies must agree",true,"Spanner stops taking orders rather than let the copies disagree."]],
+  moves:p=>{if(p!==1)return[];const base=()=>left()+fan([0,1])+zones([0,1]);
+  return [m("The server sends the order to zone C.",{server:0,z2:.9},()=>base()+send("request",AT.s2,[612,300])),
+   m("Zone C finds no second copy to agree with.",{z2:0},()=>base()+bubble(560,295,"1 of 3")),
+   m("Nothing is saved, and Sam is asked to try again later.",{server:0,browser:.9,sam:.9},()=>base()+send("answer",AT.s,AT.b,"try later"))]}},
+ {title:"What you now know", about:"One idea to keep: Spanner is a database that keeps agreeing with itself, even when a zone is lost.", h:0,
+  table:[["Spanner is","Google Cloud's database, with tables and rows"],["In one region","a full copy in each of three zones"],["One zone lost","it keeps working"],["Saving an order","two of the three copies must agree"],["Not for","keeping files: that is a bucket"]]},
+];
+const EASE="cubic-bezier(.22,1,.36,1)";
+const still=()=>!moving||document.body.classList.contains("still");
+const enter=(el,delay=0,y=8,ms=520)=>still()||el.animate([{opacity:0,translate:`0 ${y}px`},{opacity:1,translate:"0 0"}],{duration:ms,delay,easing:EASE,fill:"backwards"});
+// text leaves softly, then the new text arrives
+const shown={};
+function swap(el,key,fill,arrive){
+  if(shown[el.id]===key)return;
+  const first=shown[el.id]===undefined; shown[el.id]=key;
+  const put=()=>{if(shown[el.id]!==key)return; el.getAnimations().forEach(a=>a.cancel()); fill(); arrive?arrive(el):enter(el,0,6,420)};
+  if(still()||first||!el.textContent)return put();
+  const out=el.animate([{opacity:1},{opacity:0}],{duration:140,easing:"ease-in",fill:"forwards"}); out.onfinish=put;
+}
+// the pictures: what is new comes in, what is gone fades out, what stays does not move
+const unitsOf=svg=>svg?[...svg.querySelectorAll("[data-u],.bubble,.travel,rect,text,path.wire")].filter(n=>!n.parentElement.closest("[data-u],.bubble,.travel,.ghost")):[];
+const keyOf=n=>n.outerHTML.replace(/ idle| data-lit="[^"]*"/g,"");
+const colorOf=n=>{const i=n.querySelector(".icon");return i&&getComputedStyle(i).color};
+let drawnStep=-1;
+function picture(html,quiet,replay){
+  const box=$("picture"), old=new Map(unitsOf(box.querySelector("svg")).map(n=>[keyOf(n),{n,color:colorOf(n)}]));
+  const newStep=drawnStep!==step; drawnStep=step;
+  box.innerHTML=html;
+  const svg=box.querySelector("svg");
+  if(!svg){if(newStep&&box.firstElementChild)enter(box.firstElementChild,0,10);return}
+  if(still())return;
+  const muted=getComputedStyle(document.body).getPropertyValue("--muted");
+  let fresh=0;
+  unitsOf(svg).forEach(n=>{
+    const k=keyOf(n), was=old.get(k); old.delete(k);
+    const travels=n.classList.contains("travel");
+    if(!was&&!travels&&!quiet)enter(n,(newStep?0:100)+Math.min(fresh++,8)*35);
+    const icon=n.querySelector(":scope>.icon"); if(!icon)return;
+    const to=getComputedStyle(icon).color, at=+n.dataset.lit||0;
+    const from=was&&!(replay&&at)?was.color:at?muted:to;
+    if(from!==to)icon.animate([{color:from},{color:to}],{duration:600,delay:at*1000,easing:EASE,fill:"backwards"});
+  });
+  if(quiet)return;
+  old.forEach(({n})=>{
+    const g=document.createElementNS("http://www.w3.org/2000/svg","g"); g.setAttribute("class","ghost"); g.append(n); svg.append(g);
+    g.animate([{opacity:1},{opacity:0}],{duration:280,easing:"ease-out",fill:"forwards"}).onfinish=()=>g.remove();
+  });
+}
+// which part of the picture is acting, for the "Who" caption
+function actor(who,say){
+  // the tag names whoever the sentence is about, else whoever starts the move
+  const named=[[/^Sam\b/,"sam"],[/^The browser/,"browser"],[/^The server/,"server"],[/^Spanner/,"db"],[/^Zone ([ABC])/,"z"]].find(([r])=>r.test(say));
+  const keys=Object.keys(who||{}); if(!keys.length&&!named){actor.id="";return ""}
+  const first=named?(named[1]==="z"?"z"+"ABC".indexOf(say[5]):named[1]):keys.find(k=>!who[k])||keys[0];
+  actor.id=first;
+  const [n,name]=first[0]==="z"?["database",keys.filter(k=>k[0]==="z").length>1?"Zones":"Zone "+"ABC"[first[1]]]
+    :{sam:["person","Sam"],browser:["browser","Browser"],server:["server","Server"],db:["database","Spanner"]}[first];
+  return `<svg viewBox="0 0 256 256" width="18" height="18" style="margin:0"><g class="icon">${ICONS.regular[n]}</g></svg>${name}`;
+}
+// the bubble sits beside whoever is speaking, on the side that covers the least
+function placeBubble(){
+  const say=$("say"); if(!document.body.classList.contains("say-bubble")){say.style.left=say.style.top="";delete say.dataset.side;return}
+  const svg=$("picture").querySelector("svg"); if(!svg)return;
+  say.style.maxWidth="";
+  let w=say.offsetWidth,h=say.offsetHeight; const frame=svg.getBoundingClientRect(), ask=$("side").getBoundingClientRect(), top=(!$("side").classList.contains("off")&&ask.top<frame.top?ask:$("about").getBoundingClientRect()).bottom+6;
+  const node=say.dataset.actor&&svg.querySelector(`[data-id="${say.dataset.actor}"]:not(.ghost *)`);
+  const put=(x,y,side,tail)=>{say.style.left=x+scrollX+"px";say.style.top=y+scrollY+"px";say.dataset.side=side;say.style.setProperty("--tail",tail+"px")};
+  if(!node)return put(frame.left+(frame.width-w)/2,frame.bottom-h,"none",0);
+  const a=((say.dataset.actor[0]==="z"&&node.parentElement.querySelector("rect.box"))||node.querySelector(".icon")).getBoundingClientRect(), cx=(a.left+a.right)/2, cy=(a.top+a.bottom)/2;
+  const solid=[...svg.querySelectorAll(".icon,text,rect")].filter(e=>!e.closest(".ghost,.travel")&&!node.contains(e)).map(e=>e.getBoundingClientRect()).concat([...document.querySelectorAll("#choices button,#answer,#note")].map(e=>e.getBoundingClientRect()));
+  // a message still on its way counts where it will stop
+  const m=svg.getScreenCTM();
+  svg.querySelectorAll(".travel").forEach(t=>{const [x,y]=t.dataset.to.split(",").map(Number),p=new DOMPoint(x,y).matrixTransform(m);solid.push({left:p.x-34*m.a,right:p.x+34*m.a,top:p.y-24*m.a,bottom:p.y+44*m.a})});
+  const clamp=(v,lo,hi)=>Math.min(Math.max(v,lo),hi), over=(p,q)=>Math.max(0,Math.min(p.right,q.right)-Math.max(p.left,q.left))*Math.max(0,Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top));
+  let best;
+  for(const [width,narrow] of [[250,0],[196,900]]){
+  say.style.maxWidth=width+"px"; w=say.offsetWidth; h=say.offsetHeight;
+  const tries=[];
+  [.5,.2,.8].forEach((k,i)=>{tries.push(["above",cx-w*k,a.top-h-14,i*40]);tries.push(["below",cx-w*k,a.bottom+52*m.a+16,900+i*40])});
+  [0,-h,h].forEach((dy,i)=>tries.push(["left",a.left-w-16,cy-h/2+dy*.3,500+i*40],["right",a.right+16,cy-h/2+dy*.3,500+i*40]));
+  [1,-1].forEach(k=>tries.push(["left",a.left-w-16,cy-h/2+k*h*.8,800],["left",a.left-w-90,cy-h/2+k*h*.3,1400]));
+  [.5,.9].forEach(k=>tries.push(["above",cx-w*k,a.top-h-62,1200]));
+  tries.forEach(([side,x,y,cost])=>{
+    const bx=clamp(x,8,innerWidth-w-8), by=Math.max(y,top), past=Math.max(0,by+h-frame.bottom)*w*3, box={left:bx,right:bx+w,top:by,bottom:by+h};
+    const score=narrow+cost+past+solid.reduce((n,r)=>n+over(box,r)*25,0)+over(box,a)*4+(Math.abs(bx-x)+Math.abs(by-y))*30;
+    if(!best||score<best.score)best={score,side,bx,by,width,w,h};
+  });
+  }
+  say.style.maxWidth=best.width+"px"; w=best.w; h=best.h;
+  const {side,bx,by}=best;
+  put(bx,by,side,side==="above"||side==="below"?clamp(cx-bx,20,w-20):clamp(cy-by,18,h-18));
+}
+addEventListener("resize",placeBubble);
+function words(el){
+  placeBubble();
+  if(document.body.classList.contains("say-bubble")&&!still()){
+    const t=getComputedStyle(el).getPropertyValue("--tail"), side=el.dataset.side;
+    el.style.transformOrigin={above:`${t} 100%`,below:`${t} 0`,left:`100% ${t}`,right:`0 ${t}`}[side]||"50% 50%";
+    el.animate([{opacity:0,scale:.82},{opacity:1,scale:1}],{duration:460,easing:EASE,fill:"backwards"});
+  }el.querySelectorAll(".w").forEach((w,i)=>enter(w,i*38,9,480));const who=el.querySelector(".who");if(who)enter(who,0,0,420)}
+const movesOf=()=>{const s=STEPS[step], p=picked[step];return !s.moves||(s.choices&&p===undefined)?[]:s.moves(p)};
+
+function draw(mode){
+  const quiet=mode==="quiet", replay=mode==="replay";
+  if(replay)delete shown.say;
+  const s=STEPS[step], p=picked[step], c=p===undefined?null:s.choices[p], moves=movesOf();
+  beat=Math.max(0,Math.min(beat,moves.length-1));
+  const now=moves[beat], atEnd=!moves.length||beat===moves.length-1;
+  lit=now?now.who:s.who||{};
+  $("count").textContent=`${step+1} of ${STEPS.length}`; $("bar").style.width=(step+1)/STEPS.length*100+"%";
+  swap($("title"),s.title,()=>$("title").textContent=s.title);
+  swap($("about"),s.about,()=>$("about").textContent=s.about);
+  picture(s.table?`<table>${s.table.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>`
+    :`<svg viewBox="0 0 900 360" role="img" aria-label="${s.title}. ${now?now.say:s.about}">${now?now.draw():s.still()}</svg>`,quiet,replay);
+  // a sentence that nobody is speaking goes in the side panel, not in a bubble
+  if(now){actor.id="";actor(now.who,now.say)}
+  const lone=now&&!actor.id?now.say:"", spoken=now&&!lone?now.say:"";
+  $("side").classList.toggle("off",!s.choices&&!lone); $("side").inert=!s.choices&&!lone;
+  $("sidehead").textContent=s.choices?"Your turn":"Meanwhile";
+  swap($("note"),lone,()=>$("note").textContent=lone);
+  const say=$("say"); say.classList.toggle("empty",!spoken);
+  swap(say,spoken,()=>(actor.id="",say.innerHTML=spoken?`<span class="who">${actor(now.who,now.say)}</span><span>${now.say.split(" ").map(w=>`<span class="w">${w} </span>`).join("")}</span>`:"",say.dataset.actor=actor.id),words);
+  if(quiet)placeBubble();
+  const choices=$("choices");
+    if(choices.dataset.step!=step){
+    choices.dataset.step=step;
+    choices.innerHTML=(s.choices||[]).map(([t],i)=>`<button data-c="${i}">${t}</button>`).join("");
+    choices.querySelectorAll("button").forEach((b,i)=>{b.onclick=()=>{picked[step]=+b.dataset.c;beat=0;draw()};enter(b,150+i*70)});
+  }
+  choices.querySelectorAll("button").forEach((b,i)=>b.setAttribute("aria-pressed",p===i));
+  // the verdict waits for the last move; a wrong answer with nothing to watch shows at once
+  const verdict=c&&atEnd?c[2]:"";
+  swap($("answer"),verdict,()=>{$("answer").className=c?(c[1]?"right":s.guess?"":"wrong"):"";$("answer").textContent=verdict});
+  const dots=$("dots"), want=moves.length>1?moves.length:0;
+  if(dots.children.length!==want){dots.innerHTML="<i></i>".repeat(want);[...dots.children].forEach((d,i)=>enter(d,i*40,4))}
+  [...dots.children].forEach((d,i)=>{d.classList.toggle("on",i<=beat);d.classList.toggle("now",i===beat)});
+  $("back").disabled=step===0&&beat===0;
+  $("next").textContent=!atEnd?"Continue":step===STEPS.length-1?"Start again":"Next step";
+  $("next").disabled=atEnd&&!!s.choices&&!(c&&(c[1]||s.guess));
+  $("replay").style.visibility=now?"visible":"hidden";
+  if(!moving)return;
+  document.querySelectorAll(".travel").forEach(t=>{
+    const at=v=>`translate(${v.split(",")[0]}px,${v.split(",")[1]}px)`, {from,to,delay}=t.dataset;
+    t.animate([{transform:at(from),opacity:0},{opacity:1,offset:.2},{transform:at(to),opacity:1}],
+      {duration:1100,delay:delay*1000,easing:"cubic-bezier(.45,0,.2,1)",fill:"both"});
+  });
+}
+function next(){
+  if($("next").disabled)return;
+  if(beat<movesOf().length-1)beat++;
+  else if(step===STEPS.length-1){for(const k in picked)delete picked[k];step=0;beat=0}
+  else{step++;beat=0}
+  draw();
+}
+function back(){
+  if(beat)beat--;
+  else if(step){step--;beat=Math.max(0,movesOf().length-1)}
+  draw();
+}
+$("next").onclick=next; $("back").onclick=back; $("replay").onclick=()=>draw("replay");
+addEventListener("keydown",e=>{
+  if(e.target.id==="size")return;
+  if(e.key==="ArrowRight"||(e.key===" "&&e.target.tagName!=="BUTTON")){e.preventDefault();next()}
+  if(e.key==="ArrowLeft")back();
+  if(e.key==="r"&&!e.metaKey&&!e.ctrlKey&&$("replay").style.visibility!=="hidden")draw("replay");
+});
+const q=new URLSearchParams(location.search);
+if(q.get("still")){moving=false;document.body.classList.add("still")}
+weight="thin"; size=.6; onlyActive=true;
+step=+q.get("step")||0; if(q.get("pick"))picked[step]=+q.get("pick"); beat=+q.get("beat")||0;
+document.body.classList.add("dark","say-bubble");
+draw("quiet");
+</script>
+</body>
+</html>

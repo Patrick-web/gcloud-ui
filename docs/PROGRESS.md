@@ -155,6 +155,10 @@ Review round 3 (`docs/reviews/learn-3.md`) did not pass: Depth was 3, the rest 4
 
 Review round 4 (`docs/reviews/learn-4.md`) passed: every score is 4. Small faults left open: the buttons on step 6 sit 18px higher than elsewhere, a wrong guess on step 2 turns "Next" on, "Done" in the list is grey text and the tick in "Read again" looks like a selection, the disabled "Next" is faint in dark, the last table shows only the "yes" case, and the hint does not say that Escape goes back to the list first.
 
+## Mock-up: a second lesson (2026-12-31)
+
+`docs/mocks/learn-spanner/` holds a clickable mock-up, "What is Spanner?", and what was agreed on it. Nothing is built from it yet: wait to be asked.
+
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
 The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 December 2026, with these choices: in production, Run now, Pause and Resume ask for the project name; no delete task or purge queue; a job shows only its last run, with a button to Logs. Still to check in Google's documents: that Scheduler keeps no run history, and which API gives the count of waiting tasks. Not built yet: next is `docs/tools/<tool>.md` and the behaviours.
