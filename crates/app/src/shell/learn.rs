@@ -489,7 +489,7 @@ impl Learn {
                 .aria_label(words.clone())
                 .child(words)
         };
-        let column = || v_flex().w_full().max_w(width::LAYER).mx_auto().px(space::XL);
+        let column = || v_flex().w_full().max_w(width::BOARD).mx_auto().px(space::XL);
         let head = column()
             .pt(space::XXL)
             .gap(space::MD)

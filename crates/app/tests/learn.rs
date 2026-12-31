@@ -312,3 +312,15 @@ fn in_narrower_windows_the_sides_make_way_the_right_one_first(cx: &mut TestAppCo
     ui.click("learn-all");
     assert!(ui.find("learn-lesson-3").is_some());
 }
+
+#[gpui_kit::test]
+fn the_lesson_fills_the_room_between_the_sides(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    widen(&mut ui, 1440., 1200.);
+    let question = ui.find("learn-turn-1").unwrap().bounds();
+    assert!(question.size.width >= px(700.), "{:?}", question.size);
+    // In a very wide window the lines stop growing.
+    widen(&mut ui, 2200., 1200.);
+    let question = ui.find("learn-turn-1").unwrap().bounds();
+    assert!(question.size.width <= px(948.), "{:?}", question.size);
+}

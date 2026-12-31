@@ -87,3 +87,9 @@ find = '''at + 1,
 replace = '''at,
                 lesson.minutes'''
 tests = ["a_lesson_starts_with_where_it_is"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''max_w(width::BOARD).mx_auto()'''
+replace = '''max_w(width::LAYER).mx_auto()'''
+tests = ["the_lesson_fills_the_room"]
