@@ -46,16 +46,30 @@ tests = ["a_drawing_does_not_give_away_the_answer"]
 file = "crates/app/src/shell/learn.rs"
 find = '''let current = reading.at();'''
 replace = '''let current = 0;'''
-tests = ["scrolling_a_lesson_changes_the_drawing"]
+tests = ["on_this_page_says_where_the_reader_is"]
 
 [[mutant]]
 file = "crates/app/src/shell/learn.rs"
-find = '''s.learn_hide_diagrams = !show'''
-replace = '''s.learn_hide_diagrams = false && !show'''
-tests = ["drawings_can_be_put_away_and_stay_away"]
+find = '''let right = wide >= width::PANEL.0 * 2. + width::LAYER.0;'''
+replace = '''let right = wide >= width::PANEL.0 * 2.;'''
+tests = ["in_narrower_windows_the_sides_make_way"]
 
 [[mutant]]
 file = "crates/app/src/shell/learn.rs"
-find = '''>= room;'''
-replace = '''>= room * 0.;'''
-tests = ["in_a_narrow_window_a_drawing_stands_in_its_part"]
+find = '''listed(row, 1, cx)
+                        .on_click(cx.listener(move |this, _, window, cx| this.start(lesson, window, cx)))'''
+replace = '''listed(row, 1, cx)
+                        .on_click(cx.listener(move |this, _, window, cx| this.leave(window, cx)))'''
+tests = ["the_lessons_of_the_course_stand_on_the_left"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''this.choose(at, cx)'''
+replace = '''{ let _ = (this, at, cx); }'''
+tests = ["on_this_page_says_where_the_reader_is"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''reading.picked.len()'''
+replace = '''0'''
+tests = ["the_right_side_counts_answers"]

@@ -171,11 +171,13 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 ## Learn: written lessons (2026-12-31)
 
-The click-through player is replaced by one scrolling page per lesson, read from `docs/courses/`. All eight courses are in. New lessons are picked up at the next build from `docs/courses/README.md`. Text, tables, code and "Your turn" work; all 71 diagrams are drawn and shown beside the text (L033). L001 to L008, L014 and L016 to L024 described the player and are now marked as not passing, with that reason. Six deliberate faults are all caught. Search lists lessons only once something is typed, or about 90 of them would hide everything else. Not independently reviewed yet.
+The click-through player is replaced by one scrolling page per lesson, read from `docs/courses/`. All eight courses are in. New lessons are picked up at the next build from `docs/courses/README.md`. Text, tables, code and "Your turn" work; all 71 diagrams are drawn and stand in the text (L033), with the course on the left and "On this page" on the right (L034 to L036), after a mock-up the user approved. L001 to L008, L014 and L016 to L024 described the player and are now marked as not passing, with that reason. Six deliberate faults are all caught. Search lists lessons only once something is typed, or about 90 of them would hide everything else. Not independently reviewed yet.
 
 ## Decisions for the user to check
 
-- Learn: the drawings are built from boxes, frames, tables and lines in a small text format, not pictures. In a narrow window each stands under its part's heading and scrolls with it; the mock-up pinned it to the top, which would fill a small window.
+- Learn: the drawings are built from boxes, frames, tables and lines in a small text format, not pictures.
+- Learn: with the diagrams in the text, "Hide diagrams" is gone (and its saved setting).
+- Learn: a long lesson name in the list on the left is cut with "…" ("Rules that say no, and access that ends").
 - Learn: I changed words in a few drawings so nothing is covered ("asks", "copied" and "deleted" are gone from lines; "internet" is "online", "one by one" is "later"), and one caption that gave away the answer.
 - Learn: the planned "Speed" course is gone, because nothing is written for it.
 - Learn: only IAM, Spanner and Logs have a cover picture. The names and one-line texts of From zero, Cloud Storage, BigQuery, Artifact Registry and Scheduler are mine.

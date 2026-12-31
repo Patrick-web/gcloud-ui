@@ -6180,16 +6180,44 @@
     },
     {
      "id": "L033",
-     "text": "The diagrams that a lesson describes are shown beside its text",
+     "text": "The diagrams that a lesson describes stand in its text, where the lesson has them",
      "passes": true,
      "evidence": [
-      "test:the_drawing_of_the_part_being_read_stands_beside_the_lesson",
-      "test:scrolling_a_lesson_changes_the_drawing",
-      "test:in_a_narrow_window_a_drawing_stands_in_its_part",
-      "test:drawings_can_be_put_away_and_stay_away",
+      "test:each_drawing_stands_in_the_text_where_the_lesson_has_it",
       "test:a_drawing_does_not_give_away_the_answer",
       "test:every_described_drawing_is_drawn_and_fits_its_board",
       "screen:docs/screens/learn/w-lesson-light-1440.png",
+      "screen:docs/screens/learn/w-narrow.png"
+     ]
+    },
+    {
+     "id": "L034",
+     "text": "Left of a lesson stand the lessons of its course, with the finished ones ticked; one click opens another",
+     "passes": true,
+     "evidence": [
+      "test:the_lessons_of_the_course_stand_on_the_left",
+      "screen:docs/screens/learn/w-lesson-light-1440.png",
+      "screen:docs/screens/learn/w-lesson-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L035",
+     "text": "Right of a lesson: its parts with the one being read marked, the questions answered and the time left",
+     "passes": true,
+     "evidence": [
+      "test:on_this_page_says_where_the_reader_is_and_goes_to_a_part",
+      "test:the_right_side_counts_answers_and_the_time_left",
+      "screen:docs/screens/learn/w-lesson-light-1440.png",
+      "screen:docs/screens/learn/w-end-light-1440.png"
+     ]
+    },
+    {
+     "id": "L036",
+     "text": "In narrower windows the sides make way, the right one first, and the way back stays",
+     "passes": true,
+     "evidence": [
+      "test:in_narrower_windows_the_sides_make_way_the_right_one_first",
+      "screen:docs/screens/learn/w-middle.png",
       "screen:docs/screens/learn/w-narrow.png"
      ]
     }

@@ -30,7 +30,7 @@ pub fn diagram(id: SharedString, drawing: &'static Drawing, shows: &str, reveale
         .w(across(COLUMNS))
         .h(down(drawing.rows()))
         .child(lines(drawing, cx))
-        .children(drawing.things.iter().map(|t| thing(t, hidden(t), cx)))
+        .children(drawing.things.iter().map(|t| thing(t, hidden(t), &id, cx)))
         .children(
             drawing
                 .lines
@@ -43,9 +43,14 @@ pub fn diagram(id: SharedString, drawing: &'static Drawing, shows: &str, reveale
         .test_support()
         .role(Role::Image)
         .aria_label(format!("{shows} {}", drawing.caption))
-        .w(across(COLUMNS))
+        .w_full()
         .flex_none()
+        .items_center()
+        .p(space::LG)
         .gap(space::SM)
+        .border_1()
+        .border_color(cx.theme().border)
+        .rounded(cx.theme().radius_lg)
         .child(board)
         .child(
             div()
@@ -67,7 +72,7 @@ fn placed(at: Place) -> gpui_kit::Div {
         .h(down(at.high))
 }
 
-fn thing(thing: &'static Thing, hidden: bool, cx: &App) -> AnyElement {
+fn thing(thing: &'static Thing, hidden: bool, drawing: &str, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let marks = thing.marks;
     let edge = match marks.lit {
@@ -151,7 +156,7 @@ fn thing(thing: &'static Thing, hidden: bool, cx: &App) -> AnyElement {
     let cell = placed(thing.place).px(gap.0).py(gap.1).child(inner);
     match hidden {
         true => cell
-            .id("learn-kept-back")
+            .id(crate::ui::id(format!("{drawing}-kept-back")))
             .test_support()
             .role(Role::Status)
             .aria_label("Not shown until you have answered")

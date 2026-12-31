@@ -34,10 +34,13 @@ wait 500
 key escape
 wait 500
 !photo learn/w-iam-dark
-# A narrow window: the drawing stands above the words of its part.
+# Narrower windows: the right side makes way first, then the left.
 appearance light
 click id:learn-lesson-3
 wait 600
+resize 1000 800
+wait 500
+screenshot docs/screens/learn/w-middle.png
 resize 820 900
 wait 500
 screenshot docs/screens/learn/w-narrow.png

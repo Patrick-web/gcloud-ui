@@ -5,16 +5,17 @@
 - A place in the app that teaches Google Cloud to someone who knows nothing about it, in short written lessons.
 - Eight courses. Each lesson is one page you scroll, with questions to try. It works without a login.
 - It never reads or changes anything in Google Cloud. The names in the lessons are invented.
-- Lessons have diagrams beside the text. You can hide them.
+- A lesson has its diagrams in the text, the course's lessons on the left and "On this page" on the right.
 
 ## How it works
 
 - The lessons are the Markdown files in `../courses/`. `../courses/README.md` gives the courses their lessons and order. They are packed into the app when it is built (`crates/core/build.rs`), and read by `crates/core/src/learn/written.rs`.
 - The course list is `crates/core/lessons/courses.toml` (names, one line, picture, "After this course you can").
-- A lesson page: "All lessons", title, where it stands and how long it takes, its parts, sources, "Done".
+- A lesson page, in the middle: title, where it stands and how long it takes, its parts, "Done", sources. Left: "All lessons" and the course's lessons, finished ones ticked. Right: the parts of the page with the one being read marked, questions answered, time left.
+- In narrower windows the right side goes first, then the left; "All lessons" moves above the title.
 - "Your turn": pick an answer, read why, pick again if you like.
 - Diagrams: each `> **Diagram` line of a lesson has a drawing in `crates/core/lessons/diagrams/<course>.txt` (format in `crates/core/src/learn/draw.rs`), drawn by `crates/app/src/ui/diagram.rs`. A core test fails when a drawing is missing, leaves its board, covers words or clips an icon.
-- Beside the lesson, the drawing of the part being read is shown and that part is lit. In a narrow window each drawing stands under its part's heading. A part's answer shows as "?" until its questions are answered. "Hide diagrams" is remembered.
+- Each drawing stands where the lesson text has its `> **Diagram` line. A part's answer shows as "?" until its questions are answered.
 - The part at the top of the window is remembered. Escape goes back to the course, then closes Learn.
 - Ways in: "Learn" at the foot of the left rail, Cmd+K (also "Learn: <course or lesson>"), the sign-in page and the welcome.
 
