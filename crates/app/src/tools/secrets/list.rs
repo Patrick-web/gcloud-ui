@@ -17,7 +17,7 @@ use cloud_core::iam::file::{exact, table};
 use cloud_core::secrets::Secret;
 use gpui_kit::App;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, div};
@@ -35,6 +35,16 @@ pub struct List {
 }
 
 impl EventEmitter<Go<Place>> for List {}
+
+/// A new secret was asked for.
+pub struct NewSecret;
+
+impl EventEmitter<NewSecret> for List {}
+
+fn create_button(id: &'static str, cx: &mut Context<List>) -> Button {
+    let button = Button::new(id).fitted().primary().label("Create secret");
+    button.on_click(cx.listener(|_, _, _, cx| cx.emit(NewSecret)))
+}
 
 /// "Automatic" where Google chooses.
 pub fn stored(secret: &Secret) -> String {
@@ -81,6 +91,7 @@ impl List {
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load(cx));
         });
+        let first = create_button("create-first-secret", cx);
         let load = &self.catalog.read(cx).secrets;
         match &load.value {
             Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
@@ -99,6 +110,7 @@ impl List {
                 "Secret Manager keeps keys, passwords and certificates. This project has none yet.",
                 cx,
             )
+            .child(first)
             .into_any_element();
         }
         match self.listing.read(cx).len(cx) {
@@ -220,6 +232,7 @@ impl Focusable for List {
 impl Render for List {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.render_body(window, cx);
+        let main = create_button("create-secret", cx).into_any_element();
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load(cx));
         });
@@ -245,6 +258,7 @@ impl Render for List {
             parts: None,
             layout: None,
             find: Some("Find by name or label"),
+            main: Some(main),
             strips: stale.into_iter().map(|n| div().child(n).into_any_element()).collect(),
             body,
             read_at,

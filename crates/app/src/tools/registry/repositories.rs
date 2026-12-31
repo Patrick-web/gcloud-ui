@@ -276,6 +276,7 @@ impl Render for Repositories {
             parts: None,
             layout: Some(columns::layout(&self.project, cx)),
             find: Some("Find a repository"),
+            main: None,
             strips: strips.collect(),
             body,
             read_at,

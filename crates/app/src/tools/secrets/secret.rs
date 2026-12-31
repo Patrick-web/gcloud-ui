@@ -1,13 +1,14 @@
 //! The page of one secret: its facts, its versions newest first, and one of them beside the list.
 
 use super::act::{self, Change};
-use super::actions::{CopyValue, Reveal};
+use super::actions::{CopyValue, New, Reveal};
+use super::form;
 use super::list::{labels, stored};
 use super::state::Memory;
 use super::version::{Asked, VersionPanel, state_cell};
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::controls::{Tone, search_field};
+use crate::ui::controls::{Fitted as _, Tone, search_field};
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
@@ -18,11 +19,14 @@ use crate::ui::tokens::space;
 use crate::ui::{self, export, states};
 use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::{exact, table};
-use cloud_core::secrets::{Secret, Verb, Version, latest, latest_note};
+use cloud_core::secrets::{Secret, Value, Verb, Version, latest, latest_note};
 use cloud_core::{ErrorKind, Remote};
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
 use std::collections::HashSet;
+use std::rc::Rc;
 use time::OffsetDateTime;
 
 const FIND: &str = "Find a version or alias";
@@ -34,6 +38,8 @@ pub struct SecretPage {
     open: Option<u64>,
     /// Versions with a change on its way.
     sending: HashSet<u64>,
+    /// A new version is on its way.
+    adding: bool,
     desk: Desk<VersionPanel>,
     _subscriptions: Vec<Subscription>,
 }
@@ -69,6 +75,7 @@ impl SecretPage {
             versions: Load::default(),
             open: None,
             sending: HashSet::new(),
+            adding: false,
             desk,
             _subscriptions: subscriptions,
         };
@@ -210,6 +217,64 @@ impl SecretPage {
             .detach();
     }
 
+    pub fn ask_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.adding {
+            return;
+        }
+        // A value on screen does not stay behind the form.
+        self.conceal(cx);
+        let page = cx.weak_entity();
+        let send = move |value: Value, window: &mut Window, cx: &mut App| {
+            page.update(cx, |p, cx| p.add(value, window, cx)).ok();
+        };
+        form::add(
+            self.project.clone(),
+            self.secret.name.clone(),
+            Rc::new(send),
+            window,
+            cx,
+        );
+    }
+
+    /// Sends a new version once, says what came of it, and reads the versions again.
+    fn add(&mut self, value: Value, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.adding, true) {
+            return;
+        }
+        let (project, name) = (self.project.clone(), self.secret.name.clone());
+        let about = act::new_version(&project, &name, window, cx);
+        let cloud = AppState::cloud(cx);
+        let runtime = cloud.runtime.clone();
+        let call = runtime.run(async move { cloud.secrets.add(&project, &name, &value).await });
+        let name = self.secret.name.clone();
+        // In the window, so that it is said also when this page was left.
+        let page = cx.weak_entity();
+        window
+            .spawn(cx, async move |cx| {
+                let result = call.await;
+                cx.update(|window, cx| {
+                    let health = result.as_ref().map(|_| ()).map_err(Clone::clone);
+                    AppState::report(cx, &health);
+                    page.update(cx, |p, cx| {
+                        p.adding = false;
+                        p.load(cx);
+                    })
+                    .ok();
+                    act::said_added(about, &name, &result, window, cx);
+                })
+                .ok();
+            })
+            .detach();
+        cx.notify();
+    }
+
+    fn add_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
+        let button = Button::new(id).fitted().primary().label("Add version");
+        button
+            .disabled(self.adding)
+            .on_click(cx.listener(|this, _, window, cx| this.ask_value(window, cx)))
+    }
+
     /// The other names of a version.
     fn aliases(&self, number: u64) -> String {
         let all = self.secret.aliases.iter().filter(|(_, n)| **n == number);
@@ -325,6 +390,7 @@ impl desk::Page for SecretPage {
     }
 
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let first = self.add_button("add-first-version", cx);
         let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
         match &self.versions.value {
             Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
@@ -343,6 +409,7 @@ impl desk::Page for SecretPage {
                 "This secret holds no value yet, so programs that read it fail.",
                 cx,
             )
+            .child(first)
             .into_any_element(),
             0 => states::empty("No version matches", "A number or an alias finds it.", cx).into_any_element(),
             _ => self.desk.listing.clone().into_any_element(),
@@ -435,10 +502,12 @@ impl Render for SecretPage {
         let bar = Header::new("secrets-bar")
             .title(self.secret.name.clone(), count)
             .search(field)
-            .right(export::button(self, cx));
+            .right(export::button(self, cx))
+            .right(self.add_button("add-version", cx));
         let page = desk::frame(self, "secret-versions", "Versions", bar, window, cx);
         div()
             .size_full()
+            .on_action(cx.listener(|this, _: &New, window, cx| this.ask_value(window, cx)))
             .on_action(cx.listener(|this, _: &Reveal, window, cx| {
                 if this.open.is_none() {
                     return cx.propagate();

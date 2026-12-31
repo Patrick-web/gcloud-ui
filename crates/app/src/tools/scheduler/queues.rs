@@ -274,6 +274,7 @@ impl Render for Queues {
             parts: Some(parts::switch(View::Queues, cx)),
             layout: Some(parts::layout(&self.project, cx)),
             find: Some(FIND),
+            main: None,
             strips: strips.collect(),
             body,
             read_at,

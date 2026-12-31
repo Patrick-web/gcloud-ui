@@ -4,7 +4,7 @@ use crate::shell::actions::Shortcut;
 pub use crate::ui::actions::{CursorDown, CursorUp, Export, Find, OpenCursor, RowAbove, RowBelow, ShowPanel, Stop};
 use gpui_kit::{App, actions};
 
-actions!(secrets, [Reveal, CopyValue]);
+actions!(secrets, [Reveal, CopyValue, New]);
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
     Shortcut {
@@ -22,6 +22,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("space", "Show or hide the panel of a version"),
     s("r", "Reveal the value of the chosen version, or hide it"),
     s("cmd-c", "Copy the value of the chosen version"),
+    s("cmd-n", "Create a secret, or add a version to the open one"),
     s("cmd-e", "Export the list, never a value, to a CSV file"),
     s(
         "escape",
@@ -34,6 +35,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         crate::ui::keys::bind("cmd-f", Find, tool),
         crate::ui::keys::bind("cmd-e", Export, tool),
+        crate::ui::keys::bind("cmd-n", New, tool),
         // As every other list has it.
         crate::ui::keys::bind("cmd-shift-s", Export, tool),
         crate::ui::keys::bind("up", RowAbove, Some("SecretVersionPanel")),

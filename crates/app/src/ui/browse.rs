@@ -82,6 +82,8 @@ pub struct Around {
     /// The choice between columns and lists, where there is one.
     pub layout: Option<AnyElement>,
     pub find: Option<&'static str>,
+    /// The main action of the page. It comes last in the bar.
+    pub main: Option<AnyElement>,
     pub strips: Vec<AnyElement>,
     pub body: AnyElement,
     /// When what is on screen was read.
@@ -115,6 +117,7 @@ pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> im
         }
         None => bar,
     };
+    let bar = around.main.into_iter().fold(bar, Header::right);
     v_flex()
         .id(around.id)
         .test_support()

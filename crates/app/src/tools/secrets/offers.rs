@@ -30,6 +30,13 @@ fn entry(
 pub(super) fn entries(pages: &Entity<Pages>, cx: &App) -> Vec<PaletteEntry> {
     let mut all = vec![];
     let now = pages.read(cx);
+    let what = match now.place.secret {
+        Some(_) => ("Add a version".into(), "To this secret", IconName::Plus),
+        None => ("Create a secret".into(), "In this project", IconName::Plus),
+    };
+    all.push(entry(pages, what, Some("cmd-n"), |p, window, cx| {
+        p.new_of_here(window, cx)
+    }));
     if now.has_data(cx) {
         let what = ("Export the list".into(), "To a CSV file", IconName::Download);
         all.push(entry(pages, what, Some("cmd-e"), |p, window, cx| p.export(window, cx)));

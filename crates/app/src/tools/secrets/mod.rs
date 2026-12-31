@@ -3,6 +3,7 @@
 pub mod act;
 mod actions;
 mod catalog;
+mod form;
 mod list;
 mod offers;
 mod secret;
@@ -10,10 +11,10 @@ mod state;
 mod version;
 
 use super::{PathPart, Tool, ToolInfo};
-use crate::state::PaletteEntry;
+use crate::state::{AppState, PaletteEntry};
 use crate::ui::browse::Go;
 use crate::ui::controls::Fitted as _;
-use crate::ui::{export, states};
+use crate::ui::{export, notice, states};
 use catalog::Catalog;
 use cloud_core::console;
 use cloud_core::remote::Remote;
@@ -56,6 +57,8 @@ struct Pages {
     secret: Option<(Entity<SecretPage>, Subscription)>,
     /// For a page with nothing to type into.
     keyboard: FocusHandle,
+    /// A new secret is on its way.
+    creating: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -67,6 +70,9 @@ impl Pages {
             cx.subscribe_in(&list, window, |this, _, go: &Go<Place>, window, cx| {
                 this.go(go.0.clone(), window, cx);
             }),
+            cx.subscribe_in(&list, window, |this, _, _: &list::NewSecret, window, cx| {
+                this.ask_new(window, cx)
+            }),
             // A page that was remembered can only be made once its secret was read.
             cx.observe_in(&catalog, window, |this, _, window, cx| this.arrive(window, cx)),
         ];
@@ -77,6 +83,7 @@ impl Pages {
             list,
             secret: None,
             keyboard: cx.focus_handle(),
+            creating: false,
             _subscriptions: subscriptions,
         }
     }
@@ -91,6 +98,61 @@ impl Pages {
         self.arrive(window, cx);
         self.focus_inside(window, cx);
         cx.notify();
+    }
+
+    fn ask_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.creating {
+            return;
+        }
+        let pages = cx.weak_entity();
+        let send = move |name: String, places: Vec<String>, window: &mut Window, cx: &mut App| {
+            pages.update(cx, |p, cx| p.create(name, places, window, cx)).ok();
+        };
+        form::create(self.project.clone(), Rc::new(send), window, cx);
+    }
+
+    /// Creates a secret, says what came of it, and opens it.
+    fn create(&mut self, name: String, places: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.creating, true) {
+            return;
+        }
+        let about = gpui_kit::SharedString::from(format!("secrets/{}/{name}", self.project));
+        notice::working(about.clone(), format!("Creating {name}…"), window, cx);
+        let cloud = AppState::cloud(cx);
+        let runtime = cloud.runtime.clone();
+        let (project, sent) = (self.project.clone(), name.clone());
+        let call = runtime.run(async move { cloud.secrets.create(&project, &sent, &places).await });
+        let pages = cx.weak_entity();
+        window
+            .spawn(cx, async move |cx| {
+                let result = call.await;
+                cx.update(|window, cx| {
+                    let health = result.as_ref().map(|_| ()).map_err(Clone::clone);
+                    AppState::report(cx, &health);
+                    act::said_created(about, &name, &result, window, cx);
+                    pages
+                        .update(cx, |p, cx| {
+                            p.creating = false;
+                            p.catalog.update(cx, |c, cx| c.load(cx));
+                            // Only for someone who is still where they asked.
+                            if result.is_ok() && p.place.secret.is_none() {
+                                p.go(Place::secret(name.clone()), window, cx);
+                            }
+                        })
+                        .ok();
+                })
+                .ok();
+            })
+            .detach();
+    }
+
+    /// What ⌘N does here, for the palette.
+    fn new_of_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match (&self.place.secret, &self.secret) {
+            (None, _) => self.ask_new(window, cx),
+            (_, Some((page, _))) => page.update(cx, |p, cx| p.ask_value(window, cx)),
+            _ => {}
+        }
     }
 
     /// Makes the page that the place names, when what it needs was read.
@@ -170,6 +232,13 @@ impl Pages {
                 return states::loading("Loading the secret", 8, stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return list::failed(&self.project, e, retry, cx),
+            // It may be in the answer that is on its way.
+            _ if load.value.is_busy() => {
+                let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
+                    this.go(Place::default(), window, cx);
+                });
+                return states::loading("Loading the secret", 8, stop, window, cx).into_any_element();
+            }
             _ => {}
         }
         states::empty(
@@ -201,6 +270,12 @@ impl Render for Pages {
         v_flex()
             .key_context("Secrets")
             .size_full()
+            .on_action(
+                cx.listener(|this, _: &actions::New, window, cx| match this.place.secret {
+                    Some(_) => cx.propagate(),
+                    None => this.ask_new(window, cx),
+                }),
+            )
             // What no page had a use for leads one page up.
             .on_action(
                 cx.listener(|this, _: &actions::Stop, window, cx| match this.place.secret {

@@ -832,3 +832,248 @@ fn a_change_on_its_way_cannot_be_sent_again(cx: &mut TestAppContext) {
     ui.until_text("Disabled version 1 of worker-token-001");
     assert_eq!(posts(&ui, ":disable"), 1);
 }
+
+// Adding a version and creating a secret.
+
+/// The versions of a secret, in a project that may be changed.
+fn filling<'a>(project: &str, secret: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(project);
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "secret-count");
+    editing(&mut ui, project);
+    open_secret(&mut ui, secret);
+    ui
+}
+
+fn form(ui: &mut Ui, button: &str) {
+    ui.click(button);
+    ui.until("the form", |w, _| w.try_find("prompt-ok").is_some());
+}
+
+/// Sends the form, and waits for the question that follows it.
+fn go_on(ui: &mut Ui) {
+    ui.click("prompt-ok");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.until_faded();
+}
+
+#[gpui_kit::test]
+fn a_version_is_added_from_typed_text(cx: &mut TestAppContext) {
+    let mut ui = filling(PROD, "database-url", cx);
+    form(&mut ui, "add-version");
+    ui.input("example-new-value");
+    go_on(&mut ui);
+    assert!(ui.shows("Add a version to database-url?"));
+    assert!(ui.shows("Programs that read “latest” get this value from now on."));
+    assert!(ui.shows("This is a production project."));
+    assert!(ui.has_keyboard("confirm-cancel"));
+    // The question never says the value.
+    assert!(!ui.shows("example-new-value"));
+    assert_eq!(posts(&ui, ":addVersion"), 0);
+    yes(&mut ui, None);
+    ui.until_text("Added version 3 to database-url");
+    ui.until("the new version", |w, _| {
+        w.try_find("version-count")
+            .is_some_and(|c| c.label() == Some("3 versions, newest first"))
+    });
+    assert_eq!(posts(&ui, ":addVersion"), 1);
+    assert!(!ui.shows("example-new-value"));
+}
+
+#[gpui_kit::test]
+fn the_field_of_a_value_is_empty_again_after_use_and_after_closing(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    form(&mut ui, "add-version");
+    ui.input("example-left-behind");
+    ui.press("escape");
+    ui.until_faded();
+    form(&mut ui, "add-version");
+    ui.click("prompt-ok");
+    assert!(ui.shows("The value is empty"));
+    ui.input("example-used");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("Added version");
+    ui.until_faded();
+    form(&mut ui, "add-version");
+    ui.click("prompt-ok");
+    assert!(ui.shows("The value is empty"));
+}
+
+#[gpui_kit::test]
+fn a_value_that_is_too_large_is_not_sent(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    form(&mut ui, "add-version");
+    ui.input(&"x".repeat(64 * 1024 + 1));
+    ui.click("prompt-ok");
+    assert!(ui.shows("larger than 64 KiB"));
+    assert!(ui.find("confirm-ok").is_none());
+    assert_eq!(posts(&ui, ":addVersion"), 0);
+}
+
+#[gpui_kit::test]
+fn a_version_is_added_from_a_file(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("key.bin");
+    std::fs::write(&file, [0u8, 1, 2, 255, 254]).unwrap();
+    form(&mut ui, "add-version");
+    ui.click("value-file");
+    ui.cx.simulate_path_prompt_response(|_| Some(vec![file]));
+    ui.until_text("key.bin, 5 B");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("Added version");
+    assert_eq!(posts(&ui, ":addVersion"), 1);
+}
+
+#[gpui_kit::test]
+fn a_lost_answer_to_an_added_version_is_not_sent_again(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    ui.fake.fault(Fault::new(":addVersion", FaultKind::DropAfter));
+    form(&mut ui, "add-version");
+    ui.input("example-value");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("may or may not have been added");
+    assert_eq!(posts(&ui, ":addVersion"), 1);
+}
+
+#[gpui_kit::test]
+fn a_read_only_project_is_asked_about_before_adding_or_creating(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    question(&mut ui, "create-secret");
+    assert!(ui.shows(&format!("Switch editing on for {PROD}?")));
+    ui.press("escape");
+    ui.until_faded();
+    open_secret(&mut ui, "database-url");
+    question(&mut ui, "add-version");
+    assert!(ui.shows(&format!("Switch editing on for {PROD}?")));
+}
+
+#[gpui_kit::test]
+fn a_secret_is_created_and_opened(cx: &mut TestAppContext) {
+    let mut ui = open(STAGING, FakeCloud::start(), cx);
+    editing(&mut ui, STAGING);
+    ui.press("cmd-n");
+    ui.until("the form", |w, _| w.try_find("prompt-ok").is_some());
+    ui.input("reporting key");
+    ui.click("prompt-ok");
+    assert!(ui.shows("A name has only letters, numbers, - and _"));
+    ui.press("cmd-a");
+    ui.input("reporting-key");
+    go_on(&mut ui);
+    assert!(ui.shows("Create reporting-key?"));
+    assert!(ui.shows("The name and where it is stored cannot be changed later."));
+    assert!(ui.shows("Automatic"));
+    assert!(ui.has_keyboard("confirm-cancel"));
+    yes(&mut ui, None);
+    ui.until_text("Created reporting-key");
+    // It holds no value yet, and offers one.
+    ui.until("the new secret", |w, _| w.try_find("add-first-version").is_some());
+}
+
+#[gpui_kit::test]
+fn a_secret_is_created_in_chosen_locations(cx: &mut TestAppContext) {
+    let mut ui = open(STAGING, FakeCloud::start(), cx);
+    editing(&mut ui, STAGING);
+    form(&mut ui, "create-secret");
+    ui.input("reporting-key");
+    ui.press("tab");
+    ui.input("europe-west1, europe-west4");
+    go_on(&mut ui);
+    assert!(ui.shows("europe-west1, europe-west4"));
+    yes(&mut ui, None);
+    ui.until_text("Created reporting-key");
+    ui.until("the new secret", |w, _| w.try_find("add-first-version").is_some());
+    assert!(ui.shows("europe-west1, europe-west4"));
+}
+
+#[gpui_kit::test]
+fn a_name_that_is_taken_is_said(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    editing(&mut ui, PROD);
+    form(&mut ui, "create-secret");
+    ui.input("database-url");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("There is already a secret called database-url");
+}
+
+#[gpui_kit::test]
+fn a_secret_with_no_versions_offers_to_add_one(cx: &mut TestAppContext) {
+    let mut ui = filling(PROD, "not-yet-filled", cx);
+    assert!(ui.shows("No versions"));
+    form(&mut ui, "add-first-version");
+}
+
+#[gpui_kit::test]
+fn a_project_with_no_secrets_offers_to_create_one(cx: &mut TestAppContext) {
+    let mut ui = start(EMPTY, FakeCloud::start(), cx);
+    ui.until("the empty list", |w, _| w.try_find("create-first-secret").is_some());
+    assert!(ui.shows("No secrets"));
+    editing(&mut ui, EMPTY);
+    form(&mut ui, "create-first-secret");
+}
+
+#[gpui_kit::test]
+fn a_lost_answer_to_a_new_secret_is_not_sent_again(cx: &mut TestAppContext) {
+    let mut ui = open(STAGING, FakeCloud::start(), cx);
+    editing(&mut ui, STAGING);
+    ui.fake
+        .fault(Fault::new("secretId=reporting-key", FaultKind::DropAfter));
+    form(&mut ui, "create-secret");
+    ui.input("reporting-key");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("may or may not have been created");
+    assert_eq!(posts(&ui, "secretId="), 1);
+}
+
+#[gpui_kit::test]
+fn a_file_that_is_too_large_is_not_taken(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("big.bin");
+    std::fs::write(&file, vec![1u8; 64 * 1024 + 1]).unwrap();
+    form(&mut ui, "add-version");
+    ui.click("value-file");
+    ui.cx.simulate_path_prompt_response(|_| Some(vec![file]));
+    ui.until_text("larger than 64 KiB");
+    assert_eq!(posts(&ui, ":addVersion"), 0);
+}
+
+#[gpui_kit::test]
+fn a_version_on_its_way_cannot_be_added_again(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    ui.fake.fault(Fault::new(":addVersion", FaultKind::Slow(5000)));
+    form(&mut ui, "add-version");
+    ui.input("example-value");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("Adding a version");
+    ui.until_faded();
+    assert_eq!(ui.find("add-version").and_then(|b| b.disabled()), Some(true));
+}
+
+#[gpui_kit::test]
+fn a_complaint_goes_away_when_the_field_changes(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    form(&mut ui, "add-version");
+    ui.click("prompt-ok");
+    assert!(ui.shows("The value is empty"));
+    ui.input("example-value");
+    assert!(!ui.shows("The value is empty"));
+}
+
+#[gpui_kit::test]
+fn a_complaint_about_a_name_goes_away_when_it_changes(cx: &mut TestAppContext) {
+    let mut ui = open(STAGING, FakeCloud::start(), cx);
+    editing(&mut ui, STAGING);
+    form(&mut ui, "create-secret");
+    ui.click("prompt-ok");
+    assert!(ui.shows("Give the secret a name"));
+    ui.input("reporting-key");
+    assert!(!ui.shows("Give the secret a name"));
+}

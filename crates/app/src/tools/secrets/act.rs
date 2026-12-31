@@ -7,7 +7,7 @@ use crate::state::AppState;
 use crate::ui::notice;
 use crate::ui::prompt::Confirm;
 use cloud_core::format::plural;
-use cloud_core::secrets::{Verb, Version, newest_enabled};
+use cloud_core::secrets::{Secret, Verb, Version, newest_enabled};
 use cloud_core::{CloudError, ErrorKind, denied};
 use gpui_kit::{App, Entity, SharedString, Window};
 
@@ -81,15 +81,7 @@ impl Change {
                 capital(&what)
             );
         }
-        match &e.kind {
-            ErrorKind::PermissionDenied { .. } => {
-                let needed = self.verb.permission();
-                let role = denied::role(&[needed]);
-                let role = role.map_or_else(String::new, |(id, title)| format!(" {title} ({id}) gives it."));
-                format!("Could not {verb} {what}. You need the permission {needed}.{role}")
-            }
-            _ => format!("Could not {verb} {what}. {}", e.explanation()),
-        }
+        refused(&format!("{verb} {what}"), self.verb.permission(), e)
     }
 }
 
@@ -138,6 +130,76 @@ pub fn ask(change: Change, page: Entity<SecretPage>, before: Option<&'static str
         page.update(cx, |p, cx| p.send(change, window, cx));
     };
     question.ask(send, window, cx);
+}
+
+/// Says that a new version is on its way, and gives what the next words are about.
+pub fn new_version(project: &str, secret: &str, window: &mut Window, cx: &mut App) -> SharedString {
+    let about: SharedString = format!("secrets/{project}/{secret}/new").into();
+    notice::working(about.clone(), format!("Adding a version to {secret}…"), window, cx);
+    about
+}
+
+pub fn said_added(
+    about: SharedString,
+    secret: &str,
+    result: &Result<Version, CloudError>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    match result {
+        Ok(added) => {
+            let text = format!("Added version {} to {secret}.", added.number);
+            notice::done_about(about, text, window, cx);
+        }
+        Err(e) if e.may_have_happened() => {
+            let text = format!(
+                "The answer was lost. A version may or may not have been added to {secret}. Look at its versions before you try again."
+            );
+            notice::important_about(about, text, window, cx);
+        }
+        Err(e) => {
+            let what = format!("add a version to {secret}");
+            notice::failed_about(about, refused(&what, "secretmanager.versions.add", e), window, cx);
+        }
+    }
+}
+
+pub fn said_created(
+    about: SharedString,
+    secret: &str,
+    result: &Result<Secret, CloudError>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    match result {
+        Ok(_) => notice::done_about(about, format!("Created {secret}."), window, cx),
+        Err(e) if e.may_have_happened() => {
+            let text = format!(
+                "The answer was lost. {secret} may or may not have been created. Look at the list before you try again."
+            );
+            notice::important_about(about, text, window, cx);
+        }
+        Err(e) if e.kind == ErrorKind::Exists => {
+            let text = format!("There is already a secret called {secret}. Nothing was created.");
+            notice::failed_about(about, text, window, cx);
+        }
+        Err(e) => {
+            let what = format!("create {secret}");
+            notice::failed_about(about, refused(&what, "secretmanager.secrets.create", e), window, cx);
+        }
+    }
+}
+
+/// Why something was refused, with the role that would allow it.
+fn refused(what: &str, needed: &str, e: &CloudError) -> String {
+    match &e.kind {
+        ErrorKind::PermissionDenied { .. } => {
+            let role = denied::role(&[needed]);
+            let role = role.map_or_else(String::new, |(id, title)| format!(" {title} ({id}) gives it."));
+            format!("Could not {what}. You need the permission {needed}.{role}")
+        }
+        _ => format!("Could not {what}. {}", e.explanation()),
+    }
 }
 
 pub fn said_done(change: &Change, now: &Version) -> String {

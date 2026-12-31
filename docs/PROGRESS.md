@@ -115,7 +115,7 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 
 ## Secret Manager (2026-12-31)
 
-Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. 34 of 51 behaviours pass. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed. Next: add and create (V052 to V055, V062), then V050, V051 and V061 once every change is covered, access (V070 to V076), the independent review. V009 and V026 stay open until creating and adding exist.
+Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed, a new version added from text or a file, and a new secret created. Every behaviour except access (V070 to V076) passes. Full suite, lint and core, client and stand-in tests passed. Next: access (V070 to V076), then polish, fault checks, docs/VERIFY_WITH_REAL_GCP.md, the handover and the independent review.
 
 ## Scheduler and Tasks (2026-12-30)
 
@@ -567,3 +567,12 @@ None of them loses data:
 295. (Secret Manager) A long value scrolls in a box of fixed height. R reveals and ⌘C copies; while the keyboard is in the search field R types a letter.
 296. (Secret Manager) Leaving the version, the page, the tool, the project or closing the window drops a shown value. Esc first hides it, then closes the panel.
 297. Disable, enable and destroy are buttons under the value. In a read-only project they ask to switch editing on. Only destroy asks for the project name in production. While a change is on its way the buttons are greyed out. An etag refusal is read as "changed in the meantime", and the question comes again with the new facts.
+
+298. (Secret Manager) ⌘N creates a secret on the list and adds a version on an open secret.
+299. (Secret Manager) Adding and creating are two dialogs: the form, then a question that says what will happen. The typed value is dropped when the dialog closes. A complaint under a field goes away when you type.
+300. (Secret Manager) Locations are one field, separated by commas or spaces; empty means Google chooses.
+301. (Secret Manager) The bar above a table has a new place for the page's main button, after Export. Other tools leave it empty.
+302. (Secret Manager) The list has 51 behaviours, numbered V001 to V076 with gaps, as the plan numbers them.
+303. (Secret Manager) The piece that shows a value for a while is not on the Components screen.
+304. (Secret Manager) The stand-in cloud gives pages of 250. A button that can't be used for a version shows a crossed circle. A linked cell in a narrow column shows the end of the name.
+305. (Secret Manager) The shell's Tab test now allows more stops, for the new tool in the sidebar.

@@ -408,6 +408,7 @@ impl Render for Packages {
             parts: Some(parts.into_any_element()),
             layout: Some(columns::layout(&self.project, cx)),
             find: listed.then_some("Find a package"),
+            main: None,
             strips: strips.collect(),
             body,
             read_at,

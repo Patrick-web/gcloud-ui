@@ -6312,8 +6312,11 @@
     {
      "id": "V009",
      "text": "A project with no secrets says so and offers to create one",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_project_with_no_secrets_offers_to_create_one",
+      "screen:docs/screens/secrets/new-list-light-1440.png"
+     ]
     },
     {
      "id": "V010",
@@ -6382,8 +6385,11 @@
     {
      "id": "V026",
      "text": "A secret with no versions says so and offers to add one; a failed load of versions never looks like none",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_with_no_versions_offers_to_add_one",
+      "screen:docs/screens/secrets/new-no-versions-light-1440.png"
+     ]
     },
     {
      "id": "V027",
@@ -6518,38 +6524,61 @@
     {
      "id": "V050",
      "text": "Every change needs editing switched on, and a read-only project is asked about first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_read_only_project_is_asked_about_before_a_change",
+      "test:a_read_only_project_is_asked_about_before_adding_or_creating",
+      "screen:docs/screens/secrets/new-create-ask-light-1440.png"
+     ]
     },
     {
      "id": "V051",
      "text": "Every change says what will happen before it is sent, with Cancel focused",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_read_only_project_is_asked_about_before_a_change",
+      "test:a_version_is_added_from_typed_text",
+      "test:a_secret_is_created_and_opened",
+      "screen:docs/screens/secrets/new-value-ask-light-1440.png"
+     ]
     },
     {
      "id": "V052",
      "text": "Add a version from typed or pasted text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_is_added_from_typed_text",
+      "screen:docs/screens/secrets/new-value-typed-light-1440.png"
+     ]
     },
     {
      "id": "V053",
      "text": "Add a version from a file",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_is_added_from_a_file",
+      "screen:docs/screens/secrets/new-value-form-light-1440.png"
+     ]
     },
     {
      "id": "V054",
      "text": "A value over 64 KiB or an empty one is refused before it is sent",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_value_that_is_too_large_is_not_sent",
+      "test:a_file_that_is_too_large_is_not_taken",
+      "test:the_field_of_a_value_is_empty_again_after_use_and_after_closing",
+      "screen:docs/screens/secrets/new-value-problem-light-1440.png"
+     ]
     },
     {
      "id": "V055",
      "text": "The field of a value is emptied after use and after closing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_field_of_a_value_is_empty_again_after_use_and_after_closing",
+      "screen:docs/screens/secrets/new-value-form-dark-1000.png"
+     ]
     },
     {
      "id": "V056",
@@ -6603,14 +6632,24 @@
     {
      "id": "V061",
      "text": "A lost answer says that the change may or may not have happened, and nothing is sent twice",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_lost_answer_says_so_and_nothing_is_sent_twice",
+      "test:a_lost_answer_to_an_added_version_is_not_sent_again",
+      "test:a_lost_answer_to_a_new_secret_is_not_sent_again",
+      "screen:docs/screens/secrets/new-added-light-1440.png"
+     ]
     },
     {
      "id": "V062",
      "text": "Create a secret with automatic or chosen locations, told that they cannot be changed later",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_is_created_and_opened",
+      "test:a_secret_is_created_in_chosen_locations",
+      "test:a_name_that_is_taken_is_said",
+      "screen:docs/screens/secrets/new-create-ask-dark-1000.png"
+     ]
     },
     {
      "id": "V070",
