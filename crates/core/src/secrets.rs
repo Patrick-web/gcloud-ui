@@ -197,11 +197,13 @@ impl May {
 
 /// Listing names and facts is not counted: it shows no value and changes nothing.
 pub fn may(permissions: &[String]) -> Vec<May> {
-    let has = |verb: &str| {
-        permissions
-            .iter()
-            .any(|p| p.strip_prefix("secretmanager.") == Some(verb))
-    };
+    let holds = |permission: &str| permissions.iter().any(|p| p == permission);
+    let has = |verb: &str| holds(&format!("secretmanager.{verb}"));
+    // Who can change the access above can give themselves any of the three.
+    let above = ["projects", "folders", "organizations"];
+    let gives = above
+        .iter()
+        .any(|level| holds(&format!("resourcemanager.{level}.setIamPolicy")));
     let manage = [
         "secrets.setIamPolicy",
         "secrets.update",
@@ -213,7 +215,7 @@ pub fn may(permissions: &[String]) -> Vec<May> {
     [
         (May::Read, has("versions.access")),
         (May::Add, has("versions.add")),
-        (May::Manage, manage.iter().any(|verb| has(verb))),
+        (May::Manage, gives || manage.iter().any(|verb| has(verb))),
     ]
     .into_iter()
     .filter_map(|(may, yes)| yes.then_some(may))
@@ -233,6 +235,15 @@ mod tests {
             [May::Add, May::Manage]
         );
         assert_eq!(of(&["secretmanager.secrets.list", "secretmanager.versions.list"]), []);
+        // Who can change the access above can give themselves any of the three.
+        for level in ["projects", "folders", "organizations"] {
+            let permission = format!("resourcemanager.{level}.setIamPolicy");
+            assert_eq!(of(&[&permission]), [May::Manage], "{level}");
+        }
+        assert_eq!(
+            of(&["resourcemanager.projects.get", "storage.buckets.setIamPolicy"]),
+            []
+        );
     }
 
     fn version(number: u64, state: State) -> Version {

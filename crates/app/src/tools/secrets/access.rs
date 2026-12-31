@@ -31,6 +31,8 @@ const HEADS: [&str; 5] = ["Who", "Can", "Role", "Given on", "Note"];
 struct Answer {
     /// `None` is the secret itself.
     policies: Vec<(Option<Level>, Policy)>,
+    /// Every level above the secret, also one whose policy could not be read.
+    above: Vec<Level>,
     missing: Vec<String>,
     roles: Roles,
 }
@@ -151,6 +153,7 @@ impl Access {
                 Ok(above) => readings.extend(above),
                 Err(_) => missing.push("the folders and the organisation above the project".to_string()),
             }
+            let above = readings.iter().map(|r| r.level.clone()).collect();
             for reading in readings {
                 match reading.policy {
                     Ok(policy) => policies.push((Some(reading.level), policy)),
@@ -168,6 +171,7 @@ impl Access {
             let roles = cloud.iam.roles(&project, &access::named(&named)).await;
             Ok::<_, CloudError>(Answer {
                 policies,
+                above,
                 missing,
                 roles: roles.unwrap_or_default(),
             })
@@ -182,20 +186,23 @@ impl Access {
 
     /// Whether this is somebody to look at twice, and in which words.
     fn marks(&self, grant: &Grant, cx: &App) -> (String, Option<Tone>) {
-        let above: Vec<Level> = self
-            .answer
-            .get()
-            .into_iter()
-            .flat_map(|a| a.policies.iter().filter_map(|(on, _)| on.clone()))
-            .collect();
-        let homes = AppState::projects(cx).map(|all| Homes::new(&self.project, &above, all));
+        let above = self.answer.get().map(|a| a.above.as_slice()).unwrap_or_default();
+        let homes = AppState::projects(cx).map(|all| Homes::new(&self.project, above, all));
         let domains = AppState::own_domains(cx);
         let mut words = vec![];
         let mut tone = None;
         if grant.member.kind == Kind::Public {
             (words, tone) = (vec!["Public"], Some(Tone::Danger));
-        } else if grant.member.outside(domains.as_deref(), homes.as_ref()) == Some(true) {
-            (words, tone) = (vec!["Outside"], Some(Tone::Warning));
+        } else {
+            // Not knowing is said: nothing would read as one of the own.
+            let word = match grant.member.outside(domains.as_deref(), homes.as_ref()) {
+                Some(true) => Some("Outside"),
+                None => Some("May be outside"),
+                Some(false) => None,
+            };
+            if let Some(word) = word {
+                (words, tone) = (vec![word], Some(Tone::Warning));
+            }
         }
         if grant.member.kind == Kind::Deleted {
             words.push(grant.member.word());
@@ -385,7 +392,7 @@ impl Render for Access {
         }
         // Of every grant: the sentence does not come and go with the search.
         let grants = self.answer.get().map(Answer::grants).unwrap_or_default();
-        let outside = grants.iter().any(|g| self.marks(g, cx).0.starts_with("Outside"));
+        let outside = grants.iter().any(|g| self.marks(g, cx).1 == Some(Tone::Warning));
         let own = outside.then(|| own_domains_strip(cx)).flatten();
         strips.extend(own.map(IntoElement::into_any_element));
         let shown = self.listing.read(cx).len(cx);

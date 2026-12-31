@@ -115,7 +115,9 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 
 ## Secret Manager (2026-12-31)
 
-Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed, a new version added from text or a file, and a new secret created. Every behaviour passes, the Access view (V070 to V076) included. Full suite, lint and core, client and stand-in tests passed. Next: the columns layout (the user asked for it), then polish, fault checks, docs/VERIFY_WITH_REAL_GCP.md, the handover and the independent review.
+Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed, a new version added from text or a file, and a new secret created. Every behaviour passes, the Access view (V070 to V076) included. Full suite, lint and core, client and stand-in tests passed. - (Secret Manager, Access) Who cannot be judged says "May be outside". "Manage" also counts who can change access on the project, a folder or the organisation above, since they can give themselves the rest (found by the automated security review).
+
+Next: the columns layout (the user asked for it), then polish, fault checks, docs/VERIFY_WITH_REAL_GCP.md, the handover and the independent review.
 
 ## Scheduler and Tasks (2026-12-30)
 

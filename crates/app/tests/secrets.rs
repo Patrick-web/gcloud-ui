@@ -1184,6 +1184,16 @@ fn access_by_everyone_or_by_an_outsider_is_marked(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn who_cannot_be_judged_is_not_passed_off_as_an_own_one(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    // Without the list of projects nothing says whose a service account is.
+    fake.fault(Fault::new("projects:search", FaultKind::Forbidden));
+    let mut ui = access(PROD, "payments-api-key", fake, cx);
+    ui.input("checkout");
+    assert!(ui.shows("May be outside"), "{:?}", ui.labels());
+}
+
+#[gpui_kit::test]
 fn a_level_that_cannot_be_read_is_named(cx: &mut TestAppContext) {
     let fake = FakeCloud::start();
     fake.fault(Fault::new("v3/organizations", FaultKind::Forbidden));
