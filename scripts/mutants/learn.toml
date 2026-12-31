@@ -1,15 +1,15 @@
 # Breaks for Learn. Each one must be caught by the named tests.
 
 [[mutant]]
-file = "crates/core/src/learn.rs"
-find = '''FIX | THING => self.verdict().is_some_and(|c| c.right),'''
-replace = '''FIX | THING => self.picked.is_some(),'''
+file = "crates/core/src/learn/mod.rs"
+find = '''GoesOn::Right => self.chosen().is_some_and(|c| c.right),'''
+replace = '''GoesOn::Right => self.picked.is_some(),'''
 tests = ["a_guess_is_needed_and_then_the_right_role"]
 
 [[mutant]]
 file = "crates/app/src/shell/learn.rs"
-find = '''AppState::edit_settings(cx, |s| s.learn_step = step);'''
-replace = '''let _ = step;'''
+find = '''AppState::edit_settings(cx, |s| s.set_lesson_step(id, step));'''
+replace = '''let _ = (id, step);'''
 tests = ["the_step_is_remembered_after_a_restart"]
 
 [[mutant]]
@@ -29,3 +29,41 @@ file = "crates/app/src/shell/welcome.rs"
 find = '''this.open_learn(window, cx);'''
 replace = '''let _ = window;'''
 tests = ["the_welcome_offers"]
+
+[[mutant]]
+file = "crates/core/src/learn/mod.rs"
+find = '''self.chosen().filter(|_| self.at_end())'''
+replace = '''self.chosen()'''
+tests = ["the_question_is_answered_after_its_moves"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/core/src/learn/mod.rs"
+find = '''self.beat = self.moves().len().saturating_sub(1);'''
+replace = '''self.beat = 0;'''
+tests = ["a_step_is_seen_one_move_at_a_time_with_who_says_it"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''false if guess && is_drawn_on_a_board(lesson.script()) => None,'''
+replace = '''false if guess && is_drawn_on_a_board(lesson.script()) => Some(false),'''
+tests = ["a_guess_that_misses_is_no_fault"]
+
+[[mutant]]
+file = "crates/core/src/learn/diagram.rs"
+find = '''covered * 1_000_000. + close * 100.'''
+replace = '''covered * 0. + close * 0.'''
+tests = ["no_bubble_covers_a_piece_of_its_picture"]
+
+[[mutant]]
+file = "crates/core/src/learn/diagram.rs"
+find = '''theirs(r) || gap.overlap(r) <= 0.'''
+replace = '''theirs(r) || gap.overlap(r) >= 0.'''
+tests = ["a_bubble_has_a_tail_only_straight_to_its_speaker"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''self.played += 1;'''
+replace = '''self.played += 0;'''
+tests = ["a_move_can_be_played_again"]

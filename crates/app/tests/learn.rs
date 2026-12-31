@@ -1,4 +1,4 @@
-//! The Learn section: the course list and the first lesson.
+//! The Learn section: the course list and its lessons.
 
 use crate::support::{Ui, gcloud, settings_for};
 use cloud_core::settings::Settings;
@@ -294,4 +294,129 @@ fn the_welcome_offers_to_learn_the_basics(cx: &mut TestAppContext) {
     assert!(ui.find("welcome-step").is_none());
     assert!(ui.settings().onboarded);
     assert!(ui.find("learn-lesson-1").is_some());
+}
+
+/// The second lesson, on its first step.
+fn spanner(cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = learn(cx);
+    ui.click("learn-lesson-2");
+    ui
+}
+
+/// The second lesson, on the given step.
+fn spanner_at(step: usize, cx: &mut TestAppContext) -> Ui<'_> {
+    let mut settings = settings_for(PROD);
+    settings.learn_steps.insert("what-is-spanner".into(), step - 1);
+    let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
+    ui.click("rail-learn");
+    ui.click("learn-lesson-2");
+    ui
+}
+
+#[gpui_kit::test]
+fn the_list_has_a_second_course_about_spanner(cx: &mut TestAppContext) {
+    let mut ui = learn(cx);
+    assert!(ui.shows("Spanner: a database that keeps working"));
+    assert_eq!(label(&mut ui, "learn-lesson-2"), "What is Spanner?. Not started");
+}
+
+#[gpui_kit::test]
+fn a_step_is_seen_one_move_at_a_time_with_who_says_it(cx: &mut TestAppContext) {
+    let mut ui = spanner(cx);
+    assert_eq!(step(&mut ui), "Step 1 of 8");
+    assert_eq!(label(&mut ui, "learn-moves"), "Move 1 of 3");
+    assert_eq!(label(&mut ui, "learn-say"), "Sam: Sam presses Buy.");
+    assert!(ui.find("learn-back").is_none());
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 1 of 8");
+    assert_eq!(
+        label(&mut ui, "learn-say"),
+        "Browser: The browser sends the order to the shop's server."
+    );
+    assert!(label(&mut ui, "learn-picture").contains("A message: new order."));
+    ui.press("right");
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 2 of 8");
+    ui.press("left");
+    assert_eq!(label(&mut ui, "learn-moves"), "Move 3 of 3", "back at the last move");
+}
+
+#[gpui_kit::test]
+fn the_question_is_answered_after_its_moves(cx: &mut TestAppContext) {
+    let mut ui = spanner_at(3, cx);
+    assert!(label(&mut ui, "learn-picture").contains("101 Ana £12"));
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 3 of 8", "nothing asked yet");
+    ui.click("learn-choice-0");
+    assert!(ui.find("learn-verdict").is_none());
+    for _ in 0..4 {
+        ui.click("learn-next");
+    }
+    assert_eq!(
+        label(&mut ui, "learn-verdict"),
+        "Right. Only Sam's rows made the trip. Ana's order stayed where it is."
+    );
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 4 of 8");
+}
+
+#[gpui_kit::test]
+fn a_guess_that_misses_is_no_fault_and_says_what_happens_meanwhile(cx: &mut TestAppContext) {
+    let mut ui = spanner_at(4, cx);
+    ui.click("learn-choice-0");
+    assert_eq!(label(&mut ui, "learn-say"), "Meanwhile: The power goes out.");
+    assert_eq!(
+        label(&mut ui, "learn-verdict"),
+        "Not quite. True for one database in one place. Spanner does something else."
+    );
+    ui.click("learn-next");
+    assert_eq!(step(&mut ui), "Step 5 of 8");
+}
+
+#[gpui_kit::test]
+fn two_zones_off_needs_the_right_answer(cx: &mut TestAppContext) {
+    let mut ui = spanner_at(7, cx);
+    ui.click("learn-choice-0");
+    assert_eq!(
+        label(&mut ui, "learn-verdict"),
+        "Not this one. One copy could be out of step with the others, and nobody could tell."
+    );
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 7 of 8");
+    ui.click("learn-choice-1");
+    for _ in 0..3 {
+        ui.click("learn-next");
+    }
+    assert_eq!(step(&mut ui), "Step 8 of 8");
+}
+
+#[gpui_kit::test]
+fn the_picture_says_which_zone_is_off(cx: &mut TestAppContext) {
+    let mut ui = spanner_at(6, cx);
+    ui.click("learn-choice-1");
+    let said = label(&mut ui, "learn-picture");
+    assert!(said.contains("Zone B, no power."), "{said}");
+    assert!(said.contains("Zone A, a full copy."), "{said}");
+}
+
+#[gpui_kit::test]
+fn a_move_can_be_played_again_and_keeps_its_place(cx: &mut TestAppContext) {
+    let mut ui = spanner(cx);
+    ui.click("learn-next");
+    assert!(ui.find("learn-picture-turn-0-1-0").is_some());
+    ui.click("learn-replay");
+    assert!(ui.find("learn-picture-turn-0-1-1").is_some(), "by button");
+    ui.press("r");
+    assert!(ui.find("learn-picture-turn-0-1-2").is_some(), "by key");
+    assert_eq!(label(&mut ui, "learn-moves"), "Move 2 of 3");
+}
+
+#[gpui_kit::test]
+fn the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own(cx: &mut TestAppContext) {
+    let mut ui = spanner_at(8, cx);
+    assert!(ui.shows("two of the three copies must agree"));
+    assert!(ui.find("learn-replay").is_none());
+    ui.click("learn-next");
+    assert_eq!(label(&mut ui, "learn-lesson-2"), "What is Spanner?. Done");
+    assert_eq!(label(&mut ui, "learn-lesson-1"), "Sam can’t open a file. Not started");
 }

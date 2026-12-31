@@ -109,12 +109,35 @@ pub struct Settings {
     pub manual_updates: bool,
     /// The welcome has been seen.
     pub onboarded: bool,
-    /// The step of the lesson that somebody stopped on.
+    /// The step of the first lesson that somebody stopped on.
     pub learn_step: usize,
+    /// The same for every other lesson, by its id.
+    pub learn_steps: BTreeMap<String, usize>,
     /// The version that ran last, to say what is new after an update.
     pub last_version: String,
     /// When a new version was last looked for, in seconds since 1970.
     pub last_update_check: Option<i64>,
+}
+
+/// The first lesson's place was saved before there were others, and stays where it was.
+const FIRST_LESSON: &str = "sam-cannot-open-a-file";
+
+impl Settings {
+    pub fn lesson_step(&self, lesson: &str) -> usize {
+        match lesson {
+            FIRST_LESSON => self.learn_step,
+            other => self.learn_steps.get(other).copied().unwrap_or(0),
+        }
+    }
+
+    pub fn set_lesson_step(&mut self, lesson: &str, step: usize) {
+        match lesson {
+            FIRST_LESSON => self.learn_step = step,
+            other => {
+                self.learn_steps.insert(other.to_string(), step);
+            }
+        }
+    }
 }
 
 /// Anybody can have an address there, so it says nothing about who somebody works for.
@@ -192,6 +215,7 @@ impl Default for Settings {
             manual_updates: false,
             onboarded: false,
             learn_step: 0,
+            learn_steps: BTreeMap::new(),
             last_version: String::new(),
             last_update_check: None,
             accent: Accent::default(),

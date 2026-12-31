@@ -34,7 +34,7 @@ use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, notice, states};
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::explain;
-use cloud_core::learn::{Gate, Lesson, ROLES, STEPS};
+use cloud_core::learn::{Gate, Lesson, scripts};
 use cloud_core::logging::read::Time;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -829,9 +829,13 @@ impl Components {
     }
 
     fn lessons(&self, cx: &mut Context<Self>) -> Section {
-        let stopped = Lesson::at(0).scene();
-        let mut arrives = Lesson::at(STEPS - 1);
-        arrives.pick(1);
+        let sam = &scripts()[0];
+        let stopped = Lesson::new(sam, 0).scene();
+        let arrives = Lesson::new(sam, sam.steps.len() - 1).scene();
+        let role = Lesson::new(sam, 3).scene();
+        // The second move of the second lesson's second step: figures, a table, a message and a bubble.
+        let mut spanner = Lesson::new(&scripts()[1], 1);
+        spanner.on();
         Section::new("Lessons")
             .about("The pictures and marks of Learn. Each picture also says in words what it shows.")
             .child(
@@ -848,36 +852,37 @@ impl Components {
                         .child(story::key("Read a file", true, cx)),
                 ),
             )
-            .child(specimen("bunch", cx).child(story::bunch(
-                Some(ROLES[0].choice.name),
-                ROLES[0].keys,
-                "A role",
-                true,
-                cx,
-            )))
-            .child(specimen("Stage, stopped", cx).child(story::Stage::new("story-stopped", "Sam", stopped)))
-            .child(specimen("Stage, open", cx).child(story::Stage::new("story-open", "Sam", arrives.scene())))
-            .child(specimen("dashes", cx).child(story::dashes("story-dashes", 1, STEPS, cx)))
+            .children(
+                role.map(|r| specimen("bunch", cx).child(story::bunch(r.role.as_deref(), &r.keys, "A role", true, cx))),
+            )
+            .children(
+                stopped.map(|s| specimen("Stage, stopped", cx).child(story::Stage::new("story-stopped", "Sam", s))),
+            )
+            .children(arrives.map(|s| specimen("Stage, open", cx).child(story::Stage::new("story-open", "Sam", s))))
+            .child(specimen("Board", cx).child(super::learn::board("story-board", &spanner, 0)))
+            .child(specimen("moves", cx).child(story::moves("story-moves", 1, 3, cx)))
+            .child(specimen("dashes", cx).child(story::dashes("story-dashes", 1, sam.steps.len(), cx)))
             .child(
                 specimen("verdict", cx)
                     .child(story::verdict(
                         "story-right",
-                        true,
+                        Some(true),
                         "That is the smallest role that works.",
                         cx,
                     ))
                     .child(story::verdict(
                         "story-wrong",
-                        false,
+                        Some(false),
                         "It opens the gate, and much more.",
                         cx,
-                    )),
+                    ))
+                    .child(story::verdict("story-guess", None, "Spanner does something else.", cx)),
             )
             .child(specimen("answer", cx).child(story::answer(
                 "story-answer",
                 &[
                     ("Who", "Sam"),
-                    ("Role", ROLES[0].choice.name),
+                    ("Role", "Storage Admin"),
                     ("Thing", "northwind-invoices"),
                 ],
                 cx,

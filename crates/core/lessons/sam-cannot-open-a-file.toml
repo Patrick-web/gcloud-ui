@@ -1,0 +1,189 @@
+# The first lesson: who can do what, on which thing.
+id = "sam-cannot-open-a-file"
+course = "IAM: who can do what"
+about = "IAM is Identity and Access Management: the rules for who can do what."
+title = "Sam can’t open a file"
+minutes = 2
+who = "Sam"
+
+[[step]]
+title = "Sam can’t open a file"
+about = "Sam asks for an invoice in a bucket, Google’s name for a folder of files. Google Cloud says no."
+
+[step.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "shut"
+request = "stopped"
+
+[[step]]
+title = "What is your guess?"
+about = "Why did Google Cloud stop Sam?"
+goes_on = "picked"
+
+[step.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "shut"
+request = "stopped"
+
+[[step.choice]]
+name = "The file is broken"
+right = false
+answer = "The file is fine. Other people can read it."
+
+[[step.choice]]
+name = "Sam is not allowed to open it"
+right = true
+answer = "Google Cloud says no unless something says yes."
+
+[[step.choice]]
+name = "Sam asked for the wrong file"
+right = false
+answer = "Sam asked for the right file."
+
+[[step]]
+title = "Sam was not allowed"
+about = "Each action needs its own key, called a permission. Sam has none."
+
+[step.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "shut"
+request = "stopped"
+keys = ["Read a file"]
+caption = "Sam does not have this key"
+
+[[step]]
+title = "Keys come in bunches"
+about = "A bunch of keys is called a role. You give people roles, not single keys."
+
+[step.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "shut"
+request = "stopped"
+keys = ["See the list of files", "Read a file", "Add or delete a file", "Delete the bucket"]
+role = "Storage Admin"
+caption = "A role. Sam does not have it yet"
+
+[[step]]
+title = "Now you fix it"
+about = "Give Sam a role on this bucket. Choose the smallest one that works."
+goes_on = "right"
+
+[step.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "shut"
+request = "stopped"
+
+[[step.choice]]
+name = "Storage Admin"
+right = false
+answer = "It works, but Sam can now delete the bucket and every file in it. Too much."
+
+[step.choice.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "too-wide"
+request = "arrives"
+keys = ["See the list of files", "Read a file", "Add or delete a file", "Delete the bucket"]
+role = "Storage Admin"
+caption = "Given to Sam, on this bucket"
+given = true
+
+[[step.choice]]
+name = "Storage Object Viewer"
+right = true
+answer = "Sam can list and read the files here, and change nothing. It is the smallest one that works."
+
+[step.choice.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "open"
+request = "arrives"
+keys = ["See the list of files", "Read a file"]
+role = "Storage Object Viewer"
+caption = "Given to Sam, on this bucket"
+given = true
+
+[[step.choice]]
+name = "Storage Object Creator"
+right = false
+answer = "This role only adds files. Sam still can’t read one."
+
+[step.choice.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "shut"
+request = "stopped"
+keys = ["Add a file"]
+role = "Storage Object Creator"
+caption = "Given to Sam, on this bucket"
+given = true
+
+[[step]]
+title = "And another bucket?"
+about = "Sam now opens invoices. Can Sam read a file in northwind-payroll too?"
+goes_on = "right"
+
+[step.picture]
+bucket = "northwind-payroll"
+file = "salaries.csv"
+gate = "unasked"
+keys = ["See the list of files", "Read a file"]
+role = "Storage Object Viewer"
+caption = "Given to Sam, on northwind-invoices"
+given = true
+
+[[step.choice]]
+name = "Yes, Sam has the role"
+right = false
+answer = "The role was given on northwind-invoices, and nowhere else."
+
+[step.choice.picture]
+bucket = "northwind-payroll"
+file = "salaries.csv"
+gate = "shut"
+keys = ["See the list of files", "Read a file"]
+role = "Storage Object Viewer"
+caption = "Given to Sam, on northwind-invoices"
+given = true
+request = "stopped"
+
+[[step.choice]]
+name = "No, not on that bucket"
+right = true
+answer = "A role counts only on the thing it was given on."
+
+[step.choice.picture]
+bucket = "northwind-payroll"
+file = "salaries.csv"
+gate = "shut"
+keys = ["See the list of files", "Read a file"]
+role = "Storage Object Viewer"
+caption = "Given to Sam, on northwind-invoices"
+given = true
+request = "stopped"
+
+[[step]]
+title = "Keep this one idea"
+about = "Who can do what, on which thing. Give the smallest role that works."
+
+[step.picture]
+bucket = "northwind-invoices"
+file = "invoice-0412.pdf"
+gate = "open"
+request = "arrives"
+keys = ["See the list of files", "Read a file"]
+role = "Storage Object Viewer"
+caption = "Given to Sam, on this bucket"
+given = true
+
+[step.answer]
+rows = [
+  ["Who", "Sam"],
+  ["Can do what (role)", "Storage Object Viewer"],
+  ["On which thing", "northwind-invoices"],
+]

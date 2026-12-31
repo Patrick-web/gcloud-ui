@@ -129,6 +129,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("power-off", include_bytes!("../../assets/phosphor/power-off.svg")),
     ("refresh-cw", include_bytes!("../../assets/phosphor/refresh-cw.svg")),
     ("replace", include_bytes!("../../assets/phosphor/replace.svg")),
+    ("rotate-ccw", include_bytes!("../../assets/phosphor/rotate-ccw.svg")),
     ("rotate-cw", include_bytes!("../../assets/phosphor/rotate-cw.svg")),
     ("save", include_bytes!("../../assets/phosphor/save.svg")),
     ("search", include_bytes!("../../assets/phosphor/search.svg")),

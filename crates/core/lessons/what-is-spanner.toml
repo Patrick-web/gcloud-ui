@@ -1,0 +1,414 @@
+# The second lesson. Picture positions are on a board 900 wide and 360 high.
+id = "what-is-spanner"
+course = "Spanner: a database that keeps working"
+about = "Spanner is Google Cloud's database. It keeps copies of your data, so it can lose a whole building and go on."
+title = "What is Spanner?"
+minutes = 3
+
+[pieces]
+people = [
+  { type = "figure", id = "sam", icon = "person", at = [50, 190], size = 44, name = "Sam" },
+  { type = "figure", id = "browser", icon = "browser", at = [170, 180], size = 58, name = "Browser", sub = "the shop's page" },
+  { type = "figure", id = "server", icon = "server", at = [370, 180], size = 56, name = "Server", sub = "the shop's program" },
+  { type = "wire", from = [205, 180], to = [336, 180] },
+]
+to-nowhere = [
+  { type = "wire", from = [406, 180], to = [620, 180] },
+]
+nowhere = [
+  { type = "unknown", at = [640, 130], text = "Where do orders live?" },
+]
+buy = [
+  { type = "note", at = [170, 100], text = "Buy" },
+]
+keep-it = [
+  { type = "note", at = [520, 130], text = "Where do I keep it?" },
+]
+one-of-three = [
+  { type = "note", at = [560, 295], text = "1 of 3" },
+]
+spanner = [
+  { type = "wire", from = [406, 180], to = [560, 180] },
+  { type = "figure", id = "db", icon = "database", at = [640, 110], size = 54, name = "Spanner" },
+]
+two-orders = [
+  { type = "table", at = [550, 190], head = ["Order", "Who", "Total"], rows = [["101", "Ana", "£12"], ["102", "Sam", "£40"]] },
+]
+three-orders = [
+  { type = "table", at = [550, 190], head = ["Order", "Who", "Total"], rows = [["101", "Ana", "£12"], ["102", "Sam", "£40"], ["103", "Sam", "£8"]] },
+]
+new-order = [
+  { type = "table", at = [550, 190], head = ["Order", "Who", "Total"], rows = [["101", "Ana", "£12"], ["102", "Sam", "£40"], ["103", "Sam", "£8"]], hits = [2] },
+]
+sams-orders = [
+  { type = "table", at = [550, 190], head = ["Order", "Who", "Total"], rows = [["101", "Ana", "£12"], ["102", "Sam", "£40"], ["103", "Sam", "£8"]], hits = [1, 2] },
+]
+one-db = [
+  { type = "figure", id = "db", icon = "database", at = [640, 160], size = 66, name = "One database, one place" },
+  { type = "mark", icon = "off", at = [720, 100], size = 26 },
+]
+one-db-off = [
+  { type = "figure", id = "db", icon = "database", at = [640, 160], size = 66, name = "One database, one place", off = true },
+  { type = "mark", icon = "off", at = [720, 100], size = 26 },
+]
+zone-a = [
+  { type = "zone", id = "z0", at = [640, 22], name = "Zone A", sub = "a full copy" },
+]
+zone-a-off = [
+  { type = "zone", id = "z0", at = [640, 22], name = "Zone A", sub = "no power", off = true },
+]
+zone-a-done = [
+  { type = "zone", id = "z0", at = [640, 22], name = "Zone A", sub = "a full copy", done = true },
+]
+wire-a = [
+  { type = "wire", from = [406, 180], to = [640, 70] },
+]
+copy-a = [
+  { type = "message", icon = "request", from = [424, 180], to = [612, 70] },
+]
+zone-b = [
+  { type = "zone", id = "z1", at = [640, 137], name = "Zone B", sub = "a full copy" },
+]
+zone-b-off = [
+  { type = "zone", id = "z1", at = [640, 137], name = "Zone B", sub = "no power", off = true },
+]
+zone-b-done = [
+  { type = "zone", id = "z1", at = [640, 137], name = "Zone B", sub = "a full copy", done = true },
+]
+wire-b = [
+  { type = "wire", from = [406, 180], to = [640, 185] },
+]
+copy-b = [
+  { type = "message", icon = "request", from = [424, 180], to = [612, 185] },
+]
+zone-c = [
+  { type = "zone", id = "z2", at = [640, 252], name = "Zone C", sub = "a full copy" },
+]
+zone-c-off = [
+  { type = "zone", id = "z2", at = [640, 252], name = "Zone C", sub = "no power", off = true },
+]
+zone-c-done = [
+  { type = "zone", id = "z2", at = [640, 252], name = "Zone C", sub = "a full copy", done = true },
+]
+wire-c = [
+  { type = "wire", from = [406, 180], to = [640, 300] },
+]
+copy-c = [
+  { type = "message", icon = "request", from = [424, 180], to = [612, 300] },
+]
+order-to-server = [
+  { type = "message", icon = "request", from = [222, 180], to = [318, 180], text = "new order" },
+]
+order-to-spanner = [
+  { type = "message", icon = "request", from = [424, 180], to = [505, 180], text = "new order" },
+]
+ask-server = [
+  { type = "message", icon = "request", from = [222, 180], to = [318, 180], text = "my orders" },
+]
+ask-spanner = [
+  { type = "message", icon = "request", from = [424, 180], to = [505, 180], text = "Sam's rows?" },
+]
+rows-back = [
+  { type = "message", icon = "answer", from = [560, 145], to = [470, 145], text = "2 rows" },
+]
+orders-back = [
+  { type = "message", icon = "answer", from = [318, 145], to = [245, 145], text = "2 orders" },
+]
+saved = [
+  { type = "message", icon = "answer", from = [318, 180], to = [222, 180], text = "saved" },
+]
+try-later = [
+  { type = "message", icon = "answer", from = [318, 180], to = [222, 180], text = "try later" },
+]
+
+[[step]]
+title = "Sam's shop takes orders"
+about = "The shop has to remember what Sam buys, today and next year."
+
+[[step.move]]
+say = "Sam presses Buy."
+by = "sam"
+lit = ["sam", "browser"]
+show = ["people", "to-nowhere", "nowhere", "buy"]
+
+[[step.move]]
+say = "The browser sends the order to the shop's server."
+by = "browser"
+lit = ["browser"]
+late = ["server"]
+show = ["people", "to-nowhere", "nowhere", "order-to-server"]
+
+[[step.move]]
+say = "The server has to keep this order somewhere. Where?"
+by = "server"
+lit = ["server"]
+show = ["people", "to-nowhere", "nowhere", "keep-it"]
+
+[[step]]
+title = "Orders live in a database"
+about = "A database keeps information in tables: one row for each order."
+
+[[step.move]]
+say = "Spanner is Google Cloud's database. It holds a table of orders."
+by = "db"
+lit = ["db"]
+show = ["people", "spanner", "two-orders"]
+
+[[step.move]]
+say = "The server sends Sam's new order to Spanner."
+by = "server"
+lit = ["server"]
+late = ["db"]
+show = ["people", "spanner", "two-orders", "order-to-spanner"]
+
+[[step.move]]
+say = "Spanner writes it down as one new row."
+by = "db"
+lit = ["db"]
+show = ["people", "spanner", "new-order"]
+
+[[step]]
+title = "Sam asks for their orders"
+about = "Sam opens “My orders”. Start the question, then follow it one move at a time."
+goes_on = "right"
+still = ["people", "spanner", "three-orders"]
+
+[[step.choice]]
+name = "Ask for Sam's orders"
+right = true
+answer = "Only Sam's rows made the trip. Ana's order stayed where it is."
+
+[[step.choice.move]]
+say = "The browser asks the server for Sam's orders."
+by = "browser"
+lit = ["browser"]
+late = ["server"]
+show = ["people", "spanner", "three-orders", "ask-server"]
+
+[[step.choice.move]]
+say = "The server asks Spanner for the rows where Who is Sam."
+by = "server"
+lit = ["server"]
+late = ["db"]
+show = ["people", "spanner", "three-orders", "ask-spanner"]
+
+[[step.choice.move]]
+say = "Spanner finds two rows."
+by = "db"
+lit = ["db"]
+show = ["people", "spanner", "sams-orders"]
+
+[[step.choice.move]]
+say = "The two rows go back to the server."
+by = "db"
+lit = ["db"]
+late = ["server"]
+show = ["people", "spanner", "sams-orders", "rows-back"]
+
+[[step.choice.move]]
+say = "The browser shows Sam the two orders."
+by = "browser"
+lit = ["server"]
+late = ["browser", "sam"]
+show = ["people", "spanner", "sams-orders", "orders-back"]
+
+[[step]]
+title = "What if the power goes out?"
+about = "The database runs on real computers, and real computers can stop. Guess what happens to the shop."
+goes_on = "picked"
+still = ["people", "to-nowhere", "one-db"]
+lit = ["db"]
+
+[[step.choice]]
+name = "The shop stops working"
+right = false
+answer = "True for one database in one place. Spanner does something else."
+
+[[step.choice.move]]
+say = "The power goes out."
+show = ["people", "to-nowhere", "one-db-off"]
+
+[[step.choice]]
+name = "The shop keeps working"
+right = true
+answer = "It does with Spanner. Next, how."
+
+[[step.choice.move]]
+say = "The power goes out."
+show = ["people", "to-nowhere", "one-db-off"]
+
+[[step]]
+title = "Spanner keeps three copies"
+about = "A region is a place, such as London. It has zones that fail separately."
+
+[[step.move]]
+say = "A region has several zones. Spanner uses three of them."
+show = ["people", "zone-a", "zone-b", "zone-c"]
+
+[[step.move]]
+say = "Spanner puts a full copy of the orders in each one."
+by = "db"
+called = "Spanner"
+lit = ["server"]
+late = ["z0", "z1", "z2"]
+show = ["people", "wire-a", "wire-b", "wire-c", "zone-a", "zone-b", "zone-c", "copy-a", "copy-b", "copy-c"]
+
+[[step.move]]
+say = "Now every order exists three times."
+by = "z1"
+called = "Zones"
+lit = ["z0", "z1", "z2"]
+show = ["people", "wire-a", "wire-b", "wire-c", "zone-a-done", "zone-b-done", "zone-c-done"]
+
+[[step]]
+title = "Turn one zone off"
+about = "Choose a zone to cut. Then Sam places an order."
+goes_on = "right"
+still = ["people", "wire-a", "wire-b", "wire-c", "zone-a", "zone-b", "zone-c"]
+lit = ["z0", "z1", "z2"]
+
+[[step.choice]]
+name = "Cut zone A"
+right = true
+answer = "One zone was off, and the shop kept taking orders."
+
+[[step.choice.move]]
+say = "Zone A loses power. Two copies are left."
+by = "z0"
+lit = ["z1", "z2"]
+show = ["people", "wire-b", "wire-c", "zone-a-off", "zone-b", "zone-c"]
+
+[[step.choice.move]]
+say = "The server sends Sam's order to the zones that are on."
+by = "server"
+lit = ["server"]
+late = ["z1", "z2"]
+show = ["people", "wire-b", "wire-c", "zone-a-off", "zone-b", "zone-c", "copy-b", "copy-c"]
+
+[[step.choice.move]]
+say = "Two of the three copies agree, so the order is saved."
+by = "z1"
+called = "Zones"
+lit = ["z1", "z2"]
+show = ["people", "wire-b", "wire-c", "zone-a-off", "zone-b-done", "zone-c-done"]
+
+[[step.choice.move]]
+say = "Sam is told the order is saved."
+by = "sam"
+lit = ["server"]
+late = ["browser", "sam"]
+show = ["people", "wire-b", "wire-c", "zone-a-off", "zone-b-done", "zone-c-done", "saved"]
+
+[[step.choice]]
+name = "Cut zone B"
+right = true
+answer = "One zone was off, and the shop kept taking orders."
+
+[[step.choice.move]]
+say = "Zone B loses power. Two copies are left."
+by = "z1"
+lit = ["z0", "z2"]
+show = ["people", "wire-a", "wire-c", "zone-a", "zone-b-off", "zone-c"]
+
+[[step.choice.move]]
+say = "The server sends Sam's order to the zones that are on."
+by = "server"
+lit = ["server"]
+late = ["z0", "z2"]
+show = ["people", "wire-a", "wire-c", "zone-a", "zone-b-off", "zone-c", "copy-a", "copy-c"]
+
+[[step.choice.move]]
+say = "Two of the three copies agree, so the order is saved."
+by = "z0"
+called = "Zones"
+lit = ["z0", "z2"]
+show = ["people", "wire-a", "wire-c", "zone-a-done", "zone-b-off", "zone-c-done"]
+
+[[step.choice.move]]
+say = "Sam is told the order is saved."
+by = "sam"
+lit = ["server"]
+late = ["browser", "sam"]
+show = ["people", "wire-a", "wire-c", "zone-a-done", "zone-b-off", "zone-c-done", "saved"]
+
+[[step.choice]]
+name = "Cut zone C"
+right = true
+answer = "One zone was off, and the shop kept taking orders."
+
+[[step.choice.move]]
+say = "Zone C loses power. Two copies are left."
+by = "z2"
+lit = ["z0", "z1"]
+show = ["people", "wire-a", "wire-b", "zone-a", "zone-b", "zone-c-off"]
+
+[[step.choice.move]]
+say = "The server sends Sam's order to the zones that are on."
+by = "server"
+lit = ["server"]
+late = ["z0", "z1"]
+show = ["people", "wire-a", "wire-b", "zone-a", "zone-b", "zone-c-off", "copy-a", "copy-b"]
+
+[[step.choice.move]]
+say = "Two of the three copies agree, so the order is saved."
+by = "z0"
+called = "Zones"
+lit = ["z0", "z1"]
+show = ["people", "wire-a", "wire-b", "zone-a-done", "zone-b-done", "zone-c-off"]
+
+[[step.choice.move]]
+say = "Sam is told the order is saved."
+by = "sam"
+lit = ["server"]
+late = ["browser", "sam"]
+show = ["people", "wire-a", "wire-b", "zone-a-done", "zone-b-done", "zone-c-off", "saved"]
+
+[[step]]
+title = "Now two zones are off"
+about = "Only zone C has power. Sam places another order. Is it saved?"
+goes_on = "right"
+still = ["people", "wire-c", "zone-a-off", "zone-b-off", "zone-c"]
+lit = ["z2"]
+
+[[step.choice]]
+name = "Yes, one copy is enough"
+right = false
+answer = "One copy could be out of step with the others, and nobody could tell."
+
+[[step.choice]]
+name = "No, two copies must agree"
+right = true
+answer = "Spanner stops taking orders rather than let the copies disagree."
+
+[[step.choice.move]]
+say = "The server sends the order to zone C."
+by = "server"
+lit = ["server"]
+late = ["z2"]
+show = ["people", "wire-c", "zone-a-off", "zone-b-off", "zone-c", "copy-c"]
+
+[[step.choice.move]]
+say = "Zone C finds no second copy to agree with."
+by = "z2"
+lit = ["z2"]
+show = ["people", "wire-c", "zone-a-off", "zone-b-off", "zone-c", "one-of-three"]
+
+[[step.choice.move]]
+say = "Nothing is saved, and Sam is asked to try again later."
+by = "server"
+lit = ["server"]
+late = ["browser", "sam"]
+show = ["people", "wire-c", "zone-a-off", "zone-b-off", "zone-c", "try-later"]
+
+[[step]]
+title = "What you now know"
+about = "One idea to keep: Spanner is a database that keeps agreeing with itself, even when a zone is lost."
+
+[step.summary]
+rows = [
+  ["Spanner is", "Google Cloud's database, with tables and rows"],
+  ["A region", "a full copy in each of three zones"],
+  ["Zone lost", "it keeps working"],
+  ["To save", "two of the three copies must agree"],
+  ["Not for", "keeping files: that is a bucket"],
+]

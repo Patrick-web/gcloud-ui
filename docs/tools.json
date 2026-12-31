@@ -6003,7 +6003,90 @@
      "passes": true,
      "evidence": [
       "test:every_shared_piece_is_on_the_screen",
-      "screen:docs/screens/learn/components-8700.png"
+      "screen:docs/screens/learn/components-9200.png"
+     ]
+    },
+    {
+     "id": "L016",
+     "text": "The course list has a second course about Spanner, with its own place",
+     "passes": true,
+     "evidence": [
+      "test:the_list_has_a_second_course_about_spanner",
+      "test:the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own",
+      "screen:docs/screens/learn/spanner-list-light-1440.png"
+     ]
+    },
+    {
+     "id": "L017",
+     "text": "A step of the Spanner lesson is seen one move at a time, with a bubble naming who says it",
+     "passes": true,
+     "evidence": [
+      "test:a_step_is_seen_one_move_at_a_time_with_who_says_it",
+      "screen:docs/screens/learn/spanner-1b-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L018",
+     "text": "A question's answer shows after its moves have been seen",
+     "passes": true,
+     "evidence": [
+      "test:the_question_is_answered_after_its_moves",
+      "screen:docs/screens/learn/spanner-3e-light-1440.png"
+     ]
+    },
+    {
+     "id": "L019",
+     "text": "A guess that misses is not marked as a fault, and what nobody says stands above the picture",
+     "passes": true,
+     "evidence": [
+      "test:a_guess_that_misses_is_no_fault_and_says_what_happens_meanwhile",
+      "screen:docs/screens/learn/spanner-4-guess-light-1440.png"
+     ]
+    },
+    {
+     "id": "L020",
+     "text": "With two zones off, Next waits for the right answer",
+     "passes": true,
+     "evidence": [
+      "test:two_zones_off_needs_the_right_answer",
+      "screen:docs/screens/learn/spanner-7-wrong-light-1440.png"
+     ]
+    },
+    {
+     "id": "L021",
+     "text": "The picture says in words what is on it, also which zone is off",
+     "passes": true,
+     "evidence": [
+      "test:the_picture_says_in_words_what_it_shows",
+      "test:the_picture_says_which_zone_is_off",
+      "screen:docs/screens/learn/spanner-6a-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L022",
+     "text": "A move can be played again by button or the R key",
+     "passes": true,
+     "evidence": [
+      "test:a_move_can_be_played_again_and_keeps_its_place",
+      "screen:docs/screens/learn/spanner-1a-dark-1000.png"
+     ]
+    },
+    {
+     "id": "L023",
+     "text": "The last step is a table, and each lesson remembers its own place",
+     "passes": true,
+     "evidence": [
+      "test:the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own",
+      "screen:docs/screens/learn/spanner-8-light-1440.png"
+     ]
+    },
+    {
+     "id": "L024",
+     "text": "No speech bubble covers a piece of its picture",
+     "passes": true,
+     "evidence": [
+      "test:no_bubble_covers_a_piece_of_its_picture",
+      "screen:docs/screens/learn/spanner-2a-dark-1000.png"
      ]
     }
    ]

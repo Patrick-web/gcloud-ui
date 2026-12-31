@@ -240,13 +240,15 @@ fn no_role(who: &str, cx: &App) -> impl IntoElement + use<> {
 /// Keys, and when they are a role, a frame with its name around them.
 pub fn bunch(
     role: Option<&'static str>,
-    keys: &[&'static str],
+    keys: &'static [String],
     caption: &'static str,
     held: bool,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let list = v_flex().gap(space::XS).children(keys.iter().map(|k| key(*k, held, cx)));
+    let list = v_flex()
+        .gap(space::XS)
+        .children(keys.iter().map(|k| key(k.as_str(), held, cx)));
     let under = div()
         .text_small()
         .whitespace_nowrap()
@@ -281,29 +283,35 @@ pub fn bunch(
 pub struct Stage {
     id: &'static str,
     who: &'static str,
-    scene: Scene,
+    scene: &'static Scene,
 }
 
 impl Stage {
-    pub fn new(id: &'static str, who: &'static str, scene: Scene) -> Self {
+    pub fn new(id: &'static str, who: &'static str, scene: &'static Scene) -> Self {
         Self { id, who, scene }
     }
 
     /// What stands over the figures: the role somebody has, the keys they lack, or an empty place.
     fn above(&self, cx: &App) -> AnyElement {
-        let scene = &self.scene;
+        let scene = self.scene;
         // As wide as the figure it stands over.
         let room = v_flex().w(SIDE).items_center();
         if scene.keys.is_empty() {
             return room.child(no_role(self.who, cx)).into_any_element();
         }
-        room.child(bunch(scene.role, scene.keys, scene.caption, scene.given, cx))
-            // A line down to whoever holds it.
-            .when(scene.given, |room| {
-                let line = cx.theme().muted_foreground;
-                room.child(div().h(space::MD).border_l_2().border_color(line))
-            })
-            .into_any_element()
+        room.child(bunch(
+            scene.role.as_deref(),
+            &scene.keys,
+            &scene.caption,
+            scene.given,
+            cx,
+        ))
+        // A line down to whoever holds it.
+        .when(scene.given, |room| {
+            let line = cx.theme().muted_foreground;
+            room.child(div().h(space::MD).border_l_2().border_color(line))
+        })
+        .into_any_element()
     }
 
     /// The dashed way from the person to the bucket, with the request on it.
@@ -315,7 +323,7 @@ impl Stage {
                 Request::Arrives => (1., theme.success),
             };
             // A new picture sends a new request.
-            let journey = ElementId::Name(format!("{}-request-{}", self.id, self.scene.describe()).into());
+            let journey = ElementId::Name(format!("{}-request-{}", self.id, self.scene.describe(self.who)).into());
             div()
                 .absolute()
                 .top(-(DOT * 0.5))
@@ -347,7 +355,7 @@ impl RenderOnce for Stage {
             .id(self.id)
             .test_support()
             .role(Role::Image)
-            .aria_label(self.scene.describe())
+            .aria_label(self.scene.describe(self.who))
             .w_full()
             .gap(space::SM)
             .child(
@@ -371,7 +379,7 @@ impl RenderOnce for Stage {
                     .child(person(self.who, "a person", cx))
                     .child(gate(self.scene.gate, cx))
                     .child(bucket(
-                        self.scene.bucket,
+                        self.scene.bucket.as_str(),
                         format!("a bucket holding {}", self.scene.file),
                         cx,
                     )),
@@ -401,12 +409,32 @@ pub fn dashes(id: &'static str, step: usize, of: usize, cx: &App) -> impl IntoEl
         )
 }
 
-/// What follows a pick: right or not, as an icon, a word and a colour.
-pub fn verdict(id: &'static str, right: bool, text: &str, cx: &App) -> impl IntoElement + use<> {
+/// Where somebody is among the moves of a step: a dot for each, the one shown as a wide one.
+pub fn moves(id: &'static str, at: usize, of: usize, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Status)
+        .aria_label(format!("Move {} of {of}", at + 1))
+        .gap(space::XS)
+        .children((0..of).map(|i| {
+            let dot = div().h(space::SM).rounded_full();
+            match i.cmp(&at) {
+                std::cmp::Ordering::Less => dot.w(space::SM).bg(roles(cx).accent),
+                std::cmp::Ordering::Equal => dot.w(space::XL).bg(roles(cx).accent),
+                std::cmp::Ordering::Greater => dot.w(space::SM).bg(theme.border),
+            }
+        }))
+}
+
+/// What follows a pick, as an icon, a word and a colour. A guess that was not right is neither: `None`.
+pub fn verdict(id: &'static str, right: Option<bool>, text: &str, cx: &App) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let (icon, word, colour) = match right {
-        true => (IconName::CircleCheck, "Right", theme.success),
-        false => (IconName::CircleSlash, "Not this one", theme.danger),
+        Some(true) => (IconName::CircleCheck, "Right", theme.success),
+        Some(false) => (IconName::CircleSlash, "Not this one", theme.danger),
+        None => (IconName::Info, "Not quite", theme.muted_foreground),
     };
     h_flex()
         .id(id)

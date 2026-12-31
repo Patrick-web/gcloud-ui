@@ -7,15 +7,36 @@ use gpui_kit::assets::AllAssets;
 use gpui_kit::{AssetSource, SharedString};
 use std::borrow::Cow;
 
+/// The thin pictures of the lessons, a pale fill under a fine line.
+const LEARN: &[(&str, &[u8])] = &[
+    ("learn-answer", include_bytes!("../../assets/phosphor/learn/answer.svg")),
+    (
+        "learn-browser",
+        include_bytes!("../../assets/phosphor/learn/browser.svg"),
+    ),
+    (
+        "learn-database",
+        include_bytes!("../../assets/phosphor/learn/database.svg"),
+    ),
+    ("learn-done", include_bytes!("../../assets/phosphor/learn/done.svg")),
+    ("learn-off", include_bytes!("../../assets/phosphor/learn/off.svg")),
+    ("learn-person", include_bytes!("../../assets/phosphor/learn/person.svg")),
+    (
+        "learn-request",
+        include_bytes!("../../assets/phosphor/learn/request.svg"),
+    ),
+    ("learn-server", include_bytes!("../../assets/phosphor/learn/server.svg")),
+];
+
 /// Phosphor where there is one, otherwise what the toolkit has.
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         let name = path.strip_prefix("icons/").and_then(|p| p.strip_suffix(".svg"));
-        let own = name.and_then(|n| ICONS.binary_search_by_key(&n, |(name, _)| name).ok());
+        let own = name.and_then(|n| ICONS.iter().chain(LEARN).find(|(name, _)| *name == n));
         match own {
-            Some(i) => Ok(Some(Cow::Borrowed(ICONS[i].1))),
+            Some((_, svg)) => Ok(Some(Cow::Borrowed(svg))),
             None => AllAssets.load(path),
         }
     }

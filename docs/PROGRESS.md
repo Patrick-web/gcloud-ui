@@ -157,7 +157,13 @@ Review round 4 (`docs/reviews/learn-4.md`) passed: every score is 4. Small fault
 
 ## Mock-up: a second lesson (2026-12-31)
 
-`docs/mocks/learn-spanner/` holds a clickable mock-up, "What is Spanner?", and what was agreed on it. Nothing is built from it yet: wait to be asked.
+`docs/mocks/learn-spanner/` holds a clickable mock-up, "What is Spanner?", and what was agreed on it.
+
+## Learn, lesson 2: What is Spanner? (2026-12-31)
+
+Built from that mock-up, at the user's request. Lessons are now files in `crates/core/lessons/`, lesson 1 included, and one player runs both. L015 to L024 are recorded. The faults in `scripts/mutants/learn.toml` are all caught. The tests of lesson 2 were written after its code, so those faults are what shows that they notice.
+
+Next: an independent review by a fresh agent (round 5 of `learn`).
 
 ## Approved mock-ups: Artifact Registry, Scheduler and Tasks
 
@@ -165,6 +171,12 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 ## Decisions for the user to check
 
+- Learn: lesson 1 keeps its look. Lesson 2 follows the app's theme and font (the mock-up was dark with the system font).
+- Learn: Space does not go on, because it presses the focused button. Arrows move and R plays the move again.
+- Learn: in lesson 2 a wrong guess says "Not quite" and is not marked as a fault.
+- Learn: a speech bubble has a pointer only when it points straight at whoever speaks; otherwise the name in it says who.
+- Learn: three names in the last table of lesson 2 are shorter than in the mock-up, and one note moved.
+- Learn: downloading lessons is only planned (`docs/tools/learn.md`), with GitHub as the one source. No network code.
 - Learn: the first lesson has seven steps, not the planned six. The extra one practises "on which thing". On step 2 any guess goes on, on purpose; steps 5 and 6 wait for the right answer.
 
 - Learn: the lesson is one column with no card around it, and the picture stays in the same place on every step.

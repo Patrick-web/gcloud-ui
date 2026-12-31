@@ -177,10 +177,12 @@ pub mod width {
     pub const LAYER: Rems = pixels(640.);
     /// A page of settings.
     pub const SETTINGS: Rems = pixels(760.);
+    /// The page of a lesson drawn on a board.
+    pub const BOARD: Rems = pixels(948.);
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 11] = [
+    pub const ALL: [(&str, Rems); 12] = [
         ("FACT", FACT),
         ("MAP", MAP),
         ("FIELD", FIELD),
@@ -191,6 +193,7 @@ pub mod width {
         ("DIALOG", DIALOG),
         ("LAYER", LAYER),
         ("SETTINGS", SETTINGS),
+        ("BOARD", BOARD),
         ("LIST", LIST),
     ];
 }

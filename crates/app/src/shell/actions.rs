@@ -33,6 +33,7 @@ actions!(
         OpenLearn,
         LearnNext,
         LearnBack,
+        LearnReplay,
         LearnLeave,
         CardNext,
         CardPrevious,
@@ -85,6 +86,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-,", "Settings"),
     s("Learn", "right", "The next step"),
     s("Learn", "left", "The step before"),
+    s("Learn", "r", "Play the move again"),
     s("Everywhere", "shift-/", "What is this? Then click a tab or a ?"),
     s("Everywhere", "cmd-/", "Shortcuts"),
     s("Everywhere", "alt-t", "Go to the messages, and back"),
@@ -126,6 +128,7 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("left", WelcomeBack, Some("Welcome")),
         crate::ui::keys::bind("right", LearnNext, Some("Learn")),
         crate::ui::keys::bind("left", LearnBack, Some("Learn")),
+        crate::ui::keys::bind("r", LearnReplay, Some("Learn")),
         crate::ui::keys::bind("escape", LearnLeave, Some("Learn")),
         crate::ui::keys::bind("cmd-q", Quit, None),
     ]);

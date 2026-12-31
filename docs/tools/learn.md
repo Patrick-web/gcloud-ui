@@ -44,6 +44,20 @@ Ways in: "Learn" at the foot of the left rail, "Learn" in Cmd+K, "Learn the basi
 | 6 | And another bucket? | The same role does nothing on a second bucket |
 | 7 | Keep this one idea | The answer as a table, "Done" (back to the lessons) and "Start again" |
 
+## The second lesson: What is Spanner?
+
+Eight steps, drawn on a board, built from the agreed mock-up in `docs/mocks/learn-spanner/`. A step is a few small moves; "Continue" shows the next one. Whoever says a sentence has a bubble beside them; a sentence that is nobody's stands above the picture under "Meanwhile". Questions stand above the picture. Only those taking part have colour. Right and left arrows move, R plays the move again. A bubble has a pointer only when it points straight at its speaker.
+
+Different from the mock-up: the app's theme and font (the mock-up was dark with the system font), and Space does not go on, because it presses the focused button.
+
+## Lessons as files
+
+Each lesson is a TOML file in `crates/core/lessons/`, packed into the app. It has steps; a step has moves and choices; a move has a sentence, who says it, who is lit and a list of picture pieces. Lesson 1 uses the gate picture, lesson 2 the board (900 by 360). `every_lesson_file_holds_together` refuses a missing piece, a question without a right answer and text that is too long.
+
+## Downloads (planned, not built)
+
+Lessons and their pictures would come from this repository on GitHub and nothing else: a release asset holding the lesson files and a list with each one's version and SHA-256. The app would fetch the list only when asked or with the update check, verify the sum, run the same checks as the tests, and keep a lesson that fails them out. The packed lessons stay the fallback, so Learn always works offline. A lesson can only use pictures and movements the app already knows, and the list says the lowest app version it needs.
+
 ## States
 
 - Nothing is loaded, so there is no loading, failed or empty state.

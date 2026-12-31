@@ -9,7 +9,13 @@ key enter
 !until 5 id:components
 scroll id:components 0 -7600
 wait 500
-!snap learn/components-1
-scroll id:components 0 -1100
+!snap learn/components-7600
+scroll id:components 0 -800
 wait 500
-!snap learn/components-2
+!snap learn/components-8400
+scroll id:components 0 -300
+wait 500
+!snap learn/components-8700
+scroll id:components 0 -500
+wait 500
+!snap learn/components-9200
