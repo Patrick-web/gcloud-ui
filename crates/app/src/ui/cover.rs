@@ -20,6 +20,11 @@ pub fn words(cover: Cover) -> &'static str {
         Cover::Access => "A person, joined to a bucket and a database, and not to a server.",
         Cover::Copies => "Three copies of a database in three parts of a map, joined to each other.",
         Cover::Lines => "Many small squares, with a few that stand out.",
+        Cover::Zero => "A computer joined to a cloud, and the cloud to a coin.",
+        Cover::Files => "A file going into a bucket, which is shared with one person and not another.",
+        Cover::Query => "Rows of a table with one column lit, joined to a magnifying glass.",
+        Cover::Images => "Three packages, and the one in use joined to a server.",
+        Cover::Timetable => "A clock that starts work on a server, and the way back to try again.",
     }
 }
 
@@ -50,6 +55,11 @@ pub fn cover(id: &'static str, kind: Cover, cx: &App) -> AnyElement {
                 Cover::Access => pen.access(),
                 Cover::Copies => pen.copies(),
                 Cover::Lines => pen.lines(),
+                Cover::Zero => pen.zero(),
+                Cover::Files => pen.files(),
+                Cover::Query => pen.query(),
+                Cover::Images => pen.images(),
+                Cover::Timetable => pen.timetable(),
             }
         },
     )
@@ -72,6 +82,13 @@ enum Glyph {
     Bucket,
     Database,
     Server,
+    Cloud,
+    Laptop,
+    Coin,
+    File,
+    Package,
+    Clock,
+    Search,
 }
 
 /// A step of a line: straight, or bent by one or two points.
@@ -203,6 +220,73 @@ impl Pen<'_> {
                 m(-7., 6.),
                 l(-5., 6.),
             ],
+            Glyph::Cloud => vec![
+                m(-7., 8.),
+                c((-15., 8.), (-15., -3.), (-7., -3.)),
+                c((-7., -12.), (6., -13.), (7., -4.)),
+                c((15., -4.), (15., 8.), (7., 8.)),
+                l(-7., 8.),
+            ],
+            Glyph::Laptop => vec![
+                m(-9., -8.),
+                l(9., -8.),
+                l(9., 4.),
+                l(-9., 4.),
+                l(-9., -8.),
+                m(-13., 9.),
+                l(13., 9.),
+            ],
+            Glyph::Coin => vec![
+                m(-11., 0.),
+                c((-11., -14.6), (11., -14.6), (11., 0.)),
+                c((11., 14.6), (-11., 14.6), (-11., 0.)),
+                m(-4., 0.),
+                c((-4., -5.3), (4., -5.3), (4., 0.)),
+                c((4., 5.3), (-4., 5.3), (-4., 0.)),
+            ],
+            Glyph::File => vec![
+                m(3., -11.),
+                l(-8., -11.),
+                l(-8., 11.),
+                l(8., 11.),
+                l(8., -6.),
+                l(3., -11.),
+                l(3., -6.),
+                l(8., -6.),
+                m(-4., 1.),
+                l(4., 1.),
+                m(-4., 6.),
+                l(4., 6.),
+            ],
+            Glyph::Package => vec![
+                m(0., -11.),
+                l(10., -5.5),
+                l(10., 5.5),
+                l(0., 11.),
+                l(-10., 5.5),
+                l(-10., -5.5),
+                l(0., -11.),
+                m(-10., -5.5),
+                l(0., 0.),
+                l(10., -5.5),
+                m(0., 0.),
+                l(0., 11.),
+            ],
+            Glyph::Clock => vec![
+                m(-11., 0.),
+                c((-11., -14.6), (11., -14.6), (11., 0.)),
+                c((11., 14.6), (-11., 14.6), (-11., 0.)),
+                m(0., -6.),
+                l(0., 0.),
+                l(5., 3.),
+            ],
+            Glyph::Search => vec![
+                m(-10., -2.),
+                c((-10., -12.6), (6., -12.6), (6., -2.)),
+                c((6., 8.6), (-10., 8.6), (-10., -2.)),
+                m(3.5, 4.),
+                l(10., 11.),
+            ],
         };
         self.stroke(&steps, colour, 1.7 * k, false);
     }
@@ -286,5 +370,75 @@ impl Pen<'_> {
                 self.boxed(centre, (13., 13.), 3.5, Some((colour, colour)), colour.opacity(0.));
             }
         }
+    }
+
+    fn zero(mut self) {
+        use To::{Line, Move};
+        for (wide, high, strength) in [(84., 116., 0.13), (114., 158., 0.07)] {
+            let edge = self.inks.edge.opacity(strength);
+            self.boxed((200., 110.), (wide, high), wide / 2., None, edge);
+        }
+        self.link(&[Move(96., 110.), Line(170., 110.)], true);
+        self.link(&[Move(230., 110.), Line(310., 110.)], true);
+        self.tile((70., 110.), 52., Glyph::Laptop, false, false);
+        self.tile((200., 110.), 66., Glyph::Cloud, true, false);
+        self.tile((330., 110.), 46., Glyph::Coin, true, false);
+    }
+
+    fn files(mut self) {
+        use To::{Bend, Line, Move};
+        self.link(&[Move(96., 110.), Line(170., 110.)], true);
+        self.link(&[Move(230., 100.), Bend((268., 92.), (264., 56.), (300., 56.))], true);
+        self.link(
+            &[Move(230., 120.), Bend((268., 128.), (264., 164.), (300., 164.))],
+            false,
+        );
+        self.tile((70., 110.), 52., Glyph::File, false, false);
+        self.tile((200., 110.), 64., Glyph::Bucket, true, false);
+        self.tile((324., 56.), 46., Glyph::Person, true, false);
+        self.tile((324., 164.), 46., Glyph::Person, true, true);
+    }
+
+    fn query(mut self) {
+        use To::{Line, Move};
+        for row in 0..7_u8 {
+            for column in 0..5_u8 {
+                let lit = column == 4;
+                let colour = match lit {
+                    true => self.inks.accent.opacity(if row % 3 == 1 { 0.7 } else { 0.35 }),
+                    false => self.inks.edge.opacity(if row == 0 { 0.2 } else { 0.09 }),
+                };
+                let centre = (46. + 36. * f32::from(column), 50. + 20. * f32::from(row));
+                self.boxed(centre, (30., 13.), 3.5, Some((colour, colour)), colour.opacity(0.));
+            }
+        }
+        self.link(&[Move(205., 110.), Line(300., 110.)], true);
+        self.tile((326., 110.), 58., Glyph::Search, true, false);
+    }
+
+    fn images(mut self) {
+        use To::{Bend, Line, Move};
+        for (from, turn) in [(90., 130.), (310., 270.)] {
+            self.link(
+                &[Move(from, 88.), Bend((from, 140.), (turn, 166.), (174., 166.))],
+                false,
+            );
+        }
+        self.link(&[Move(200., 88.), Line(200., 136.)], true);
+        self.tile((90., 58.), 48., Glyph::Package, false, true);
+        self.tile((200., 58.), 48., Glyph::Package, false, false);
+        self.tile((310., 58.), 48., Glyph::Package, false, true);
+        self.tile((200., 166.), 52., Glyph::Server, false, false);
+    }
+
+    fn timetable(mut self) {
+        use To::{Bend, Move};
+        self.link(&[Move(112., 92.), Bend((170., 48.), (232., 48.), (292., 92.))], true);
+        self.link(
+            &[Move(292., 130.), Bend((232., 174.), (170., 174.), (112., 130.))],
+            true,
+        );
+        self.tile((88., 110.), 60., Glyph::Clock, true, false);
+        self.tile((316., 110.), 54., Glyph::Server, false, false);
     }
 }

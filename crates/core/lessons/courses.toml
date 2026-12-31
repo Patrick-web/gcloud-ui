@@ -7,6 +7,7 @@ group = "Start here"
 name = "From zero"
 title = "Google Cloud from zero"
 about = "What the cloud is, where your things run, and who pays."
+cover = "zero"
 can = ["Say what a project is", "Choose a region", "Know what costs money"]
 
 [[course]]
@@ -24,6 +25,7 @@ group = "Start here"
 name = "Cloud Storage"
 title = "Cloud Storage: keep your files"
 about = "Put files somewhere safe, and share only what you mean to."
+cover = "files"
 can = ["Say what a bucket is", "Share one file safely", "Get a deleted file back"]
 
 [[course]]
@@ -50,6 +52,7 @@ group = "Next"
 name = "BigQuery"
 title = "BigQuery: ask big questions"
 about = "Questions over millions of rows, without surprising bills."
+cover = "query"
 can = ["Ask a question in SQL", "Know what a query costs", "Get a lost table back"]
 
 [[course]]
@@ -58,6 +61,7 @@ group = "Next"
 name = "Artifact Registry"
 title = "Artifact Registry: keep what you build"
 about = "One place for the images and packages your programs are shipped as."
+cover = "images"
 can = ["Say what an image is", "Know which version is running", "Clean up old versions safely"]
 
 [[course]]
@@ -66,4 +70,5 @@ group = "Next"
 name = "Scheduler and Tasks"
 title = "Scheduler and Tasks: work that runs later"
 about = "Run things on time, and try again when they fail."
+cover = "timetable"
 can = ["Run a job on a timetable", "Send work to a queue", "Find why a job did not run"]

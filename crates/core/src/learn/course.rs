@@ -37,6 +37,16 @@ pub enum Cover {
     Copies,
     /// Many lines, and the ones that matter.
     Lines,
+    /// A computer, the cloud and what it costs.
+    Zero,
+    /// Files kept, and shared with one person.
+    Files,
+    /// Many rows, and one question over them.
+    Query,
+    /// Versions of a program, and the one that runs.
+    Images,
+    /// Work that runs on time, and is tried again.
+    Timetable,
 }
 
 #[derive(Debug)]

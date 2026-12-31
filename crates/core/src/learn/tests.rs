@@ -122,3 +122,13 @@ fn a_drawing_with_covered_words_or_a_clipped_icon_is_faulty() {
     let low = "n a 0,0,4,1 list . \"A\"";
     assert_eq!(faults(low), ["a: one row has no room for an icon"]);
 }
+
+#[test]
+fn every_course_has_a_picture_of_its_own() {
+    let mut seen = vec![];
+    for course in courses() {
+        let cover = course.cover.unwrap_or_else(|| panic!("{} has no picture", course.id));
+        assert!(!seen.contains(&cover), "{} shares its picture", course.id);
+        seen.push(cover);
+    }
+}

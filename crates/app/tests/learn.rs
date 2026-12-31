@@ -324,3 +324,16 @@ fn the_lesson_fills_the_room_between_the_sides(cx: &mut TestAppContext) {
     let question = ui.find("learn-turn-1").unwrap().bounds();
     assert!(question.size.width <= px(948.), "{:?}", question.size);
 }
+
+#[gpui_kit::test]
+fn a_course_starts_with_its_name_and_picture(cx: &mut TestAppContext) {
+    let mut ui = iam(cx);
+    widen(&mut ui, 1440., 900.);
+    // The way out stands beside the head, not on a line of its own above it.
+    let close = ui.find("close-page").unwrap().bounds();
+    let picture = ui.find("learn-cover").unwrap().bounds();
+    assert!(
+        close.left() >= picture.right() && picture.top() - close.top() < px(40.),
+        "{close:?} {picture:?}"
+    );
+}

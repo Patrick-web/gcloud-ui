@@ -894,7 +894,12 @@ impl Components {
                         .gap(space::LG)
                         .child(cover("story-access", Cover::Access, cx))
                         .child(cover("story-copies", Cover::Copies, cx))
-                        .child(cover("story-lines", Cover::Lines, cx)),
+                        .child(cover("story-lines", Cover::Lines, cx))
+                        .child(cover("story-zero", Cover::Zero, cx))
+                        .child(cover("story-files", Cover::Files, cx))
+                        .child(cover("story-query", Cover::Query, cx))
+                        .child(cover("story-images", Cover::Images, cx))
+                        .child(cover("story-timetable", Cover::Timetable, cx)),
                 ),
             )
             .child(specimen("folder, leaf and branch", cx).child(tree))

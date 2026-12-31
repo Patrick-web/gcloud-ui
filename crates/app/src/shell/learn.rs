@@ -326,23 +326,15 @@ impl Learn {
                     .gap(space::XL)
                     .child(
                         h_flex()
-                            .justify_between()
+                            .items_start()
                             .gap(space::LG)
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_small()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("Short lessons. They work offline, and nothing here touches your projects."),
-                            )
+                            .child(div().flex_1().min_w_0().child(head))
                             .child(
                                 icon_button("close-page", IconName::X, "Close")
                                     .tooltip_with_action("Close", &ClosePage, Some("Page"))
                                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ClosePage), cx)),
                             ),
                     )
-                    .child(head)
                     .child(
                         h_flex()
                             .flex_wrap()
