@@ -1,0 +1,27 @@
+# Learn: the page of each course, at both sizes and in dark.
+!project northwind-prod-4481
+!until 10 id:rail-learn
+click id:rail-learn
+move id:learn-page
+!until 5 id:learn-course-iam
+wait 600
+!photo learn/course-iam
+click id:learn-course-spanner
+wait 600
+!photo learn/course-spanner
+click id:learn-course-logs
+wait 600
+!photo learn/course-logs
+click id:learn-course-iam
+resize 1000 700
+wait 600
+!photo learn/course-iam-small
+appearance dark
+wait 600
+!photo learn/course-iam-small-dark
+resize 1440 900
+wait 600
+!photo learn/course-iam-dark
+click id:learn-course-spanner
+wait 600
+!photo learn/course-spanner-dark

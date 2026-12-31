@@ -171,6 +171,10 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 ## Decisions for the user to check
 
+- Learn: the course page shows planned lessons as "Not written yet", and Cloud Storage, Speed and BigQuery as "Coming soon". Their names are placeholders.
+- Learn: the lines in the course pictures do not move, so that the app does not draw all the time.
+- Learn: the edges of the boxes in the course pictures are white in the dark theme and dark in the light one; white would not show on white.
+
 - Learn: lesson 1 keeps its look. Lesson 2 follows the app's theme and font (the mock-up was dark with the system font).
 - Learn: Space does not go on, because it presses the focused button. Arrows move and R plays the move again.
 - Learn: in lesson 2 a wrong guess says "Not quite" and is not marked as a fault.

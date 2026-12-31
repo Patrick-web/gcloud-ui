@@ -22,7 +22,7 @@ The plan is `learn-plan.md`, approved by the user. Where it and `../DESIGN.md` d
 
 ## Screens and how you move between them
 
-- **The course list:** the course "IAM: who can do what", with its one lesson and where you are in it. No "coming soon".
+- **The page of a course:** the courses stand in a list at the side, each with how many lessons are done. The page has the course's name, one line and a picture with no words, its lessons as a route from top to bottom, and "After this course you can". A planned lesson says "Not written yet" and has no button; a course with no lessons yet says "Coming soon" and does not open. The first lesson still to do has the one filled button.
 - **A lesson:** progress ("2 of 7"), a title, one or two short sentences, the picture, the choices if the step has any, one line that answers a choice, then "Back" and "Next".
 
 Ways in: "Learn" at the foot of the left rail, "Learn" in Cmd+K, "Learn the basics" on the sign-in page and on the last step of the welcome.
@@ -50,6 +50,10 @@ Eight steps, drawn on a board, built from the agreed mock-up in `docs/mocks/lear
 
 Different from the mock-up: the app's theme and font (the mock-up was dark with the system font), and Space does not go on, because it presses the focused button.
 
+## Courses
+
+`crates/core/lessons/courses.toml` is the one list of courses and of their lessons, written and planned. A course has one of three pictures (`ui/cover.rs`), painted by the app.
+
 ## Lessons as files
 
 Each lesson is a TOML file in `crates/core/lessons/`, packed into the app. It has steps; a step has moves and choices; a move has a sentence, who says it, who is lit and a list of picture pieces. Lesson 1 uses the gate picture, lesson 2 the board (900 by 360). `every_lesson_file_holds_together` refuses a missing piece, a question without a right answer and text that is too long.
@@ -71,7 +75,7 @@ Lessons and their pictures would come from this repository on GitHub and nothing
 | Right arrow | Next step, when "Next" can be pressed |
 | Left arrow | The step before |
 | Tab, Enter or Space | Choose and press buttons |
-| Escape | Back to the course list, then close |
+| Escape | Back to the page of the course, then close |
 
 ## Changes and their safety
 

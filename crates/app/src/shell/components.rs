@@ -11,6 +11,8 @@ use crate::ui::controls::{
     Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, folder_tabs, icon_button, line_icon,
     offer_list, open_chip, production, search_buttons, search_field, segments, tight_views, views, write_chips,
 };
+use crate::ui::course::{At, Stop};
+use crate::ui::cover::cover;
 use crate::ui::desk;
 use crate::ui::details::{self, Field, Head, Value};
 use crate::ui::dialog;
@@ -34,7 +36,7 @@ use crate::ui::toolbar::{Selection, Toolbar};
 use crate::ui::{self, handler, notice, states};
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::explain;
-use cloud_core::learn::{Gate, Lesson, scripts};
+use cloud_core::learn::{Cover, Gate, Lesson, scripts};
 use cloud_core::logging::read::Time;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
@@ -877,6 +879,31 @@ impl Components {
                         cx,
                     ))
                     .child(story::verdict("story-guess", None, "Spanner does something else.", cx)),
+            )
+            .child(
+                specimen("cover", cx).child(
+                    h_flex()
+                        .flex_wrap()
+                        .gap(space::LG)
+                        .child(cover("story-access", Cover::Access, cx))
+                        .child(cover("story-copies", Cover::Copies, cx))
+                        .child(cover("story-lines", Cover::Lines, cx)),
+                ),
+            )
+            .child(
+                specimen("Stop", cx).child(
+                    v_flex()
+                        .w_full()
+                        .max_w(width::TEXT)
+                        .child(Stop::new("story-done", 1, "A lesson that is done", At::Done).note("2 min"))
+                        .child(Stop::new("story-next", 2, "The one to go on with", At::Next).note("3 min"))
+                        .child(Stop::new("story-later", 3, "One for later", At::Later).note("3 min"))
+                        .child(
+                            Stop::new("story-unwritten", 4, "One still to be written", At::Unwritten)
+                                .note("4 min")
+                                .last(true),
+                        ),
+                ),
             )
             .child(specimen("answer", cx).child(story::answer(
                 "story-answer",

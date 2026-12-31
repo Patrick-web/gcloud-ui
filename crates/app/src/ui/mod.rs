@@ -7,6 +7,8 @@ pub mod browse;
 pub mod cards;
 pub mod columns;
 pub mod controls;
+pub mod course;
+pub mod cover;
 mod deck;
 pub mod desk;
 pub mod details;

@@ -2,6 +2,9 @@
 !project northwind-prod-4481
 !until 10 id:rail-learn
 click id:rail-learn
+move id:learn-page
+!until 5 id:learn-course-spanner
+click id:learn-course-spanner
 !until 5 id:learn-lesson-2
 wait 500
 !photo learn/spanner-list

@@ -1,20 +1,23 @@
-//! Learn: the list of courses, and one lesson a step at a time. It reads nothing from the cloud.
+//! Learn: the courses, and one lesson a step at a time. It reads nothing from the cloud.
 
-use super::actions::{LearnBack, LearnLeave, LearnNext, LearnReplay};
+use super::actions::{ClosePage, LearnBack, LearnLeave, LearnNext, LearnReplay};
 use crate::state::AppState;
+use crate::ui::actions::ScrollList;
 use crate::ui::board::{Board, Bubble};
 use crate::ui::controls::{Fitted as _, icon_button};
+use crate::ui::course::{self, At, Stop};
 use crate::ui::facts::Facts;
-use crate::ui::page::{Page, Section, Setting};
+use crate::ui::row::{Row, group_heading};
 use crate::ui::story;
 use crate::ui::tokens::{TextStyle as _, space, width};
-use cloud_core::learn::{GoesOn, Lesson, Script, scripts, speaker_box};
+use cloud_core::learn::{Course, GoesOn, Lesson, Planned, Script, courses, scripts, speaker_box};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, FocusHandle, Focusable, Rems, Role, SharedString, TestSupportExt as _, Window, div, rems,
+    AnyElement, App, Context, FocusHandle, Focusable, Rems, Role, ScrollHandle, SharedString, TestSupportExt as _,
+    Window, div, rems,
 };
 
 /// As high as three choices and their answer.
@@ -23,8 +26,11 @@ const ANSWER: Rems = rems(5.5);
 const QUESTION: Rems = rems(4.);
 
 pub struct Learn {
-    /// The open lesson. Without one, the list of courses.
+    /// The open lesson. Without one, the page of a course.
     lesson: Option<Lesson>,
+    /// The course on show, by its place in the list.
+    course: usize,
+    scroll: ScrollHandle,
     /// How often the move on show has been played again.
     played: usize,
     focus: FocusHandle,
@@ -62,6 +68,23 @@ fn items_ids(lesson: &Lesson) -> Vec<String> {
     lit.into_iter().chain(late).collect()
 }
 
+fn is_done(lesson: &Planned, cx: &App) -> bool {
+    lesson
+        .script()
+        .is_some_and(|s| AppState::settings(cx).lesson_step(&s.id) + 1 >= s.steps.len())
+}
+
+fn icon_of(course: &Course) -> IconName {
+    match course.id.as_str() {
+        "iam" => IconName::ShieldCheck,
+        "spanner" => IconName::Database,
+        "storage" => IconName::Archive,
+        "logs" => IconName::FileText,
+        "speed" => IconName::Gauge,
+        _ => IconName::ChartColumn,
+    }
+}
+
 fn is_drawn_on_a_board(script: &Script) -> bool {
     !script.pieces.is_empty()
 }
@@ -70,6 +93,8 @@ impl Learn {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             lesson: None,
+            course: 0,
+            scroll: ScrollHandle::new(),
             played: 0,
             focus: cx.focus_handle(),
             back: cx.focus_handle(),
@@ -117,38 +142,198 @@ impl Learn {
         cx.notify();
     }
 
-    fn courses(&self, cx: &mut Context<Self>) -> AnyElement {
-        let courses = scripts().iter().enumerate().map(|(i, script)| {
-            let of = script.steps.len();
-            let step = AppState::settings(cx).lesson_step(&script.id);
-            let progress = Lesson::progress(step, of);
-            let done = step + 1 >= of;
-            let word = match step {
-                0 => "Start",
-                _ if done => "Read again",
-                _ => "Go on",
+    fn open_course(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.course = at;
+        self.scroll.set_offset(Default::default());
+        cx.notify();
+    }
+
+    /// The courses, in the list at the side.
+    fn side(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut lines: Vec<AnyElement> = vec![];
+        let mut group = "";
+        for (i, course) in courses().iter().enumerate() {
+            if course.group != group {
+                group = &course.group;
+                lines.push(group_heading(group, cx).into_any_element());
+            }
+            let id = crate::ui::id(format!("learn-course-{}", course.id));
+            let of = course.lessons().count();
+            let (below, spoken) = match of {
+                0 => ("Coming soon".to_string(), format!("{}, coming soon", course.name)),
+                _ => {
+                    let done = course.lessons().filter(|l| is_done(l, cx)).count();
+                    let below = format!("{done} of {of} lessons done");
+                    (below.clone(), format!("{}, {below}", course.name))
+                }
             };
-            let open = Button::new(crate::ui::id(format!("learn-lesson-{}", i + 1)))
-                .fitted()
-                // Once done, reading it again is nothing to push.
-                .map(|b| match done {
-                    true => b.outline().icon(IconName::CircleCheck),
-                    false if i == 0 => b.primary(),
-                    // One button of the page stands out.
-                    false => b.outline(),
-                })
-                .label(word)
-                .accessibility_label(format!("{}. {progress}", script.title))
-                .on_click(cx.listener(move |this, _, window, cx| this.start(script, window, cx)));
-            let about = format!("{of} steps, about {} minutes. {progress}", script.minutes);
-            Section::new(script.course.as_str())
-                .about(script.about.as_str())
-                .child(Setting::new(script.title.as_str(), about, open))
-        });
-        Page::new("learn", "Learn")
-            .about("Google Cloud in short lessons. They work offline, and nothing here touches your projects.")
-            .closes(&self.focus)
-            .children(courses)
+            let row = Row::new(id, course.name.as_str(), spoken)
+                .icon(icon_of(course))
+                .below(below)
+                .chosen(i == self.course)
+                .draw(cx);
+            lines.push(match of {
+                0 => row.into_any_element(),
+                _ => row
+                    .tab_index(0)
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_course(i, cx)))
+                    .into_any_element(),
+            });
+        }
+        v_flex()
+            .id("learn-courses")
+            .test_support()
+            .role(Role::Navigation)
+            .aria_label("Courses")
+            .flex_none()
+            .w(width::FIELD)
+            .h_full()
+            .overflow_y_scroll()
+            .p(space::SM)
+            .gap(space::XXS)
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .children(lines)
+    }
+
+    /// The lessons of a course, one below the other. `next` is the first that is not done.
+    fn route(&self, course: &'static Course, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let next = course.lessons().find(|l| l.script().is_some() && !is_done(l, cx));
+        let mut number = 0;
+        let mut parts = vec![];
+        for part in &course.parts {
+            let mut stops = vec![];
+            for (i, lesson) in part.lessons.iter().enumerate() {
+                number += 1;
+                let last = i + 1 == part.lessons.len();
+                stops.push(match lesson.script() {
+                    Some(script) => {
+                        let primary = next.is_some_and(|n| std::ptr::eq(n, lesson));
+                        self.written(lesson, script, number, primary, cx).last(last)
+                    }
+                    None => Stop::new(
+                        format!("learn-planned-{number}"),
+                        number,
+                        lesson.title.as_str(),
+                        At::Unwritten,
+                    )
+                    .note(format!("{} min", lesson.minutes))
+                    .last(last),
+                });
+            }
+            parts.push(
+                v_flex()
+                    .gap(space::MD)
+                    .child(div().text_section().child(part.name.as_str()))
+                    .child(v_flex().children(stops))
+                    .into_any_element(),
+            );
+        }
+        parts
+    }
+
+    fn written(
+        &self,
+        lesson: &Planned,
+        script: &'static Script,
+        number: usize,
+        primary: bool,
+        cx: &mut Context<Self>,
+    ) -> Stop {
+        let of = script.steps.len();
+        let step = AppState::settings(cx).lesson_step(&script.id);
+        let progress = Lesson::progress(step, of);
+        let done = step + 1 >= of;
+        let at = match () {
+            _ if done => At::Done,
+            _ if primary => At::Next,
+            _ => At::Later,
+        };
+        let word = match step {
+            0 => "Start",
+            _ if done => "Read again",
+            _ => "Continue",
+        };
+        let place = scripts().iter().position(|s| s.id == script.id).unwrap_or(0);
+        let open = Button::new(crate::ui::id(format!("learn-lesson-{}", place + 1)))
+            .fitted()
+            // One button of the page stands out.
+            .map(|b| match primary {
+                true => b.primary(),
+                false => b.outline(),
+            })
+            .label(word)
+            .accessibility_label(format!("{}. {progress}", script.title))
+            .on_click(cx.listener(move |this, _, window, cx| this.start(script, window, cx)));
+        let note = match step {
+            0 => format!("{} min", lesson.minutes),
+            _ => format!("{} min · {}", lesson.minutes, progress.to_lowercase()),
+        };
+        Stop::new(format!("learn-stop-{number}"), number, script.title.as_str(), at)
+            .note(note)
+            .button(open)
+    }
+
+    fn page(&self, cx: &mut Context<Self>) -> AnyElement {
+        let course = &courses()[self.course];
+        let parts = self.route(course, cx);
+        let head = course
+            .cover
+            .map(|picture| course::head(&course.title, &course.about, picture, cx));
+        let scroll = self.scroll.clone();
+        let shown = div()
+            .id("learn-page")
+            .test_support()
+            .track_scroll(&self.scroll)
+            .track_focus(&self.focus)
+            .key_context("Page")
+            .on_action(move |step: &ScrollList, window, _| step.run(&scroll, window))
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_y_scroll()
+            .role(Role::Region)
+            .aria_label(course.title.as_str())
+            .child(
+                v_flex()
+                    .mx_auto()
+                    .w_full()
+                    .max_w(width::BOARD)
+                    .p(space::XL)
+                    .gap(space::XL)
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .gap(space::LG)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_small()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Short lessons. They work offline, and nothing here touches your projects."),
+                            )
+                            .child(
+                                icon_button("close-page", IconName::X, "Close")
+                                    .tooltip_with_action("Close", &ClosePage, Some("Page"))
+                                    .on_click(|_, window, cx| window.dispatch_action(Box::new(ClosePage), cx)),
+                            ),
+                    )
+                    .children(head)
+                    .child(
+                        h_flex()
+                            .flex_wrap()
+                            .items_start()
+                            .gap(space::XL)
+                            .child(v_flex().flex_1().min_w(width::PANEL).gap(space::LG).children(parts))
+                            .child(course::outcomes(&course.can, cx)),
+                    ),
+            );
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(self.side(cx))
+            .child(shown)
             .into_any_element()
     }
 
@@ -381,7 +566,7 @@ impl Render for Learn {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match self.lesson.clone() {
             Some(lesson) => self.lesson(&lesson, cx),
-            None => self.courses(cx),
+            None => self.page(cx),
         }
     }
 }

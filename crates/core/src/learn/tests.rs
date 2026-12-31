@@ -201,3 +201,25 @@ fn a_bubble_has_a_tail_only_straight_to_its_speaker() {
     assert!(tail_to(&items, past_b, "a").is_none());
     assert!(tail_to(&items, corner, "a").is_none());
 }
+
+#[test]
+fn every_written_lesson_is_in_one_course_and_every_course_holds_together() {
+    let mut listed = vec![];
+    for course in courses() {
+        for lesson in course.lessons() {
+            if let Some(id) = &lesson.id {
+                let script = lesson.script().unwrap_or_else(|| panic!("{id} has no file"));
+                assert_eq!(lesson.title, script.title, "{id}");
+                listed.push(id.clone());
+            }
+        }
+        // A course that opens has all that its page shows.
+        let opens = !course.parts.is_empty();
+        assert_eq!(course.cover.is_some(), opens, "{}", course.id);
+        assert_eq!(!course.title.is_empty(), opens, "{}", course.id);
+        assert_eq!(!course.about.is_empty(), opens, "{}", course.id);
+        assert_eq!(!course.can.is_empty(), opens, "{}", course.id);
+    }
+    let written: Vec<_> = scripts().iter().map(|s| s.id.clone()).collect();
+    assert_eq!(listed, written);
+}

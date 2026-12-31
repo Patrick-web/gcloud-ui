@@ -12,11 +12,7 @@ use super::{Item, Scene};
 #[serde(deny_unknown_fields)]
 pub struct Script {
     pub id: String,
-    pub course: String,
-    /// What the course is about, under its name in the list.
-    pub about: String,
     pub title: String,
-    pub minutes: u32,
     /// The person of the gate picture.
     #[serde(default)]
     pub who: String,

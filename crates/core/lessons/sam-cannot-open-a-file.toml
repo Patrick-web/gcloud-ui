@@ -1,9 +1,6 @@
 # The first lesson: who can do what, on which thing.
 id = "sam-cannot-open-a-file"
-course = "IAM: who can do what"
-about = "IAM is Identity and Access Management: the rules for who can do what."
 title = "Sam can’t open a file"
-minutes = 2
 who = "Sam"
 
 [[step]]

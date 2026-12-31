@@ -87,6 +87,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/phosphor/folder-kanban.svg"),
     ),
     ("folder-open", include_bytes!("../../assets/phosphor/folder-open.svg")),
+    ("gauge", include_bytes!("../../assets/phosphor/gauge.svg")),
     ("globe", include_bytes!("../../assets/phosphor/globe.svg")),
     ("hourglass", include_bytes!("../../assets/phosphor/hourglass.svg")),
     ("image", include_bytes!("../../assets/phosphor/image.svg")),

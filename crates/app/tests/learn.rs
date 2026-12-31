@@ -12,10 +12,16 @@ fn label(ui: &mut Ui, id: &str) -> String {
     found.label().unwrap_or_default().to_string()
 }
 
-/// The course list, opened from the rail.
+/// Opens Learn from the rail, and moves the mouse off it: an open rail lies over the courses.
+fn open_learn(ui: &mut Ui) {
+    ui.click("rail-learn");
+    ui.with(|w, cx| w.hover("learn-page", cx));
+}
+
+/// The first course, opened from the rail.
 fn learn(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.click("rail-learn");
+    open_learn(&mut ui);
     ui
 }
 
@@ -235,7 +241,7 @@ fn a_lesson_left_in_the_middle_goes_on_from_there(cx: &mut TestAppContext) {
     let mut settings = settings_for(PROD);
     settings.learn_step = 3;
     let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
-    ui.click("rail-learn");
+    open_learn(&mut ui);
     ui.click("learn-lesson-1");
     assert_eq!(step(&mut ui), "Step 4 of 7");
 }
@@ -299,6 +305,7 @@ fn the_welcome_offers_to_learn_the_basics(cx: &mut TestAppContext) {
 /// The second lesson, on its first step.
 fn spanner(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = learn(cx);
+    ui.click("learn-course-spanner");
     ui.click("learn-lesson-2");
     ui
 }
@@ -308,7 +315,8 @@ fn spanner_at(step: usize, cx: &mut TestAppContext) -> Ui<'_> {
     let mut settings = settings_for(PROD);
     settings.learn_steps.insert("what-is-spanner".into(), step - 1);
     let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
-    ui.click("rail-learn");
+    open_learn(&mut ui);
+    ui.click("learn-course-spanner");
     ui.click("learn-lesson-2");
     ui
 }
@@ -316,6 +324,7 @@ fn spanner_at(step: usize, cx: &mut TestAppContext) -> Ui<'_> {
 #[gpui_kit::test]
 fn the_list_has_a_second_course_about_spanner(cx: &mut TestAppContext) {
     let mut ui = learn(cx);
+    ui.click("learn-course-spanner");
     assert!(ui.shows("Spanner: a database that keeps working"));
     assert_eq!(label(&mut ui, "learn-lesson-2"), "What is Spanner?. Not started");
 }
@@ -418,6 +427,8 @@ fn the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own(cx: &mut Tes
     assert!(ui.find("learn-replay").is_none());
     ui.click("learn-next");
     assert_eq!(label(&mut ui, "learn-lesson-2"), "What is Spanner?. Done");
+    assert_eq!(label(&mut ui, "learn-course-spanner"), "Spanner, 1 of 5 lessons done");
+    ui.click("learn-course-iam");
     assert_eq!(label(&mut ui, "learn-lesson-1"), "Sam can’t open a file. Not started");
 }
 
@@ -458,4 +469,48 @@ fn the_arrows_still_move_after_back_has_gone(cx: &mut TestAppContext) {
     assert!(ui.find("learn-back").is_none());
     ui.press("right");
     assert_eq!(step(&mut ui), "Step 2 of 7");
+}
+
+#[gpui_kit::test]
+fn the_side_list_opens_one_course_at_a_time(cx: &mut TestAppContext) {
+    let mut ui = learn(cx);
+    assert_eq!(label(&mut ui, "learn-course-iam"), "IAM, 0 of 5 lessons done");
+    assert!(ui.shows("IAM: who can do what"));
+    assert_eq!(
+        label(&mut ui, "learn-cover"),
+        "A person, joined to a bucket and a database, and not to a server."
+    );
+    assert_eq!(
+        label(&mut ui, "learn-planned-2"),
+        "Who, what, on which thing. Not written yet"
+    );
+    ui.click("learn-course-logs");
+    assert!(ui.shows("Logs: find out what happened"));
+    let chosen = ui.find("learn-course-logs").and_then(|row| row.selected());
+    assert_eq!(chosen, Some(true));
+    assert!(ui.find("learn-lesson-1").is_none());
+}
+
+#[gpui_kit::test]
+fn a_course_that_is_still_to_come_does_not_open(cx: &mut TestAppContext) {
+    let mut ui = learn(cx);
+    assert_eq!(label(&mut ui, "learn-course-bigquery"), "BigQuery, coming soon");
+    ui.click("learn-course-bigquery");
+    assert!(ui.shows("IAM: who can do what"));
+}
+
+#[gpui_kit::test]
+fn a_course_is_chosen_with_the_keyboard_too(cx: &mut TestAppContext) {
+    let mut ui = learn(cx);
+    // The list stands before the page, so back from the page is its last course that opens.
+    ui.press("shift-tab");
+    ui.press("enter");
+    assert!(ui.shows("Logs: find out what happened"));
+}
+
+#[gpui_kit::test]
+fn leaving_a_lesson_comes_back_to_its_course(cx: &mut TestAppContext) {
+    let mut ui = spanner(cx);
+    ui.press("escape");
+    assert!(ui.find("learn-lesson-2").is_some());
 }

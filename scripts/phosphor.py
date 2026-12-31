@@ -21,7 +21,7 @@ circle-user user-circle | circle-x x-circle | clock clock | cog gear-six | colum
 corner-down-right arrow-elbow-down-right:regular | credit-card credit-card | crosshair crosshair | database database
 delete backspace | download download-simple:regular | ellipsis dots-three:bold | external-link arrow-square-out | eye eye | eye-off eye-slash
 file file | file-braces file-code | file-code file-code | file-music file-audio | file-pen note-pencil
-file-spreadsheet file-csv | file-text file-text | film film-strip | folder folder | folder-down tray-arrow-down
+file-spreadsheet file-csv | file-text file-text | film film-strip | folder folder | gauge gauge | folder-down tray-arrow-down
 folder-kanban folders | folder-open folder-open | globe globe-simple | hourglass hourglass-medium | image image
 inbox tray | info info | key-round key | keyboard keyboard | link link-simple:regular | list list-bullets:regular
 list-clock clock-counter-clockwise | list-filter funnel-simple:regular | list-video queue | list-x funnel-simple-x:regular

@@ -73,3 +73,15 @@ file = "crates/app/src/shell/learn.rs"
 find = '''if first && self.back.is_focused(window) {'''
 replace = '''if true {'''
 tests = ["enter_presses_continue_again_and_again", "the_picked_answer_keeps_the_keyboard"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''.chosen(i == self.course)'''
+replace = '''.chosen(i == 0)'''
+tests = ["the_side_list_opens_one_course_at_a_time"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''self.course = at;'''
+replace = '''self.course = at.min(0);'''
+tests = ["the_side_list_opens_one_course_at_a_time", "leaving_a_lesson_comes_back_to_its_course"]

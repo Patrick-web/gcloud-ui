@@ -1,9 +1,11 @@
 //! Lessons: each is a file of words, pictures, moves and choices, and this is where somebody is in one.
 
+mod course;
 mod diagram;
 mod file;
 mod scene;
 
+pub use course::{Course, Cover, Part, Planned, courses};
 pub use diagram::{
     BOARD, BUBBLE, COLUMNS, Item, MESSAGE, Mark, ROW, Rect, UNKNOWN, ZONE, describe, place_bubble, speaker_box, tail_to,
 };

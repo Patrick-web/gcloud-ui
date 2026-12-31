@@ -1,9 +1,6 @@
 # The second lesson. Picture positions are on a board 900 wide and 360 high.
 id = "what-is-spanner"
-course = "Spanner: a database that keeps working"
-about = "Spanner is Google Cloud's database. It keeps copies of your data, so it can lose a whole building and go on."
 title = "What is Spanner?"
-minutes = 3
 
 [pieces]
 people = [

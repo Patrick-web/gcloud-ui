@@ -19,3 +19,9 @@ wait 500
 scroll id:components 0 -500
 wait 500
 !snap learn/components-9200
+scroll id:components 0 -700
+wait 500
+!snap learn/components-9900
+scroll id:components 0 -600
+wait 500
+!snap learn/components-10500
