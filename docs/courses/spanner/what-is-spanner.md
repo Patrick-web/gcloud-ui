@@ -1,6 +1,6 @@
 # What is Spanner?
 
-Spanner, lesson 1 · 4 minute read
+Spanner, level 1, lesson 2 · 4 minute read
 
 ## A shop has to remember
 
