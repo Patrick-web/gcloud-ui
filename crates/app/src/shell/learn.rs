@@ -28,6 +28,8 @@ pub struct Learn {
     /// How often the move on show has been played again.
     played: usize,
     focus: FocusHandle,
+    /// Back goes away on the first step, and the keyboard must not go with it.
+    back: FocusHandle,
 }
 
 /// The board of a step, with its speaker's bubble.
@@ -70,6 +72,7 @@ impl Learn {
             lesson: None,
             played: 0,
             focus: cx.focus_handle(),
+            back: cx.focus_handle(),
         }
     }
 
@@ -84,11 +87,23 @@ impl Learn {
     fn change(&mut self, what: impl FnOnce(&mut Lesson), window: &mut Window, cx: &mut Context<Self>) {
         let Some(lesson) = &mut self.lesson else { return };
         what(lesson);
-        let (id, step) = (&lesson.script().id, lesson.step());
+        let (id, step, first) = (
+            &lesson.script().id,
+            lesson.step(),
+            lesson.step() == 0 && lesson.beat() == 0,
+        );
         AppState::edit_settings(cx, |s| s.set_lesson_step(id, step));
-        // The button that was pressed may be gone on the next step.
-        self.focus.focus(window, cx);
+        // A pressed button keeps the keyboard, unless it is gone on this step.
+        if first && self.back.is_focused(window) {
+            self.focus.focus(window, cx);
+        }
         cx.notify();
+    }
+
+    /// By the arrows, or by a button that goes away: the keyboard goes to the lesson.
+    fn step_from_the_page(&mut self, what: fn(&mut Lesson), window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        self.change(what, window, cx);
     }
 
     fn replay(&mut self, cx: &mut Context<Self>) {
@@ -199,9 +214,10 @@ impl Learn {
             .children(Self::verdict(lesson, cx))
     }
 
-    fn moves(lesson: &Lesson, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn moves(&self, lesson: &Lesson, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let back = (lesson.step() > 0 || lesson.beat() > 0).then(|| {
             Button::new("learn-back")
+                .track_focus(&self.back)
                 .fitted()
                 .ghost()
                 .label("Back")
@@ -226,7 +242,7 @@ impl Learn {
                 .fitted()
                 .ghost()
                 .label("Start again")
-                .on_click(cx.listener(|this, _, window, cx| this.change(Lesson::on, window, cx)))
+                .on_click(cx.listener(|this, _, window, cx| this.step_from_the_page(Lesson::on, window, cx)))
         });
         let dots =
             (lesson.moves().len() > 1).then(|| story::moves("learn-moves", lesson.beat(), lesson.moves().len(), cx));
@@ -317,8 +333,8 @@ impl Learn {
             .aria_label(lesson.script().title.as_str())
             .track_focus(&self.focus)
             .key_context("Learn")
-            .on_action(cx.listener(|this, _: &LearnNext, window, cx| this.change(Lesson::on, window, cx)))
-            .on_action(cx.listener(|this, _: &LearnBack, window, cx| this.change(Lesson::back, window, cx)))
+            .on_action(cx.listener(|this, _: &LearnNext, window, cx| this.step_from_the_page(Lesson::on, window, cx)))
+            .on_action(cx.listener(|this, _: &LearnBack, window, cx| this.step_from_the_page(Lesson::back, window, cx)))
             .on_action(cx.listener(|this, _: &LearnReplay, _, cx| this.replay(cx)))
             .on_action(cx.listener(|this, _: &LearnLeave, window, cx| this.leave(window, cx)))
             .size_full()
@@ -349,7 +365,7 @@ impl Learn {
                     )
                     .child(head)
                     .child(body)
-                    .child(Self::moves(lesson, cx)),
+                    .child(self.moves(lesson, cx)),
             )
             .into_any_element()
     }

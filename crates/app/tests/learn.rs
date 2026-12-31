@@ -420,3 +420,42 @@ fn the_last_step_is_a_table_and_the_place_in_each_lesson_is_its_own(cx: &mut Tes
     assert_eq!(label(&mut ui, "learn-lesson-2"), "What is Spanner?. Done");
     assert_eq!(label(&mut ui, "learn-lesson-1"), "Sam can’t open a file. Not started");
 }
+
+#[gpui_kit::test]
+fn enter_presses_continue_again_and_again(cx: &mut TestAppContext) {
+    let mut ui = spanner(cx);
+    // All lessons, Play again, Continue.
+    for _ in 0..3 {
+        ui.press("tab");
+    }
+    ui.press("enter");
+    assert_eq!(label(&mut ui, "learn-moves"), "Move 2 of 3");
+    ui.press("enter");
+    assert_eq!(label(&mut ui, "learn-moves"), "Move 3 of 3");
+}
+
+#[gpui_kit::test]
+fn the_picked_answer_keeps_the_keyboard(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    ui.press("right");
+    ui.press("tab");
+    ui.press("tab");
+    ui.press("enter");
+    assert!(label(&mut ui, "learn-verdict").starts_with("Not this one. The file is fine."));
+    ui.press("tab");
+    ui.press("enter");
+    assert!(
+        label(&mut ui, "learn-verdict").starts_with("Right."),
+        "the answer after it"
+    );
+}
+
+#[gpui_kit::test]
+fn the_arrows_still_move_after_back_has_gone(cx: &mut TestAppContext) {
+    let mut ui = lesson(cx);
+    ui.click("learn-next");
+    ui.click("learn-back");
+    assert!(ui.find("learn-back").is_none());
+    ui.press("right");
+    assert_eq!(step(&mut ui), "Step 2 of 7");
+}

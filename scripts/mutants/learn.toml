@@ -67,3 +67,9 @@ file = "crates/app/src/shell/learn.rs"
 find = '''self.played += 1;'''
 replace = '''self.played += 0;'''
 tests = ["a_move_can_be_played_again"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''if first && self.back.is_focused(window) {'''
+replace = '''if true {'''
+tests = ["enter_presses_continue_again_and_again", "the_picked_answer_keeps_the_keyboard"]
