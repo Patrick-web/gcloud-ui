@@ -24,7 +24,7 @@ One machine does all the work while the others wait. This is a **hotspot**.
 ## Spread the writes
 
 - Use a random identifier, called a **UUID**.
-- Or use a numbered sequence with its digits reversed, so neighbours land far apart.
+- Or use a sequence whose numbers are scrambled by reversing their bits, so neighbours land far apart.
 - Or put something that varies first in the key, such as the customer.
 
 **Your turn.** The shop needs newest orders first for each customer. Which key is better?
