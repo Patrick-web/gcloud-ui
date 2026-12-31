@@ -14,6 +14,8 @@ use support::{Ui, settings_for};
 fn settings(project: &str) -> Settings {
     let mut s = settings_for(project);
     s.last_tool = Some("secrets".into());
+    // What a table shows is tested in the list. The columns have tests of their own.
+    s.set_tool_state(project, "secrets", serde_json::json!({ "list": true }));
     // Never into the real Downloads folder.
     s.download_folder = Some(tempfile::tempdir().unwrap().keep().display().to_string());
     s
@@ -1267,4 +1269,117 @@ fn a_shown_value_does_not_follow_to_the_access_view(cx: &mut TestAppContext) {
     ui.click_role(Role::Tab, "Versions");
     until_id(&mut ui, "version-count");
     assert!(revealed(&mut ui).is_none());
+}
+
+fn in_columns<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(PROD);
+    s.set_tool_state(PROD, "secrets", serde_json::json!({}));
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "secret-count");
+    ui
+}
+
+/// Picks a secret, then one of its versions, each with one click.
+fn pick(ui: &mut Ui, secret: &str, version: &str) {
+    ui.click_role(Role::Row, secret);
+    until_id(ui, "version-count");
+    ui.click_role(Role::Row, version);
+    until_id(ui, "secret-version-panel");
+}
+
+#[gpui_kit::test]
+fn the_versions_stand_in_a_column_beside_the_secrets(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    assert!(ui.find("column-0").is_some(), "columns are the default");
+    assert!(ui.labels_of(Role::ColumnHeader).is_empty(), "there is no table");
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert!(ui.find("column-1").is_some(), "the versions beside the secrets");
+    // Until a version is picked, the rest says what the secret is.
+    assert!(ui.shows("team=payments") && ui.shows("No version chosen"));
+    ui.click_role(Role::Row, "Version 3, latest");
+    until_id(&mut ui, "secret-version-panel");
+    assert!(ui.find("column-0").is_some() && ui.find("column-1").is_some());
+}
+
+#[gpui_kit::test]
+fn a_shown_value_goes_when_another_line_is_picked_in_a_column(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "database-url", "Version 2, latest");
+    reveal(&mut ui);
+    ui.click_role(Role::Row, "Version 1");
+    ui.settle();
+    assert_eq!(revealed(&mut ui), None, "another version");
+    ui.click_role(Role::Row, "Version 2, latest");
+    ui.settle();
+    assert_eq!(revealed(&mut ui), None, "not shown again by itself");
+    reveal(&mut ui);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert_eq!(revealed(&mut ui), None, "another secret");
+    pick(&mut ui, "database-url", "Version 2, latest");
+    assert_eq!(revealed(&mut ui), None, "not shown again by itself");
+}
+
+#[gpui_kit::test]
+fn the_access_view_keeps_the_secrets_beside_it(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "database-url", "Version 2, latest");
+    reveal(&mut ui);
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    assert_eq!(revealed(&mut ui), None);
+    assert!(ui.find("column-0").is_some() && ui.find("column-1").is_none());
+    // Straight to another secret from there.
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert!(ui.find("column-1").is_some());
+}
+
+#[gpui_kit::test]
+fn the_list_of_secrets_is_one_click_away_and_stays(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_label("List");
+    ui.until("the table", |w, _| w.try_find("column-0").is_none());
+    assert!(!ui.labels_of(Role::ColumnHeader).is_empty());
+    open_secret(&mut ui, "payments-api-key");
+    assert!(ui.find("column-0").is_none(), "kept on the next page");
+    assert_eq!(rows(&mut ui), ["3", "2", "1"]);
+    ui.click_label("Columns");
+    ui.until("columns again", |w, _| w.try_find("column-1").is_some());
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    ui.click_label("List");
+    ui.until("the table", |w, _| w.try_find("column-0").is_none());
+}
+
+#[gpui_kit::test]
+fn the_copy_key_on_a_version_in_a_column_copies_its_value(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "database-url", "Version 2, latest");
+    ui.press("cmd-c");
+    ui.until("the value on the clipboard", |_, cx| {
+        let held = cx.read_from_clipboard().and_then(|c| c.text());
+        held.is_some_and(|t| t == "postgres://app:example@db.northwind.example/orders")
+    });
+}
+
+#[gpui_kit::test]
+fn escape_on_a_version_in_a_column_hides_the_value_first(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "database-url", "Version 2, latest");
+    reveal(&mut ui);
+    ui.press("escape");
+    assert!(ui.find("secret-value").is_none(), "hidden");
+    assert!(ui.find("secret-version-panel").is_some(), "and still on the version");
+}
+
+#[gpui_kit::test]
+fn the_copy_key_after_picking_the_secret_again_reads_no_value(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "database-url", "Version 2, latest");
+    ui.click_role(Role::Row, "database-url");
+    ui.press("cmd-c");
+    ui.settle();
+    assert!(reads(&mut ui).is_empty(), "no version is chosen any more");
 }

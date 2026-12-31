@@ -1,13 +1,14 @@
 //! The page with every secret of the project.
 
 use super::catalog::Catalog;
+use super::columns;
 use super::state::Place;
 use crate::load::Load;
 use crate::state::AppState;
 use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::controls::Fitted as _;
 use crate::ui::export::{Exports, Sheet};
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
 use cloud_core::Remote;
@@ -77,6 +78,11 @@ impl List {
         };
         this.arrange(cx);
         this
+    }
+
+    /// The list of secrets, which is also the first column of a secret's page.
+    pub fn listing_of(&self) -> Entity<Listing> {
+        self.listing.clone()
     }
 
     /// Those whose name or one of whose labels has the search in it, newest first.
@@ -231,7 +237,13 @@ impl Focusable for List {
 
 impl Render for List {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.render_body(window, cx);
+        columns::show(&self.project, &self.listing, columns::secret, cx);
+        self.listing.update(cx, |l, _| l.behind(false));
+        let mut body = self.render_body(window, cx);
+        if self.listing.read(cx).is_column() && self.listing.read(cx).len(cx) > 0 {
+            let hint = states::empty("No secret chosen", "One click shows its versions here.", cx);
+            body = listing::side_by_side(std::slice::from_ref(&self.listing), hint, cx);
+        }
         let main = create_button("create-secret", cx).into_any_element();
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load(cx));
@@ -256,7 +268,7 @@ impl Render for List {
             title: "Secrets".into(),
             count: ("secret-count", words),
             parts: None,
-            layout: None,
+            layout: Some(columns::layout(&self.project, cx)),
             find: Some("Find by name or label"),
             main: Some(main),
             strips: stale.into_iter().map(|n| div().child(n).into_any_element()).collect(),

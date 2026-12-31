@@ -175,6 +175,11 @@ pub trait Page: Render + Focusable + Sized + 'static {
         "Nothing chosen"
     }
 
+    /// The whole of the last column while nothing is picked.
+    fn resting(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        states::empty(self.nothing_chosen(), "One click shows it here.", cx).into_any_element()
+    }
+
     fn desk(&self) -> &Desk<Self::Side>;
     fn desk_mut(&mut self) -> &mut Desk<Self::Side>;
 
@@ -409,7 +414,7 @@ fn beside<P: Page>(page: &mut P, window: &mut Window, cx: &mut Context<P>) -> An
     let last = match page.is_open() {
         true => page.desk().panel.clone().into_any_element(),
         false if !shown => other,
-        false => states::empty(page.nothing_chosen(), "One click shows it here.", cx).into_any_element(),
+        false => page.resting(cx),
     };
     if shown {
         lists.push(own);

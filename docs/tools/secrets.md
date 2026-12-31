@@ -26,6 +26,8 @@
 
 The path bar says where you are: `Project / Secret`. `Return` opens a secret, `Esc` hides a value first and then goes back.
 
+It opens in columns, like the other tools where one drills down: the secrets, then the versions of the picked one, then the picked version, which fills the rest. One click picks a line. Until a version is picked, the rest says what the secret is. The Access view takes the room of the versions and the version, because its table is too wide for a column. "List" in the header gives the two pages described below, and the choice is kept for each project.
+
 - **Secrets:** name, where it is stored, labels, when it expires or rotates, when it was created. A filter for name and labels. "Create secret" is the primary action. A line says that regional secrets are not shown.
 - **One secret:** its facts at the top, then two views.
   - *Versions:* number, state (icon, word, colour), created, what it is called (`latest`, aliases), and when it will be destroyed. A panel on the right has one version: its facts, "Reveal", "Copy value", and "Disable" or "Enable" and "Destroy". "Add version" is the primary action.
@@ -88,13 +90,13 @@ Loading, refreshing, no secrets (with Create), filtered to nothing, no permissio
 
 ## Two layouts considered
 
-| | A: list, then a secret's page (chosen) | B: list with a side panel |
+| | A: columns, with a list one click away (chosen) | B: list, then a secret's page only |
 |---|---|---|
-| Looks like | A table, a click opens the versions | A table on the left, versions and value on the right |
-| Good | Full width for versions and access, the same shape as Artifact Registry | Fewer clicks between secrets |
-| Bad | One more step back and forth | Narrow at 1000 points, and a value beside a long list is easier to overlook |
+| Looks like | Secrets, versions and the version side by side | A table, a click opens the versions |
+| Good | One click to another secret, the same as the other tools | Full width for versions and access |
+| Bad | Narrow at 1000 points, where the columns scroll | One more step back and forth |
 
-A is chosen: a revealed value should be the thing one is looking at.
+B was built first. The user asked for columns on 1 January 2027. A shown value is dropped when another line is picked, which has its own test.
 
 ## Left out
 

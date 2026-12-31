@@ -112,8 +112,11 @@ impl RenderOnce for Header {
             .bg(theme.tab_bar)
             .child(lead)
             .child(
+                // It shares the room with the sides, so that it narrows before the name is cut.
                 h_flex()
-                    .w(width::TEXT * 0.8)
+                    .flex_1()
+                    .flex_basis(gpui_kit::relative(0.))
+                    .max_w(width::TEXT * 0.8)
                     .min_w(width::FIELD * 0.7)
                     .children(self.search.map(|search| div().w_full().child(search))),
             )

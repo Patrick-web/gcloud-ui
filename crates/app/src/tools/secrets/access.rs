@@ -1,5 +1,6 @@
 //! Who can read, add to or manage one secret: what is given on it and on every level above.
 
+use super::columns;
 use crate::load::{self, Load};
 use crate::shell::actions::Visit;
 use crate::state::AppState;
@@ -7,8 +8,9 @@ use crate::ui::access::own_domains_strip;
 use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::controls::{Fitted as _, Tone};
 use crate::ui::export::{Exports, Sheet};
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::note::Note;
+use crate::ui::tokens::space;
 use crate::ui::{self, states};
 use cloud_core::format::{count, plural};
 use cloud_core::iam::access::{self, Reading, Roles};
@@ -21,6 +23,7 @@ use cloud_core::secrets::{May, may};
 use cloud_core::{CloudError, Remote};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::h_flex;
 use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window};
@@ -92,6 +95,8 @@ pub struct Access {
     saving: Load<()>,
     /// The choice between the parts of the secret's page.
     parts: Box<dyn Fn() -> AnyElement>,
+    /// All secrets, which stay beside this view in columns.
+    secrets: Entity<Listing>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -102,11 +107,14 @@ impl Access {
         project: String,
         secret: String,
         parts: Box<dyn Fn() -> AnyElement>,
+        secrets: Entity<Listing>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut heads = heads_led(&HEADS);
         heads[2].rest = true;
+        // Beside the secrets column there is less room, and the note has to stay in sight.
+        heads[0].share = 1.6;
         let (search, listing, wired) = browse::wire("Find who, or a role", "Secrets", heads, window, cx);
         let mut subscriptions = Vec::from(wired);
         // Who counts as outside follows the projects and the own domains.
@@ -119,6 +127,7 @@ impl Access {
             listing,
             saving: Load::default(),
             parts,
+            secrets,
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -376,7 +385,14 @@ impl Focusable for Access {
 
 impl Render for Access {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.render_body(window, cx);
+        let mut body = self.render_body(window, cx);
+        if self.secrets.read(cx).is_column() {
+            body = listing::side_by_side(std::slice::from_ref(&self.secrets), body, cx);
+        }
+        let layout = h_flex()
+            .gap(space::SM)
+            .child((self.parts)())
+            .child(columns::layout(&self.project, cx));
         let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
         let read_at = self.answer.read_at();
         let stale = self.answer.value.error().cloned().zip(read_at);
@@ -415,7 +431,7 @@ impl Render for Access {
             title: self.secret.clone(),
             count: ("access-count", words),
             parts: None,
-            layout: Some((self.parts)()),
+            layout: Some(layout.into_any_element()),
             find: Some("Find who, or a role"),
             main: Some(self.logs_button()),
             strips,

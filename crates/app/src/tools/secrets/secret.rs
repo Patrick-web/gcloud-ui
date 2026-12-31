@@ -3,6 +3,7 @@
 use super::access::Access;
 use super::act::{self, Change};
 use super::actions::{CopyValue, New, Reveal};
+use super::columns;
 use super::form;
 use super::list::{labels, stored};
 use super::state::Memory;
@@ -14,7 +15,7 @@ use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
 use crate::ui::header::Header;
-use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::listing::{Item, Listing, Row, heads_led};
 use crate::ui::note::Note;
 use crate::ui::tokens::space;
 use crate::ui::{self, export, states};
@@ -22,8 +23,8 @@ use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::{exact, table};
 use cloud_core::secrets::{Secret, Value, Verb, Version, latest, latest_note};
 use cloud_core::{ErrorKind, Remote};
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{Disableable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use std::collections::HashSet;
@@ -62,11 +63,19 @@ pub struct SecretPage {
     /// Made when it is first looked at: it takes several requests.
     access: Option<(Entity<Access>, Subscription)>,
     part: Part,
+    /// All secrets, which stand before this one in columns.
+    secrets: Entity<Listing>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl SecretPage {
-    pub fn new(project: String, secret: Secret, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        project: String,
+        secret: Secret,
+        secrets: Entity<Listing>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut heads = heads_led(&["Version", "State", "Aliases", "Created"]);
         heads[1].rest = true;
         let of = (project.clone(), secret.name.clone());
@@ -100,6 +109,7 @@ impl SecretPage {
             desk,
             access: None,
             part: Part::Versions,
+            secrets,
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -133,7 +143,8 @@ impl SecretPage {
             let page = cx.entity();
             let (project, name) = (self.project.clone(), self.secret.name.clone());
             let switch = move || parts(&page, Part::Access);
-            let access = cx.new(|cx| Access::new(project, name, Box::new(switch), window, cx));
+            let secrets = self.secrets.clone();
+            let access = cx.new(|cx| Access::new(project, name, Box::new(switch), secrets, window, cx));
             let changed = cx.observe(&access, |_, _, cx| cx.notify());
             self.access = Some((access, changed));
         }
@@ -357,9 +368,10 @@ impl SecretPage {
 
     fn row(&self, version: &Version, newest: Option<u64>, now: OffsetDateTime) -> Row {
         let number = Item::number(version.number as f64, version.number.to_string()).opens();
+        let name = format!("Version {}", version.number);
         let number = match newest == Some(version.number) {
-            true => number.tail("latest"),
-            false => number,
+            true => number.tail("latest").named(format!("{name}, latest")),
+            false => number.named(name),
         };
         Row {
             id: version.number.to_string(),
@@ -452,8 +464,24 @@ impl desk::Page for SecretPage {
         if let Some(note) = self.versions.get().and_then(|v| latest_note(v)) {
             head.push(Note::new("latest-note", Tone::Warning, note).into_any_element());
         }
-        head.push(self.render_facts());
+        // In columns the head stands over the secrets too, so what is about one secret is not in it.
+        if !self.desk.listing.read(cx).is_column() {
+            head.push(self.render_facts());
+        }
         head
+    }
+
+    fn before(&self, _: &App) -> Vec<Entity<Listing>> {
+        vec![self.secrets.clone()]
+    }
+
+    fn resting(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let hint = states::empty("No version chosen", "One click shows it here.", cx);
+        v_flex()
+            .size_full()
+            .child(self.render_facts())
+            .child(div().flex_1().min_h_0().child(hint))
+            .into_any_element()
     }
 
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -567,6 +595,14 @@ impl Focusable for SecretPage {
 
 impl Render for SecretPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        columns::show(&self.project, &self.desk.listing, columns::version, cx);
+        columns::show(&self.project, &self.secrets, columns::secret, cx);
+        // The way that was taken is marked, unless a filter left it out.
+        let name = self.secret.name.clone();
+        self.secrets.update(cx, |l, cx| {
+            l.behind(true);
+            l.select_id(&name, cx);
+        });
         // What is bound for a version does nothing here.
         if let Some(access) = self.access() {
             return div().size_full().child(access.clone());
@@ -577,6 +613,7 @@ impl Render for SecretPage {
             .title(self.secret.name.clone(), count)
             .search(field)
             .right(parts(&cx.entity(), Part::Versions))
+            .right(columns::layout(&self.project, cx))
             .right(export::button(self, cx))
             .right(self.add_button("add-version", cx));
         let page = desk::frame(self, "secret-versions", "Versions", bar, window, cx);

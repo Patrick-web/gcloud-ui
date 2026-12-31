@@ -117,7 +117,11 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 
 Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed, a new version added from text or a file, and a new secret created. Every behaviour passes, the Access view (V070 to V076) included. Full suite, lint and core, client and stand-in tests passed. - (Secret Manager, Access) Who cannot be judged says "May be outside". "Manage" also counts who can change access on the project, a folder or the organisation above, since they can give themselves the rest (found by the automated security review).
 
-Next: the columns layout (the user asked for it), then polish, fault checks, docs/VERIFY_WITH_REAL_GCP.md, the handover and the independent review.
+- (Columns) In a small window the search field of a page header now narrows before the page's name is cut. This is the shared header, so it holds for every tool.
+- (Columns) A column that leads on scrolls its picked line back into sight when its height changes. Shared, like the above.
+- (Columns) In the Access view the "Who" column gets a little less room than elsewhere, so the note stays in sight at 1000 points.
+
+Next: polish, fault checks, the notes for the real-GCP check, then the independent review.
 
 ## Scheduler and Tasks (2026-12-30)
 
@@ -564,7 +568,7 @@ None of them loses data:
 11. The app does not yet read the "Reduce motion" setting of the Mac. The animations obey the switch inside the toolkit, but nothing sets it, so they always move.
 12. The `gcloud` commands that the app offers to copy are quoted for a POSIX shell. On Windows a name with a quote in it is not quoted correctly for PowerShell or cmd.
 290. (Secret Manager) Built before Cloud Run, with the defaults of section 11 of the plan: a value shows for 30 seconds and stays on the clipboard for 45; a whole secret can't be deleted; secrets can be created; production does not ask before each reveal.
-291. (Secret Manager) Its key is ⌘7. The list has no columns layout, only the list and a panel.
+291. (Secret Manager) Its key is ⌘7. It opens in columns (asked for on 1 January 2027), with the list one click away. The Access view stands beside the secrets column, over the room of the other two.
 292. (Secret Manager) The clipboard is also emptied of a copied value when the app quits, and Copies keeps only a fingerprint of what it must refuse.
 293. (Secret Manager) "Copy value" without revealing reads the value, puts it on the clipboard and keeps nothing in the app.
 294. (Secret Manager) A value that is not text is saved to a file you pick, readable only by your account.

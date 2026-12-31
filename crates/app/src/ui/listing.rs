@@ -49,6 +49,8 @@ pub struct Item {
     tail: Option<SharedString>,
     /// A second, quiet line under the text.
     below: Option<SharedString>,
+    /// What a column calls its line, where the word alone says too little without the head of a table.
+    named: Option<SharedString>,
 }
 
 impl Item {
@@ -72,6 +74,7 @@ impl Item {
             opens: false,
             tail: None,
             below: None,
+            named: None,
         }
     }
 
@@ -119,6 +122,11 @@ impl Item {
     /// Sorted by this number, such as the time that the words tell.
     pub fn ordered(mut self, by: f64) -> Self {
         self.order = Order::Number(by);
+        self
+    }
+
+    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
+        self.named = Some(name.into());
         self
     }
 
@@ -807,6 +815,8 @@ pub struct Listing {
     across: ScrollHandle,
     at_end: Cell<(usize, Pixels)>,
     scroll: UniformListScrollHandle,
+    /// How high the column was, to bring the way back into sight when that changes.
+    high: Cell<Pixels>,
     menu: Option<(Entity<PopupMenu>, Subscription)>,
     rem: Pixels,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -868,6 +878,7 @@ impl Listing {
             across: ScrollHandle::new(),
             at_end: Cell::default(),
             scroll: UniformListScrollHandle::new(),
+            high: Cell::default(),
             menu: None,
         }
     }
@@ -1122,8 +1133,8 @@ impl Listing {
         let id = ui::id(format!("entry-{}", line.id));
         let entry = columns::Entry {
             icon: main.icon.unwrap_or(IconName::FileText),
-            name: main.text.clone(),
-            shown: main.text.to_string(),
+            name: main.named.clone().unwrap_or_else(|| main.text.clone()),
+            shown: main.named.as_ref().unwrap_or(&main.text).to_string(),
             opens: main.opens,
             under: Some(under),
         };
@@ -1162,6 +1173,13 @@ impl Listing {
     fn render_column(&mut self, note: Note, cx: &mut Context<Self>) -> AnyElement {
         let name = self.table.read(cx).delegate().name;
         let focus = self.focus_handle(cx);
+        let high = self.scroll.0.borrow().base_handle.bounds().size.height;
+        if self.high.replace(high) != high
+            && self.behind
+            && let Some(row) = self.table.read(cx).selected_row()
+        {
+            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+        }
         let entries = uniform_list(
             "entries",
             self.len(cx),

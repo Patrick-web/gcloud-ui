@@ -4,7 +4,7 @@
 
 - The app follows the design system of the Supabase dashboard: flat, quiet, thin lines, and one accent colour.
 - You always see where you are at the top: project, then database or bucket. Click a name to go there, or the arrows beside it to switch.
-- Where you drill down (Storage, Artifact Registry, Scheduler, Task queues) each level is a column, and what you picked fills the rest. Elsewhere a row opens in a panel beside the list.
+- Where you drill down (Storage, Artifact Registry, Scheduler, Task queues, Secret Manager) each level is a column, and what you picked fills the rest. Elsewhere a row opens in a panel beside the list.
 - Every page has one header: tabs or the page's name on the left, search in the middle, actions on the right.
 - The user can pick light or dark, and an accent colour. Red always means production or danger, in every theme.
 - Status: agreed with the user on 26 December 2026. The app is being rebuilt to follow it.

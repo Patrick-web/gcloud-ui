@@ -45,6 +45,7 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("r", Reveal, Some("Secrets > Listing")),
         crate::ui::keys::bind("r", Reveal, Some("SecretVersionPanel")),
         crate::ui::keys::bind("cmd-c", CopyValue, Some("Secrets > DataTable")),
+        crate::ui::keys::bind("cmd-c", CopyValue, Some("Secrets > Column")),
         crate::ui::keys::bind("cmd-c", CopyValue, Some("SecretVersionPanel")),
         crate::ui::keys::bind("alt-down", RowBelow, tool),
         crate::ui::keys::bind("alt-up", RowAbove, tool),

@@ -26,6 +26,8 @@ pub struct Memory {
     pub place: Place,
     /// The width of the panel of a version, as it was left.
     pub panel: Option<f32>,
+    /// A list rather than columns.
+    pub list: bool,
 }
 
 impl Memory {

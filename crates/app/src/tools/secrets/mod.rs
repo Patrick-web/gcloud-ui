@@ -4,6 +4,7 @@ mod access;
 pub mod act;
 mod actions;
 mod catalog;
+mod columns;
 mod form;
 mod list;
 mod offers;
@@ -172,7 +173,8 @@ impl Pages {
             return;
         }
         let project = self.project.clone();
-        let page = cx.new(|cx| SecretPage::new(project, secret, window, cx));
+        let secrets = self.list.read(cx).listing_of();
+        let page = cx.new(|cx| SecretPage::new(project, secret, secrets, window, cx));
         let changed = cx.observe(&page, |_, _, cx| cx.notify());
         self.secret = Some((page, changed));
         self.focus_inside(window, cx);

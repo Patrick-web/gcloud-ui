@@ -6713,6 +6713,42 @@
       "test:access_is_read_when_it_is_opened_and_stays_during_a_refresh",
       "screen:docs/screens/secrets/access-light-1440.png"
      ]
+    },
+    {
+     "id": "V077",
+     "text": "It opens in columns: the secrets, the versions of the picked one, and the picked version filling the rest, each with one click",
+     "passes": true,
+     "evidence": [
+      "test:the_versions_stand_in_a_column_beside_the_secrets",
+      "screen:docs/screens/secrets/columns-version-light-1440.png"
+     ]
+    },
+    {
+     "id": "V078",
+     "text": "A shown value is dropped when another version or secret is picked in a column, and is not shown again by itself",
+     "passes": true,
+     "evidence": [
+      "test:a_shown_value_goes_when_another_line_is_picked_in_a_column",
+      "screen:docs/screens/secrets/columns-value-light-1440.png"
+     ]
+    },
+    {
+     "id": "V079",
+     "text": "In columns the Access view stands beside the secrets, and another secret can be picked from there",
+     "passes": true,
+     "evidence": [
+      "test:the_access_view_keeps_the_secrets_beside_it",
+      "screen:docs/screens/secrets/columns-access-light-1440.png"
+     ]
+    },
+    {
+     "id": "V080",
+     "text": "A list is one click away in the header, and the choice is kept for the project",
+     "passes": true,
+     "evidence": [
+      "test:the_list_of_secrets_is_one_click_away_and_stays",
+      "screen:docs/screens/secrets/columns-none-light-1440.png"
+     ]
     }
    ]
   }
