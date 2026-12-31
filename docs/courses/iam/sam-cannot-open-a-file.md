@@ -1,6 +1,6 @@
 # Sam can’t open a file
 
-IAM, lesson 1 · 3 minute read
+IAM, level 1, lesson 3 · 3 minute read
 
 ## Sam is told no
 
