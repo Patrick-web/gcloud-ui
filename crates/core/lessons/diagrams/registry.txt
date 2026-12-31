@@ -1,0 +1,44 @@
+== what-is-a-registry
+-- "Pack it, put it on the shelf, take it from there."
+n laptop 0,0 monitor . "Laptop"
+n shelf 2,0 archive * "Registry shelf"
+n server 4,4 server . "Server"
+n box 0,4 package . "The box"
+l laptop box > "packs"
+l box shelf > "push"
+l shelf server > "pull"
+
+== names-tags-and-digests
+-- "Five parts of one name."
+n a 0,0,6,1 - . "europe-west2-docker.pkg.dev"
+n b 0,2,3,1 - . "shop-prod"
+n c 3,2,3,1 - . "images"
+n d 0,4,3,1 - . "checkout"
+n e 3,4,3,1 - * "tag: 1.4"
+
+== who-can-push-and-pull
+-- "The server only takes. The build program also puts."
+n build 0,0 cog . "Build program"
+n shelf 2,3 archive . "Registry"
+n server 4,0 server . "Server"
+l build shelf *<> "push, pull"
+l shelf server *> "pull"
+
+== clearing-out-old-images
+-- "Old boxes go. The latest few are held."
+n a 0,0 package ~ "1.0"
+n b 2,0 package ~ "1.1"
+n c 4,0 package ~ "1.2"
+b keep 0,3,6,4 * "Held"
+n d 0,4 package * "1.3"
+n e 2,4 package * "1.4"
+n f 4,4 package * "1.5"
+
+== known-holes
+-- "The box is checked as it goes on the shelf."
+b box 0,0,4,6 . "Your box"
+n own 0,1,2 file-code . "Your code"
+n lib 2,1,2 triangle-alert * "A borrowed part"
+n check 1,3,2 shield-check . "Checked"
+n shelf 4,2 archive . "Shelf"
+l box shelf >

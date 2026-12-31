@@ -1,0 +1,127 @@
+== what-is-iam
+-- "Every request meets one question first."
+n sam 0,0 user . "Sam"
+n gate 2,0 lock * "Gate"
+n bucket 4,0 archive . "Bucket"
+n ask 1,3,4,1 - * "May Sam read this?"
+l sam gate >
+l gate bucket :
+l ask gate
+
+== logging-in-or-being-allowed
+-- "Signing in passes the first gate only."
+n sam 0,1 user . "Sam"
+n who 2,0 lock-open . "Who are you?"
+n may 4,0 lock * "May you do this?"
+l sam who >
+l who may >
+
+== sam-cannot-open-a-file
+-- "Sam asks for the file and is stopped at the gate."
+n sam 0,1 user . "Sam"
+n gate 2,1 lock * "Gate, shut"
+b bucket 4,0,2,6 . "Invoices"
+n file 4,2 file-text . "The file"
+l sam gate *>
+-- "With the role, the gate opens."
+n sam 0,0 user . "Sam"
+n gate 2,0 lock-open . "Gate, open"
+n file 4,0 file-text . "The invoice"
+b role 0,3,6,4 * "Storage Object Viewer"
+n see 0,4,3 list * "See the list of files"
+n read 3,4,3 eye * "Read a file"
+l sam gate >
+l gate file >
+-- "The role was given on one bucket. What about the other?"
+n role 0,0,3,1 - . "Sam's role"
+n inv 0,2,3 archive . "northwind-invoices"
+n pay 3,2,3 archive . "northwind-payroll"
+n g1 0,5,3 lock-open . "Gate open"
+n g2 3,5,3 lock ?* "Gate shut"
+l role inv >
+l inv g1
+l pay g2
+-- "A role on the project reaches both buckets."
+n role 0,0,3,1 - . "Sam's role"
+b proj 0,2,6,4 * "Northwind's project"
+n inv 0,3,3 lock-open . "northwind-invoices"
+n pay 3,3,3 lock-open . "northwind-payroll"
+l role proj *>
+
+== how-access-flows-down
+-- "A role on the folder reaches everything inside it."
+b org 0,0,6,9 . "Organization"
+b folder 0,1,6,8 * "Folder, with the role"
+b proj 1,2,5,6 * "Project"
+n bucket 2,4,3 archive * "Bucket"
+
+== rules-that-say-no
+-- "A deny rule stands in the way, whatever the role."
+n sam 0,1 user . "Sam"
+n role 0,4 key-round . "A large role"
+n bar 2,1 ban * "Deny: delete"
+n del 4,1 trash ~ "Delete"
+l sam bar >
+l bar del x:
+l role sam
+
+== taking-access-away
+-- "One way in is cut. Two still remain."
+n sam 0,3 user . "Sam"
+n direct 2,0 key-round ~ "Directly"
+n group 2,3 users * "Through a group"
+n proj 2,6 package * "Through the project"
+n bucket 4,3 archive . "Bucket"
+l sam direct x
+l direct bucket :
+l sam group *>
+l group bucket *>
+l sam proj *>
+l proj bucket *>
+
+== roles-and-permissions
+-- "The wider the role, the more of the project it opens."
+b editor 0,0,6,8 . "Editor: nearly everything"
+b mid 0,1,6,6 . "Storage Admin"
+b small 1,3,4,3 * "Object Viewer"
+n read 2,4,2,2 eye * "Read files"
+
+== who-can-be-given-access
+-- "Five people, one group, one line to look after."
+b group 0,0,6,6 . "Finance group"
+n a 0,1 user . "Ana"
+n b 2,1 user . "Ben"
+n c 4,1 user . "Chen"
+n d 1,3 user . "Dee"
+n e 3,3 user . "Eli"
+n bucket 1,8,4 archive . "Invoices bucket"
+l group bucket *> "one role"
+
+== who-did-that
+-- "One record is always on. The other you must switch on."
+n admin 0,0,4 list . "Admin Activity"
+n on 4,0 check . "Always on"
+n data 0,3,4 list ~ "Data Access"
+n off 4,3 pause * "Switch: off"
+l admin on >
+l data off >
+
+== what-is-a-service-account
+-- "The program carries its own badge."
+n app 0,0 monitor . "Shop program"
+n badge 0,3 bot * "Badge: shop"
+n bucket 4,3 archive . "Receipts bucket"
+l app badge
+l badge bucket >
+
+== keys-that-leak
+-- "A copied key lets a stranger in."
+n app 0,0 monitor . "Shop program"
+n key 2,0 key-round . "Key file"
+n code 4,0 globe . "Public code store"
+n stranger 4,4 user . "A stranger"
+n data 0,4 database . "Your data"
+l app key
+l key code >
+l code stranger >
+l stranger data *>

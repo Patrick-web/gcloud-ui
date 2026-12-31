@@ -28,6 +28,8 @@ pub enum Block {
     /// Markdown: paragraphs, tables, lists and code.
     Prose(String),
     Turn(Turn),
+    /// Where a drawing belongs, with what the lesson says it shows.
+    Diagram(String),
 }
 
 /// "Your turn": a question with answers to pick from.
@@ -101,8 +103,10 @@ impl Lesson {
                     blocks: vec![],
                 });
                 continue;
-            } else if line.starts_with("> **Diagram") {
-                // Described for whoever draws it. Not shown yet.
+            } else if let Some(note) = line.strip_prefix("> **Diagram") {
+                lesson.keep(&mut prose);
+                let shows = note.split_once("Shows:").map_or(note, |(_, s)| s);
+                lesson.push(Block::Diagram(plain(shows.trim())));
                 continue;
             } else if let Some(question) = line.strip_prefix("**Your turn.** ") {
                 lesson.keep(&mut prose);

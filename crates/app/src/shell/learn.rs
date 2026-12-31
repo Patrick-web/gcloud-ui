@@ -5,10 +5,13 @@ use crate::state::AppState;
 use crate::ui::actions::ScrollList;
 use crate::ui::controls::{Fitted as _, icon_button};
 use crate::ui::course::{self, At, Stop};
+use crate::ui::diagram::diagram;
+use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading};
+use crate::ui::states::dimmed;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::turn;
-use cloud_core::learn::{Block, Course, Lesson, courses};
+use cloud_core::learn::{Block, Course, Lesson, courses, drawings};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::link::Link;
@@ -28,6 +31,37 @@ struct Reading {
     /// The answer picked for each question, by its part and place.
     picked: BTreeMap<(usize, usize), usize>,
     scroll: ScrollHandle,
+    /// The part that was clicked, until the page is scrolled again.
+    chosen: Option<usize>,
+}
+
+impl Reading {
+    /// The part being read: the last one that has come well into view.
+    fn at(&self) -> usize {
+        if let Some(at) = self.chosen {
+            return at;
+        }
+        let parts = self.lesson.sections.len();
+        let offset = self.scroll.offset().y;
+        let view = self.scroll.bounds();
+        let end = self.scroll.max_offset().y;
+        if end > Default::default() && offset <= -end {
+            return parts - 1;
+        }
+        let line = view.top() + view.size.height * 0.45;
+        let come = |at: &usize| {
+            let part = self.scroll.bounds_for_item(at + BEFORE_PARTS);
+            part.is_some_and(|p| p.top() + offset <= line)
+        };
+        (0..parts).rev().find(come).unwrap_or(0)
+    }
+
+    /// Its questions have all been answered.
+    fn answered(&self, at: usize) -> bool {
+        let blocks = self.lesson.sections[at].blocks.iter().enumerate();
+        let mut questions = blocks.filter(|(_, b)| matches!(b, Block::Turn(_)));
+        questions.all(|(i, _)| self.picked.contains_key(&(at, i)))
+    }
 }
 
 pub struct Learn {
@@ -108,7 +142,10 @@ impl Learn {
             lesson,
             picked: BTreeMap::new(),
             scroll,
+            chosen: None,
         });
+        // Where the page was left is only known once it has been laid out.
+        cx.on_next_frame(window, |_, _, cx| cx.notify());
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -313,22 +350,120 @@ impl Learn {
 
     /// The whole lesson, one part below the other. Each child of the page is one part, so that the
     /// place can be kept and found again.
-    fn lesson(&self, reading: &Reading, cx: &mut Context<Self>) -> AnyElement {
+    /// The page was scrolled: the part in view decides the drawing again.
+    fn scrolled(&mut self, cx: &mut Context<Self>) {
+        if let Some(reading) = &mut self.open {
+            reading.chosen = None;
+        }
+        self.mark(cx);
+        cx.notify();
+    }
+
+    fn choose(&mut self, at: usize, cx: &mut Context<Self>) {
+        if let Some(reading) = &mut self.open {
+            reading.scroll.scroll_to_top_of_item(at + BEFORE_PARTS);
+            reading.chosen = Some(at);
+            cx.notify();
+        }
+    }
+
+    fn show_diagrams(&mut self, show: bool, cx: &mut Context<Self>) {
+        AppState::edit_settings(cx, |s| s.learn_hide_diagrams = !show);
+        cx.notify();
+    }
+
+    /// The drawings of one part of a lesson.
+    fn drawings_of(&self, reading: &Reading, at: usize, cx: &App) -> Vec<AnyElement> {
+        let lesson = reading.lesson;
+        let described = |s: &'static cloud_core::learn::Section| {
+            s.blocks.iter().filter_map(|b| match b {
+                Block::Diagram(shows) => Some(shows.as_str()),
+                _ => None,
+            })
+        };
+        let before: usize = lesson.sections[..at].iter().map(|s| described(s).count()).sum();
+        let revealed = reading.answered(at);
+        described(&lesson.sections[at])
+            .zip(drawings(&lesson.id).iter().skip(before))
+            .enumerate()
+            .map(|(i, (shows, drawing))| {
+                let id = crate::ui::id(format!("learn-diagram-{}", before + i + 1));
+                diagram(id, drawing, shows, revealed, cx)
+            })
+            .collect()
+    }
+
+    /// Stands beside the lesson and stays while it scrolls.
+    fn beside(&self, reading: &Reading, at: usize, cx: &App) -> AnyElement {
+        let of = drawings(&reading.lesson.id).len();
+        let muted = cx.theme().muted_foreground;
+        let shown = self.drawings_of(reading, at, cx);
+        let nothing = shown.is_empty();
+        v_flex()
+            .id("learn-beside")
+            .test_support()
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll()
+            .p(space::XL)
+            .gap(space::LG)
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .child(div().text_small().text_color(muted).child(match of {
+                1 => "Diagram".to_string(),
+                _ => format!("Diagrams: {of} in this lesson"),
+            }))
+            .children(shown)
+            .when(nothing, |d| {
+                d.child(
+                    div()
+                        .id("learn-no-diagram")
+                        .test_support()
+                        .role(Role::Status)
+                        .aria_label("Nothing to draw here. The words are enough.")
+                        .w(width::TEXT)
+                        .text_small()
+                        .text_color(muted)
+                        .child("Nothing to draw here. The words are enough."),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn lesson(&self, reading: &Reading, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let lesson = reading.lesson;
         let muted = cx.theme().muted_foreground;
+        let has = !drawings(&lesson.id).is_empty();
+        let show = has && !AppState::settings(cx).learn_hide_diagrams;
+        // A narrow window, or large letters: each drawing stands in its part instead.
+        let room = (width::TEXT.0 * 2. + space::XL.0 * 4.) * f32::from(window.rem_size());
+        let beside = show && f32::from(window.viewport_size().width) >= room;
+        let current = reading.at();
+        let ring = roles(cx).accent;
         let column = || v_flex().w_full().max_w(width::LAYER).mx_auto().px(space::XL);
         let head = column()
             .pt(space::XL)
             .gap(space::SM)
             .child(
-                h_flex().child(
-                    Button::new("learn-all")
-                        .fitted()
-                        .ghost()
-                        .icon(IconName::ArrowLeft)
-                        .label("All lessons")
-                        .on_click(cx.listener(|this, _, window, cx| this.leave(window, cx))),
-                ),
+                h_flex()
+                    .justify_between()
+                    .child(
+                        Button::new("learn-all")
+                            .fitted()
+                            .ghost()
+                            .icon(IconName::ArrowLeft)
+                            .label("All lessons")
+                            .on_click(cx.listener(|this, _, window, cx| this.leave(window, cx))),
+                    )
+                    .when(has, |bar| {
+                        bar.child(
+                            Button::new("learn-diagrams")
+                                .fitted()
+                                .ghost()
+                                .label(if show { "Hide diagrams" } else { "Show diagrams" })
+                                .on_click(cx.listener(move |this, _, _, cx| this.show_diagrams(!show, cx))),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -343,7 +478,11 @@ impl Learn {
         let mut turns = 0;
         let mut parts = vec![];
         for (at, section) in lesson.sections.iter().enumerate() {
-            let mut blocks = vec![];
+            // In a narrow window the drawings stand above the words of their part.
+            let mut blocks = match show && !beside {
+                true => self.drawings_of(reading, at, cx),
+                false => vec![],
+            };
             for (i, block) in section.blocks.iter().enumerate() {
                 blocks.push(match block {
                     Block::Prose(text) => {
@@ -357,6 +496,7 @@ impl Learn {
                             .child(TextView::markdown(id, text.as_str()))
                             .into_any_element()
                     }
+                    Block::Diagram(_) => continue,
                     Block::Turn(question) => {
                         turns += 1;
                         turn::turn(
@@ -371,12 +511,24 @@ impl Learn {
             }
             parts.push(
                 column()
+                    .id(("learn-part", at))
                     .pt(space::XL)
                     .gap(space::MD)
+                    // Beside a drawing, the part that it belongs to stands out.
+                    .when(beside, |part| {
+                        dimmed(part, at != current)
+                            .border_l_2()
+                            .border_color(match at == current {
+                                true => ring,
+                                false => gpui_kit::transparent_black(),
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| this.choose(at, cx)))
+                    })
                     .when(!section.heading.is_empty(), |part| {
                         part.child(div().text_section().child(section.heading.as_str()))
                     })
-                    .children(blocks),
+                    .children(blocks)
+                    .into_any_element(),
             );
         }
         let sources = lesson.sources.iter().enumerate().map(|(i, source)| {
@@ -416,21 +568,25 @@ impl Learn {
             .on_action(cx.listener(|this, _: &LearnLeave, window, cx| this.leave(window, cx)))
             .on_action(cx.listener(move |this, step: &ScrollList, window, cx| {
                 step.run(&scroll, window);
-                this.mark(cx);
+                this.scrolled(cx);
             }))
-            .on_scroll(cx.listener(|this, _, _, cx| this.mark(cx)))
+            .on_scroll(cx.listener(|this, _, _, cx| this.scrolled(cx)))
             .size_full()
+            .flex()
             .child(
                 div()
                     .id("learn-lesson")
                     .test_support()
                     .track_scroll(&reading.scroll)
-                    .size_full()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
                     .overflow_y_scroll()
                     .child(head)
                     .children(parts)
                     .child(end),
             )
+            .when(beside, |page| page.child(self.beside(reading, current, cx)))
             .into_any_element()
     }
 }
@@ -442,9 +598,9 @@ impl Focusable for Learn {
 }
 
 impl Render for Learn {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match &self.open {
-            Some(reading) => self.lesson(reading, cx),
+            Some(reading) => self.lesson(reading, window, cx),
             None => self.page(cx),
         }
     }

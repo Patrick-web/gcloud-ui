@@ -4,8 +4,8 @@ use crate::support::{Ui, gcloud, settings_for};
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, PROD};
 use gcloud_ui::shell::welcome;
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{TestAppContext, px, size};
 
 fn label(ui: &mut Ui, id: &str) -> String {
     let found = ui.find(id).unwrap_or_else(|| panic!("{id} is not on screen"));
@@ -119,7 +119,8 @@ fn escape_goes_back_to_the_list_and_then_closes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_question_is_answered_with_the_keyboard(cx: &mut TestAppContext) {
     let mut ui = sam(cx);
-    // "All lessons" first, then the first answer.
+    // "All lessons" first, then "Hide diagrams", then the first answer.
+    ui.press("tab");
     ui.press("tab");
     ui.press("tab");
     ui.press("enter");
@@ -173,4 +174,77 @@ fn the_welcome_offers_to_learn_the_basics(cx: &mut TestAppContext) {
     assert!(ui.find("welcome-step").is_none());
     assert!(ui.settings().onboarded);
     assert!(ui.find("learn-lesson-1").is_some());
+}
+
+#[gpui_kit::test]
+fn the_drawing_of_the_part_being_read_stands_beside_the_lesson(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    assert!(label(&mut ui, "learn-diagram-1").contains("closed gate"));
+    let drawing = ui.find("learn-diagram-1").unwrap().bounds();
+    let words = ui.find("learn-text-0-0").unwrap().bounds();
+    assert!(drawing.left() > words.right(), "{drawing:?} is not beside {words:?}");
+    assert!(ui.find("learn-diagram-2").is_none(), "one part, one drawing");
+    // A part that describes no drawing says so.
+    ui.click("learn-text-1-0");
+    assert!(ui.find("learn-diagram-1").is_none());
+    assert_eq!(
+        label(&mut ui, "learn-no-diagram"),
+        "Nothing to draw here. The words are enough."
+    );
+    ui.click("learn-text-2-0");
+    assert!(label(&mut ui, "learn-diagram-2").contains("gate open"));
+}
+
+#[gpui_kit::test]
+fn scrolling_a_lesson_changes_the_drawing(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    ui.press("end");
+    assert!(
+        ui.find("learn-diagram-1").is_none(),
+        "the first drawing stayed at the end"
+    );
+    ui.press("home");
+    assert!(ui.find("learn-diagram-1").is_some());
+}
+
+#[gpui_kit::test]
+fn a_drawing_does_not_give_away_the_answer(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    // Tall enough for the question of the fourth part to be in sight.
+    let window = ui.window;
+    ui.cx.simulate_window_resize(window, size(px(1440.), px(3000.)));
+    ui.settle();
+    ui.click("learn-text-3-0");
+    assert!(ui.find("learn-diagram-3").is_some());
+    assert!(ui.find("learn-kept-back").is_some());
+    ui.click("learn-choice-3-1");
+    assert!(ui.find("learn-diagram-3").is_some());
+    assert!(ui.find("learn-kept-back").is_none(), "answered, and still kept back");
+}
+
+#[gpui_kit::test]
+fn drawings_can_be_put_away_and_stay_away(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    assert_eq!(label(&mut ui, "learn-diagrams"), "Hide diagrams");
+    ui.click("learn-diagrams");
+    assert!(ui.find("learn-diagram-1").is_none());
+    assert!(ui.find("learn-beside").is_none());
+    assert!(ui.settings().learn_hide_diagrams);
+    ui.click("learn-all");
+    ui.click("learn-lesson-3");
+    assert_eq!(label(&mut ui, "learn-diagrams"), "Show diagrams");
+    ui.click("learn-diagrams");
+    assert!(ui.find("learn-diagram-1").is_some());
+}
+
+#[gpui_kit::test]
+fn in_a_narrow_window_a_drawing_stands_in_its_part(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    let window = ui.window;
+    ui.cx.simulate_window_resize(window, size(px(820.), px(600.)));
+    ui.settle();
+    assert!(ui.find("learn-beside").is_none());
+    let drawing = ui.find("learn-diagram-1").expect("the drawing is gone").bounds();
+    let words = ui.find("learn-text-0-0").unwrap().bounds();
+    assert!(drawing.bottom() <= words.top() && drawing.left() < words.right());
 }

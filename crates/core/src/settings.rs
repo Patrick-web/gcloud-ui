@@ -111,6 +111,8 @@ pub struct Settings {
     pub onboarded: bool,
     /// How many parts of each lesson of Learn are behind somebody, by the lesson.
     pub learn_read: BTreeMap<String, usize>,
+    /// The drawings beside a lesson are put away.
+    pub learn_hide_diagrams: bool,
     /// The version that ran last, to say what is new after an update.
     pub last_version: String,
     /// When a new version was last looked for, in seconds since 1970.
@@ -192,6 +194,7 @@ impl Default for Settings {
             manual_updates: false,
             onboarded: false,
             learn_read: BTreeMap::new(),
+            learn_hide_diagrams: false,
             last_version: String::new(),
             last_update_check: None,
             accent: Accent::default(),

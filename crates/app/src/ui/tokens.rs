@@ -117,6 +117,8 @@ pub mod height {
     /// A line with a second line below its name, or on a page with a list.
     pub const TALL_ROW: Rems = pixels(44.);
     pub const TOOLBAR: Rems = pixels(46.);
+    /// A row of the board that a lesson's drawings stand on.
+    pub const CELL: Rems = ROW;
     /// The bar at the top, and the rail's width.
     pub const TOP_BAR: Rems = pixels(48.);
 
@@ -157,6 +159,8 @@ pub mod width {
 
     /// The icon of the app, where it greets somebody.
     pub const LOGO: Rems = pixels(96.);
+    /// A column of the board that a lesson's drawings stand on.
+    pub const CELL: Rems = pixels(64.);
     /// The names of the facts in a question.
     pub const FACT: Rems = pixels(88.);
     /// The small map of a large drawing.
@@ -182,7 +186,8 @@ pub mod width {
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 12] = [
+    pub const ALL: [(&str, Rems); 13] = [
+        ("CELL", CELL),
         ("FACT", FACT),
         ("MAP", MAP),
         ("FIELD", FIELD),

@@ -1,0 +1,113 @@
+== what-is-a-database
+-- "A table has rows and columns."
+t orders 0,0,6,4 . "Order|Customer|Total" "101|*Ana|12.00" "*102|*Sam|*8.50" "103|*Ben|20.00"
+
+== what-is-spanner
+-- "The shop asks Spanner, and two rows come back."
+n sam 0,0 user . "Sam"
+n app 2,0 monitor . "Shop program"
+n db 4,0 database . "Spanner"
+t orders 0,3,6,4 . "Order|Customer|Total" "101|Ana|12.00" "*102|*Sam|*8.50" "*103|*Sam|*20.00"
+l sam app >
+l app db <>
+l db orders
+-- "The table is cut into runs of order numbers, on three machines."
+n all 1,0,4,1 - . "Orders"
+n a 0,3 server * "Orders 1 to 400"
+n b 2,3 server * "401 to 800"
+n c 4,3 server * "801 onwards"
+l all a *:
+l all b *:
+l all c *:
+-- "Three zones of one region, each with the same table."
+b london 0,0,6,4 . "London region"
+n a 0,1 table-2 * "Zone A"
+n b 2,1 table-2 * "Zone B"
+n c 4,1 table-2 * "Zone C"
+-- "Two copies say yes, so the order is saved."
+n order 2,0 file-text . "New order"
+n a 0,4 server ~ "Zone A, no power"
+n b 2,4 check * "Zone B: saved"
+n c 4,4 check * "Zone C: saved"
+l order a x:
+l order b >
+l order c >
+-- "One copy is not enough, so the order waits."
+n a 0,0 server ~ "Zone A, no power"
+n b 2,0 server ~ "Zone B, no power"
+n c 4,0 pause . "Zone C: waiting"
+n count 2,3,2,1 - * "1 of 3"
+l c count
+
+== rows-keys-and-tables
+-- "The key names one row and no other."
+t orders 0,0,6,4 . "OrderId, key|Customer|Total" "*101|Ana|12.00" "*102|Sam|8.50" "*103|Sam|20.00"
+
+== asking-a-question-in-sql
+-- "SQL picks the columns, then the rows."
+t orders 0,0,6,4 . "Order|Customer|Total" "101|Ana|12.00" "102|*Sam|*8.50" "103|*Sam|*20.00"
+
+== tables-that-belong-together
+-- "Each order points to its customer, written once."
+n ana 0,0,2 user . "Ana"
+n sam 4,0,2 user . "Sam"
+n o1 0,4 file-text . "Order 101"
+n o2 2,4 file-text . "Order 102"
+n o3 4,4 file-text . "Order 103"
+l o1 ana *>
+l o2 sam *>
+l o3 sam *>
+
+== what-an-index-is-for
+-- "A second list, sorted by name, points back to the rows."
+n name 2,0 search * "“Sam”"
+t index 0,3,2,4 . "Name" "Ana" "*Sam" "*Sam"
+t orders 3,3,3,4 . "No.|Name" "101|Ana" "*102|Sam" "*103|Sam"
+l name index *>
+l index orders *>
+
+== changing-data-safely
+-- "Both changes happen, or neither does."
+b good 0,0,3,8 * "Commit"
+b bad 3,0,3,8 . "Breaks halfway"
+n a 0,1,3 pencil . "Take 1 shoe"
+n b 0,3,3 pencil . "Add the order"
+n c 0,5,3 check * "Both saved"
+n d 3,1,3 pencil ~ "Take 1 shoe"
+n e 3,3,3 triangle-alert . "Fails"
+n f 3,5,3 undo-2 . "Nothing saved"
+
+== copies-zones-and-regions
+-- "The leader takes the write and passes it on."
+n write 0,0 pencil . "A write"
+n a 2,0 database * "Zone A, leader"
+n b 0,4,3 check * "Zone B"
+n c 3,4,3 check * "Zone C"
+l write a >
+l a b >
+l a c >
+
+== keys-that-crowd-one-machine
+-- "Every new row has a higher number, so one split takes them all."
+n new 4,0 pencil . "New rows"
+n a 0,3 server ~ "1 to 400"
+n b 2,3 server ~ "401 to 800"
+n c 4,3 server * "801 up, crowded"
+l new c *>
+
+== backups-and-going-back
+-- "Read the data as it was just before the mistake."
+n a 0,0 check . "09:00"
+n b 2,0 check * "09:59"
+n c 4,0 triangle-alert . "10:00 mistake"
+n read 2,4 eye * "Read here"
+l a b >
+l b c >
+l read b *>
+
+== what-it-costs
+-- "The meter runs even when nobody asks."
+n inst 0,0 server . "Instance"
+n meter 2,0 gauge * "Meter running"
+n quiet 4,0 pause ~ "No questions"
+l inst meter >

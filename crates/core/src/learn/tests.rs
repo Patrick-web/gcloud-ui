@@ -19,6 +19,7 @@ fn every_lesson_file_holds_together() {
                         assert!(!text.contains("Your turn"), "{id}: a question left in the words");
                         assert!(!text.contains("> **Diagram"), "{id}: a note for the drawing is shown");
                     }
+                    Block::Diagram(shows) => assert!(!shows.is_empty(), "{id}: a drawing of nothing"),
                     Block::Turn(turn) => {
                         let q = &turn.question;
                         assert!(turn.choices.len() >= 2, "{id}: {q} has nothing to pick");
@@ -78,4 +79,46 @@ fn the_course_list_says_how_far_somebody_is() {
     assert_eq!(lesson.progress(0), "Not started");
     assert_eq!(lesson.progress(1), format!("On part 2 of {of}"));
     assert_eq!(lesson.progress(of), "Done");
+}
+
+#[test]
+fn every_described_drawing_is_drawn_and_fits_its_board() {
+    for (course, text) in draw::FILES {
+        if let Err(why) = draw::parse(text) {
+            panic!("{course}.txt, {why}");
+        }
+    }
+    let mut wrong = vec![];
+    for lesson in lessons() {
+        let described = lesson.sections.iter().flat_map(|s| &s.blocks);
+        let described = described.filter(|b| matches!(b, Block::Diagram(_))).count();
+        let drawn = drawings(&lesson.id);
+        if drawn.len() != described {
+            wrong.push(format!("{}: {described} described, {} drawn", lesson.id, drawn.len()));
+        }
+        for (i, drawing) in drawn.iter().enumerate() {
+            let of = format!("{}, drawing {}", lesson.id, i + 1);
+            if drawing.things.is_empty() || drawing.caption.is_empty() {
+                wrong.push(format!("{of}: nothing on it, or no line under it"));
+            }
+            wrong.extend(drawing.faults().into_iter().map(|f| format!("{of}: {f}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_drawing_with_covered_words_or_a_clipped_icon_is_faulty() {
+    let faults = |things: &str| {
+        let text = format!("== x\n-- \"c\"\n{things}\n");
+        super::draw::parse(&text).expect("parses")[0].1[0].faults()
+    };
+    let side = "n a 0,0 - . \"A\"\nn b 2,0 - . \"B\"\nl a b > \"asks\"";
+    assert_eq!(faults(side), ["a to b: no room for the words “asks”"]);
+    let apart = "n a 0,0 - . \"A\"\nn b 3,0 - . \"B\"\nl a b > \"quick\"";
+    assert_eq!(faults(apart), Vec::<String>::new());
+    let below = "n a 0,0 - . \"A\"\nn b 0,4 - . \"B\"\nl a b > \"one role\"";
+    assert_eq!(faults(below), Vec::<String>::new());
+    let low = "n a 0,0,4,1 list . \"A\"";
+    assert_eq!(faults(low), ["a: one row has no room for an icon"]);
 }

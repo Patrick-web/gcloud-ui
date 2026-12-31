@@ -5,7 +5,7 @@
 - A place in the app that teaches Google Cloud to someone who knows nothing about it, in short written lessons.
 - Eight courses. Each lesson is one page you scroll, with questions to try. It works without a login.
 - It never reads or changes anything in Google Cloud. The names in the lessons are invented.
-- The diagrams are not shown yet.
+- Lessons have diagrams beside the text. You can hide them.
 
 ## How it works
 
@@ -13,12 +13,14 @@
 - The course list is `crates/core/lessons/courses.toml` (names, one line, picture, "After this course you can").
 - A lesson page: "All lessons", title, where it stands and how long it takes, its parts, sources, "Done".
 - "Your turn": pick an answer, read why, pick again if you like.
+- Diagrams: each `> **Diagram` line of a lesson has a drawing in `crates/core/lessons/diagrams/<course>.txt` (format in `crates/core/src/learn/draw.rs`), drawn by `crates/app/src/ui/diagram.rs`. A core test fails when a drawing is missing, leaves its board, covers words or clips an icon.
+- Beside the lesson, the drawing of the part being read is shown and that part is lit. In a narrow window each drawing stands under its part's heading. A part's answer shows as "?" until its questions are answered. "Hide diagrams" is remembered.
 - The part at the top of the window is remembered. Escape goes back to the course, then closes Learn.
 - Ways in: "Learn" at the foot of the left rail, Cmd+K (also "Learn: <course or lesson>"), the sign-in page and the welcome.
 
 ## Next
 
-Diagrams beside the text, as in the approved mock-up: the part being read is lit, a button hides the picture, and in a narrow window it stands above the text.
+An independent review of the written lessons and their diagrams.
 
 ## History
 

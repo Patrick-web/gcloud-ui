@@ -11,6 +11,7 @@ pub mod cover;
 mod deck;
 pub mod desk;
 pub mod details;
+pub mod diagram;
 pub mod dialog;
 pub mod disk;
 pub mod entrance;

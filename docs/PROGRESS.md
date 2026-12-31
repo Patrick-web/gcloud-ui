@@ -171,11 +171,12 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 ## Learn: written lessons (2026-12-31)
 
-The click-through player is replaced by one scrolling page per lesson, read from `docs/courses/`. All eight courses are in. New lessons are picked up at the next build from `docs/courses/README.md`. Text, tables, code and "Your turn" work; the diagrams are not shown yet (L033, next). L001 to L008, L014 and L016 to L024 described the player and are now marked as not passing, with that reason. Six deliberate faults are all caught. Search lists lessons only once something is typed, or about 90 of them would hide everything else. Not independently reviewed yet.
+The click-through player is replaced by one scrolling page per lesson, read from `docs/courses/`. All eight courses are in. New lessons are picked up at the next build from `docs/courses/README.md`. Text, tables, code and "Your turn" work; all 71 diagrams are drawn and shown beside the text (L033). L001 to L008, L014 and L016 to L024 described the player and are now marked as not passing, with that reason. Six deliberate faults are all caught. Search lists lessons only once something is typed, or about 90 of them would hide everything else. Not independently reviewed yet.
 
 ## Decisions for the user to check
 
-- Learn: diagrams are left out for now, so some lessons mention a picture's subject in words only.
+- Learn: the drawings are built from boxes, frames, tables and lines in a small text format, not pictures. In a narrow window each stands under its part's heading and scrolls with it; the mock-up pinned it to the top, which would fill a small window.
+- Learn: I changed words in a few drawings so nothing is covered ("asks", "copied" and "deleted" are gone from lines; "internet" is "online", "one by one" is "later"), and one caption that gave away the answer.
 - Learn: the planned "Speed" course is gone, because nothing is written for it.
 - Learn: only IAM, Spanner and Logs have a cover picture. The names and one-line texts of From zero, Cloud Storage, BigQuery, Artifact Registry and Scheduler are mine.
 - Learn: your place is remembered by part, the part at the top of the window. Progress from the old player is dropped.

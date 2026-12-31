@@ -35,3 +35,27 @@ file = "crates/app/src/shell/palette.rs"
 find = '''entries.retain(|(_, e)| !e.label.starts_with(LEARNING));'''
 replace = '''entries.retain(|_| true);'''
 tests = ["many_tables_do_not_hide_the_rest_of_the_palette"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''diagram(id, drawing, shows, revealed, cx)'''
+replace = '''diagram(id, drawing, shows, revealed || true, cx)'''
+tests = ["a_drawing_does_not_give_away_the_answer"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''let current = reading.at();'''
+replace = '''let current = 0;'''
+tests = ["scrolling_a_lesson_changes_the_drawing"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''s.learn_hide_diagrams = !show'''
+replace = '''s.learn_hide_diagrams = false && !show'''
+tests = ["drawings_can_be_put_away_and_stay_away"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''>= room;'''
+replace = '''>= room * 0.;'''
+tests = ["in_a_narrow_window_a_drawing_stands_in_its_part"]

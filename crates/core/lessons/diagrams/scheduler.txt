@@ -1,0 +1,60 @@
+== what-is-a-scheduled-job
+-- "At 06:00 the clock sends the message."
+n clock 0,0 clock * "06:00"
+n msg 2,0 inbox . "A message"
+n app 4,0 monitor . "Shop program"
+l clock msg >
+l msg app >
+
+== reading-a-schedule
+-- "Minute, hour, day, month, weekday. This one is 06:00 daily."
+n a 0,0 - * "0 minute"
+n b 2,0 - * "6 hour"
+n c 4,0 - . "* day"
+n d 1,3 - . "* month"
+n e 3,3 - . "* weekday"
+
+== doing-something-later
+-- "Sam has an answer at once. The mail follows."
+n sam 0,0 user . "Sam"
+n app 3,0 monitor . "Shop program"
+n line 3,3,3 list * "A line of notes"
+n mail 0,3 inbox . "Mail program"
+l sam app <> "quick"
+l app line > "note"
+l line mail *> "later"
+
+== trying-again
+-- "Each try waits longer than the last."
+n a 0,0 x . "Try 1: fails"
+n b 2,0 x . "Try 2: fails"
+n c 4,0 x . "Try 3: fails"
+n d 4,5 check . "Try 4: works"
+n gap 0,3,3,1 - * "1s, 2s, then 4s"
+l a b *> 
+l b c *>
+l c d *>
+
+== who-may-call
+-- "The scheduler shows its badge. A stranger has none."
+n job 0,0 clock . "Scheduler"
+n badge 0,3 key-round * "Its badge"
+n gate 2,0 lock . "Gate"
+n app 4,0 monitor . "Shop program"
+n stranger 2,4 user . "Stranger, no badge"
+l job gate >
+l gate app >
+l job badge
+l stranger gate x:
+
+== it-may-run-twice
+-- "The answer is lost, so the task is sent again."
+n q 0,2 list . "Task line"
+n w 4,2 cog . "Worker"
+n lost 2,4 x * "Answer lost"
+l q w > "deliver"
+l w lost >
+l lost q x:
+n again 2,0 refresh-cw . "Sent again"
+l q again >
+l again w >

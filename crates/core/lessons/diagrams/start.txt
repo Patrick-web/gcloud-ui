@@ -1,0 +1,40 @@
+== what-is-the-cloud
+-- "Your own computer, or rows of them in Google's building."
+n mine 0,2 monitor . "One computer in a cupboard"
+b google 3,0,3,8 * "Google's building"
+n a 3,1,3 server * "Computers"
+n b 3,3,3 server * "Computers"
+n c 3,5,3 server * "Computers"
+l mine b : "online"
+
+== regions-and-zones
+-- "One zone has no power. The other two still answer."
+b london 0,0,6,4 . "London region"
+n a 0,1 server ~ "Zone A, no power"
+n b 2,1 server * "Zone B"
+n c 4,1 server * "Zone C"
+
+== what-is-a-project
+-- "Everything you make lives in a project."
+b shop 0,0,6,6 * "Project: Shop"
+n bucket 0,1 archive . "Bucket"
+n db 2,1 database . "Database"
+n people 4,1 users . "People"
+-- "The path from the organization down to the production project."
+n org 2,0 building-2 * "Northwind"
+n folder 2,3 folder * "Shop"
+n prod 0,6,3 package * "shop-prod"
+n test 3,6,3 package . "shop-test"
+l org folder *
+l folder prod *
+l folder test
+
+== who-pays
+-- "Each project sends its bill to one billing account."
+n a 0,0 package . "shop"
+n b 2,0 package . "warehouse"
+n c 4,0 package . "reports"
+n bill 1,4,4 credit-card . "Billing account"
+l a bill *>
+l b bill *>
+l c bill *>

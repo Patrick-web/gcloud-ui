@@ -673,6 +673,7 @@ fn every_shared_piece_is_on_the_screen() {
         "button",        // the Export button, which needs something to export
         "in_columns",    // no drawing: says how a list is shown
         "switch",        // `choice` for a page, which remembers it
+        "draws",         // no drawing: says whether an icon that a drawing names is known
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
@@ -699,6 +700,7 @@ fn every_shared_piece_is_on_the_screen() {
         "search_list",
         "desk",
         "turn",
+        "diagram",
         "export",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {

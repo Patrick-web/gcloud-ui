@@ -15,6 +15,7 @@ use crate::ui::course::{At, Stop};
 use crate::ui::cover::cover;
 use crate::ui::desk;
 use crate::ui::details::{self, Field, Head, Value};
+use crate::ui::diagram::diagram;
 use crate::ui::dialog;
 use crate::ui::fact_list::{FactLine, FactList, Followed, Picked};
 use crate::ui::facts::{Fact, Facts};
@@ -837,14 +838,36 @@ impl Components {
             .flat_map(|s| &s.blocks)
             .find_map(|b| match b {
                 Block::Turn(turn) => Some(turn),
-                Block::Prose(_) => None,
+                Block::Prose(_) | Block::Diagram(_) => None,
             })
             .expect("a lesson asks something");
+        let drawn = |lesson: &str| &cloud_core::learn::drawings(lesson)[0];
         let right = turn.choices.iter().position(|c| c.right);
         Section::new("Lessons")
             .about("The pictures of the courses, a lesson on the route, and a question inside a lesson.")
             .child(specimen("turn", cx).child(turn::turn(1, turn, None, |_, _, _| {}, cx)))
             .child(specimen("turn, answered", cx).child(turn::turn(2, turn, right, |_, _, _| {}, cx)))
+            .child(specimen("diagram", cx).child(diagram(
+                "piece-diagram".into(),
+                drawn("iam/sam-cannot-open-a-file"),
+                "Sam at a closed gate, outside a bucket that holds a file.",
+                true,
+                cx,
+            )))
+            .child(specimen("diagram, before the answer", cx).child(diagram(
+                "piece-diagram-asked".into(),
+                &cloud_core::learn::drawings("iam/sam-cannot-open-a-file")[2],
+                "Two buckets, and what the role on one of them reaches.",
+                false,
+                cx,
+            )))
+            .child(specimen("diagram, a table", cx).child(diagram(
+                "piece-diagram-table".into(),
+                drawn("spanner/what-is-a-database"),
+                "A small table with one row lit.",
+                true,
+                cx,
+            )))
             .child(
                 specimen("cover", cx).child(
                     h_flex()

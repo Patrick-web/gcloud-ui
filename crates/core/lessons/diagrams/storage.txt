@@ -1,0 +1,98 @@
+== what-is-a-bucket
+-- "A project holds buckets, and buckets hold objects."
+b proj 0,0,6,9 . "Project"
+b one 0,1,3,7 . "Photos bucket"
+b two 3,1,3,7 . "Invoices bucket"
+n a 0,2,3 image . "shoe.jpg"
+n b 0,4,3 image . "hat.jpg"
+n c 3,2,3 file-text * "invoice-0412.pdf"
+n d 3,4,3 file-text . "invoice-0413.pdf"
+
+== names-and-folders
+-- "The folders an app draws are only long names with slashes."
+n h1 0,0,2,1 - . "An app draws"
+n h2 3,0,3,1 - . "What is stored"
+n root 0,1 folder . "2026"
+n sub 0,4 folder . "march"
+n file 0,7 file . "a.pdf"
+n n1 2,1,4,1 - * "2026/march/a.pdf"
+n n2 2,3,4,1 - * "2026/march/b.pdf"
+n n3 2,5,4,1 - * "2026/april/c.pdf"
+l root sub
+l sub file
+
+== who-can-see-my-files
+-- "Two roads lead in: the bucket and the project."
+n role1 0,0,3 key-round * "Role on the bucket"
+n role2 3,0,3 key-round * "Role on the project"
+n gate 2,4 lock . "Gate"
+n bucket 2,7 archive . "Bucket"
+l role1 gate *>
+l role2 gate *>
+l gate bucket >
+
+== what-is-a-public-bucket
+-- "One gate is open to anybody. The other stays shut."
+n crowd 0,0 users . "Anybody"
+n g1 2,0 lock-open * "Gate open"
+n photos 4,0 image . "Photos"
+n g2 2,3 lock . "Gate shut"
+n pay 4,3 archive . "Payroll"
+l crowd g1 *>
+l g1 photos >
+l crowd g2 x:
+l g2 pay
+
+== a-link-that-stops-working
+-- "The link opens one file until its time runs out."
+n link 0,0 link . "A link"
+n clock 2,0 clock * "15 minutes"
+n obj 4,0 file-text . "One object"
+n late 0,4 link ~ "The same link"
+n gate 2,4 lock . "Gate shut"
+l link clock >
+l clock obj >
+l late gate x>
+
+== encryption
+-- "The files are locked each time. What differs is who holds the key."
+n a 0,0 lock . "Locked file"
+n b 2,0 lock . "Locked file"
+n c 4,0 lock . "Locked file"
+n ka 0,3 key-round * "Google holds it"
+n kb 2,3 key-round * "You, inside Cloud"
+n kc 4,3 key-round * "You, outside"
+l ka a >
+l kb b >
+l kc c >
+
+== storage-classes
+-- "Further away is cheaper to keep and dearer to fetch."
+n a 0,0,3 archive * "Standard"
+n b 0,2,3 archive . "Nearline"
+n c 0,4,3 archive . "Coldline"
+n d 0,6,3 archive * "Archive"
+n top 3,0,3 gauge . "Cheap to fetch"
+n bottom 3,6,3 save . "Cheap to keep"
+l top bottom > "further"
+
+== rules-that-tidy-up
+-- "Files older than 30 days are removed by the rule."
+n a 0,0 file ~ "62 days old"
+n b 2,0 file ~ "41 days old"
+n line 4,0,2,2 calendar * "30 day line"
+n c 0,3 file . "20 days old"
+n d 2,3 file . "3 days old"
+l a b >
+l b line >
+l c d >
+
+== getting-a-deleted-file-back
+-- "A deleted file waits seven days, and can come back."
+n bucket 0,0 archive . "Bucket"
+n wait 4,0 clock . "Waiting, 7 days"
+n file 2,0 file . "Deleted file"
+n back 2,4 undo-2 * "Restore"
+l file wait >
+l wait back *>
+l back bucket *>

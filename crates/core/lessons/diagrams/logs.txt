@@ -1,0 +1,74 @@
+== what-is-a-log
+-- "The program writes a line each time something happens."
+n app 2,0 monitor . "Shop program"
+n a 1,3,4,1 - . "01:10 order saved"
+n b 1,4,4,1 - . "02:25 order saved"
+n c 1,5,4,1 - * "03:00 payment failed"
+n d 1,6,4,1 - . "03:05 order saved"
+l app a >
+
+== what-a-log-line-says
+-- "One line, four things to read."
+n line 0,0,6,1 - . "03:00 ERROR payments: card refused"
+n a 0,3,3 clock * "When: 03:00"
+n b 3,3,3 triangle-alert * "How bad: ERROR"
+n c 0,5,3 monitor * "Who: payments"
+n d 3,5,3 file-text * "What: refused"
+
+== filter-down-to-the-problem
+-- "Narrow three times until two lines are left."
+n all 0,0,6,1 - . "All lines: 40,000"
+n a 1,2,4,1 - . "The last hour: 900"
+n b 1,4,4,1 - . "Errors only: 40"
+n c 2,6,2,1 - * "2 lines"
+l all a >
+l a b >
+l b c >
+
+== searching-precisely
+-- "Each part of the filter asks one field."
+b entry 3,0,3,9 . "One entry"
+n s 3,1,3 - . "severity"
+n p 3,3,3 - . "payment"
+n o 3,5,3 braces * "orderId"
+n f1 0,1,2 search . "Errors"
+n f3 0,5,2 search * "One order"
+l f1 s >
+l f3 o *>
+
+== how-long-logs-are-kept
+-- "Two log buckets, each with its own calendar."
+n in 2,0 list . "Entries"
+n a 0,4,3 archive * "_Default: 30 days"
+n b 3,4,3 archive . "_Required: 400 days"
+l in a >
+l in b >
+
+== being-told-when-it-breaks
+-- "One watches for a single line. One counts them."
+n log 0,2 list . "Entries"
+n bell 4,0 info . "One line: tell me"
+n count 2,4 chart-column . "Count them"
+n limit 4,4 gauge * "Over the limit"
+l log bell >
+l log count >
+l count limit >
+
+== what-logs-cost
+-- "One block of DEBUG lines makes most of the volume."
+n a 1,0,4,1 - . "ERROR"
+n b 1,1,4,1 - . "WARNING"
+n c 1,2,4,1 - . "INFO"
+n d 1,3,4,6 list * "DEBUG"
+
+== keep-private-things-out
+-- "The database has a gate. The log does not."
+n gate 0,0 lock . "Gate"
+n db 2,0 database . "Database"
+n log 2,4 list . "Log, no gate"
+n copy 4,4 key-round * "Copied password"
+n reader 0,4 users . "Many readers"
+l gate db >
+l db copy > "written"
+l copy log >
+l reader log >

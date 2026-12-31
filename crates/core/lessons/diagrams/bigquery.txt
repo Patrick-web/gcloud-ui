@@ -1,0 +1,78 @@
+== what-is-bigquery
+-- "One order, or years of them."
+n db 0,0,3 database . "Shop database"
+n one 0,4,3 file-text . "One order"
+n bq 3,0,3 chart-column * "BigQuery"
+n many 3,4,3 blocks * "Years of orders"
+l db one >
+l bq many >
+
+== datasets-and-tables
+-- "Project, dataset, table: the path to orders."
+b proj 0,0,6,8 . "Project: shop"
+b set 0,1,6,6 * "Dataset: sales"
+n orders 0,3,3 table-2 * "orders"
+n other 3,3,3 table-2 . "refunds"
+
+== your-first-question
+-- "Rows fall into one pile for each product."
+n rows 1,0,4,1 - . "Order rows"
+n a 0,3 package * "Shoes: 120"
+n b 2,3 package . "Hats: 45"
+n c 4,3 package . "Bags: 30"
+l rows a *>
+l rows b >
+l rows c >
+
+== what-a-query-costs
+-- "Two columns are read and paid for. The rest are not."
+t orders 0,0,6,4 . "date|total|name|address" "*03-01|*12|Ana|..." "*03-02|*8|Sam|..." "*03-03|*20|Ben|..."
+
+== reading-less-with-partitions
+-- "The table is cut by date. Only one week is read."
+n a 0,0,3 calendar ~ "Older days"
+n b 3,0,3 calendar ~ "Older days"
+b week 0,3,6,4 * "Seven days, read"
+n c 0,4,3 table-2 * "1 to 4 March"
+n d 3,4,3 table-2 * "5 to 7 March"
+
+== getting-data-in
+-- "Three ways into one table."
+n file 0,0 file . "A file"
+n stream 2,0 workflow . "A stream of rows"
+n clock 4,0 clock . "On a clock"
+n table 1,4,4 table-2 . "One table"
+l file table *>
+l stream table *>
+l clock table *>
+
+== getting-data-back
+-- "Read the table as it was before the bad change."
+n a 0,0 check . "Monday"
+n b 2,0 check * "Wednesday"
+n c 4,0 triangle-alert . "Bad change"
+n read 2,4 eye * "Read here"
+l a b >
+l b c >
+l read b *>
+
+== who-can-read-the-data
+-- "One permission to run questions, one to see the data."
+n user 2,0 user . "Sam"
+n k1 0,3 key-round * "Run questions"
+n k2 4,3 key-round * "Read the dataset"
+n job 0,7 cog . "Compute"
+n data 4,7 database . "Dataset"
+l user k1
+l user k2
+l k1 job >
+l k2 data >
+
+== keeping-the-bill-in-hand
+-- "Pay for the bytes read, or rent seats by the hour."
+n meter 0,0,3 gauge * "Count the bytes"
+n seats 3,0,3 clock * "Rented by the hour"
+n q 0,4,3 search . "Each question"
+n s 3,4,3 server . "Seats"
+l q meter >
+l s seats >
