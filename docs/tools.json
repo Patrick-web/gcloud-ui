@@ -6195,7 +6195,8 @@
      "text": "Left of a lesson its course stands as a tree of folders, one for each level, with the finished lessons ticked; one click opens another",
      "passes": true,
      "evidence": [
-      "test:the_lessons_of_the_course_stand_on_the_left", "test:the_course_is_a_tree_of_folders",
+      "test:the_lessons_of_the_course_stand_on_the_left",
+      "test:the_course_is_a_tree_of_folders",
       "screen:docs/screens/learn/w-lesson-light-1440.png",
       "screen:docs/screens/learn/w-lesson-dark-1000.png"
      ]
@@ -6220,6 +6221,317 @@
       "screen:docs/screens/learn/w-middle.png",
       "screen:docs/screens/learn/w-narrow.png"
      ]
+    }
+   ]
+  },
+  "secrets": {
+   "title": "Secret Manager",
+   "behaviours": [
+    {
+     "id": "V001",
+     "text": "The rail, the command palette and the keyboard open Secret Manager, and it is there again after a restart, on the same page and never with a value",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V002",
+     "text": "Every page of secrets is listed with name, where it is stored, labels, expiry or rotation and when it was created",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V003",
+     "text": "The list sorts by any column, resizes and copies",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V004",
+     "text": "The filter finds a secret by part of its name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V005",
+     "text": "The filter finds a secret by a label",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V006",
+     "text": "A filter that matches nothing says so and offers to clear it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V007",
+     "text": "A secret that expires or rotates says when",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V008",
+     "text": "A failed load of the list never looks like an empty project: no permission, API off, signed out, offline and quota each say what to do, and an old list stays during a refresh",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V009",
+     "text": "A project with no secrets says so and offers to create one",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V010",
+     "text": "The command palette finds every secret by name, and only names, and the path bar says where one is",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V020",
+     "text": "Opening a secret lists all its versions, newest first, with its facts above",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V021",
+     "text": "The state of a version is shown with icon, word and colour together, and a waiting destroy says when",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V022",
+     "text": "Each version says how long ago it was created",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V023",
+     "text": "Aliases are shown beside their version",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V024",
+     "text": "The newest version is marked latest",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V025",
+     "text": "A note says when the newest version is off or destroyed, because programs that read latest fail",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V026",
+     "text": "A secret with no versions says so and offers to add one; a failed load of versions never looks like none",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V027",
+     "text": "A secret that is gone says so and leads back to the list",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V030",
+     "text": "A value is read only by Reveal or Copy, for one version named by its number, never by latest",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V031",
+     "text": "Reveal shows the value of the chosen version, also with the R key, and says which version it is",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V032",
+     "text": "A revealed value hides after 30 seconds, and Hide or Esc hides it at once",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V033",
+     "text": "A revealed value hides on leaving the version, the page, the tool or the project, and when the window closes; an answer that comes late is dropped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V034",
+     "text": "A value that is not text is not shown; it can be saved to a file that the user picks",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V035",
+     "text": "A value whose checksum does not match is refused",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V036",
+     "text": "A copied value is never put in Copies",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V037",
+     "text": "A copied value leaves the clipboard after 45 seconds, and only if the clipboard still holds it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V038",
+     "text": "A value is never written to settings, window state, history, logs, notices or error messages",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V039",
+     "text": "A refusal to reveal names the permission, and the rest of the page keeps working",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V040",
+     "text": "Reveal works while the project is read-only, and in a production project the panel is marked",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V041",
+     "text": "The value panel is labelled 'Secret value, shown' and its label never holds the value",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V042",
+     "text": "A large value and one with many lines scroll in the panel, and refreshing never keeps a value",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V050",
+     "text": "Every change needs editing switched on, and a read-only project is asked about first",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V051",
+     "text": "Every change says what will happen before it is sent, with Cancel focused",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V052",
+     "text": "Add a version from typed or pasted text",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V053",
+     "text": "Add a version from a file",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V054",
+     "text": "A value over 64 KiB or an empty one is refused before it is sent",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V055",
+     "text": "The field of a value is emptied after use and after closing",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V056",
+     "text": "Disable and enable a version",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V057",
+     "text": "Destroy a version, with the project name typed in production",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V058",
+     "text": "A secret with delayed destruction says when the version will be destroyed, and enabling it cancels that",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V059",
+     "text": "Disabling or destroying the newest version that is on warns",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V060",
+     "text": "A change on old facts is refused by its etag; the page reads again and asks again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V061",
+     "text": "A lost answer says that the change may or may not have happened, and nothing is sent twice",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V062",
+     "text": "Create a secret with automatic or chosen locations, told that they cannot be changed later",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V070",
+     "text": "The Access view lists who can read, add to or manage the secret",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V071",
+     "text": "A grant on the secret and one that comes from the project are told apart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V072",
+     "text": "Access by everyone or by someone outside the organisation is marked",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V073",
+     "text": "A level that cannot be read is named, and the list says it may be incomplete",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V074",
+     "text": "The Access view links to Logs to see who did read the secret",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V075",
+     "text": "The Access view sorts, filters and copies",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "V076",
+     "text": "The Access view loads only when it is opened, and keeps the old answer during a refresh",
+     "passes": false,
+     "evidence": []
     }
    ]
   }
