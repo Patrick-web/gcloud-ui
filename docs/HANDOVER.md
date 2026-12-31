@@ -49,6 +49,8 @@ Secret Manager has a plan too, `docs/tools/secret-manager-plan.md`. The user has
 
 Cloud Run has a plan, `docs/tools/cloudrun-plan.md`, also to be built only when the user asks.
 
+Pub/Sub has a plan, `docs/tools/pubsub-plan.md`, on the same condition.
+
 Finish Logs (stage 2 in `docs/BRIEF.md`). The design is `docs/tools/logging.md`, the behaviours are L001 to L075.
 
 1. Step 9 of 9 is done: four reviews, none passed. No fifth round. What is open is under "Open problems" in `docs/PROGRESS.md`, and in decisions 216, 228 and 233. Its three worst findings were fixed afterwards (decision 234), and everything is committed.
