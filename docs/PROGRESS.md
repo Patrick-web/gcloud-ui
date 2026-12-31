@@ -115,7 +115,7 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 
 ## Secret Manager (2026-12-31)
 
-Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed, a new version added from text or a file, and a new secret created. Every behaviour except access (V070 to V076) passes. Full suite, lint and core, client and stand-in tests passed. Next: access (V070 to V076), then polish, fault checks, docs/VERIFY_WITH_REAL_GCP.md, the handover and the independent review.
+Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed, a new version added from text or a file, and a new secret created. Every behaviour passes, the Access view (V070 to V076) included. Full suite, lint and core, client and stand-in tests passed. Next: the columns layout (the user asked for it), then polish, fault checks, docs/VERIFY_WITH_REAL_GCP.md, the handover and the independent review.
 
 ## Scheduler and Tasks (2026-12-30)
 
@@ -518,6 +518,8 @@ The click-through player is replaced by one scrolling page per lesson, read from
 304. (Sample data) Switching to it or back restarts the app, so it asks first when something is not saved or still running, as quitting does.
 305. (Search) Two or more words from inside a command's name put that command first.
 306. (Sample data) It takes the look, the text size and how updates come from your own settings, each time it starts. A change of those made inside sample data is not carried back.
+
+307. (Secret Manager) The Access view shows only roles that let somebody read, add to or manage the secret. A role that could not be read is kept and says "Unknown". The IAM sentence about which domains count as yours is shown there too.
 
 ## Review of the release additions
 

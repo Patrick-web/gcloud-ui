@@ -1,5 +1,6 @@
 //! The page of one secret: its facts, its versions newest first, and one of them beside the list.
 
+use super::access::Access;
 use super::act::{self, Change};
 use super::actions::{CopyValue, New, Reveal};
 use super::form;
@@ -8,7 +9,7 @@ use super::state::Memory;
 use super::version::{Asked, VersionPanel, state_cell};
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::controls::{Fitted as _, Tone, search_field};
+use crate::ui::controls::{Fitted as _, Tone, search_field, segments};
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
@@ -24,12 +25,29 @@ use cloud_core::{ErrorKind, Remote};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
+use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use std::collections::HashSet;
 use std::rc::Rc;
 use time::OffsetDateTime;
 
 const FIND: &str = "Find a version or alias";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Part {
+    Versions,
+    Access,
+}
+
+/// The choice between the two parts of the page.
+fn parts(page: &Entity<SecretPage>, shown: Part) -> AnyElement {
+    let page = page.downgrade();
+    let values = [(Part::Versions, "Versions"), (Part::Access, "Access")];
+    segments("secret-part", values, shown, move |part, window, cx| {
+        let part = *part;
+        page.update(cx, |p, cx| p.show(part, window, cx)).ok();
+    })
+    .into_any_element()
+}
 
 pub struct SecretPage {
     project: String,
@@ -41,6 +59,9 @@ pub struct SecretPage {
     /// A new version is on its way.
     adding: bool,
     desk: Desk<VersionPanel>,
+    /// Made when it is first looked at: it takes several requests.
+    access: Option<(Entity<Access>, Subscription)>,
+    part: Part,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -77,6 +98,8 @@ impl SecretPage {
             sending: HashSet::new(),
             adding: false,
             desk,
+            access: None,
+            part: Part::Versions,
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -95,12 +118,56 @@ impl SecretPage {
         }
     }
 
-    pub fn has_data(&self) -> bool {
-        self.versions.get().is_some()
+    /// The Access view, while it is the part on screen.
+    fn access(&self) -> Option<&Entity<Access>> {
+        let access = self.access.as_ref().filter(|_| self.part == Part::Access);
+        access.map(|(a, _)| a)
     }
 
-    pub fn busy(&self) -> bool {
-        self.versions.value.is_busy()
+    fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+        // A value does not stay behind another view.
+        self.conceal(cx);
+        desk::close(self, window, cx);
+        self.part = part;
+        if part == Part::Access && self.access.is_none() {
+            let page = cx.entity();
+            let (project, name) = (self.project.clone(), self.secret.name.clone());
+            let switch = move || parts(&page, Part::Access);
+            let access = cx.new(|cx| Access::new(project, name, Box::new(switch), window, cx));
+            let changed = cx.observe(&access, |_, _, cx| cx.notify());
+            self.access = Some((access, changed));
+        }
+        // After the click, which would give the keyboard to the tab.
+        let field = self.focus_handle(cx);
+        window.defer(cx, move |window, cx| field.focus(window, cx));
+        cx.notify();
+    }
+
+    pub fn has_data(&self, cx: &App) -> bool {
+        match self.access() {
+            Some(access) => access.read(cx).has_data(),
+            None => self.versions.get().is_some(),
+        }
+    }
+
+    pub fn busy(&self, cx: &App) -> bool {
+        let access = self.access.as_ref().is_some_and(|(a, _)| a.read(cx).busy());
+        self.versions.value.is_busy() || access
+    }
+
+    /// Reads again all that was looked at.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.load(cx);
+        if let Some((access, _)) = &self.access {
+            access.update(cx, |a, cx| a.load(cx));
+        }
+    }
+
+    pub fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.access().cloned() {
+            Some(access) => access.update(cx, |a, cx| export::save(a, window, cx)),
+            None => export::save(self, window, cx),
+        }
     }
 
     /// Drops a value that is shown or on its way.
@@ -480,7 +547,7 @@ impl desk::Page for SecretPage {
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
-        let loading = self.busy();
+        let loading = self.versions.value.is_busy();
         if loading {
             self.versions.cancel();
             cx.notify();
@@ -491,17 +558,25 @@ impl desk::Page for SecretPage {
 
 impl Focusable for SecretPage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.desk.field(cx)
+        match self.access() {
+            Some(access) => access.focus_handle(cx),
+            None => self.desk.field(cx),
+        }
     }
 }
 
 impl Render for SecretPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // What is bound for a version does nothing here.
+        if let Some(access) = self.access() {
+            return div().size_full().child(access.clone());
+        }
         let count = ("version-count", self.words(cx));
         let field = search_field(&self.desk.search, FIND, cx).id("search-secrets");
         let bar = Header::new("secrets-bar")
             .title(self.secret.name.clone(), count)
             .search(field)
+            .right(parts(&cx.entity(), Part::Versions))
             .right(export::button(self, cx))
             .right(self.add_button("add-version", cx));
         let page = desk::frame(self, "secret-versions", "Versions", bar, window, cx);

@@ -177,9 +177,63 @@ pub fn name_refused(name: &str) -> Option<&'static str> {
     }
 }
 
+/// What a role lets somebody do with a secret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum May {
+    Read,
+    Add,
+    Manage,
+}
+
+impl May {
+    pub fn word(self) -> &'static str {
+        match self {
+            May::Read => "Read",
+            May::Add => "Add",
+            May::Manage => "Manage",
+        }
+    }
+}
+
+/// Listing names and facts is not counted: it shows no value and changes nothing.
+pub fn may(permissions: &[String]) -> Vec<May> {
+    let has = |verb: &str| {
+        permissions
+            .iter()
+            .any(|p| p.strip_prefix("secretmanager.") == Some(verb))
+    };
+    let manage = [
+        "secrets.setIamPolicy",
+        "secrets.update",
+        "secrets.delete",
+        "versions.enable",
+        "versions.disable",
+        "versions.destroy",
+    ];
+    [
+        (May::Read, has("versions.access")),
+        (May::Add, has("versions.add")),
+        (May::Manage, manage.iter().any(|verb| has(verb))),
+    ]
+    .into_iter()
+    .filter_map(|(may, yes)| yes.then_some(may))
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_role_says_what_it_lets_somebody_do() {
+        let of = |all: &[&str]| may(&all.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+        assert_eq!(of(&["secretmanager.versions.access"]), [May::Read]);
+        assert_eq!(
+            of(&["secretmanager.versions.add", "secretmanager.versions.destroy"]),
+            [May::Add, May::Manage]
+        );
+        assert_eq!(of(&["secretmanager.secrets.list", "secretmanager.versions.list"]), []);
+    }
 
     fn version(number: u64, state: State) -> Version {
         Version {

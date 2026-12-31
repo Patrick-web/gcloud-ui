@@ -1122,3 +1122,139 @@ fn a_value_copied_with_several_cursors_is_not_kept(cx: &mut TestAppContext) {
         assert_eq!(clipboard(&mut ui), "", "{key}");
     }
 }
+
+/// A secret's Access view, read.
+fn access<'a>(project: &str, secret: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(project, fake, cx);
+    open_secret(&mut ui, secret);
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    ui
+}
+
+const CHECKOUT: &str = "checkout@northwind-prod-4481.iam.gserviceaccount.com";
+
+#[gpui_kit::test]
+fn the_access_view_lists_who_can_read_add_or_manage(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "payments-api-key", FakeCloud::start(), cx);
+    for part in [
+        CHECKOUT,
+        "contractor@fabrikam.example",
+        "mara.lindqvist",
+        "etl-runner",
+        "Read",
+        "Manage",
+    ] {
+        assert!(ui.shows(part), "{part} is not on screen");
+    }
+    // Who can only look at names is not in the list.
+    assert!(!ui.shows("product-engineers"));
+}
+
+#[gpui_kit::test]
+fn a_grant_on_the_secret_and_one_from_above_are_told_apart(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "payments-api-key", FakeCloud::start(), cx);
+    ui.input("fabrikam");
+    assert!(ui.shows("This secret") && !ui.shows("Organisation"));
+    ui.press("escape");
+    ui.input("etl-runner");
+    assert!(ui.shows("This project") && !ui.shows("This secret"));
+    ui.press("escape");
+    ui.input("platform-admins");
+    assert!(ui.shows("Organisation"));
+}
+
+#[gpui_kit::test]
+fn access_by_everyone_or_by_an_outsider_is_marked(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "public-feature-flags", FakeCloud::start(), cx);
+    assert!(ui.shows("Everybody on the internet"));
+    assert!(ui.shows("Public"));
+    ui.press("escape");
+    open_secret(&mut ui, "payments-api-key");
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    ui.input("fabrikam");
+    assert!(ui.shows("Outside"));
+    ui.press("escape");
+    ui.input(CHECKOUT);
+    assert!(!ui.shows("Outside") && !ui.shows("Public"));
+    // What "outside" goes by is said, with the way to change it.
+    assert!(ui.find("own-domains").is_some(), "{:?}", ui.labels());
+    assert!(ui.find("set-domains").is_some());
+}
+
+#[gpui_kit::test]
+fn a_level_that_cannot_be_read_is_named(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("v3/organizations", FaultKind::Forbidden));
+    let mut ui = access(PROD, "payments-api-key", fake, cx);
+    assert!(ui.shows("may be incomplete"));
+    assert!(ui.shows("Organisation"), "the level is named");
+    assert!(ui.shows(CHECKOUT));
+}
+
+#[gpui_kit::test]
+fn the_access_view_leads_to_the_log_of_who_read_the_secret(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "payments-api-key", FakeCloud::start(), cx);
+    ui.click("access-logs");
+    ui.until_asked("entries:list");
+    ui.settle();
+    assert!(ui.shows("AccessSecretVersion"));
+    assert!(ui.shows("payments-api-key"));
+}
+
+#[gpui_kit::test]
+fn the_access_view_sorts_filters_and_copies(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "payments-api-key", FakeCloud::start(), cx);
+    let all = rows(&mut ui);
+    ui.click_role(Role::ColumnHeader, "Who");
+    let mut sorted = all.clone();
+    sorted.sort_by_key(|r| r.to_lowercase());
+    assert_eq!(rows(&mut ui), sorted);
+    ui.press("cmd-f");
+    ui.input("fabrikam");
+    assert_eq!(rows(&mut ui), ["contractor@fabrikam.example"]);
+    assert_eq!(says(&mut ui, "access-count"), format!("1 of {} grants", all.len()));
+    ui.press("escape");
+    ui.click_role(Role::Row, "contractor@fabrikam.example");
+    ui.press("cmd-c");
+    assert!(clipboard(&mut ui).contains("contractor@fabrikam.example"));
+}
+
+#[gpui_kit::test]
+fn access_is_read_when_it_is_opened_and_stays_during_a_refresh(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    let mut ui = open(PROD, fake, cx);
+    open_secret(&mut ui, "payments-api-key");
+    assert!(!ui.fake.requests().iter().any(|r| r.contains("getIamPolicy")));
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    let asked = |ui: &Ui| ui.fake.requests().iter().filter(|r| r.contains("getIamPolicy")).count();
+    let before = asked(&ui);
+    ui.fake.fault(Fault::new("getIamPolicy", FaultKind::Slow(5000)));
+    ui.press("cmd-r");
+    ui.until_asked("getIamPolicy");
+    ui.settle();
+    assert!(ui.shows(CHECKOUT));
+    assert!(asked(&ui) > before, "it was not read again");
+}
+
+#[gpui_kit::test]
+fn a_shown_value_does_not_follow_to_the_access_view(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "2");
+    reveal(&mut ui);
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    assert!(revealed(&mut ui).is_none());
+    // What copies a value on the other view copies a row here.
+    ui.click_role(Role::Row, "mara.lindqvist@northwind.example");
+    assert!(!ui.shows("Enter or a double click opens it"), "a grant opens nothing");
+    ui.press("cmd-c");
+    ui.settle();
+    assert!(!clipboard(&mut ui).contains("app:example@"), "{}", clipboard(&mut ui));
+    assert!(clipboard(&mut ui).contains('@'), "{}", clipboard(&mut ui));
+    ui.click_role(Role::Tab, "Versions");
+    until_id(&mut ui, "version-count");
+    assert!(revealed(&mut ui).is_none());
+}

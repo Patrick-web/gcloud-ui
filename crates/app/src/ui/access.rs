@@ -2,10 +2,13 @@
 //! permission, the message for an admin, a lock beside what is incomplete, and the page that stands
 //! where nothing could be read.
 
+use crate::shell::actions::OpenSettings;
 use crate::state::AppState;
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, line_icon};
+use crate::ui::desk::strip;
 use crate::ui::dialog;
+use crate::ui::note::Note;
 use crate::ui::roles::roles;
 use crate::ui::states;
 use crate::ui::tokens::{TextStyle as _, space, width};
@@ -210,4 +213,21 @@ pub fn permission(error: &cloud_core::CloudError) -> Option<&str> {
         ErrorKind::PermissionDenied { permission, .. } => permission.as_deref(),
         _ => None,
     }
+}
+
+/// Whose domain counts as the own one while nobody set any. Colleagues can have others.
+pub fn own_domains_strip(cx: &App) -> Option<Note> {
+    let own = AppState::own_domains(cx).filter(|_| AppState::settings(cx).domains.is_none())?;
+    let from = match own.is_empty() {
+        true => "Everybody counts as outside, because anybody can have an address like yours.".to_string(),
+        false => format!("Only {} counts as yours, the domain of your login.", own.join(", ")),
+    };
+    let text = format!("{from} Add the other domains of your company in Settings.");
+    let set = Button::new("set-domains")
+        .fitted()
+        .outline()
+        .label("Open Settings")
+        .tooltip_with_action("Open Settings", &OpenSettings, None)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
+    Some(strip("own-domains", Tone::Quiet, text).button(set))
 }

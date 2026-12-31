@@ -6,9 +6,7 @@ use super::catalog::Catalog;
 use super::frame::{Desk, Go, Page, Place, frame, new_desk, places, visit};
 use super::older;
 use super::state::{COPY, Group, Memory, Narrow, Wanted, behind, counted, key, need, rows, total, unsure};
-use crate::shell::actions::OpenSettings;
-use crate::state::AppState;
-use crate::ui::access::{Report, barred, mark, permission};
+use crate::ui::access::{Report, barred, mark, own_domains_strip, permission};
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Filter, Tone, filters, icon_button, search_field, segments};
 use crate::ui::desk::{self, Page as _, helps, keep_to_list, missing, no_match, one_bar, search, strip, tally};
@@ -317,16 +315,6 @@ fn own_report(project: &str, needed: &str, e: &CloudError) -> Report {
     }
 }
 
-/// Whose domain counts as the own one while nobody set any. Colleagues can have others.
-fn assumed_domains(cx: &App) -> Option<String> {
-    let own = AppState::own_domains(cx).filter(|_| AppState::settings(cx).domains.is_none())?;
-    let from = match own.is_empty() {
-        true => "Everybody counts as outside, because anybody can have an address like yours.".to_string(),
-        false => format!("Only {} counts as yours, the domain of your login.", own.join(", ")),
-    };
-    Some(format!("{from} Add the other domains of your company in Settings."))
-}
-
 impl desk::Page for Access {
     type Side = super::panel::Panel;
     const KEYS: &'static str = super::frame::KEYS;
@@ -383,15 +371,7 @@ impl desk::Page for Access {
             false => strip("look-unsure", Tone::Warning, text),
         });
         let own = self.look.filter(|look| *look == Look::Outside);
-        let own = own.and_then(|_| assumed_domains(cx)).map(|text| {
-            let set = Button::new("set-domains")
-                .fitted()
-                .outline()
-                .label("Open Settings")
-                .tooltip_with_action("Open Settings", &OpenSettings, None)
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
-            strip("own-domains", Tone::Quiet, text).button(set)
-        });
+        let own = own.and_then(|_| own_domains_strip(cx));
         let typed = self.typed(cx).map(|raw| {
             let text =
                 "No role here names this account itself. Its page has its roles in every project that you can open.";

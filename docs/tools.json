@@ -6654,44 +6654,65 @@
     {
      "id": "V070",
      "text": "The Access view lists who can read, add to or manage the secret",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_access_view_lists_who_can_read_add_or_manage",
+      "screen:docs/screens/secrets/access-light-1440.png"
+     ]
     },
     {
      "id": "V071",
      "text": "A grant on the secret and one that comes from the project are told apart",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_grant_on_the_secret_and_one_from_above_are_told_apart",
+      "screen:docs/screens/secrets/access-light-1440.png"
+     ]
     },
     {
      "id": "V072",
      "text": "Access by everyone or by someone outside the organisation is marked",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:access_by_everyone_or_by_an_outsider_is_marked",
+      "screen:docs/screens/secrets/access-public-light-1440.png"
+     ]
     },
     {
      "id": "V073",
      "text": "A level that cannot be read is named, and the list says it may be incomplete",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_level_that_cannot_be_read_is_named",
+      "screen:docs/screens/secrets/access-light-1440.png"
+     ]
     },
     {
      "id": "V074",
      "text": "The Access view links to Logs to see who did read the secret",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_access_view_leads_to_the_log_of_who_read_the_secret",
+      "screen:docs/screens/secrets/access-light-1440.png"
+     ]
     },
     {
      "id": "V075",
      "text": "The Access view sorts, filters and copies",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_access_view_sorts_filters_and_copies",
+      "screen:docs/screens/secrets/access-none-match-light-1440.png"
+     ]
     },
     {
      "id": "V076",
      "text": "The Access view loads only when it is opened, and keeps the old answer during a refresh",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:access_is_read_when_it_is_opened_and_stays_during_a_refresh",
+      "screen:docs/screens/secrets/access-light-1440.png"
+     ]
     }
    ]
   }

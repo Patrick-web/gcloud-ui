@@ -19,6 +19,8 @@ use time::OffsetDateTime;
 pub struct Go<P>(pub P);
 
 pub trait Browse: Exports + Render + EventEmitter<Go<Self::To>> {
+    /// False for a list whose rows lead nowhere.
+    const OPENS: bool = true;
     /// Where a row leads.
     type To: 'static;
     fn search(&self) -> &Entity<InputState>;
@@ -91,7 +93,7 @@ pub struct Around {
 }
 
 pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> impl IntoElement + use<V> {
-    let selected = !page.listing().read(cx).is_column() && page.listing().read(cx).selected(cx).is_some();
+    let selected = V::OPENS && !page.listing().read(cx).is_column() && page.listing().read(cx).selected(cx).is_some();
     // With tabs on the left the count has no name to stand under, and goes below the list.
     let (bar, counted) = match around.parts {
         Some(parts) => {

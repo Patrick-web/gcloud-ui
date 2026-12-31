@@ -1,5 +1,6 @@
 //! Secret Manager: the secrets of a project and their versions.
 
+mod access;
 pub mod act;
 mod actions;
 mod catalog;
@@ -192,19 +193,19 @@ impl Pages {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.catalog.update(cx, |c, cx| c.load(cx));
         if let Some((page, _)) = &self.secret {
-            page.update(cx, |p, cx| p.load(cx));
+            page.update(cx, |p, cx| p.refresh(cx));
         }
     }
 
     fn busy(&self, cx: &App) -> bool {
-        let page = self.secret.as_ref().is_some_and(|(p, _)| p.read(cx).busy());
+        let page = self.secret.as_ref().is_some_and(|(p, _)| p.read(cx).busy(cx));
         self.catalog.read(cx).secrets.value.is_busy() || page
     }
 
     fn has_data(&self, cx: &App) -> bool {
         match (&self.place.secret, &self.secret) {
             (None, _) => self.catalog.read(cx).secrets.get().is_some(),
-            (_, Some((page, _))) => page.read(cx).has_data(),
+            (_, Some((page, _))) => page.read(cx).has_data(cx),
             _ => false,
         }
     }
@@ -212,7 +213,7 @@ impl Pages {
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match (&self.place.secret, &self.secret) {
             (None, _) => self.list.update(cx, |p, cx| export::save(p, window, cx)),
-            (_, Some((page, _))) => page.update(cx, |p, cx| export::save(p, window, cx)),
+            (_, Some((page, _))) => page.update(cx, |p, cx| p.export(window, cx)),
             _ => {}
         }
     }
