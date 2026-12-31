@@ -6554,32 +6554,51 @@
     {
      "id": "V056",
      "text": "Disable and enable a version",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_version_is_disabled_and_enabled_again",
+      "screen:docs/screens/secrets/change-disable-light-1440.png",
+      "screen:docs/screens/secrets/change-done-dark-1000.png"
+     ]
     },
     {
      "id": "V057",
      "text": "Destroy a version, with the project name typed in production",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:destroying_in_production_needs_the_name_of_the_project",
+      "screen:docs/screens/secrets/change-destroy-light-1440.png",
+      "screen:docs/screens/secrets/change-destroy-dark-1000.png"
+     ]
     },
     {
      "id": "V058",
      "text": "A secret with delayed destruction says when the version will be destroyed, and enabling it cancels that",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_delayed_destroy_says_when_and_enabling_cancels_it",
+      "screen:docs/screens/secrets/change-waiting-light-1440.png",
+      "screen:docs/screens/secrets/change-waiting-dark-1000.png"
+     ]
     },
     {
      "id": "V059",
      "text": "Disabling or destroying the newest version that is on warns",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:disabling_or_destroying_the_newest_version_that_is_on_warns",
+      "screen:docs/screens/secrets/change-disable-light-1440.png",
+      "screen:docs/screens/secrets/change-destroy-dark-1000.png"
+     ]
     },
     {
      "id": "V060",
      "text": "A change on old facts is refused by its etag; the page reads again and asks again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_change_on_old_facts_is_refused_read_again_and_asked_again",
+      "screen:docs/screens/secrets/change-buttons-light-1440.png"
+     ]
     },
     {
      "id": "V061",

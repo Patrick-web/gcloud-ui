@@ -1,5 +1,6 @@
 //! The page of one secret: its facts, its versions newest first, and one of them beside the list.
 
+use super::act::{self, Change};
 use super::actions::{CopyValue, Reveal};
 use super::list::{labels, stored};
 use super::state::Memory;
@@ -15,12 +16,13 @@ use crate::ui::listing::{Item, Row, heads_led};
 use crate::ui::note::Note;
 use crate::ui::tokens::space;
 use crate::ui::{self, export, states};
-use cloud_core::Remote;
 use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::{exact, table};
-use cloud_core::secrets::{Secret, Version, latest, latest_note};
+use cloud_core::secrets::{Secret, Verb, Version, latest, latest_note};
+use cloud_core::{ErrorKind, Remote};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
+use std::collections::HashSet;
 use time::OffsetDateTime;
 
 const FIND: &str = "Find a version or alias";
@@ -30,6 +32,8 @@ pub struct SecretPage {
     secret: Secret,
     versions: Load<Vec<Version>>,
     open: Option<u64>,
+    /// Versions with a change on its way.
+    sending: HashSet<u64>,
     desk: Desk<VersionPanel>,
     _subscriptions: Vec<Subscription>,
 }
@@ -53,6 +57,7 @@ impl SecretPage {
             |page: &mut Self, _, asked: &Asked, window, cx| match asked {
                 Asked::Step(by) => desk::step(page, *by, cx),
                 Asked::Close => desk::close(page, window, cx),
+                Asked::Change(verb) => page.change(*verb, window, cx),
             },
         ));
         subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| {
@@ -63,6 +68,7 @@ impl SecretPage {
             secret,
             versions: Load::default(),
             open: None,
+            sending: HashSet::new(),
             desk,
             _subscriptions: subscriptions,
         };
@@ -109,6 +115,99 @@ impl SecretPage {
             found
         };
         load::start_with(self, cx, load::place(|v: &mut Self| &mut v.versions), work, keep);
+    }
+
+    pub fn versions(&self) -> &[Version] {
+        self.versions.get().map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// Days that a destroyed version waits.
+    pub fn delay(&self) -> Option<u64> {
+        self.secret.destroy_delay
+    }
+
+    fn change(&mut self, verb: Verb, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.versions().iter().find(|v| Some(v.number) == self.open);
+        let Some(version) = open.filter(|v| v.allows(verb)).cloned() else {
+            return;
+        };
+        let change = Change {
+            project: self.project.clone(),
+            secret: self.secret.name.clone(),
+            version,
+            verb,
+        };
+        let page = cx.entity();
+        // Not while this page is being updated: the question reads it.
+        window.defer(cx, move |window, cx| act::ask(change, page, None, window, cx));
+    }
+
+    /// Sends a change once, says what came of it, and reads the versions again.
+    pub fn send(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
+        let number = change.version.number;
+        if !self.sending.insert(number) {
+            return;
+        }
+        change.working(window, cx);
+        self.conceal(cx);
+        desk::Page::arrange(self, cx);
+        let cloud = AppState::cloud(cx);
+        let runtime = cloud.runtime.clone();
+        let sent = change.clone();
+        let call = runtime.run(async move {
+            let Change {
+                project,
+                secret,
+                version,
+                verb,
+            } = sent;
+            let secrets = &cloud.secrets;
+            let sent = secrets.change(&project, &secret, version.number, verb, &version.etag);
+            let result = sent.await;
+            // What is there now, to ask about again.
+            let fresh = match &result {
+                Err(e) if e.kind == ErrorKind::Conflict => {
+                    let all = secrets.versions(&project, &secret).await;
+                    all.ok().into_iter().flatten().find(|v| v.number == version.number)
+                }
+                _ => None,
+            };
+            Ok((result, fresh))
+        });
+        // In the window, so that it is said also when this page was left.
+        let page = cx.weak_entity();
+        window
+            .spawn(cx, async move |cx| {
+                let (result, fresh) = call.await.unwrap_or_else(|e| (Err(e), None));
+                cx.update(|window, cx| {
+                    let health = result.as_ref().map(|_| ()).map_err(Clone::clone);
+                    AppState::report(cx, &health);
+                    let page = page.upgrade();
+                    if let Some(page) = &page {
+                        page.update(cx, |p, cx| {
+                            p.sending.remove(&number);
+                            p.load(cx);
+                        });
+                    }
+                    match (result, fresh) {
+                        (Ok(now), _) => change.succeeded(&now, window, cx),
+                        (Err(e), Some(fresh)) if e.kind == ErrorKind::Conflict => {
+                            change.outdated(window, cx);
+                            if let Some(page) = page.filter(|_| fresh.allows(change.verb)) {
+                                let again = Change {
+                                    version: fresh,
+                                    ..change.clone()
+                                };
+                                let note = "It changed in the meantime. This is how it is now.";
+                                act::ask(again, page, Some(note), window, cx);
+                            }
+                        }
+                        (Err(e), _) => act::said_failed(&change, &e, window, cx),
+                    }
+                })
+                .ok();
+            })
+            .detach();
     }
 
     /// The other names of a version.
@@ -258,7 +357,11 @@ impl desk::Page for SecretPage {
         };
         self.open = Some(version.number);
         let aliases = self.aliases(version.number);
-        self.desk.panel.update(cx, |p, cx| p.show(version, aliases, cx));
+        let busy = self.sending.contains(&version.number);
+        self.desk.panel.update(cx, |p, cx| {
+            p.show(version, aliases, cx);
+            p.set_busy(busy, cx);
+        });
         cx.notify();
     }
 

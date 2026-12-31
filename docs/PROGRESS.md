@@ -115,7 +115,7 @@ Every score is 4: the tool has passed its review. Small findings left open: a li
 
 ## Secret Manager (2026-12-31)
 
-Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. 29 of 51 behaviours pass. A value can be revealed, copied and, when it is not text, saved to a file. Next: changes (V050 to V062), access (V070 to V076), the independent review. V009 and V026 stay open until creating and adding exist.
+Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. 34 of 51 behaviours pass. A value can be revealed, copied and, when it is not text, saved to a file. A version can be disabled, enabled and destroyed. Next: add and create (V052 to V055, V062), then V050, V051 and V061 once every change is covered, access (V070 to V076), the independent review. V009 and V026 stay open until creating and adding exist.
 
 ## Scheduler and Tasks (2026-12-30)
 
@@ -566,3 +566,4 @@ None of them loses data:
 294. (Secret Manager) A value that is not text is saved to a file you pick, readable only by your account.
 295. (Secret Manager) A long value scrolls in a box of fixed height. R reveals and ⌘C copies; while the keyboard is in the search field R types a letter.
 296. (Secret Manager) Leaving the version, the page, the tool, the project or closing the window drops a shown value. Esc first hides it, then closes the panel.
+297. Disable, enable and destroy are buttons under the value. In a read-only project they ask to switch editing on. Only destroy asks for the project name in production. While a change is on its way the buttons are greyed out. An etag refusal is read as "changed in the meantime", and the question comes again with the new facts.

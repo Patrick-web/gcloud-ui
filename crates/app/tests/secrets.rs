@@ -646,3 +646,189 @@ fn a_large_value_scrolls_and_a_refresh_keeps_no_value(cx: &mut TestAppContext) {
     ui.settle();
     assert!(revealed(&mut ui).is_none());
 }
+
+// Changes.
+
+fn editing(ui: &mut Ui, project: &str) {
+    let project = project.to_string();
+    ui.with(move |_, cx| AppState::set_editing(cx, &project, true));
+}
+
+/// A version on screen, in a project that may be changed.
+fn changing<'a>(project: &str, secret: &str, number: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(project);
+    s.set_production(PROD, true);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "secret-count");
+    editing(&mut ui, project);
+    open_version(&mut ui, secret, number);
+    ui
+}
+
+fn posts(ui: &Ui, part: &str) -> usize {
+    let all = ui.fake.requests();
+    let wanted = all.iter().filter(|r| r.starts_with("POST ") && r.contains(part));
+    wanted.count()
+}
+
+fn question(ui: &mut Ui, button: &str) {
+    ui.click(button);
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+/// Says yes, with the project typed where that is asked.
+fn yes(ui: &mut Ui, typed: Option<&str>) {
+    if let Some(name) = typed {
+        ui.input(name);
+    }
+    ui.click("confirm-ok");
+}
+
+#[gpui_kit::test]
+fn a_read_only_project_is_asked_about_before_a_change(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_version(&mut ui, "database-url", "1");
+    question(&mut ui, "disable-version");
+    assert!(ui.shows(&format!("Switch editing on for {PROD}?")));
+    assert_eq!(posts(&ui, ":disable"), 0);
+}
+
+#[gpui_kit::test]
+fn a_change_says_what_will_happen_and_starts_on_cancel(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "database-url", "1", cx);
+    question(&mut ui, "disable-version");
+    for part in [
+        "Disable version 1 of database-url?",
+        "Programs that read this version fail until it is enabled.",
+        "This is a production project.",
+    ] {
+        assert!(ui.shows(part), "{part}");
+    }
+    assert!(!ui.shows("newest version that is on"));
+    assert!(ui.has_keyboard("confirm-cancel"));
+    ui.press("enter");
+    ui.until_faded();
+    assert_eq!(posts(&ui, ":disable"), 0);
+}
+
+#[gpui_kit::test]
+fn a_version_is_disabled_and_enabled_again(cx: &mut TestAppContext) {
+    let mut ui = changing(STAGING, "worker-token-001", "1", cx);
+    question(&mut ui, "disable-version");
+    yes(&mut ui, None);
+    ui.until_text("Disabled version 1 of worker-token-001");
+    ui.until("the panel reread", |w, _| w.try_find("enable-version").is_some());
+    question(&mut ui, "enable-version");
+    assert!(ui.shows("This value can be read again."));
+    yes(&mut ui, None);
+    ui.until_text("Enabled version 1 of worker-token-001");
+    ui.until("the panel reread", |w, _| w.try_find("disable-version").is_some());
+    assert_eq!((posts(&ui, ":disable"), posts(&ui, ":enable")), (1, 1));
+}
+
+#[gpui_kit::test]
+fn disabling_or_destroying_the_newest_version_that_is_on_warns(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "payments-api-key", "3", cx);
+    for button in ["disable-version", "destroy-version"] {
+        question(&mut ui, button);
+        assert!(ui.shows("This is the newest version that is on."), "{button}");
+        ui.press("escape");
+        ui.until_faded();
+    }
+}
+
+#[gpui_kit::test]
+fn destroying_in_production_needs_the_name_of_the_project(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "database-url", "1", cx);
+    question(&mut ui, "destroy-version");
+    assert!(ui.shows("Destroy version 1 of database-url?"));
+    assert!(ui.shows("The value is removed for good and cannot be brought back."));
+    ui.click("confirm-ok");
+    ui.settle();
+    assert_eq!(posts(&ui, ":destroy"), 0);
+    yes(&mut ui, Some(PROD));
+    ui.until_text("Destroyed version 1 of database-url");
+    ui.until("no more changes", |w, _| w.try_find("destroy-version").is_none());
+    assert_eq!(posts(&ui, ":destroy"), 1);
+}
+
+#[gpui_kit::test]
+fn a_delayed_destroy_says_when_and_enabling_cancels_it(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "session-signing-key", "2", cx);
+    question(&mut ui, "destroy-version");
+    assert!(ui.shows("This secret waits 30 days first."));
+    yes(&mut ui, Some(PROD));
+    ui.until_text("will be destroyed in");
+    ui.until("the panel reread", |w, _| w.try_find("enable-version").is_some());
+    // Asked for already: it is not offered twice.
+    assert!(ui.find("destroy-version").is_none());
+    question(&mut ui, "enable-version");
+    assert!(ui.shows("The waiting destroy is cancelled."));
+    yes(&mut ui, None);
+    ui.until("the panel reread", |w, _| w.try_find("destroy-version").is_some());
+}
+
+#[gpui_kit::test]
+fn a_change_on_old_facts_is_refused_read_again_and_asked_again(cx: &mut TestAppContext) {
+    let mut ui = changing(STAGING, "worker-token-001", "1", cx);
+    question(&mut ui, "disable-version");
+    // Someone else changes it while the question is open.
+    let cloud = ui.with(|_, cx| AppState::cloud(cx));
+    let secrets = cloud.secrets.clone();
+    let _other = cloud.runtime.run(async move {
+        secrets
+            .change(STAGING, "worker-token-001", 1, cloud_core::secrets::Verb::Disable, "")
+            .await
+    });
+    ui.until_asked(":disable");
+    ui.settle();
+    let other = cloud.secrets.clone();
+    let _back = cloud.runtime.run(async move {
+        other
+            .change(STAGING, "worker-token-001", 1, cloud_core::secrets::Verb::Enable, "")
+            .await
+    });
+    ui.until_asked(":enable");
+    ui.settle();
+    yes(&mut ui, None);
+    ui.until_text("changed in the meantime");
+    // The first question fades while the next one comes.
+    ui.until_faded();
+    ui.until("asked again", |w, _| w.try_find("confirm-ok").is_some());
+    yes(&mut ui, None);
+    ui.until_text("Disabled version 1 of worker-token-001");
+}
+
+#[gpui_kit::test]
+fn a_lost_answer_says_so_and_nothing_is_sent_twice(cx: &mut TestAppContext) {
+    let mut ui = changing(STAGING, "worker-token-001", "1", cx);
+    ui.fake.fault(Fault::new(":disable", FaultKind::DropAfter));
+    question(&mut ui, "disable-version");
+    yes(&mut ui, None);
+    ui.until_text("may or may not have been disabled");
+    // Read again, so the page shows what really happened.
+    ui.until("the panel reread", |w, _| w.try_find("enable-version").is_some());
+    assert_eq!(posts(&ui, ":disable"), 1);
+}
+
+#[gpui_kit::test]
+fn a_refused_change_names_the_permission(cx: &mut TestAppContext) {
+    let mut ui = changing(STAGING, "worker-token-001", "1", cx);
+    ui.fake.fault(Fault::new(":disable", FaultKind::Forbidden));
+    question(&mut ui, "disable-version");
+    yes(&mut ui, None);
+    ui.until_text("secretmanager.versions.disable");
+}
+
+#[gpui_kit::test]
+fn a_change_on_its_way_cannot_be_sent_again(cx: &mut TestAppContext) {
+    let mut ui = changing(STAGING, "worker-token-001", "1", cx);
+    ui.fake.fault(Fault::new(":disable", FaultKind::Slow(400)));
+    question(&mut ui, "disable-version");
+    yes(&mut ui, None);
+    ui.until_faded();
+    let off = |ui: &mut Ui| ui.find("disable-version").and_then(|b| b.disabled());
+    assert_eq!(off(&mut ui), Some(true));
+    ui.until_text("Disabled version 1 of worker-token-001");
+    assert_eq!(posts(&ui, ":disable"), 1);
+}

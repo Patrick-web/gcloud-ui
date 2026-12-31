@@ -1,6 +1,7 @@
 //! Secret Manager: the secrets of a project and their versions.
 
-pub mod actions;
+pub mod act;
+mod actions;
 mod catalog;
 mod list;
 mod offers;

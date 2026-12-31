@@ -6,11 +6,11 @@ use crate::transport::{Request, Transport};
 use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use cloud_core::CloudError;
 use cloud_core::console::encode;
 use cloud_core::format::parse_time;
 use cloud_core::iam::Policy;
 use cloud_core::secrets::{Secret, State, Value, Verb, Version};
+use cloud_core::{CloudError, ErrorKind};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -49,6 +49,14 @@ impl RestSecrets {
     pub fn new(transport: Arc<Transport>) -> Self {
         Self(transport)
     }
+}
+
+/// An etag that no longer matches comes as a wrong request. It is a change by someone else.
+fn outdated(mut e: CloudError) -> CloudError {
+    if e.kind == ErrorKind::Invalid && e.detail.contains("etag") {
+        e.kind = ErrorKind::Conflict;
+    }
+    e
 }
 
 fn path(project: &str, name: &str) -> String {
@@ -263,7 +271,8 @@ impl SecretsApi for RestSecrets {
     ) -> Result<Version, CloudError> {
         let path = format!("{}/versions/{number}:{}", path(project, name), verb.word());
         let body = json!({"etag": etag});
-        version(self.0.json(&Request::post(HOST, path, body).project(project)).await?)
+        let sent = self.0.json(&Request::post(HOST, path, body).project(project)).await;
+        version(sent.map_err(outdated)?)
     }
 
     async fn policy(&self, project: &str, name: &str) -> Result<Policy, CloudError> {

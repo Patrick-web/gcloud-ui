@@ -12,10 +12,10 @@ use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, dialog, disk, notice, states};
 use cloud_core::CloudError;
 use cloud_core::format::{ago, at_time, bytes};
-use cloud_core::secrets::{State, Value, Version};
+use cloud_core::secrets::{State, Value, Verb, Version};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, h_flex, v_flex};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, Rems, Role, Task, TestSupportExt as _, Window, div,
@@ -46,6 +46,7 @@ pub fn state_cell(version: &Version, now: OffsetDateTime) -> Item {
 pub enum Asked {
     Step(isize),
     Close,
+    Change(Verb),
 }
 
 /// What the value is read for.
@@ -65,6 +66,7 @@ pub struct VersionPanel {
     asking: Option<Task<()>>,
     failed: Option<CloudError>,
     keyboard: FocusHandle,
+    busy: bool,
 }
 
 impl EventEmitter<Asked> for VersionPanel {}
@@ -78,8 +80,15 @@ impl VersionPanel {
             value: Shown::default(),
             asking: None,
             failed: None,
+            busy: false,
             keyboard: cx.focus_handle(),
         }
+    }
+
+    /// While a change of this version is on its way, no other can be asked for.
+    pub fn set_busy(&mut self, busy: bool, cx: &mut Context<Self>) {
+        self.busy = busy;
+        cx.notify();
     }
 
     pub fn show(&mut self, version: Version, aliases: String, cx: &mut Context<Self>) {
@@ -176,6 +185,28 @@ impl VersionPanel {
             .ok();
         })
         .detach();
+    }
+
+    /// What can be done to the version itself.
+    fn render_changes(&self, version: &Version, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let all = [
+            (Verb::Enable, "enable-version", "Enable"),
+            (Verb::Disable, "disable-version", "Disable"),
+            (Verb::Destroy, "destroy-version", "Destroy"),
+        ];
+        let buttons: Vec<_> = all
+            .into_iter()
+            .filter(|(verb, ..)| version.allows(*verb))
+            .map(|(verb, id, label)| {
+                let button = Button::new(id).fitted().outline().label(label);
+                let button = button.disabled(self.busy);
+                let button = button.when(verb == Verb::Destroy, |b| b.danger());
+                button.on_click(cx.listener(move |_, _, _, cx| cx.emit(Asked::Change(verb))))
+            })
+            .collect();
+        let line = cx.theme().border;
+        let row = h_flex().gap(space::SM).pt(space::MD).border_t_1().border_color(line);
+        (!buttons.is_empty()).then(|| row.children(buttons).into_any_element())
     }
 
     fn render_value(&self, version: &Version, cx: &mut Context<Self>) -> AnyElement {
@@ -329,6 +360,7 @@ impl Render for VersionPanel {
                     h_flex().id("secret-production").test_support().child(tag)
                 });
                 let value = self.render_value(version, cx);
+                let changes = self.render_changes(version, cx);
                 v_flex()
                     .id("secret-version-body")
                     .size_full()
@@ -338,6 +370,7 @@ impl Render for VersionPanel {
                     .children(marked)
                     .child(facts)
                     .child(value)
+                    .children(changes)
                     .into_any_element()
             }
             None => states::empty("No version chosen", "Choose one in the list.", cx).into_any_element(),
