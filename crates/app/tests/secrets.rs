@@ -1077,3 +1077,23 @@ fn a_complaint_about_a_name_goes_away_when_it_changes(cx: &mut TestAppContext) {
     ui.input("reporting-key");
     assert!(!ui.shows("Give the secret a name"));
 }
+
+#[gpui_kit::test]
+fn a_value_copied_or_cut_from_its_field_is_not_kept(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    form(&mut ui, "add-version");
+    for key in ["cmd-c", "cmd-x"] {
+        ui.press("cmd-a");
+        ui.input("zq-plain-words");
+        ui.press("cmd-a");
+        ui.press(key);
+        ui.settle();
+        assert_eq!(clipboard(&mut ui), "zq-plain-words", "{key}");
+        let kept = ui
+            .cx
+            .update(|cx| AppState::copies(cx).all().iter().any(|c| c.text.contains("zq-plain")));
+        assert!(!kept, "{key}: a value is in Copies");
+        pass(&mut ui, 46);
+        assert_eq!(clipboard(&mut ui), "", "{key}");
+    }
+}

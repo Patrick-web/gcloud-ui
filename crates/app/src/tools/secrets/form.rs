@@ -6,13 +6,14 @@ use crate::state::AppState;
 use crate::ui::controls::{Fitted as _, Tone};
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::disk;
+use crate::ui::passing;
 use crate::ui::prompt::Confirm;
 use crate::ui::tokens::width;
 use cloud_core::format::bytes;
 use cloud_core::secrets::{LARGEST, Value, name_refused};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{Copy, Cut, Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, SharedString, Task, Window, div};
 use std::io::Read as _;
@@ -77,6 +78,18 @@ fn read(path: PathBuf) -> Result<(SharedString, Value), SharedString> {
     }
 }
 
+impl ValueForm {
+    /// What is selected is a secret value: it goes where no copy of it is kept.
+    ///
+    /// The field copies or cuts as always, and this takes over what it put on the clipboard.
+    fn taken(&mut self, cx: &mut Context<Self>) {
+        let selected = self.text.read(cx).selected_value().to_string();
+        if !selected.is_empty() {
+            cx.defer(move |cx| passing::copy_secret(selected, cx));
+        }
+    }
+}
+
 impl Render for ValueForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let source = match &self.file {
@@ -94,6 +107,8 @@ impl Render for ValueForm {
                 let field = Textarea::new(&self.text).aria_label("Value");
                 let file = Button::new("value-file").fitted().outline().label("Choose a file…");
                 dialog::body()
+                    .capture_action(cx.listener(|form, _: &Copy, _, cx| form.taken(cx)))
+                    .capture_action(cx.listener(|form, _: &Cut, _, cx| form.taken(cx)))
                     .child(dialog::field("Value", field))
                     .child(file.on_click(cx.listener(|form, _, window, cx| form.choose(window, cx))))
             }
