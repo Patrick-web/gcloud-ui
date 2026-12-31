@@ -6,15 +6,17 @@ use crate::ui::actions::ScrollList;
 use crate::ui::controls::{Fitted as _, icon_button};
 use crate::ui::course::{self, At, Stop};
 use crate::ui::diagram::diagram;
+use crate::ui::outline::{self, Node};
+use crate::ui::roles::roles;
 use crate::ui::row::{Row, group_heading};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::turn;
-use cloud_core::learn::{Block, Course, Lesson, Section, courses, drawings};
+use cloud_core::learn::{Block, Course, Lesson, courses, drawings};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::link::Link;
-use gpui_kit::component::text::TextView;
+use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -384,57 +386,57 @@ impl Learn {
             .on_click(cx.listener(|this, _, window, cx| this.leave(window, cx)))
     }
 
-    /// Left of a lesson: the lessons of its course.
+    /// Left of a lesson: the lessons of its course, as a tree of its levels.
     fn outline(&self, reading: &Reading, cx: &mut Context<Self>) -> AnyElement {
         let course = &courses()[self.course];
         let of = course.lessons().count();
         let done = course.lessons().filter(|l| is_done(l, cx)).count();
-        let mut lines = vec![];
+        let mut levels = vec![];
         let mut number = 0;
-        for part in &course.parts {
-            lines.push(group_heading(&part.name, cx).into_any_element());
-            for &lesson in &part.lessons {
+        for (level, part) in course.parts.iter().enumerate() {
+            let mut lessons = vec![];
+            for (within, &lesson) in part.lessons.iter().enumerate() {
                 number += 1;
                 let spoken = format!("{}. {}", lesson.title, lesson.progress(reached(lesson, cx)));
-                let row = Row::new(
+                let node = match is_done(lesson, cx) {
+                    true => Node::Done,
+                    false => Node::Number(within + 1),
+                };
+                let row = outline::leaf(
                     crate::ui::id(format!("learn-outline-{number}")),
-                    lesson.title.as_str(),
+                    lesson.title.clone(),
                     spoken,
-                )
-                .icon(match is_done(lesson, cx) {
-                    true => IconName::Check,
-                    false => IconName::FileText,
-                })
-                .chosen(std::ptr::eq(lesson, reading.lesson))
-                .draw(cx);
-                lines.push(
+                    node,
+                    std::ptr::eq(lesson, reading.lesson),
+                    cx,
+                );
+                lessons.push(
                     listed(row, 1, cx)
                         .on_click(cx.listener(move |this, _, window, cx| this.start(lesson, window, cx)))
                         .into_any_element(),
                 );
             }
+            let id = crate::ui::id(format!("learn-level-{}", level + 1));
+            let head = outline::folder(id, part.name.clone(), part.name.clone(), None, cx);
+            levels.push(outline::branch(head, lessons, cx).into_any_element());
         }
+        let head = outline::folder(
+            "learn-tree",
+            course.name.clone(),
+            format!("{}, {done} of {of} lessons done", course.name),
+            Some(format!("{done} of {of} done")),
+            cx,
+        );
         side_list("learn-outline", "Lessons in this course")
             .w(width::PANEL)
-            .border_r_1()
-            .border_color(cx.theme().border)
-            .child(h_flex().child(self.back(cx)))
-            .child(
-                div()
-                    .px(space::SM)
-                    .py(space::SM)
-                    .text_small()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!("{done} of {of} lessons done")),
-            )
-            .children(lines)
+            .child(h_flex().pb(space::MD).child(self.back(cx)))
+            .child(outline::branch(head, levels, cx).flex_none())
             .into_any_element()
     }
 
-    /// Right of a lesson: its parts, where the reader is, and what is left to do.
+    /// Right of a lesson: its parts, and where the reader is.
     fn on_page(&self, reading: &Reading, current: usize, cx: &mut Context<Self>) -> AnyElement {
         let lesson = reading.lesson;
-        let parts = lesson.sections.len();
         let lines: Vec<AnyElement> = lesson
             .sections
             .iter()
@@ -444,50 +446,17 @@ impl Learn {
                     true => lesson.title.as_str(),
                     false => section.heading.as_str(),
                 };
-                let spoken = match at == current {
-                    true => format!("{name}, reading now"),
-                    false => name.to_string(),
-                };
-                let row = Row::new(crate::ui::id(format!("learn-go-{at}")), name, spoken)
-                    .chosen(at == current)
-                    .draw(cx);
-                listed(row, 1, cx)
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose(at, cx)))
-                    .into_any_element()
+                let id = crate::ui::id(format!("learn-go-{at}"));
+                let row = outline::part(id, name.to_string(), at == current, cx);
+                let row = listed(row, 1, cx).on_click(cx.listener(move |this, _, _, cx| this.choose(at, cx)));
+                outline::lined(row, at == current, cx).into_any_element()
             })
             .collect();
-        let questions = |s: &Section| s.blocks.iter().filter(|b| matches!(b, Block::Turn(_))).count();
-        let of: usize = lesson.sections.iter().map(questions).sum();
-        let minutes = (lesson.minutes as usize * (parts - current)).div_ceil(parts).max(1);
-        let muted = cx.theme().muted_foreground;
-        let fact = |id: &'static str, name: &str, value: String| {
-            h_flex()
-                .id(id)
-                .test_support()
-                .role(Role::Status)
-                .aria_label(format!("{name}: {value}"))
-                .justify_between()
-                .px(space::SM)
-                .py(space::XS)
-                .text_small()
-                .child(div().text_color(muted).child(name.to_string()))
-                .child(value)
-        };
         side_list("learn-on-page", "On this page")
             .w(width::PANEL)
-            .border_l_1()
-            .border_color(cx.theme().border)
-            .child(group_heading("On this page", cx))
-            .children(lines)
-            .child(group_heading("This lesson", cx))
-            .when(of > 0, |list| {
-                list.child(fact(
-                    "learn-answered",
-                    "Questions answered",
-                    format!("{} of {of}", reading.picked.len()),
-                ))
-            })
-            .child(fact("learn-left", "Time left", format!("{minutes} min")))
+            .p(space::LG)
+            .child(div().flex_none().pb(space::SM).text_heading().child("On this page"))
+            .child(v_flex().flex_none().children(lines))
             .into_any_element()
     }
 
@@ -501,21 +470,42 @@ impl Learn {
         let left = wide >= width::PANEL.0 + width::DIALOG.0;
         let right = wide >= width::PANEL.0 * 2. + width::LAYER.0;
         let current = reading.at();
+        let course = &courses()[self.course];
+        let place = course.parts.iter().find_map(|part| {
+            let at = part.lessons.iter().position(|&l| std::ptr::eq(l, lesson))?;
+            Some(format!(
+                "{} · {} · Lesson {} · {} min read",
+                course.name,
+                part.name,
+                at + 1,
+                lesson.minutes
+            ))
+        });
+        let said = |id: &'static str, words: String| {
+            div()
+                .id(id)
+                .test_support()
+                .role(Role::Note)
+                .aria_label(words.clone())
+                .child(words)
+        };
         let column = || v_flex().w_full().max_w(width::LAYER).mx_auto().px(space::XL);
         let head = column()
-            .pt(space::XL)
-            .gap(space::SM)
+            .pt(space::XXL)
+            .gap(space::MD)
             .when(!left, |head| head.child(h_flex().child(self.back(cx))))
+            .children(place.map(|place| said("learn-place", place).text_heading().text_color(roles(cx).accent)))
             .child(
                 div()
                     .id("learn-title")
                     .test_support()
                     .role(Role::Heading)
                     .aria_label(lesson.title.as_str())
-                    .text_title()
+                    .text_lesson()
                     .child(lesson.title.as_str()),
             )
-            .child(div().text_small().text_color(muted).child(lesson.line.as_str()));
+            // A thin line between the head and the lesson.
+            .child(div().mt(space::LG).border_b_1().border_color(cx.theme().border));
         let (mut turns, mut drawn) = (0, 0);
         let mut drawing = drawings(&lesson.id).iter();
         let mut parts = vec![];
@@ -531,8 +521,11 @@ impl Learn {
                             .test_support()
                             .role(Role::Group)
                             .aria_label(cloud_core::learn::plain(text))
-                            .text_body()
-                            .child(TextView::markdown(id, text.as_str()))
+                            .text_reading()
+                            .child(
+                                TextView::markdown(id, text.as_str())
+                                    .style(TextViewStyle::default().paragraph_gap(space::LG)),
+                            )
                             .into_any_element()
                     }
                     Block::Diagram(shows) => {
@@ -555,10 +548,10 @@ impl Learn {
             }
             parts.push(
                 column()
-                    .pt(space::XL)
-                    .gap(space::MD)
+                    .pt(space::XXXL)
+                    .gap(space::XL)
                     .when(!section.heading.is_empty(), |part| {
-                        part.child(div().text_section().child(section.heading.as_str()))
+                        part.child(div().text_chapter().child(section.heading.as_str()))
                     })
                     .children(blocks)
                     .into_any_element(),
@@ -589,7 +582,7 @@ impl Learn {
                         .on_click(cx.listener(|this, _, window, cx| this.done(window, cx))),
                 ),
             )
-            .child(div().text_section().child("Sources"))
+            .child(div().pt(space::XL).text_section().child("Sources"))
             .children(sources);
         let scroll = reading.scroll.clone();
         div()

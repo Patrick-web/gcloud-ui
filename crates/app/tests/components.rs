@@ -1076,3 +1076,20 @@ fn the_arrows_move_over_the_days_and_old_days_are_noted(cx: &mut TestAppContext)
     ui.settle();
     assert_eq!(time_says(&mut ui), chosen(day, (0, 0), earlier(18), (23, 59, 59)));
 }
+
+#[gpui_kit::test]
+fn a_tree_of_lessons_steps_in_and_wraps_a_long_name(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let (root, folder) = (place(&mut ui, "story-tree"), place(&mut ui, "story-folder"));
+    let (done, long) = (place(&mut ui, "story-leaf-done"), place(&mut ui, "story-leaf-long"));
+    assert!(root.left() < folder.left() && folder.left() < done.left());
+    // A long name takes a second line; nothing of it is cut or sticks out.
+    assert!(long.size.height > done.size.height, "{done:?} {long:?}");
+    assert_eq!(long.right(), done.right());
+    ui.click("story-leaf-long");
+    assert_eq!(said(&mut ui), "Opened the long lesson");
+    assert_eq!(
+        ui.find("story-part-now").unwrap().label(),
+        Some("The part being read, reading now")
+    );
+}

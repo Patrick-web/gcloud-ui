@@ -175,6 +175,9 @@ The click-through player is replaced by one scrolling page per lesson, read from
 
 ## Decisions for the user to check
 
+- Lesson page (2026-12-31): the "This lesson" block (questions answered, time left) is removed, as asked. The line under the title ("IAM, level 1, lesson 3 · 3 minute read") is gone, because the green line above the title now says the same and the reading time.
+- The larger text sizes are for lessons only; the rest of the app keeps 14px. Long lesson names in the tree wrap instead of ending in "…".
+
 - Learn: the drawings are built from boxes, frames, tables and lines in a small text format, not pictures.
 - Learn: with the diagrams in the text, "Hide diagrams" is gone (and its saved setting).
 - Learn: a long lesson name in the list on the left is cut with "…" ("Rules that say no, and access that ends").

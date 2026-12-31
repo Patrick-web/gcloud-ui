@@ -24,6 +24,7 @@ use crate::ui::form::Form;
 use crate::ui::header::Header;
 use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
+use crate::ui::outline::{self, Node};
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::roles::roles;
@@ -843,6 +844,24 @@ impl Components {
             .expect("a lesson asks something");
         let drawn = |lesson: &str| &cloud_core::learn::drawings(lesson)[0];
         let right = turn.choices.iter().position(|c| c.right);
+        let opened = handler(cx, |this: &mut Self, _, cx| this.say("Opened the long lesson", cx));
+        let long = "A lesson with a name so long that it has to go on to a second line";
+        let leaf = |id: &'static str, name: &'static str, node, chosen| outline::leaf(id, name, name, node, chosen, cx);
+        let lessons = vec![
+            leaf("story-leaf-done", "A lesson that is done", Node::Done, false).into_any_element(),
+            leaf("story-leaf-open", "The one that is open", Node::Number(2), true).into_any_element(),
+            leaf("story-leaf-long", long, Node::Number(3), false)
+                .on_click(move |_, window, cx| opened(window, cx))
+                .into_any_element(),
+        ];
+        let level = outline::folder("story-folder", "A level", "A level", None, cx);
+        let levels = vec![outline::branch(level, lessons, cx).into_any_element()];
+        let count = Some("1 of 3 done".to_string());
+        let root = outline::folder("story-tree", "A course", "A course, 1 of 3 lessons done", count, cx);
+        let tree = v_flex()
+            .w_full()
+            .max_w(width::PANEL)
+            .child(outline::branch(root, levels, cx));
         Section::new("Lessons")
             .about("The pictures of the courses, a lesson on the route, and a question inside a lesson.")
             .child(specimen("turn", cx).child(turn::turn(1, turn, None, |_, _, _| {}, cx)))
@@ -876,6 +895,24 @@ impl Components {
                         .child(cover("story-access", Cover::Access, cx))
                         .child(cover("story-copies", Cover::Copies, cx))
                         .child(cover("story-lines", Cover::Lines, cx)),
+                ),
+            )
+            .child(specimen("folder, leaf and branch", cx).child(tree))
+            .child(
+                specimen("part and lined", cx).child(
+                    v_flex()
+                        .w_full()
+                        .max_w(width::PANEL)
+                        .child(outline::lined(
+                            outline::part("story-part-now", "The part being read", true, cx),
+                            true,
+                            cx,
+                        ))
+                        .child(outline::lined(
+                            outline::part("story-part", "A part further down", false, cx),
+                            false,
+                            cx,
+                        )),
                 ),
             )
             .child(

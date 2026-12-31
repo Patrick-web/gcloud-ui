@@ -51,7 +51,10 @@ pub mod space {
     /// Around something that stands alone, such as "No tables yet".
     pub const XXL: Rems = pixels(32.);
 
-    pub const ALL: [(&str, Rems); 7] = [
+    /// Above a chapter of a page that is read.
+    pub const XXXL: Rems = pixels(48.);
+
+    pub const ALL: [(&str, Rems); 8] = [
         ("XXS", XXS),
         ("XS", XS),
         ("SM", SM),
@@ -59,6 +62,7 @@ pub mod space {
         ("LG", LG),
         ("XL", XL),
         ("XXL", XXL),
+        ("XXXL", XXXL),
     ];
 }
 
@@ -105,6 +109,8 @@ pub mod height {
 
     /// One line of `text_body`. What stands beside the first line of a text is as high.
     pub const LINE: Rems = pixels(22.);
+    /// The node of a lesson in a tree, and the folder above it.
+    pub const MARK: Rems = pixels(18.);
     /// A line in the side column.
     pub const SIDE_ROW: Rems = pixels(28.);
     /// A line of data.
@@ -220,6 +226,25 @@ pub trait TextStyle: Styled + Sized {
         self.text_size(pixels(18.))
             .line_height(pixels(26.))
             .font_weight(FontWeight::MEDIUM)
+    }
+
+    /// What a page that is read is larger in, than the rest of the app: its name,
+    fn text_lesson(self) -> Self {
+        self.text_size(pixels(36.))
+            .line_height(pixels(40.))
+            .font_weight(FontWeight::MEDIUM)
+    }
+
+    /// the name of a chapter of it,
+    fn text_chapter(self) -> Self {
+        self.text_size(pixels(24.))
+            .line_height(pixels(32.))
+            .font_weight(FontWeight::MEDIUM)
+    }
+
+    /// and its words.
+    fn text_reading(self) -> Self {
+        self.text_size(pixels(16.)).line_height(pixels(28.))
     }
 
     /// The name of a panel, a group or a question.

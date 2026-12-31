@@ -68,6 +68,8 @@ Nothing is measured by hand (the user's decision). A view says what a distance i
 | Purpose | What repeats has a height or a width of its own | `height::ROW`, `width::DIALOG` |
 | Style | Size and weight of a text always go together | `.text_heading()`, `.text_small()` |
 
+A lesson is read at length, so it has larger styles of its own, used nowhere else: `.text_lesson()` (36/40) for its title, `.text_chapter()` (24/32) for its parts and `.text_reading()` (16/28) for its text.
+
 | Step | px | For |
 |---|---|---|
 | `space::XXS` | 2 | moving an icon onto the line of its text |

@@ -13,6 +13,9 @@ click id:learn-lesson-3
 !until 5 id:learn-title
 wait 500
 !photo learn/w-lesson
+# Tall enough for the first question to be on screen.
+resize 1440 1200
+wait 500
 click id:learn-choice-1-1
 wait 400
 !photo learn/w-wrong

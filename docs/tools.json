@@ -6192,21 +6192,21 @@
     },
     {
      "id": "L034",
-     "text": "Left of a lesson stand the lessons of its course, with the finished ones ticked; one click opens another",
+     "text": "Left of a lesson its course stands as a tree of folders, one for each level, with the finished lessons ticked; one click opens another",
      "passes": true,
      "evidence": [
-      "test:the_lessons_of_the_course_stand_on_the_left",
+      "test:the_lessons_of_the_course_stand_on_the_left", "test:the_course_is_a_tree_of_folders",
       "screen:docs/screens/learn/w-lesson-light-1440.png",
       "screen:docs/screens/learn/w-lesson-dark-1000.png"
      ]
     },
     {
      "id": "L035",
-     "text": "Right of a lesson: its parts with the one being read marked, the questions answered and the time left",
+     "text": "Right of a lesson: its parts with the one being read marked, and nothing else",
      "passes": true,
      "evidence": [
       "test:on_this_page_says_where_the_reader_is_and_goes_to_a_part",
-      "test:the_right_side_counts_answers_and_the_time_left",
+      "test:the_right_side_holds_only_the_parts_of_the_page",
       "screen:docs/screens/learn/w-lesson-light-1440.png",
       "screen:docs/screens/learn/w-end-light-1440.png"
      ]

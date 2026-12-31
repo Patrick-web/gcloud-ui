@@ -11,7 +11,7 @@
 
 - The lessons are the Markdown files in `../courses/`. `../courses/README.md` gives the courses their lessons and order. They are packed into the app when it is built (`crates/core/build.rs`), and read by `crates/core/src/learn/written.rs`.
 - The course list is `crates/core/lessons/courses.toml` (names, one line, picture, "After this course you can").
-- A lesson page, in the middle: title, where it stands and how long it takes, its parts, "Done", sources. Left: "All lessons" and the course's lessons, finished ones ticked. Right: the parts of the page with the one being read marked, questions answered, time left.
+- A lesson page, in the middle: title, where it stands and how long it takes, its parts, "Done", sources. Left: "All lessons" and the course as a tree of folders, one for each level, finished lessons ticked, long names wrapped. Right: the parts of the page with the one being read marked, nothing else. The head is the course, level, number and reading time in the accent colour, then the title. The text is 16/28, chapter headings 24/32, the title 36/40 (the sizes of nuxt.com/docs, used in lessons only).
 - In narrower windows the right side goes first, then the left; "All lessons" moves above the title.
 - "Your turn": pick an answer, read why, pick again if you like.
 - Diagrams: each `> **Diagram` line of a lesson has a drawing in `crates/core/lessons/diagrams/<course>.txt` (format in `crates/core/src/learn/draw.rs`), drawn by `crates/app/src/ui/diagram.rs`. A core test fails when a drawing is missing, leaves its board, covers words or clips an icon.

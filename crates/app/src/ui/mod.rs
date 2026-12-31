@@ -26,6 +26,7 @@ pub mod keys;
 pub mod listing;
 pub mod note;
 pub mod notice;
+pub mod outline;
 pub mod page;
 mod phosphor;
 pub mod prompt;

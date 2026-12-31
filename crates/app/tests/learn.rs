@@ -61,6 +61,8 @@ fn a_course_lists_its_lessons_and_opens_one(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_answer_says_why_and_can_be_changed(cx: &mut TestAppContext) {
     let mut ui = sam(cx);
+    // Tall enough to hold the first question below the words before it.
+    widen(&mut ui, 1440., 1200.);
     assert!(ui.find("learn-verdict-1").is_none());
     ui.click("learn-choice-1-1");
     assert!(label(&mut ui, "learn-verdict-1").starts_with("Not this one. Not this. Nothing is wrong"));
@@ -237,15 +239,48 @@ fn on_this_page_says_where_the_reader_is_and_goes_to_a_part(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn the_right_side_counts_answers_and_the_time_left(cx: &mut TestAppContext) {
+fn the_right_side_holds_only_the_parts_of_the_page(cx: &mut TestAppContext) {
     let mut ui = sam(cx);
-    assert_eq!(label(&mut ui, "learn-answered"), "Questions answered: 0 of 3");
-    assert_eq!(label(&mut ui, "learn-left"), "Time left: 3 min");
-    ui.click("learn-choice-1-1");
+    // Tall enough to hold the first question below the words before it.
+    widen(&mut ui, 1440., 1200.);
     ui.click("learn-choice-1-2");
-    assert_eq!(label(&mut ui, "learn-answered"), "Questions answered: 1 of 3");
-    ui.press("end");
-    assert_eq!(label(&mut ui, "learn-left"), "Time left: 1 min");
+    assert!(ui.find("learn-go-0").is_some());
+    assert!(ui.find("learn-answered").is_none());
+    assert!(ui.find("learn-left").is_none());
+    assert!(!ui.shows("This lesson"));
+}
+
+#[gpui_kit::test]
+fn the_course_is_a_tree_of_folders(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    assert_eq!(label(&mut ui, "learn-tree"), "IAM, 0 of 14 lessons done");
+    let course = ui.find("learn-tree").unwrap().bounds();
+    let level = ui.find("learn-level-1").unwrap().bounds();
+    let lesson = ui.find("learn-outline-1").unwrap().bounds();
+    let next = ui.find("learn-level-2").unwrap().bounds();
+    // Each step in stands further to the right.
+    assert!(
+        course.left() < level.left() && level.left() < lesson.left(),
+        "{course:?} {level:?} {lesson:?}"
+    );
+    assert!(course.bottom() <= level.top() && level.bottom() <= lesson.top());
+    let last = ui.find("learn-outline-5").unwrap().bounds();
+    assert!(next.top() >= last.bottom() && next.left() == level.left());
+}
+
+#[gpui_kit::test]
+fn a_lesson_starts_with_where_it_is_and_what_it_is_about(cx: &mut TestAppContext) {
+    let mut ui = sam(cx);
+    let course = cloud_core::learn::courses().iter().find(|c| c.id == "iam").unwrap();
+    assert_eq!(
+        label(&mut ui, "learn-place"),
+        format!("IAM · {} · Lesson 3 · 3 min read", course.parts[0].name)
+    );
+    let place = ui.find("learn-place").unwrap().bounds();
+    let title = ui.find("learn-title").unwrap().bounds();
+    assert!(place.bottom() <= title.top());
+    // Large enough to be read at ease.
+    assert_eq!(title.size.height, px(40.));
 }
 
 #[gpui_kit::test]
