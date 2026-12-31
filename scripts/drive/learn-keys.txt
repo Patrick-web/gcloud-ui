@@ -1,0 +1,17 @@
+# Learn: the course list with the keyboard on it, and search finding lessons.
+!project northwind-prod-4481
+!until 10 id:rail-learn
+click id:rail-learn
+move id:learn-page
+!until 5 id:learn-course-iam
+key shift-tab
+wait 600
+!photo learn/keys-course
+key escape
+key cmd-k
+type spanner
+wait 600
+!photo learn/keys-search
+appearance dark
+wait 600
+!photo learn/keys-search-dark

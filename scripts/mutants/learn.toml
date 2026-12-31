@@ -85,3 +85,21 @@ file = "crates/app/src/shell/learn.rs"
 find = '''self.course = at;'''
 replace = '''self.course = at.min(0);'''
 tests = ["the_side_list_opens_one_course_at_a_time", "leaving_a_lesson_comes_back_to_its_course"]
+
+[[mutant]]
+file = "crates/app/src/shell/commands.rs"
+find = '''out.push(line(&course.name, i, None));'''
+replace = '''out.push(line(&course.name, 0, None));'''
+tests = ["search_opens_a_course_by_its_name"]
+
+[[mutant]]
+file = "crates/app/src/shell/view.rs"
+find = '''p.show(course, lesson, window, cx)'''
+replace = '''p.show(course, None, window, cx)'''
+tests = ["search_starts_a_lesson_by_its_name"]
+
+[[mutant]]
+file = "crates/app/src/shell/learn.rs"
+find = '''course: course.unwrap_or(0),'''
+replace = '''course: course.map_or(0, |_| 0),'''
+tests = ["learn_opens_on_the_course_of_the_lesson_under_way"]

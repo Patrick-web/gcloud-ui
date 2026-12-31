@@ -24,6 +24,7 @@ use crate::ui::{self, notice, states};
 use crate::updates;
 use cloud_core::copies::Origin;
 use cloud_core::explain::Card;
+use cloud_core::learn::Script;
 use cloud_core::{CloudError, ErrorKind, console};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
@@ -674,6 +675,19 @@ impl Shell {
     pub(super) fn open_learn(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.new(Learn::new);
         self.show_page("learn", page, window, cx);
+    }
+
+    /// Learn, on a course, and in one of its lessons when search names it.
+    pub(super) fn open_learn_at(
+        &mut self,
+        course: usize,
+        lesson: Option<&'static Script>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = cx.new(Learn::new);
+        self.show_page("learn", page.clone(), window, cx);
+        page.update(cx, |p, cx| p.show(course, lesson, window, cx));
     }
 
     /// To where the card is about, with its tab shown.

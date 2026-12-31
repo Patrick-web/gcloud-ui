@@ -514,3 +514,32 @@ fn leaving_a_lesson_comes_back_to_its_course(cx: &mut TestAppContext) {
     ui.press("escape");
     assert!(ui.find("learn-lesson-2").is_some());
 }
+
+#[gpui_kit::test]
+fn search_opens_a_course_by_its_name(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.press("cmd-k");
+    ui.input("Learn: Spanner");
+    ui.press("enter");
+    ui.until("the Spanner course", |w, _| w.try_find("learn-lesson-2").is_some());
+    assert!(ui.shows("Spanner: a database that keeps working"));
+}
+
+#[gpui_kit::test]
+fn search_starts_a_lesson_by_its_name(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.press("cmd-k");
+    ui.input("Sam can");
+    ui.press("enter");
+    ui.until("the lesson", |w, _| w.try_find("learn-title").is_some());
+    assert_eq!(step(&mut ui), "Step 1 of 7");
+}
+
+#[gpui_kit::test]
+fn learn_opens_on_the_course_of_the_lesson_under_way(cx: &mut TestAppContext) {
+    let mut ui = spanner_at(3, cx);
+    ui.press("escape");
+    ui.press("escape");
+    open_learn(&mut ui);
+    assert!(ui.shows("Spanner: a database that keeps working"));
+}

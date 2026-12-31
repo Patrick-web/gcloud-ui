@@ -171,6 +171,9 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 ## Decisions for the user to check
 
+- 2026-12-31, Learn after review 6 (docs/reviews/learn-6.md, Keyboard 2 and States 3): fixed findings 1, 4 and 5 (a ring on the course line that has the keyboard; Learn opens on the course of the lesson under way; search finds courses and lessons as "Learn: …"). Findings 2, 3, 6 and 9 belong to the click-through player, which the user decided to replace with written lessons; open until then, with 7, 8 and 10 to 13. Not reviewed again yet.
+- 2026-12-31: the written courses in docs/courses/ are committed but not pushed until the user has read some of them.
+
 - Learn: the course page shows planned lessons as "Not written yet", and Cloud Storage, Speed and BigQuery as "Coming soon". Their names are placeholders.
 - Learn: the lines in the course pictures do not move, so that the app does not draw all the time.
 - Learn: the edges of the boxes in the course pictures are white in the dark theme and dark in the light one; white would not show on white.

@@ -91,13 +91,35 @@ fn is_drawn_on_a_board(script: &Script) -> bool {
 
 impl Learn {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        // The course of the lesson that is under way, or the first.
+        let under_way = |script: &Script| {
+            let step = AppState::settings(cx).lesson_step(&script.id);
+            step > 0 && step + 1 < script.steps.len()
+        };
+        let course = courses()
+            .iter()
+            .position(|c| c.lessons().filter_map(|l| l.script()).any(under_way));
         Self {
             lesson: None,
-            course: 0,
+            course: course.unwrap_or(0),
             scroll: ScrollHandle::new(),
             played: 0,
             focus: cx.focus_handle(),
             back: cx.focus_handle(),
+        }
+    }
+
+    /// From search.
+    pub fn show(
+        &mut self,
+        course: usize,
+        lesson: Option<&'static Script>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_course(course, cx);
+        if let Some(script) = lesson {
+            self.start(script, window, cx);
         }
     }
 
@@ -150,6 +172,7 @@ impl Learn {
 
     /// The courses, in the list at the side.
     fn side(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ring = cx.theme().ring;
         let mut lines: Vec<AnyElement> = vec![];
         let mut group = "";
         for (i, course) in courses().iter().enumerate() {
@@ -176,6 +199,10 @@ impl Learn {
                 0 => row.into_any_element(),
                 _ => row
                     .tab_index(0)
+                    // The line that has the keyboard wears a ring.
+                    .border_1()
+                    .border_color(gpui_kit::transparent_black())
+                    .focus_visible(|s| s.border_color(ring))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_course(i, cx)))
                     .into_any_element(),
             });

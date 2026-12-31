@@ -7,10 +7,11 @@ use super::view::Shell;
 use crate::state::{AppState, Leads, PaletteEntry, PalettePage};
 use crate::tools::{TOOLS, Tool};
 use crate::{demo, updates};
+use cloud_core::learn::{Script, courses};
 use cloud_core::settings::Appearance;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
-use gpui_kit::{App, Entity, Subscription, Window};
+use gpui_kit::{App, Entity, SharedString, Subscription, Window};
 use std::rc::Rc;
 
 /// The palette group of the shell's own commands.
@@ -33,7 +34,7 @@ const TOOL_KEYS: &[&str] = &[
 
 /// A command that needs no view to hear it.
 fn direct(
-    label: &'static str,
+    label: impl Into<SharedString>,
     icon: IconName,
     keys: Option<&'static str>,
     run: impl Fn(&mut Window, &mut App) + 'static,
@@ -48,6 +49,29 @@ fn direct(
         leads: Leads::Run(Rc::new(run)),
     };
     (ACTIONS, entry)
+}
+
+/// Every course that opens and every written lesson, so that search finds them by name.
+fn learning(shell: &Entity<Shell>) -> Vec<(&'static str, PaletteEntry)> {
+    let line = |name: &str, course: usize, lesson: Option<&'static Script>| {
+        let shell = shell.clone();
+        direct(format!("Learn: {name}"), IconName::BookOpen, None, move |window, cx| {
+            shell.update(cx, |s, cx| s.open_learn_at(course, lesson, window, cx))
+        })
+    };
+    let mut out = vec![];
+    for (i, course) in courses().iter().enumerate() {
+        if course.lessons().next().is_some() {
+            out.push(line(&course.name, i, None));
+        }
+        out.extend(
+            course
+                .lessons()
+                .filter_map(|l| l.script())
+                .map(|s| line(&s.title, i, Some(s))),
+        );
+    }
+    out
 }
 
 fn looks() -> Vec<(&'static str, PaletteEntry)> {
@@ -265,6 +289,7 @@ impl Shell {
             out.extend(versions);
             out.push(shortcuts);
             out.push(components);
+            out.extend(learning(shell));
             out.extend(looks());
             return out;
         }
@@ -370,6 +395,7 @@ impl Shell {
         out.extend(versions);
         out.push(shortcuts);
         out.push(components);
+        out.extend(learning(shell));
         out.extend(looks());
         let settings = AppState::settings(cx);
         for listed in self.state.switcher(settings, &settings.favourites, "").0 {
