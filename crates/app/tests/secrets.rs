@@ -1097,3 +1097,28 @@ fn a_value_copied_or_cut_from_its_field_is_not_kept(cx: &mut TestAppContext) {
         assert_eq!(clipboard(&mut ui), "", "{key}");
     }
 }
+
+#[gpui_kit::test]
+fn a_value_copied_with_several_cursors_is_not_kept(cx: &mut TestAppContext) {
+    let mut ui = filling(STAGING, "worker-token-001", cx);
+    form(&mut ui, "add-version");
+    for key in ["cmd-c", "cmd-x"] {
+        ui.press("cmd-a");
+        // An empty first line: the first cursor selects nothing, the one added below does.
+        ui.press("backspace");
+        ui.press("enter");
+        ui.input("zq-plain-words");
+        ui.press("cmd-up");
+        ui.press("cmd-alt-down");
+        ui.press("shift-cmd-right");
+        ui.press(key);
+        ui.settle();
+        assert_eq!(clipboard(&mut ui), "zq-plain-words", "{key}");
+        let kept = ui
+            .cx
+            .update(|cx| AppState::copies(cx).all().iter().any(|c| c.text.contains("zq-plain")));
+        assert!(!kept, "{key}: a value is in Copies");
+        pass(&mut ui, 46);
+        assert_eq!(clipboard(&mut ui), "", "{key}");
+    }
+}

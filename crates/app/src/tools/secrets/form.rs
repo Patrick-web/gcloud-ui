@@ -83,10 +83,16 @@ impl ValueForm {
     ///
     /// The field copies or cuts as always, and this takes over what it put on the clipboard.
     fn taken(&mut self, cx: &mut Context<Self>) {
-        let selected = self.text.read(cx).selected_value().to_string();
-        if !selected.is_empty() {
-            cx.defer(move |cx| passing::copy_secret(selected, cx));
-        }
+        let held = |cx: &App| cx.read_from_clipboard().and_then(|c| c.text());
+        let before = held(cx);
+        let selected = !self.text.read(cx).selected_value().is_empty();
+        // Once the field has written: it copies every selection, and tells of only one.
+        cx.defer(move |cx| {
+            let written = held(cx).filter(|t| !t.is_empty() && (selected || before.as_ref() != Some(t)));
+            if let Some(value) = written {
+                passing::copy_secret(value, cx);
+            }
+        });
     }
 }
 
