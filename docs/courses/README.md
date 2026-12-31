@@ -81,3 +81,86 @@ Lessons as writing, in reading order. Level 1: what it is. Level 2: use it. Leve
 3. [Backups, and going back in time](spanner/backups-and-going-back.md)
 4. [What it costs, and when to choose something else](spanner/what-it-costs.md)
 5. [Fix it: somebody deleted the orders](spanner/fix-it-deleted-orders.md)
+
+## Logs
+
+### Level 1
+
+1. [What is a log?](logs/what-is-a-log.md)
+2. [What a log line says](logs/what-a-log-line-says.md)
+3. [Filter down to the problem](logs/filter-down-to-the-problem.md)
+4. [Fix it: the failed order](logs/fix-it-the-failed-order.md)
+
+### Level 2
+
+1. [How do I search precisely?](logs/searching-precisely.md)
+2. [Being told when something breaks](logs/being-told-when-it-breaks.md)
+3. [Where are logs kept, and for how long?](logs/how-long-logs-are-kept.md)
+4. [Fix it: the shop failed and nobody knew](logs/fix-it-the-quiet-night.md)
+
+### Level 3
+
+1. [What do logs cost?](logs/what-logs-cost.md)
+2. [What must never be logged?](logs/keep-private-things-out.md)
+3. [Fix it: the bill from one loud program](logs/fix-it-the-loud-program.md)
+
+## BigQuery
+
+### Level 1
+
+1. [What is BigQuery?](bigquery/what-is-bigquery.md)
+2. [Datasets and tables](bigquery/datasets-and-tables.md)
+3. [Your first question in BigQuery](bigquery/your-first-question.md)
+4. [Fix it: the number looks wrong](bigquery/fix-it-the-wrong-number.md)
+
+### Level 2
+
+1. [What does a question cost?](bigquery/what-a-query-costs.md)
+2. [Reading less: partitions and clusters](bigquery/reading-less-with-partitions.md)
+3. [How does data get in?](bigquery/getting-data-in.md)
+4. [Fix it: the expensive question](bigquery/fix-it-the-expensive-query.md)
+
+### Level 3
+
+1. [Who can read the data?](bigquery/who-can-read-the-data.md)
+2. [Getting data back](bigquery/getting-data-back.md)
+3. [Keeping the bill in hand](bigquery/keeping-the-bill-in-hand.md)
+4. [Fix it: the table was overwritten](bigquery/fix-it-the-table-overwritten.md)
+
+## Registry
+
+### Level 1
+
+1. [What is a registry?](registry/what-is-a-registry.md)
+2. [Tags and digests](registry/names-tags-and-digests.md)
+3. [Fix it: which version is running?](registry/fix-it-which-version-is-running.md)
+
+### Level 2
+
+1. [Who can add and take images?](registry/who-can-push-and-pull.md)
+2. [Clearing out old images](registry/clearing-out-old-images.md)
+
+### Level 3
+
+1. [Known holes in your image](registry/known-holes.md)
+2. [Fix it: the release broke the shop](registry/fix-it-going-back.md)
+
+## Scheduler and Tasks
+
+### Level 1
+
+1. [Doing something every night](scheduler/what-is-a-scheduled-job.md)
+2. [Reading a schedule](scheduler/reading-a-schedule.md)
+3. [Fix it: the report is wrong by an hour](scheduler/fix-it-the-report-came-early.md)
+
+### Level 2
+
+1. [Doing something later](scheduler/doing-something-later.md)
+2. [Trying again after a failure](scheduler/trying-again.md)
+3. [Fix it: receipts are not arriving](scheduler/fix-it-the-stuck-queue.md)
+
+### Level 3
+
+1. [It may run twice](scheduler/it-may-run-twice.md)
+2. [Who may ring the bell?](scheduler/who-may-call.md)
+3. [Fix it: charged twice](scheduler/fix-it-charged-twice.md)
