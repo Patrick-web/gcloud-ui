@@ -121,7 +121,7 @@ Built: the list of secrets with filter, export and ⌘K, and one secret with its
 - (Columns) A column that leads on scrolls its picked line back into sight when its height changes. Shared, like the above.
 - (Columns) In the Access view the "Who" column gets a little less room than elsewhere, so the note stays in sight at 1000 points.
 
-Next: polish, fault checks, the notes for the real-GCP check, then the independent review.
+Fault checks: all 50 breaks were caught. The checks with a real login are written in `docs/VERIFY_WITH_REAL_GCP.md`. Next: the independent review (`docs/reviews/secrets-1.md`).
 
 ## Scheduler and Tasks (2026-12-30)
 

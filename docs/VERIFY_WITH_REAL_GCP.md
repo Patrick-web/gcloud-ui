@@ -67,3 +67,14 @@ Everything here only reads. These points come from Google's documents and could 
 2. **Last run.** A job that failed shows the status that its log shows, and "Earlier runs in Logs" finds its runs.
 3. **Queue numbers.** Waiting and oldest task are filled in (they come from the v2beta3 API).
 4. **Task body.** With `cloudtasks.tasks.fullView` the body shows; without it the panel names the permission.
+
+## Secret Manager
+
+Use one throwaway secret that holds a made-up value. Never test with a real secret. Delete it in the console afterwards.
+
+1. **The list.** Names, locations and labels match `gcloud secrets list`. Regional secrets are not expected to show.
+2. **Reveal and copy.** The value matches what you put in, and it passes the checksum (no "damaged" message).
+3. **Stale etag.** Disable a version in the app after changing it in the console without reading again. The app must say it changed in the meantime and ask again. The stand-in assumes Google answers 400 `FAILED_PRECONDITION` and names the etag.
+4. **Delayed destroy.** On a secret with a destroy delay, Destroy switches the version off and shows the date. Enable cancels it.
+5. **Access.** The list matches the secret's own policy plus the project's. Check whether Google's answer for the secret already includes the project's grants.
+6. **No permission to read a value.** With Secret Manager Viewer only, Reveal names the missing permission.

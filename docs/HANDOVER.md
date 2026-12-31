@@ -9,6 +9,7 @@
 - Five ideas from Supabase that the user chose are built: messages that form a deck, Restore after a delete, a path where every name can be opened and switched, a palette with second pages, and a picture of the schema. Nobody has reviewed them yet.
 - Logs is new and all its features are built: the list, search, time and chart, one line in a side panel, following new lines, copying and export, columns and keys, and clear messages when something cannot be read. It only reads. Every listed behaviour is proven. Two independent reviews did not pass; what they found is fixed, and a third is next.
 - Artifact Registry is new: repositories, packages, versions and the commands to pull or install them. It only reads. It passed its fourth review.
+- Secret Manager is new: secrets and their versions, showing or copying a value, adding, disabling and destroying, and who can read it. Every listed behaviour is proven. Its independent review is still to come.
 - Cloud Scheduler and Cloud Tasks are new: jobs and queues, with run, pause and resume. Editing is off until you switch it on, and production asks for the project name. They passed their third review.
 - No agent has tried anything against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - Version 0.0.1 is being prepared for release: Mac, Windows and Linux builds, updates, a welcome, sample data and a website. The release itself waits for `scripts/release-secrets.sh` (only you can run it) and then the tag `v0.0.1`: see `docs/releasing.md`.
@@ -45,7 +46,7 @@ The fixes were made after those reviews. Tests and breaks cover them, and all ne
 
 BigQuery has a plan, `docs/tools/bigquery-plan.md`, that is **not to be built until the user asks**.
 
-Secret Manager has a plan too, `docs/tools/secret-manager-plan.md`. The user has only asked for the plan: build it when they ask.
+Secret Manager is built (1 January 2027), in columns, with its design in `docs/tools/secrets.md` and behaviours V001 to V080. Its independent review comes next, as `docs/reviews/secrets-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
 
 Cloud Run has a plan, `docs/tools/cloudrun-plan.md`, also to be built only when the user asks.
 

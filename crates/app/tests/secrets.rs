@@ -1334,6 +1334,8 @@ fn the_access_view_keeps_the_secrets_beside_it(cx: &mut TestAppContext) {
     ui.click_role(Role::Row, "payments-api-key");
     until_id(&mut ui, "version-count");
     assert!(ui.find("column-1").is_some());
+    let shown = ui.labels_of(Role::Row);
+    assert!(shown.iter().any(|l| l == "Version 3, latest"), "{shown:?}");
 }
 
 #[gpui_kit::test]
