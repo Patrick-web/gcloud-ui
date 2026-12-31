@@ -8,6 +8,7 @@ mod iam;
 mod learn;
 mod logging;
 mod messages;
+mod passing;
 mod registry;
 mod reuse;
 mod scheduler;

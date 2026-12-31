@@ -267,8 +267,9 @@ pub struct Copies {
     items: Vec<Copy>,
     last: u64,
     /// Secrets by their field, not by their look. Never saved.
+    /// Only their fingerprints: a secret value is not held on to.
     #[serde(skip)]
-    refused: Vec<String>,
+    refused: Vec<u64>,
 }
 
 impl Copies {
@@ -298,7 +299,7 @@ impl Copies {
     /// Takes the text out, and keeps it out for as long as the app runs.
     pub fn refuse(&mut self, text: &str) {
         self.items.retain(|c| c.text != text);
-        self.refused.push(text.to_string());
+        self.refused.push(fingerprint(text));
     }
 
     pub fn all(&self) -> &[Copy] {
@@ -311,7 +312,7 @@ impl Copies {
 
     /// Keeps a copy. Returns its id, or `None` when it may not be kept.
     pub fn add(&mut self, text: &str, from: Origin, now: OffsetDateTime) -> Option<u64> {
-        if text.trim().is_empty() || is_secret(text) || self.refused.iter().any(|r| r == text) {
+        if text.trim().is_empty() || is_secret(text) || self.refused.contains(&fingerprint(text)) {
             return None;
         }
         let (text, cut) = start_of(text, LARGEST);
@@ -398,6 +399,14 @@ fn start_of(text: &str, most: usize) -> (&str, bool) {
     }
     let end = (0..=most).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
     (&text[..end], true)
+}
+
+/// Enough to know a text again without keeping it.
+pub fn fingerprint(text: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
 }
 
 #[cfg(test)]

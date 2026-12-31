@@ -28,6 +28,7 @@ pub mod note;
 pub mod notice;
 pub mod outline;
 pub mod page;
+pub mod passing;
 mod phosphor;
 pub mod prompt;
 pub mod roles;
@@ -42,6 +43,8 @@ pub mod tokens;
 pub mod toolbar;
 pub mod turn;
 pub mod whole;
+
+pub use passing::copy_secret;
 
 use crate::state::AppState;
 use cloud_core::copies::Origin;
