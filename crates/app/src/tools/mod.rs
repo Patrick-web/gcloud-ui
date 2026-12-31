@@ -4,6 +4,7 @@ pub mod iam;
 pub mod logging;
 pub mod registry;
 pub mod scheduler;
+pub mod secrets;
 pub mod spanner;
 pub mod storage;
 
@@ -117,4 +118,5 @@ pub const TOOLS: &[ToolInfo] = &[
     logging::INFO,
     registry::INFO,
     scheduler::INFO,
+    secrets::INFO,
 ];

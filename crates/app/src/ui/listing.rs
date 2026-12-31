@@ -8,7 +8,7 @@ use crate::ui;
 use crate::ui::controls::Tone;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space, width};
-use cloud_core::format::{ago, date_time, parse_time};
+use cloud_core::format::{ago, at_time, parse_time};
 use cloud_core::iam::file::table;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem, ShowContextMenu};
@@ -106,9 +106,14 @@ impl Item {
     /// "3 hours ago", with the exact time behind it, sorted by time.
     pub fn moment(rfc3339: &str, now: OffsetDateTime, zone: UtcOffset) -> Self {
         match parse_time(rfc3339) {
-            Some(t) => Self::number(t.unix_timestamp() as f64, ago(t, now)).exact(date_time(rfc3339, zone)),
+            Some(t) => Self::at(t, now, zone),
             None => Self::text(""),
         }
+    }
+
+    /// The same, of a moment that is already read.
+    pub fn at(t: OffsetDateTime, now: OffsetDateTime, zone: UtcOffset) -> Self {
+        Self::number(t.unix_timestamp() as f64, ago(t, now)).exact(at_time(t, zone))
     }
 
     /// Sorted by this number, such as the time that the words tell.
@@ -618,7 +623,7 @@ impl TableDelegate for Things {
                 }
             }))
             .child({
-                let above = match i.opens && !i.text.is_empty() {
+                let words = match i.opens && !i.text.is_empty() {
                     true => {
                         let out = self.out.clone();
                         div()
@@ -658,26 +663,28 @@ impl TableDelegate for Things {
                                     c.child(ui::text::marked(id, i.text, &self.marks, cx))
                                 }
                             });
-                        match i.tail {
-                            Some(tail) => h_flex()
-                                .min_w_0()
-                                .gap(space::SM)
-                                .when(self.wrap, |c| c.items_start())
-                                .child(words)
-                                .child(
-                                    div()
-                                        .id(ui::id(format!("tail-{row}-{col}")))
-                                        .test_support()
-                                        .role(Role::Label)
-                                        .aria_label(tail.clone())
-                                        .flex_none()
-                                        .text_color(roles(cx).quiet)
-                                        .child(tail),
-                                )
-                                .into_any_element(),
-                            None => words.into_any_element(),
-                        }
+                        words.into_any_element()
                     }
+                };
+                // After a name as after any other words.
+                let above = match i.tail {
+                    Some(tail) => h_flex()
+                        .min_w_0()
+                        .gap(space::SM)
+                        .when(self.wrap, |c| c.items_start())
+                        .child(words)
+                        .child(
+                            div()
+                                .id(ui::id(format!("tail-{row}-{col}")))
+                                .test_support()
+                                .role(Role::Label)
+                                .aria_label(tail.clone())
+                                .flex_none()
+                                .text_color(roles(cx).quiet)
+                                .child(tail),
+                        )
+                        .into_any_element(),
+                    None => words,
                 };
                 match i.below {
                     Some(below) => v_flex()

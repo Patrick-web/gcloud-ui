@@ -12,6 +12,7 @@ mod passing;
 mod registry;
 mod reuse;
 mod scheduler;
+mod secrets;
 mod shell;
 mod spanner;
 mod storage;

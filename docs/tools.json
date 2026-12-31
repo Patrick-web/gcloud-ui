@@ -6230,50 +6230,84 @@
     {
      "id": "V001",
      "text": "The rail, the command palette and the keyboard open Secret Manager, and it is there again after a restart, on the same page and never with a value",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_rail_and_cmd_k_open_the_tool_too",
+      "test:the_keyboard_opens_the_tool_and_it_comes_back_where_it_was",
+      "test:a_restart_returns_to_the_same_secret",
+      "screen:docs/screens/secrets/list-light-1440.png"
+     ]
     },
     {
      "id": "V002",
      "text": "Every page of secrets is listed with name, where it is stored, labels, expiry or rotation and when it was created",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_secret_is_listed_with_its_facts",
+      "test:secrets_of_every_page_are_listed",
+      "test:a_secret_that_expires_or_rotates_says_when",
+      "screen:docs/screens/secrets/list-light-1440.png"
+     ]
     },
     {
      "id": "V003",
      "text": "The list sorts by any column, resizes and copies",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_list_sorts_copies_a_name_and_goes_into_a_file",
+      "test:a_column_of_secrets_is_made_wider_and_stays_so",
+      "screen:docs/screens/secrets/list-light-1440.png"
+     ]
     },
     {
      "id": "V004",
      "text": "The filter finds a secret by part of its name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_filter_finds_by_name_and_by_label",
+      "screen:docs/screens/secrets/list-light-1440.png"
+     ]
     },
     {
      "id": "V005",
      "text": "The filter finds a secret by a label",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_filter_finds_by_name_and_by_label",
+      "screen:docs/screens/secrets/list-light-1440.png"
+     ]
     },
     {
      "id": "V006",
      "text": "A filter that matches nothing says so and offers to clear it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_filter_that_matches_nothing_says_so_and_can_be_cleared",
+      "screen:docs/screens/secrets/no-match-light-1440.png"
+     ]
     },
     {
      "id": "V007",
      "text": "A secret that expires or rotates says when",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_that_expires_or_rotates_says_when",
+      "screen:docs/screens/secrets/list-light-1440.png"
+     ]
     },
     {
      "id": "V008",
      "text": "A failed load of the list never looks like an empty project: no permission, API off, signed out, offline and quota each say what to do, and an old list stays during a refresh",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failed_load_says_what_went_wrong_and_never_looks_empty",
+      "test:a_refused_list_names_the_permission",
+      "test:an_api_that_is_off_is_said",
+      "test:an_old_list_stays_when_a_refresh_fails",
+      "test:a_full_quota_is_said_and_never_looks_empty",
+      "test:a_login_that_ran_out_is_said_and_never_looks_empty",
+      "screen:docs/screens/secrets/barred-light-1440.png"
+     ]
     },
     {
      "id": "V009",
@@ -6284,44 +6318,66 @@
     {
      "id": "V010",
      "text": "The command palette finds every secret by name, and only names, and the path bar says where one is",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_search_everywhere_finds_a_secret_by_name_and_only_names",
+      "screen:docs/screens/secrets/versions-light-1440.png"
+     ]
     },
     {
      "id": "V020",
      "text": "Opening a secret lists all its versions, newest first, with its facts above",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_opens_its_versions_newest_first_with_its_facts",
+      "screen:docs/screens/secrets/versions-light-1440.png"
+     ]
     },
     {
      "id": "V021",
      "text": "The state of a version is shown with icon, word and colour together, and a waiting destroy says when",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_opens_its_versions_newest_first_with_its_facts",
+      "test:a_waiting_destroy_says_when",
+      "screen:docs/screens/secrets/waiting-destroy-light-1440.png"
+     ]
     },
     {
      "id": "V022",
      "text": "Each version says how long ago it was created",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_opens_its_versions_newest_first_with_its_facts",
+      "screen:docs/screens/secrets/versions-light-1440.png"
+     ]
     },
     {
      "id": "V023",
      "text": "Aliases are shown beside their version",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_opens_its_versions_newest_first_with_its_facts",
+      "screen:docs/screens/secrets/versions-light-1440.png"
+     ]
     },
     {
      "id": "V024",
      "text": "The newest version is marked latest",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_opens_its_versions_newest_first_with_its_facts",
+      "screen:docs/screens/secrets/versions-light-1440.png"
+     ]
     },
     {
      "id": "V025",
      "text": "A note says when the newest version is off or destroyed, because programs that read latest fail",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_note_says_when_latest_cannot_be_read",
+      "screen:docs/screens/secrets/latest-off-light-1440.png"
+     ]
     },
     {
      "id": "V026",
@@ -6332,8 +6388,10 @@
     {
      "id": "V027",
      "text": "A secret that is gone says so and leads back to the list",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_that_is_gone_says_so_and_leads_back"
+     ]
     },
     {
      "id": "V030",

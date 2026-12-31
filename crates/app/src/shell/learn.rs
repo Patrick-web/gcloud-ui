@@ -125,6 +125,7 @@ fn icon_of(course: &Course) -> IconName {
         "logs" => IconName::FileText,
         "registry" => IconName::Package,
         "scheduler" => IconName::Clock,
+        "secrets" => IconName::KeyRound,
         _ => IconName::ChartColumn,
     }
 }

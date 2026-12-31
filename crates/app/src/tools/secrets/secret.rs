@@ -1,0 +1,327 @@
+//! The page of one secret: its facts, its versions newest first, and one of them beside the list.
+
+use super::list::{labels, stored};
+use super::state::Memory;
+use super::version::{Asked, VersionPanel, state_cell};
+use crate::load::{self, Load};
+use crate::state::AppState;
+use crate::ui::controls::{Tone, search_field};
+use crate::ui::desk::{self, Desk, Width};
+use crate::ui::export::Sheet;
+use crate::ui::facts::Facts;
+use crate::ui::header::Header;
+use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::note::Note;
+use crate::ui::tokens::space;
+use crate::ui::{self, export, states};
+use cloud_core::Remote;
+use cloud_core::format::{ago, count, plural};
+use cloud_core::iam::file::{exact, table};
+use cloud_core::secrets::{Secret, Version, latest, latest_note};
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, FocusHandle, Focusable, Subscription, Window, div};
+use time::OffsetDateTime;
+
+const FIND: &str = "Find a version or alias";
+
+pub struct SecretPage {
+    project: String,
+    secret: Secret,
+    versions: Load<Vec<Version>>,
+    open: Option<u64>,
+    desk: Desk<VersionPanel>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl SecretPage {
+    pub fn new(project: String, secret: Secret, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut heads = heads_led(&["Version", "State", "Aliases", "Created"]);
+        heads[1].rest = true;
+        let panel = cx.new(VersionPanel::new);
+        let (read, kept) = (project.clone(), project.clone());
+        let width = Width {
+            id: "secrets-panes",
+            read: Box::new(move |cx| Memory::read(&read, cx).panel),
+            keep: Box::new(move |size, cx| Memory::edit(&kept, cx, |m| m.panel = Some(size))),
+        };
+        let (desk, mut subscriptions) = Desk::new(panel.clone(), FIND, "Versions", heads, width, window, cx);
+        subscriptions.push(cx.subscribe_in(
+            &panel,
+            window,
+            |page: &mut Self, _, asked: &Asked, window, cx| match asked {
+                Asked::Step(by) => desk::step(page, *by, cx),
+                Asked::Close => desk::close(page, window, cx),
+            },
+        ));
+        subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| {
+            desk::Page::arrange(this, cx)
+        }));
+        let mut this = Self {
+            project,
+            secret,
+            versions: Load::default(),
+            open: None,
+            desk,
+            _subscriptions: subscriptions,
+        };
+        this.load(cx);
+        this
+    }
+
+    pub fn name(&self) -> &str {
+        &self.secret.name
+    }
+
+    /// What the list says of the secret now.
+    pub fn facts(&mut self, secret: Secret, cx: &mut Context<Self>) {
+        if self.secret != secret {
+            self.secret = secret;
+            desk::Page::arrange(self, cx);
+        }
+    }
+
+    pub fn has_data(&self) -> bool {
+        self.versions.get().is_some()
+    }
+
+    pub fn busy(&self) -> bool {
+        self.versions.value.is_busy()
+    }
+
+    pub fn load(&mut self, cx: &mut Context<Self>) {
+        let (cloud, project, name) = (AppState::cloud(cx), self.project.clone(), self.secret.name.clone());
+        let work = async move { cloud.secrets.versions(&project, &name).await };
+        let keep = |_: &mut Self, found: Vec<Version>, cx: &mut Context<Self>| {
+            // When the answer is in its place: the rows are made from it.
+            let page = cx.entity();
+            cx.defer(move |cx| page.update(cx, desk::Page::arrange));
+            found
+        };
+        load::start_with(self, cx, load::place(|v: &mut Self| &mut v.versions), work, keep);
+    }
+
+    /// The other names of a version.
+    fn aliases(&self, number: u64) -> String {
+        let all = self.secret.aliases.iter().filter(|(_, n)| **n == number);
+        all.map(|(a, _)| a.as_str()).collect::<Vec<_>>().join(", ")
+    }
+
+    fn wanted(&self, cx: &App) -> Vec<&Version> {
+        let query = self.desk.query(cx).to_lowercase();
+        let all = self.versions.get().into_iter().flatten();
+        all.filter(|v| v.number.to_string().contains(&query) || self.aliases(v.number).to_lowercase().contains(&query))
+            .collect()
+    }
+
+    fn row(&self, version: &Version, newest: Option<u64>, now: OffsetDateTime) -> Row {
+        let number = Item::number(version.number as f64, version.number.to_string()).opens();
+        let number = match newest == Some(version.number) {
+            true => number.tail("latest"),
+            false => number,
+        };
+        Row {
+            id: version.number.to_string(),
+            items: vec![
+                number,
+                state_cell(version, now),
+                Item::text(self.aliases(version.number)),
+                version
+                    .created
+                    .map_or_else(|| Item::text(""), |t| Item::at(t, now, ui::local_offset())),
+            ],
+            acts: vec![],
+        }
+    }
+
+    fn words(&self, cx: &App) -> Option<String> {
+        let all = self.versions.get()?.len();
+        let shown = self.desk.listing.read(cx).len(cx);
+        let sorted = self.desk.listing.read(cx).is_sorted(cx);
+        let whole = plural(all as i128, "version", "versions");
+        Some(match shown == all {
+            true if !sorted && all > 1 => format!("{whole}, newest first"),
+            true => whole,
+            false => format!("{} of {whole}", count(shown as i128)),
+        })
+    }
+
+    /// What is known of the secret itself.
+    fn render_facts(&self) -> AnyElement {
+        let s = &self.secret;
+        let now = OffsetDateTime::now_utc();
+        let mut facts = Facts::default().fact("Stored in", stored(s));
+        if !s.labels.is_empty() {
+            facts = facts.fact("Labels", labels(s));
+        }
+        if let Some(at) = s.expires {
+            facts = facts.fact("Expires", ago(at, now));
+        }
+        if let Some(at) = s.next_rotation {
+            let every = s.rotates_every.map(|d| format!(", every {}", plural(d, "day", "days")));
+            facts = facts.fact("Rotates", format!("{}{}", ago(at, now), every.unwrap_or_default()));
+        }
+        if let Some(days) = s.destroy_delay {
+            let wait = format!("A destroyed version waits {}", plural(days, "day", "days"));
+            facts = facts.fact("Destroying", wait);
+        }
+        if let Some(at) = s.created {
+            facts = facts.fact("Created", ago(at, now));
+        }
+        div()
+            .flex_none()
+            .px(space::MD)
+            .py(space::SM)
+            .child(facts)
+            .into_any_element()
+    }
+}
+
+impl desk::Page for SecretPage {
+    type Side = VersionPanel;
+    const KEYS: &'static str = "Secrets";
+
+    fn desk(&self) -> &Desk<VersionPanel> {
+        &self.desk
+    }
+
+    fn desk_mut(&mut self) -> &mut Desk<VersionPanel> {
+        &mut self.desk
+    }
+
+    fn arrange(&mut self, cx: &mut Context<Self>) {
+        let now = OffsetDateTime::now_utc();
+        let newest = self.versions.get().and_then(|v| latest(v)).map(|v| v.number);
+        let rows = self.wanted(cx).into_iter().map(|v| self.row(v, newest, now)).collect();
+        self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        desk::keep_to_list(self, cx);
+        // What is open may have changed.
+        if let Some(open) = self.open {
+            self.open(&open.to_string(), cx);
+        }
+        cx.notify();
+    }
+
+    fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
+        let read_at = self.versions.read_at();
+        let stale = self.versions.value.error().cloned().zip(read_at);
+        let stale = stale.and_then(|(e, at)| states::stale_bar("secrets-stale", &e, at, retry, cx));
+        let mut head: Vec<_> = stale.into_iter().map(|n| div().child(n).into_any_element()).collect();
+        if let Some(note) = self.versions.get().and_then(|v| latest_note(v)) {
+            head.push(Note::new("latest-note", Tone::Warning, note).into_any_element());
+        }
+        head.push(self.render_facts());
+        head
+    }
+
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let retry = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
+        match &self.versions.value {
+            Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
+            Remote::Loading => {
+                let stop = ui::handler(cx, |this: &mut Self, _, cx| {
+                    desk::Page::cancel(this, cx);
+                });
+                return states::loading("Loading versions", 4, stop, window, cx).into_any_element();
+            }
+            Remote::Failed(e, None) => return states::error("secrets-error", e, retry, cx).into_any_element(),
+            _ => {}
+        }
+        match self.desk.listing.read(cx).len(cx) {
+            0 if self.versions.get().is_some_and(Vec::is_empty) => states::empty(
+                "No versions",
+                "This secret holds no value yet, so programs that read it fail.",
+                cx,
+            )
+            .into_any_element(),
+            0 => states::empty("No version matches", "A number or an alias finds it.", cx).into_any_element(),
+            _ => self.desk.listing.clone().into_any_element(),
+        }
+    }
+
+    fn open(&mut self, row: &str, cx: &mut Context<Self>) {
+        let number = row.parse().ok();
+        let version = self.versions.get().into_iter().flatten();
+        let Some(version) = version.into_iter().find(|v| Some(v.number) == number).cloned() else {
+            return;
+        };
+        self.open = Some(version.number);
+        let aliases = self.aliases(version.number);
+        self.desk.panel.update(cx, |p, cx| p.show(version, aliases, cx));
+        cx.notify();
+    }
+
+    fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    fn shut(&mut self) {
+        self.open = None;
+    }
+
+    fn hides_open(&self, cx: &App) -> bool {
+        let wanted = self.wanted(cx);
+        self.open.is_some_and(|open| wanted.iter().all(|v| v.number != open))
+    }
+
+    fn choose(&mut self, _: &str, _: &str, _: &mut Window, _: &mut Context<Self>) {}
+
+    fn sheet(&self, cx: &App) -> Sheet {
+        let at = |t: Option<OffsetDateTime>| t.map(exact).unwrap_or_default();
+        let rows = self.wanted(cx).into_iter().map(|v| {
+            vec![
+                v.number.to_string(),
+                v.state.word().to_string(),
+                self.aliases(v.number),
+                at(v.created),
+                at(v.destroy_at.or(v.destroyed)),
+            ]
+        });
+        let heads = ["Version", "State", "Aliases", "Created", "Destroyed"];
+        Sheet {
+            name: format!("Versions of {}", self.secret.name),
+            count: plural(self.desk.listing.read(cx).len(cx) as i128, "version", "versions"),
+            text: table(&heads, rows, None),
+            whole: true,
+        }
+    }
+
+    fn left_out(&self) -> (&'static str, &'static str) {
+        ("secrets-values", "No value is read until you ask")
+    }
+
+    fn read_at(&self, _: &App) -> Option<OffsetDateTime> {
+        self.versions.read_at()
+    }
+
+    fn widen(&mut self, _: &mut Context<Self>) -> bool {
+        false
+    }
+
+    fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
+        let loading = self.busy();
+        if loading {
+            self.versions.cancel();
+            cx.notify();
+        }
+        loading
+    }
+}
+
+impl Focusable for SecretPage {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.desk.field(cx)
+    }
+}
+
+impl Render for SecretPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let count = ("version-count", self.words(cx));
+        let field = search_field(&self.desk.search, FIND, cx).id("search-secrets");
+        let bar = Header::new("secrets-bar")
+            .title(self.secret.name.clone(), count)
+            .search(field)
+            .right(export::button(self, cx));
+        desk::frame(self, "secret-versions", "Versions", bar, window, cx)
+    }
+}

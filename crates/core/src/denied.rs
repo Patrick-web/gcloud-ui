@@ -97,10 +97,29 @@ pub fn role(permissions: &[&str]) -> Option<(&'static str, &'static str)> {
         .all(|p| p.starts_with("cloudtasks.") && (p.ends_with(".list") || p.ends_with(".get")))
     {
         Some(("roles/cloudtasks.viewer", "Cloud Tasks Viewer"))
+    } else if permissions.iter().all(|p| p.starts_with("secretmanager.")) {
+        Some(secret_manager(permissions))
     } else if permissions.iter().all(|p| *p == "logging.logEntries.list") {
         Some(("roles/logging.viewer", "Logs Viewer"))
     } else {
         None
+    }
+}
+
+/// The narrowest role of Secret Manager that gives all of these.
+fn secret_manager(permissions: &[&str]) -> (&'static str, &'static str) {
+    let all = |ok: &[&str]| permissions.iter().all(|p| ok.iter().any(|end| p.ends_with(end)));
+    if all(&[".versions.access"]) {
+        ("roles/secretmanager.secretAccessor", "Secret Manager Secret Accessor")
+    } else if all(&["secrets.list", "secrets.get", "versions.list", "versions.get"]) {
+        ("roles/secretmanager.viewer", "Secret Manager Viewer")
+    } else if all(&[".versions.add"]) {
+        (
+            "roles/secretmanager.secretVersionAdder",
+            "Secret Manager Secret Version Adder",
+        )
+    } else {
+        ("roles/secretmanager.admin", "Secret Manager Admin")
     }
 }
 

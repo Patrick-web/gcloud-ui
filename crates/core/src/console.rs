@@ -116,6 +116,15 @@ pub fn registry(project: &str) -> String {
     format!("{BASE}/artifacts?project={}", encode(project))
 }
 
+pub fn secrets(project: &str) -> String {
+    format!("{BASE}/security/secret-manager?project={}", encode(project))
+}
+
+pub fn secret(project: &str, name: &str) -> String {
+    let (name, project) = (encode(name), encode(project));
+    format!("{BASE}/security/secret-manager/secret/{name}/versions?project={project}")
+}
+
 pub fn scheduler(project: &str) -> String {
     format!("{BASE}/cloudscheduler?project={}", encode(project))
 }

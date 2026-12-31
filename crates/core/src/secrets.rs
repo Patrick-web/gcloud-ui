@@ -218,6 +218,10 @@ mod tests {
             Some("Version 3 is the latest and it is disabled. Programs that read \"latest\" fail.")
         );
         assert_eq!(latest_note(&list[..1]), None);
+        assert_eq!(
+            latest_note(&[version(4, State::Destroyed)]).as_deref(),
+            Some("Version 4 is the latest and it is destroyed. Programs that read \"latest\" fail.")
+        );
         assert_eq!(latest_note(&[]), None);
     }
 

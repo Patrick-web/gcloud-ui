@@ -113,6 +113,10 @@ Open: opening a list again while reads are slow shows grey rows, not the rows th
 
 Every score is 4: the tool has passed its review. Small findings left open: a list opened again starts with grey rows; the bar about counts and sizes can stand above old counts and sizes; the offline bar gives no age; the first Escape during a first load only cancels.
 
+## Secret Manager (2026-12-31)
+
+Built: the list of secrets with filter, export and ⌘K, and one secret with its facts, its versions and a panel for one of them. 16 of 51 behaviours pass. No value can be read in the app yet. Next: reveal and copy (V030 to V042), then changes (V050 to V062), access (V070 to V076), the independent review. V009 and V026 stay open until creating and adding exist.
+
 ## Scheduler and Tasks (2026-12-30)
 
 ### After review 1 (docs/reviews/scheduler-1.md)
@@ -555,3 +559,7 @@ None of them loses data:
 284. (Tables) A cell of the shared table can now have a quiet second line, used for the description of a job, its cron line and the target of a task.
 11. The app does not yet read the "Reduce motion" setting of the Mac. The animations obey the switch inside the toolkit, but nothing sets it, so they always move.
 12. The `gcloud` commands that the app offers to copy are quoted for a POSIX shell. On Windows a name with a quote in it is not quoted correctly for PowerShell or cmd.
+290. (Secret Manager) Built before Cloud Run, with the defaults of section 11 of the plan: a value shows for 30 seconds and stays on the clipboard for 45; a whole secret can't be deleted; secrets can be created; production does not ask before each reveal.
+291. (Secret Manager) Its key is ⌘7. The list has no columns layout, only the list and a panel.
+292. (Secret Manager) The clipboard is also emptied of a copied value when the app quits, and Copies keeps only a fingerprint of what it must refuse.
+
