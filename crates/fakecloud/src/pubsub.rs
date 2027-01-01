@@ -1,7 +1,7 @@
 //! Pub/Sub: topics and subscriptions of a shop, with messages that wait, are handed out, handed
 //! back and moved to dead letters as the real service does. Everything is invented.
 
-use crate::http::{Call, error, not_found, ok, page, page_of_at_most};
+use crate::http::{Call, decode, error, not_found, ok, page, page_of_at_most};
 use crate::iam::seed::{ago, started};
 use crate::{PROD, STAGING};
 use axum::http::Method;
@@ -363,6 +363,28 @@ fn topic(project: &str, t: &Topic) -> Value {
     v
 }
 
+impl Broker {
+    pub(crate) fn add_pull_subscription(&self, project: &str, topic: &str, id: &str) {
+        let mut all = self.0.lock().unwrap();
+        let held = all.entry(project.to_string()).or_insert_with(|| seed(project));
+        if !held.topics.iter().any(|t| t.id == topic) {
+            held.topics.push(Topic {
+                id: topic.into(),
+                retention: None,
+                schema: None,
+            });
+        }
+        held.subs.push(Sub {
+            id: id.into(),
+            topic: topic.into(),
+            extra: json!({}),
+            ack_deadline: 30,
+            at_most: 1000,
+            ..Sub::default()
+        });
+    }
+}
+
 /// The permission that a request needs.
 pub(crate) fn permission(call: &Call) -> &'static str {
     let topics = call.parts.get(3).is_some_and(|p| p == "topics");
@@ -393,7 +415,12 @@ pub(crate) fn handle(broker: &Broker, call: &Call) -> Response {
     held.settle(&project);
     // v1/projects/{project}/{kind}[/{name}[:verb][/subscriptions]]
     let kind = call.parts.get(3).map(String::as_str).unwrap_or_default();
-    let name = call.parts.get(4).map(|n| n.split(':').next().unwrap_or_default());
+    // As Google does: what a path says is decoded, and a plus in it stays a plus.
+    let named = call.parts.get(4).map(|n| {
+        let n = n.split(':').next().unwrap_or_default();
+        decode(&n.replace('+', "%2B"))
+    });
+    let name = named.as_deref();
     match (&call.method, kind, name, call.verb()) {
         (&Method::GET, "topics", None, _) => {
             let items = held.topics.iter().map(|t| topic(&project, t)).collect();

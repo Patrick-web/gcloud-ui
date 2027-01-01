@@ -57,6 +57,12 @@ pub struct FakeCloud {
 
 impl FakeCloud {
     /// Sends a task as somebody else would: by the time it is asked for, it is gone.
+    /// A topic, where it is not there yet, and a pull subscription of it. For names that the
+    /// made-up project does not have.
+    pub fn add_pull_subscription(&self, project: &str, topic: &str, subscription: &str) {
+        self.state.pubsub.add_pull_subscription(project, topic, subscription);
+    }
+
     pub fn send_task(&self, name: &str) {
         self.state.scheduling.send_task(name);
     }

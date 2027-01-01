@@ -10,6 +10,7 @@ use crate::transport::{Request, Transport};
 use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use cloud_core::console::encode_keeping;
 use cloud_core::iam::Policy;
 use cloud_core::pubsub::*;
 use cloud_core::{CloudError, ErrorKind};
@@ -76,6 +77,12 @@ pub trait PubSubApi: Send + Sync {
 #[derive(Clone)]
 pub struct RestPubSub(Arc<Transport>);
 
+/// The path of a request about a topic or a subscription. Their names may hold `%` and `+`,
+/// which a server would decode into the name of another one.
+fn named(resource: &str, what: &str) -> String {
+    format!("/v1/{}{what}", encode_keeping(resource, "/"))
+}
+
 impl RestPubSub {
     pub fn new(transport: Arc<Transport>) -> Self {
         Self(transport)
@@ -92,7 +99,7 @@ impl RestPubSub {
     }
 
     async fn pull(&self, project: &str, sub: &str, most: u32) -> Result<Vec<Received>, CloudError> {
-        let path = format!("/v1/{sub}:pull");
+        let path = named(sub, ":pull");
         let request = Request::post(HOST, path, json!({"maxMessages": most}))
             .project(project)
             .timeout(Duration::from_secs(30));
@@ -104,7 +111,7 @@ impl RestPubSub {
         if ids.is_empty() {
             return Ok(());
         }
-        let path = format!("/v1/{sub}:modifyAckDeadline");
+        let path = named(sub, ":modifyAckDeadline");
         let body = json!({"ackIds": ids, "ackDeadlineSeconds": seconds});
         let request = Request::post(HOST, path, body).project(project).repeatable();
         self.0.json::<Value>(&request).await.map(drop)
@@ -179,7 +186,7 @@ impl RestPubSub {
                     break;
                 }
                 done.counts.sent += 1;
-                let path = format!("/v1/{sub}:acknowledge");
+                let path = named(sub, ":acknowledge");
                 let request = Request::post(HOST, path, json!({"ackIds": [r.ack_id]}))
                     .project(project)
                     .repeatable();
@@ -417,12 +424,11 @@ impl PubSubApi for RestPubSub {
     }
 
     async fn topic_subscriptions(&self, project: &str, topic: &str) -> Result<Vec<String>, CloudError> {
-        self.all(project, format!("/v1/{topic}/subscriptions"), "subscriptions")
-            .await
+        self.all(project, named(topic, "/subscriptions"), "subscriptions").await
     }
 
     async fn policy(&self, project: &str, resource: &str) -> Result<Policy, CloudError> {
-        let request = Request::get(HOST, format!("/v1/{resource}:getIamPolicy"))
+        let request = Request::get(HOST, named(resource, ":getIamPolicy"))
             .query("options.requestedPolicyVersion", "3")
             .project(project);
         self.0.json(&request).await
@@ -478,7 +484,7 @@ impl PubSubApi for RestPubSub {
         if !message.ordering_key.is_empty() {
             sent["orderingKey"] = json!(message.ordering_key);
         }
-        let request = Request::post(HOST, format!("/v1/{topic}:publish"), json!({"messages": [sent]})).project(project);
+        let request = Request::post(HOST, named(topic, ":publish"), json!({"messages": [sent]})).project(project);
         let answer: Value = self.0.json(&request).await?;
         let id = answer["messageIds"][0].as_str();
         id.map(str::to_string)

@@ -195,6 +195,42 @@ fn with_exactly_once_each_message_is_handed_back_alone_when_all_together_are_ref
     assert_eq!(peek.held, [peek.messages[1].id.clone()]);
 }
 
+/// A server decodes a path, so a name sent as it is written can arrive as the name of another.
+#[test]
+fn a_name_with_a_percent_sign_reaches_that_resource_and_no_other() {
+    let s = setup();
+    s.fake.add_pull_subscription(PROD, "ord%65rs+1~", "billing%2Dorders");
+    s.fake.add_pull_subscription(PROD, "ord%65rs", "ord%65rs-worker");
+    let added = s.sub("ord%65rs-worker");
+
+    let message = Outgoing {
+        data: b"paid".to_vec(),
+        ..Outgoing::default()
+    };
+    s.run(s.cloud.pubsub.publish(PROD, &added.topic, &message)).unwrap();
+    let seen = s.peek(&added);
+    assert_eq!(seen.messages.len(), 1);
+    assert!(seen.held.is_empty());
+
+    let picks: Vec<Pick> = seen
+        .messages
+        .iter()
+        .map(|m| Pick {
+            id: m.id.clone(),
+            topic: added.topic.clone(),
+        })
+        .collect();
+    let done = s.run(s.cloud.pubsub.replay(PROD, &added, &picks)).unwrap();
+    assert_eq!((done.counts.sent, done.counts.kept), (1, 0));
+    assert!(done.stopped.is_none());
+
+    let topic = s.sub("billing%2Dorders").topic;
+    let of = s.run(s.cloud.pubsub.topic_subscriptions(PROD, &topic)).unwrap();
+    assert_eq!(of, [format!("projects/{PROD}/subscriptions/billing%2Dorders")]);
+    s.run(s.cloud.pubsub.policy(PROD, &added.resource)).unwrap();
+    assert_eq!(s.fake.count("ord%2565rs-worker:getIamPolicy"), 1);
+}
+
 #[test]
 fn publishing_reaches_every_subscription_and_checks_limits_first() {
     let s = setup();
