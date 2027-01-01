@@ -600,3 +600,4 @@ None of them loses data:
 303. (Secret Manager) The piece that shows a value for a while is not on the Components screen.
 304. (Secret Manager) The stand-in cloud gives pages of 250. A button that can't be used for a version shows a crossed circle. A linked cell in a narrow column shows the end of the name.
 305. (Secret Manager) The shell's Tab test now allows more stops, for the new tool in the sidebar.
+306. (Cloud Run) The shell's Tab test allows one more stop again, for Cloud Run in the sidebar. "Never ran" is shown with a dash icon.

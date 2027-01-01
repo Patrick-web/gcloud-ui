@@ -78,6 +78,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s("Everywhere", "cmd-5", "Artifact Registry"),
     s("Everywhere", "cmd-6", "Scheduler and Tasks"),
     s("Everywhere", "cmd-7", "Secret Manager"),
+    s("Everywhere", "cmd-8", "Cloud Run"),
     s("Everywhere", "cmd-r", "Refresh what is on screen"),
     s("Everywhere", "cmd-shift-e", "Switch editing on or off"),
     s("Everywhere", "cmd-shift-o", "Open this in the web console"),

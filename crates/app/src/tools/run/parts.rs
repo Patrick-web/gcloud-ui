@@ -1,0 +1,31 @@
+//! How a state is shown, wherever it is shown: icon, word and colour together.
+
+use crate::ui::controls::Tone;
+use crate::ui::listing::Item;
+use cloud_core::run::{Health, RunState};
+use gpui_kit::assets::IconName;
+
+pub fn health(health: Health) -> Item {
+    let (icon, tone) = match health {
+        Health::Ready => (IconName::CircleCheck, Tone::Good),
+        Health::Failed => (IconName::CircleX, Tone::Danger),
+        Health::Deploying => (IconName::LoaderCircle, Tone::Busy),
+        Health::Unknown => (IconName::CircleQuestionMark, Tone::Quiet),
+    };
+    Item::text(health.word()).icon(icon).tone(tone)
+}
+
+/// How the last run went, or that there was none.
+pub fn run_state(state: Option<RunState>) -> Item {
+    let Some(state) = state else {
+        return Item::text("Never ran").icon(IconName::Minus).tone(Tone::Quiet);
+    };
+    let (icon, tone) = match state {
+        RunState::Pending => (IconName::Clock, Tone::Quiet),
+        RunState::Running => (IconName::LoaderCircle, Tone::Busy),
+        RunState::Succeeded => (IconName::CircleCheck, Tone::Good),
+        RunState::Failed => (IconName::CircleX, Tone::Danger),
+        RunState::Cancelled => (IconName::CircleSlash, Tone::Quiet),
+    };
+    Item::text(state.word()).icon(icon).tone(tone)
+}

@@ -11,6 +11,7 @@ mod messages;
 mod passing;
 mod registry;
 mod reuse;
+mod run;
 mod scheduler;
 mod secrets;
 mod shell;

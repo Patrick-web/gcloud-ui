@@ -1,0 +1,12 @@
+# The services and jobs of Cloud Run.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-8
+!until 20 id:service-count
+wait 800
+!photo run/services
+click label:"Jobs"
+!until 20 id:job-count
+wait 800
+!photo run/jobs

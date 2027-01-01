@@ -1,0 +1,154 @@
+//! Cloud Run as a user meets it: a real window, real key presses, a fake cloud over HTTP.
+
+use crate::support;
+
+use cloud_core::settings::Settings;
+use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, LOCKED, PROD, STAGING};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{Role, TestAppContext};
+use support::{Ui, settings_for};
+
+fn settings(project: &str) -> Settings {
+    let mut s = settings_for(project);
+    s.last_tool = Some("run".into());
+    // Never into the real Downloads folder.
+    s.download_folder = Some(tempfile::tempdir().unwrap().keep().display().to_string());
+    s
+}
+
+fn start<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    Ui::start(settings(project), None, fake, cx)
+}
+
+/// Waits until this is on screen and nothing is being read again.
+fn until_id(ui: &mut Ui, id: &'static str) {
+    ui.until(id, |w, _| {
+        w.try_find(id).is_some() && w.try_find("refreshing").is_none()
+    });
+}
+
+/// The services of a project, read.
+fn open<'a>(project: &str, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = start(project, fake, cx);
+    until_id(&mut ui, "service-count");
+    ui
+}
+
+fn says(ui: &mut Ui, id: &str) -> String {
+    let label = ui.find(id).and_then(|e| e.label().map(str::to_string));
+    label.unwrap_or_else(|| panic!("{id} is not on screen"))
+}
+
+fn rows(ui: &mut Ui) -> Vec<String> {
+    let rows = ui.labels_of(Role::Row);
+    rows.into_iter().filter(|r| !r.is_empty()).collect()
+}
+
+fn clipboard(ui: &mut Ui) -> String {
+    ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default()
+}
+
+fn search(ui: &mut Ui, text: &str) {
+    ui.press("cmd-f");
+    ui.press("cmd-a");
+    ui.input(text);
+}
+
+#[gpui_kit::test]
+fn the_services_of_every_region_are_listed_failed_first(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    assert_eq!(
+        says(&mut ui, "service-count"),
+        "120 services in 4 regions, failed first"
+    );
+    assert_eq!(rows(&mut ui)[0], "orders-api");
+    for part in ["Failed", "us-central1", "Deploying"] {
+        assert!(ui.shows(part), "{part}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_search_finds_a_service_and_says_how_many(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "checkout");
+    assert_eq!(rows(&mut ui), ["checkout-api"]);
+    assert_eq!(says(&mut ui, "service-count"), "1 of 120 services");
+    assert!(ui.shows("canary") || ui.shows("70%"), "the split of traffic");
+    search(&mut ui, "nothing-like-this");
+    assert!(ui.shows("No service matches"));
+    ui.press("escape");
+    assert_eq!(
+        says(&mut ui, "service-count"),
+        "120 services in 4 regions, failed first"
+    );
+}
+
+#[gpui_kit::test]
+fn the_address_of_the_chosen_service_is_copied(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "checkout");
+    ui.click_role(Role::Row, "checkout-api");
+    ui.press("cmd-c");
+    let copied = clipboard(&mut ui);
+    assert!(copied.starts_with("https://checkout-api-"), "{copied}");
+    assert!(copied.ends_with(".europe-west1.run.app"), "{copied}");
+}
+
+#[gpui_kit::test]
+fn a_region_that_can_not_be_read_is_named(cx: &mut TestAppContext) {
+    let mut ui = open(STAGING, FakeCloud::start(), cx);
+    assert_eq!(rows(&mut ui).len(), 2);
+    assert!(ui.shows("australia-southeast1"));
+    assert_eq!(
+        says(&mut ui, "service-count"),
+        "At least 2 services in 1 region, failed first"
+    );
+}
+
+#[gpui_kit::test]
+fn empty_refused_and_failing_are_told_apart(cx: &mut TestAppContext) {
+    let mut ui = start(EMPTY, FakeCloud::start(), cx);
+    ui.until("empty", |w, _| w.try_find("copy-create").is_some());
+    assert!(ui.shows("No services"));
+    drop(ui);
+}
+
+#[gpui_kit::test]
+fn a_project_without_permission_says_which(cx: &mut TestAppContext) {
+    let mut ui = start(LOCKED, FakeCloud::start(), cx);
+    ui.until("refused", |w, _| w.try_find("run-barred").is_some());
+    assert!(ui.shows("run.services.list"));
+}
+
+#[gpui_kit::test]
+fn a_failure_is_never_an_empty_list_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("run.googleapis.com", FaultKind::Unavailable));
+    let mut ui = start(PROD, fake, cx);
+    ui.until("the failure", |w, _| w.try_find("run-error").is_some());
+    assert!(!ui.shows("No services"));
+    ui.fake.clear_faults();
+    ui.press("cmd-r");
+    until_id(&mut ui, "service-count");
+}
+
+#[gpui_kit::test]
+fn jobs_have_their_own_list_with_the_failed_first(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.click_label("Jobs");
+    until_id(&mut ui, "job-count");
+    let all = rows(&mut ui);
+    assert_eq!(all.len(), 5);
+    assert_eq!(all[..2], ["invoice-run", "resize-images"]);
+    for part in ["Failed", "Running", "Never ran", "Succeeded"] {
+        assert!(ui.shows(part), "{part}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_finds_services_and_jobs(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    ui.input("invoice-run");
+    assert!(ui.shows("Job · europe-west1"));
+}
