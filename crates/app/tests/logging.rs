@@ -1468,6 +1468,46 @@ fn a_box_of_the_panel_is_reached_and_ticked_by_keyboard(cx: &mut TestAppContext)
     assert_eq!(written(&mut ui), ONLY_ERRORS);
 }
 
+#[gpui_kit::test]
+fn tab_goes_past_the_sources_and_their_hidden_buttons_to_the_groups_below(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let mut tabs = 0;
+    while !ui.has_keyboard("filter-Source-nightly-export") {
+        tabs += 1;
+        assert!(tabs < 80, "Tab never came to the box: {:?}", ui.keyboard_on());
+        ui.press("tab");
+        ui.settle();
+    }
+}
+
+#[gpui_kit::test]
+fn escape_in_the_filters_gives_the_keyboard_back_to_the_lines(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    ui.click("find-source");
+    ui.settle();
+    ui.press("escape");
+    ui.settle();
+    // A letter of the list: it narrows to errors only when the lines have the keyboard.
+    ui.press("e");
+    until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
+}
+
+#[gpui_kit::test]
+fn the_search_is_reached_from_a_box_of_the_filters(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let mut tabs = 0;
+    while !ui.has_keyboard("filter-Severity-Error") {
+        tabs += 1;
+        assert!(tabs < 40, "Tab never came to the box: {:?}", ui.keyboard_on());
+        ui.press("tab");
+        ui.settle();
+    }
+    ui.press("cmd-f");
+    ui.settle();
+    ui.input("checkout");
+    assert_eq!(written(&mut ui), "checkout");
+}
+
 /// Whether the panel holds this. The chart leaves it less room, so its fields are scrolled to.
 fn in_panel(ui: &mut Ui, part: &str) -> bool {
     let by = |y| gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(y)));
@@ -2191,7 +2231,43 @@ fn around_a_line_is_what_its_source_wrote_before_and_after_or_all_sources(cx: &m
 
 // Live
 
+#[gpui_kit::test]
+fn the_time_card_is_used_by_keyboard_and_escape_closes_it(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    ui.click("logs-other-time");
+    ui.settle();
+    // Round the card twice: Tab stays in it.
+    for round in 0..2 {
+        let mut went = vec![];
+        for _ in 0..25 {
+            ui.press("tab");
+            ui.settle();
+            went.push(ui.keyboard_on());
+            if ui.has_keyboard("time-days") {
+                break;
+            }
+        }
+        assert!(ui.has_keyboard("time-days"), "round {round}, Tab went: {went:?}");
+    }
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("time-days").is_none(), "Escape closes the card");
+}
+
 const TAIL: &str = "entries:tail";
+
+#[gpui_kit::test]
+fn reading_again_after_live_was_stopped_looks_up_to_now_once_more(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    live(&mut ui);
+    ui.click("live");
+    ui.settle();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    ui.fake
+        .write_log(PROD, "ERROR", CHECKOUT, "Written after Live was stopped");
+    ui.press("cmd-r");
+    ui.until_text("Written after Live was stopped");
+}
 const FIRE: &str = "The card reader is on fire";
 
 /// Presses Live and waits until Google listens.
@@ -3239,6 +3315,10 @@ fn from_palette(ui: &mut Ui, words: &str) {
 #[gpui_kit::test]
 fn the_palette_has_what_the_logs_screen_can_do(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
+    from_palette(&mut ui, "choose another time");
+    assert!(ui.find("time-days").is_some(), "the card of another time is open");
+    ui.press("escape");
+    ui.settle();
     from_palette(&mut ui, "errors only");
     assert_eq!(written(&mut ui), ONLY_ERRORS);
     from_palette(&mut ui, "last 6 hours");

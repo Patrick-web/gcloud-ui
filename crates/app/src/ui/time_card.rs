@@ -63,6 +63,8 @@ pub struct TimeCard {
     start: Entity<InputState>,
     end: Entity<InputState>,
     days: FocusHandle,
+    /// For who shows the card in a layer, to keep Tab inside it.
+    pub held: FocusHandle,
 }
 
 impl EventEmitter<Chose> for TimeCard {}
@@ -109,6 +111,7 @@ impl TimeCard {
             start,
             end,
             days: cx.focus_handle().tab_stop(true),
+            held: cx.focus_handle(),
         }
     }
 
@@ -519,6 +522,9 @@ impl TimeCard {
             .child(
                 v_flex()
                     .id("time-days")
+                    .test_support()
+                    .role(Role::Group)
+                    .aria_label("Days")
                     .gap(space::XXS)
                     .track_focus(&self.days)
                     .key_context("TimeDays")

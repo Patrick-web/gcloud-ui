@@ -8,7 +8,7 @@ use super::state::{self, Floor, Memory, Source, Zones};
 use crate::clock;
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::actions::{CursorUp, Stop};
+use crate::ui::actions::{CursorUp, Find, Stop};
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
     Offered, Taken, Tone, Touch, chip_search, icon_button, offer_list, open_chip, search_buttons, write_chips,
@@ -28,6 +28,7 @@ use cloud_core::logging::read::DATA_ACCESS;
 use cloud_core::logging::read::{Ask, Nothing, Phase, Reading, Time};
 use cloud_core::logging::share::View;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::FocusTrapElement as _;
 use gpui_kit::component::button::{Button, Toggle, ToggleVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -66,6 +67,8 @@ pub struct Logs {
     pub(super) live: Option<Live>,
     /// Listens for them. Dropping it ends the listening.
     pub(super) listening: Option<Task<()>>,
+    /// The time from before Live, and the one that stopping it gave: reading again takes the first.
+    pub(super) before_live: Option<(Time, Time)>,
     /// The line in the panel. It stays when the list loses it.
     open: Option<Line>,
     /// The line of a link: it is opened once it was read.
@@ -183,6 +186,7 @@ impl Logs {
             desk,
             live: None,
             listening: None,
+            before_live: None,
             open: None,
             wanted_line: None,
             slow: false,
@@ -224,7 +228,12 @@ impl Logs {
     /// Asks Google again, with the search as it is written now.
     pub fn run(&mut self, cx: &mut Context<Self>) {
         self.look_for_hidden(cx);
-        self.search(self.reading.ask().time, cx);
+        let shown = self.reading.ask().time;
+        let time = match self.before_live {
+            Some((before, fixed)) if fixed == shown => before,
+            _ => shown,
+        };
+        self.search(time, cx);
     }
 
     /// Looks at another time. The one before is kept, to go back to.
@@ -847,9 +856,7 @@ impl Logs {
                         cx.defer_in(window, |this, window, cx| this.to_list(window, cx));
                     }
                     if *open {
-                        let (time, clock) = (this.reading.ask().time, this.zones(cx).clock());
-                        this.time_card
-                            .update(cx, |card, cx| card.begin(time, clock, window, cx));
+                        this.choose_time(window, cx);
                     }
                     cx.notify();
                 })
@@ -857,7 +864,20 @@ impl Logs {
             })
             .trigger(button)
             .track_focus(&focus)
-            .content(move |_, _, _| card.clone())
+            .content(move |_, _, cx| {
+                // Tab goes round inside the card, as in a dialog: Escape and Cancel leave it.
+                let held = card.read(cx).held.clone();
+                div().child(card.clone()).focus_trap("other-time-card", &held)
+            })
+    }
+
+    /// Opens the card of another time.
+    pub(super) fn choose_time(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.typing_time = true;
+        let (time, clock) = (self.reading.ask().time, self.zones(cx).clock());
+        self.time_card
+            .update(cx, |card, cx| card.begin(time, clock, window, cx));
+        cx.notify();
     }
 
     /// What the page shows beside the lines.
@@ -1030,7 +1050,8 @@ impl desk::Page for Logs {
     fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut all = vec![self.render_chart(cx)];
         let mistake = self.reading.mistake().map(|m| {
-            let text = state::mistake_said(&self.reading.ask().query, &m.message, m.at);
+            let shown = !self.reading.lines().is_empty();
+            let text = state::mistake_said(&self.reading.ask().query, &m.message, m.at, shown);
             strip("query-mistake", Tone::Warning, text)
                 .button(self.search_as_text(cx).fitted())
                 .into_any_element()
@@ -1188,6 +1209,9 @@ impl Render for Logs {
             .size_full()
             .items_start()
             .key_context(super::actions::KEYS)
+            // From the filters: what the list and the search hear is beside them, not above.
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.desk.field(cx).focus(window, cx)))
+            .on_action(cx.listener(|this, _: &Stop, window, cx| this.to_list(window, cx)))
             .on_action(cx.listener(|this, _: &Run, window, cx| {
                 // Enter in the search goes on to what was found. A search that can't be read stays.
                 let searching = this.desk.field(cx).is_focused(window);

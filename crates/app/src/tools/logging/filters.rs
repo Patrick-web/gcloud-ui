@@ -1,7 +1,7 @@
 //! The panel beside the lines: how far back, how bad, from where, and what else the lines hold.
 
 use super::page::Logs;
-use super::state::{self, Counted, Counts, Memory};
+use super::state::{self, Counted, Counts, Memory, Source};
 use crate::ui;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
 use crate::ui::desk;
@@ -209,7 +209,7 @@ impl Logs {
         let typed = find.read(cx).value();
         let shown: Vec<_> = state::named(&self.sources, &typed)
             .into_iter()
-            .map(|s| s.name().to_string())
+            .map(Source::label)
             .collect();
         let field = search_field(&find, "Search the sources", cx).id("find-source");
         let field = div().px(space::XS).py(space::XS).child(field);

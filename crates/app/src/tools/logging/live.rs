@@ -65,7 +65,9 @@ impl Logs {
             0 => clock::now(),
             _ => self.reading.window().1,
         };
+        let before = self.reading.ask().time;
         self.reading.fix(end);
+        self.before_live = Some((before, self.reading.ask().time));
         self.list(cx);
     }
 

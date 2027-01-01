@@ -128,9 +128,29 @@ pub struct Source {
     /// how many it has, and "0" would read as if it had none.
     pub counted: bool,
     pub kept: Option<Keep>,
+    /// Another source has the same name.
+    twin: bool,
 }
 
 impl Source {
+    /// The name, and what kind of thing it is where the name alone does not tell.
+    pub fn label(&self) -> String {
+        let name = self.name();
+        if !self.twin {
+            return name.to_string();
+        }
+        let field = self.field.rsplit('.').next().unwrap_or_default();
+        let kind = match field {
+            "logName" => "log",
+            "type" => "resource type",
+            other => other
+                .strip_suffix("_name")
+                .or(other.strip_suffix("_id"))
+                .unwrap_or(other),
+        };
+        format!("{name} ({})", kind.replace('_', " "))
+    }
+
     /// As the list shows it. A log is named with its project before it.
     pub fn name(&self) -> &str {
         match self.field == "logName" {
@@ -146,8 +166,8 @@ impl Source {
 
     pub fn said(&self) -> String {
         match self.counted {
-            true => format!("{}: {}", self.name(), lines_read(self.found)),
-            false => self.name().to_string(),
+            true => format!("{}: {}", self.label(), lines_read(self.found)),
+            false => self.label(),
         }
     }
 }
@@ -186,12 +206,20 @@ pub fn sources(seen: &[(String, String)], lines: &[Line], search: &str) -> Vec<S
         value: value.clone(),
         found,
         counted: true,
+        twin: false,
     };
     let mut all: Vec<_> = seen.iter().zip(found).map(source).collect();
     // A search reads only the lines it matches: the others have no count, which is not zero.
     let narrowed = !search.trim().is_empty();
     for source in &mut all {
         source.counted = !narrowed || source.found > 0;
+    }
+    for i in 0..all.len() {
+        let twin = all
+            .iter()
+            .enumerate()
+            .any(|(j, other)| i != j && other.name() == all[i].name());
+        all[i].twin = twin;
     }
     all.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.name().cmp(b.name())));
     all
@@ -200,7 +228,9 @@ pub fn sources(seen: &[(String, String)], lines: &[Line], search: &str) -> Vec<S
 /// Those with this in their name, in any letter case.
 pub fn named<'a>(all: &'a [Source], find: &str) -> Vec<&'a Source> {
     let find = find.trim().to_lowercase();
-    all.iter().filter(|s| s.name().to_lowercase().contains(&find)).collect()
+    all.iter()
+        .filter(|s| s.label().to_lowercase().contains(&find))
+        .collect()
 }
 
 /// The search with only this source, or without it. Pressing what holds already takes it back.
@@ -223,7 +253,7 @@ pub fn keep_source(search: &str, all: &[Source], at: &Source, way: Keep) -> Opti
 
 /// What is wrong with a search and where: at the word that can't stand there, or after the last one
 /// when something is missing.
-pub fn mistake_said(search: &str, message: &str, at: usize) -> String {
+pub fn mistake_said(search: &str, message: &str, at: usize, lines: bool) -> String {
     let search = search.trim();
     let (before, rest) = search.split_at_checked(at.min(search.len())).unwrap_or((search, ""));
     let here = rest.split_whitespace().next();
@@ -233,7 +263,12 @@ pub fn mistake_said(search: &str, message: &str, at: usize) -> String {
         (None, None) => String::new(),
     };
     let message = message.trim_end_matches('.');
-    format!("The search can't be read{place}: {message}. The lines are from the search before it.")
+    let lines = if lines {
+        " The lines are from the search before it."
+    } else {
+        ""
+    };
+    format!("The search can't be read{place}: {message}.{lines}")
 }
 
 /// One tick box of the filters.
@@ -435,7 +470,7 @@ fn by_source(sources: &[Source], search: &str) -> Counts {
     let row = |(i, source): (usize, &Source)| {
         let ticked = on.get(i).copied().unwrap_or_default();
         let hidden = source.kept == Some(Keep::Hidden);
-        let label = source.name().to_string();
+        let label = source.label();
         let write = tree.clone().map(|tree| {
             let mut next = on.clone();
             next[i] = !ticked;
@@ -1084,6 +1119,18 @@ mod tests {
     use serde_json::json;
     use time::macros::datetime;
 
+    #[test]
+    fn two_sources_with_one_name_also_say_what_kind_they_are() {
+        let seen = [
+            ("resource.labels.service_name".to_string(), "shop-front".to_string()),
+            ("resource.labels.job_name".to_string(), "shop-front".to_string()),
+            ("resource.labels.service_name".to_string(), "checkout-api".to_string()),
+        ];
+        let mut labels: Vec<_> = sources(&seen, &[], "").iter().map(Source::label).collect();
+        labels.sort();
+        assert_eq!(labels, ["checkout-api", "shop-front (job)", "shop-front (service)"]);
+    }
+
     const NOW: OffsetDateTime = datetime!(2026-12-28 14:00 UTC);
 
     fn zones(shown: UtcOffset) -> Zones {
@@ -1211,15 +1258,16 @@ mod tests {
     #[test]
     fn a_mistake_is_said_with_its_place() {
         assert_eq!(
-            mistake_said("severity>=", "A value must stand here.", 10),
+            mistake_said("severity>=", "A value must stand here.", 10, true),
             "The search can't be read after \"severity>=\": A value must stand here. The lines are from the search before it."
         );
-        let bracket = mistake_said(" deadline ) timeout", "This bracket closes nothing.", 9);
+        let bracket = mistake_said(" deadline ) timeout", "This bracket closes nothing.", 9, true);
         assert!(
             bracket.starts_with("The search can't be read at \")\": This bracket closes nothing. "),
             "{bracket}"
         );
-        assert!(mistake_said("", "The query stops too early.", 0).starts_with("The search can't be read: The"));
+        assert!(mistake_said("", "The query stops too early.", 0, true).starts_with("The search can't be read: The"));
+        assert!(mistake_said("(", "Never closed.", 0, false).ends_with("Never closed."));
     }
 
     #[test]

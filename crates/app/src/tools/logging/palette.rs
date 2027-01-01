@@ -71,7 +71,7 @@ pub(super) fn offers(view: &Entity<Logs>, cx: &App) -> Vec<PaletteEntry> {
         });
     }
     for source in &page.sources {
-        let label = format!("Show only {}", source.name());
+        let label = format!("Show only {}", source.label());
         let source = source.clone();
         all.add(label, IconName::ListFilter, None, move |p, window, cx| {
             p.keep_source(&source, Keep::Only, window, cx)
@@ -83,6 +83,9 @@ pub(super) fn offers(view: &Entity<Logs>, cx: &App) -> Vec<PaletteEntry> {
             p.look(Time::Span(span), cx)
         });
     }
+    all.add("Choose another time", IconName::Clock, None, |p, window, cx| {
+        p.choose_time(window, cx)
+    });
     for (name, query) in memory.saved.clone() {
         all.add(
             format!("Saved search: {name}"),

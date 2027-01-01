@@ -6,7 +6,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, Pixels, Role, SharedString, Stateful, TestSupportExt as _, div, px};
+use gpui_kit::{
+    AnyElement, App, Div, ElementId, Pixels, Role, SharedString, Stateful, TestSupportExt as _, Window, div, px,
+};
 
 /// How every line answers to the pointer, the choice and the keyboard, so that this is the same in
 /// a list, in details and in a tree.
@@ -168,14 +170,37 @@ impl Row {
                     .child(e)
             }))
             .when(!self.buttons.is_empty(), |row| {
-                row.child(
-                    h_flex()
-                        .flex_none()
-                        .gap(space::XXS)
-                        .when(hidden, |b| b.invisible().group_hover(group, |s| s.visible()))
-                        .children(self.buttons),
-                )
+                row.child(Buttons {
+                    id: ElementId::Name(crate::ui::id(format!("buttons-{group}"))),
+                    group,
+                    hidden,
+                    buttons: self.buttons,
+                })
             })
+    }
+}
+
+/// The buttons of a row. Out of sight they are still painted: one that is not painted loses its
+/// place in the order of Tab, and Tab then starts again at the top of the window.
+#[derive(IntoElement)]
+struct Buttons {
+    id: ElementId,
+    group: SharedString,
+    hidden: bool,
+    buttons: Vec<AnyElement>,
+}
+
+impl RenderOnce for Buttons {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let held = window.use_keyed_state(self.id, cx, |_, cx| cx.focus_handle().tab_stop(false));
+        let held = held.read(cx).clone();
+        let hidden = self.hidden && !held.contains_focused(window, cx);
+        h_flex()
+            .flex_none()
+            .gap(space::XXS)
+            .track_focus(&held)
+            .when(hidden, |b| b.opacity(0.).group_hover(self.group, |s| s.opacity(1.)))
+            .children(self.buttons)
     }
 }
 

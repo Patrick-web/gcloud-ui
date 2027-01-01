@@ -362,7 +362,8 @@ impl Reading {
         let read = query::parse(&ask.query).and_then(|tree| Ok((query::compile(&tree)?, tree)));
         let time = ask.time;
         let again = ask.query == self.ask.query && self.read_at.is_some();
-        self.covered = again.then(|| self.unread_before().unwrap_or(self.from));
+        let unread = self.unread_before();
+        self.covered = again.then(|| unread.unwrap_or(self.from));
         if self.complete() {
             self.counted = self.tally();
         } else if !matches!(self.phase, Phase::Mistake(_)) {
@@ -373,6 +374,8 @@ impl Reading {
             Ok(read) => read,
             // Nothing is asked, and what is on the screen stays as it is.
             Err(mistake) => {
+                // How far the lines on the screen go stays true, and stays said.
+                self.covered = unread;
                 self.phase = Phase::Mistake(mistake);
                 return;
             }
@@ -643,7 +646,8 @@ impl Reading {
     /// Before this moment the time was not read yet. Nothing when all of it was read.
     pub fn unread_before(&self) -> Option<OffsetDateTime> {
         match self.phase {
-            Phase::All | Phase::Mistake(_) => None,
+            Phase::All => None,
+            Phase::Mistake(_) => self.covered,
             // The first answer is awaited: the foot says that it reads.
             // What a wider time adds to what was read before is known to be unread.
             Phase::Asking if self.old => self.covered.filter(|c| *c > self.from),
@@ -672,7 +676,7 @@ impl Reading {
             (Phase::Asking, _) if slow => format!("{tally} · still reading…"),
             (Phase::Asking, _) if self.old => format!("{tally} · reading again…"),
             (Phase::Asking, _) => format!("{tally} · reading older lines…"),
-            (Phase::More, Some(back)) => format!("{tally} · read back to {back}"),
+            (Phase::More | Phase::Mistake(_), Some(back)) => format!("{tally} · read back to {back}"),
             _ => tally,
         })
     }
@@ -924,6 +928,19 @@ mod tests {
         assert_eq!(empty.nothing(), Some(Nothing::Mistake));
         empty.search(ask("a"), NOW);
         assert_eq!(empty.nothing(), Some(Nothing::Asking));
+    }
+
+    #[test]
+    fn a_search_that_cannot_be_read_still_says_how_far_back_the_lines_go() {
+        let mut reading = begun();
+        let (foot, unread) = (reading.foot((NOW, UtcOffset::UTC), false), reading.unread_before());
+        assert!(unread.is_some());
+        reading.search(ask("severity>=("), NOW);
+        reading.search(ask("severity>=(("), NOW);
+        assert_eq!(
+            (reading.foot((NOW, UtcOffset::UTC), false), reading.unread_before()),
+            (foot, unread)
+        );
     }
 
     #[test]

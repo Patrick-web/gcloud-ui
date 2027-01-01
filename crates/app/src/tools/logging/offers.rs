@@ -251,7 +251,7 @@ fn filter_rows(lines: &[Line], sources: &[Source]) -> Vec<Offer> {
     let most = sources.iter().take(3);
     rows.extend(most.filter_map(|source| {
         let write = keep_source("", &[], source, Keep::Only)?;
-        let name = format!("Source: {}", source.name());
+        let name = format!("Source: {}", source.label());
         Some(counted(FILTERS, name, Some(source.found), write))
     }));
     rows
