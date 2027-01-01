@@ -83,7 +83,7 @@
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
 | registry | built, every behaviour proven, passed review 4 |
-| pubsub | stage 1 of `docs/build-bigquery-pubsub.md`: design, behaviours, core, client and stand-in; no screens yet |
+| pubsub | stage 2 of `docs/build-bigquery-pubsub.md`: lists, topic and subscription pages and Access built and proven (P001-P028); Messages, Publish and Replay are stage 3 |
 | scheduler | built, every behaviour proven, passed review 3, its two medium findings fixed since |
 
 ## Artifact Registry (2026-12-30)
@@ -581,6 +581,12 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 328. (Pub/Sub) A message sent again loses the `goog…` and dead-letter attributes.
 329. (Pub/Sub) Replay receives the messages again, keeps the picked ones for 10 minutes, and acknowledges each only after Google accepted its copy.
 330. (Pub/Sub) The question before a look at messages is asked once in a session, but every time where a look can move messages to dead letters or hold up ordered ones. Replay is off while editing is off.
+331. (Pub/Sub) A topic's number of subscriptions counts those of this project. Other projects are asked only for a topic that has none here.
+332. (Pub/Sub) The graphs on a subscription always show the last 6 hours.
+333. (Pub/Sub) Settings on the two pages have a wider column for their names (`Facts::wide`, also on the Components screen).
+334. (Pub/Sub) ⌘9 was the last free number key, so the shell test "a number without a tool does nothing" now says that ⌘9 opens Pub/Sub. BigQuery, the next tool, has no number key left.
+335. (Pub/Sub) The test that reaches the shell with Tab presses it 16 times, not 15, because the rail has one more tool.
+336. (Pub/Sub) A subscription of another project is listed on the topic page with its project, and does not open.
 
 ## Review of the release additions
 

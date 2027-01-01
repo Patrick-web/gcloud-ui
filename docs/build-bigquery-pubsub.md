@@ -7,8 +7,8 @@ Sources: `docs/tools/pubsub-plan.md`, `docs/tools/bigquery-plan.md`, `AGENTS.md`
 | # | Stage | State |
 |---|---|---|
 | 1 | Pub/Sub: facts, design `docs/tools/pubsub.md`, behaviours, core, client, stand-in | done |
-| 2 | Pub/Sub: lists, topic and subscription pages, Access | next |
-| 3 | Pub/Sub: peek, publish, replay, Cmd+K, faults, photos | |
+| 2 | Pub/Sub: lists, topic and subscription pages, Access | done |
+| 3 | Pub/Sub: peek, publish, replay, Cmd+K, faults, photos | next |
 | 4 | BigQuery part A, steps A1-A3 (shared grid and row panel) | |
 | 5 | BigQuery part A, steps A4-A6 (export, query screen, history) | |
 | 6 | BigQuery: facts, design, behaviours, client, stand-in | |
