@@ -15,6 +15,7 @@ use gpui_kit::{App, Rems};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::{OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use time::{OffsetDateTime, UtcOffset};
@@ -341,8 +342,10 @@ impl Facet {
 /// lines are left out, and a second one can be ticked.
 pub fn see_values(seen: &mut Vec<(Facet, String)>, lines: &[Line]) {
     for facet in Facet::ALL {
+        let known = seen.iter().filter(|(f, _)| *f == facet);
+        let mut known: HashSet<String> = known.map(|(_, v)| v.clone()).collect();
         for value in lines.iter().filter_map(|l| facet.of(l)) {
-            if !seen.iter().any(|(f, v)| *f == facet && *v == value) {
+            if known.insert(value.clone()) {
                 seen.push((facet, value));
             }
         }
@@ -458,16 +461,31 @@ fn by_source(sources: &[Source], search: &str) -> Counts {
 fn by_field(facet: Facet, lines: &[Line], seen: &[(Facet, String)], search: &str) -> Counts {
     let tree = query::parse(search).ok();
     let narrowed = !search.trim().is_empty();
-    let all: Vec<(String, usize)> = seen
-        .iter()
-        .filter(|(f, _)| *f == facet)
-        .map(|(_, value)| {
-            let found = lines.iter().filter(|l| facet.of(l).as_ref() == Some(value)).count();
-            (value.clone(), found)
-        })
+    // One pass over the lines: a busy service has thousands of paths.
+    let mut tally: HashMap<String, usize> = HashMap::new();
+    for value in lines.iter().filter_map(|line| facet.of(line)) {
+        *tally.entry(value).or_default() += 1;
+    }
+    let values = seen.iter().filter(|(f, _)| *f == facet).map(|(_, value)| value);
+    let mut all: Vec<(String, usize)> = values
+        .map(|value| (value.clone(), tally.get(value).copied().unwrap_or_default()))
         .collect();
     let options: Vec<_> = all.iter().map(|(v, _)| facet.option(v)).collect();
-    let on = tree.as_ref().map(|t| query::picked(t, &options)).unwrap_or_default();
+    let mut on = tree.as_ref().map(|t| query::picked(t, &options)).unwrap_or_default();
+    on.resize(all.len(), false);
+    // Cut before the searches are written: each row writes one with every row that is left.
+    // They stay in the order they were seen, so a written search keeps its order.
+    if facet == Facet::Path {
+        let mut busiest: Vec<usize> = (0..all.len()).collect();
+        busiest.sort_by(|a, b| all[*b].1.cmp(&all[*a].1).then_with(|| all[*a].0.cmp(&all[*b].0)));
+        let shown: HashSet<usize> = busiest.into_iter().take(PATHS).collect();
+        let keep: Vec<bool> = (0..all.len()).map(|i| on[i] || shown.contains(&i)).collect();
+        let mut at = keep.iter();
+        all.retain(|_| at.next() == Some(&true));
+        let mut at = keep.iter();
+        on.retain(|_| at.next() == Some(&true));
+    }
+    let options: Vec<_> = all.iter().map(|(v, _)| facet.option(v)).collect();
     let row = |(i, (value, found)): (usize, &(String, usize))| {
         let ticked = on.get(i).copied().unwrap_or_default();
         let label = facet.label(value);
@@ -496,14 +514,6 @@ fn by_field(facet: Facet, lines: &[Line], seen: &[(Facet, String)], search: &str
     match facet {
         Facet::Status | Facet::Method => rows.sort_by(|a, b| a.label.cmp(&b.label)),
         _ => rows.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.label.cmp(&b.label))),
-    }
-    if facet == Facet::Path {
-        let mut left = PATHS;
-        rows.retain(|r| {
-            let shown = r.on || left > 0;
-            left = left.saturating_sub(1);
-            shown
-        });
     }
     Counts {
         name: facet.name(),
@@ -1095,6 +1105,31 @@ mod tests {
             lines,
             next: next.map(str::to_string),
         })
+    }
+
+    #[test]
+    fn thousands_of_paths_give_ten_boxes_and_the_ticked_one() {
+        let get = |i: usize, path: String| {
+            let url = format!("https://shop.example{path}?x=1");
+            Line::read(json!({"insertId": format!("p{i}"), "httpRequest": {"requestUrl": url}}))
+        };
+        let mut lines: Vec<_> = (0..5000).map(|i| get(i, format!("/item/{i:04}"))).collect();
+        lines.extend((5000..5003).map(|i| get(i, "/cart".into())));
+        let mut seen = Vec::new();
+        see_values(&mut seen, &lines);
+        see_values(&mut seen, &lines);
+        assert_eq!(seen.len(), 5001, "a value is listed once");
+
+        let search = "httpRequest.requestUrl:\"/item/4999\"";
+        let groups = counts(&lines, &[], &seen, search);
+        let paths = &groups.iter().find(|g| g.name == "Path").unwrap().rows;
+        let labels: Vec<_> = paths.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels.len(), PATHS + 1, "{labels:?}");
+        assert_eq!((labels[0], paths[0].found, labels[1]), ("/cart", 3, "/item/0000"));
+        let ticked: Vec<_> = paths.iter().filter(|r| r.on).map(|r| r.label.as_str()).collect();
+        assert_eq!(ticked, ["/item/4999"]);
+        let written = paths[0].write.as_deref().unwrap();
+        assert!(written.contains("/item/4999") && written.contains("/cart"), "{written}");
     }
 
     #[test]
