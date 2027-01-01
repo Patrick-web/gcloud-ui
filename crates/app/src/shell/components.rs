@@ -9,8 +9,9 @@ use crate::ui::cards;
 use crate::ui::compare::{Comparison, Line};
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
-    Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, folder_tabs, icon_button, line_icon,
-    offer_list, open_chip, production, search_buttons, search_field, segments, tight_views, views, write_chips,
+    Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, folder_tabs, full_segments,
+    icon_button, line_icon, offer_list, open_chip, production, search_buttons, search_field, segments, tight_views,
+    views, write_chips,
 };
 use crate::ui::course::{At, Stop};
 use crate::ui::cover::cover;
@@ -458,6 +459,14 @@ impl Components {
                 false,
                 |_, _, _| {},
             )))
+            .child(
+                specimen("segments over the whole width", cx).child(div().w(width::TEXT).child(full_segments(
+                    "full-ways",
+                    ["5 min", "1 hour", "1 day"].into_iter().enumerate(),
+                    1,
+                    |_, _, _| {},
+                ))),
+            )
             .child(specimen("segments", cx).child(segments(
                 "ways",
                 ["Data", "Schema", "DDL"].into_iter().enumerate(),

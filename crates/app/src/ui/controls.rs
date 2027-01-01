@@ -475,7 +475,22 @@ pub fn segments<T: Copy + PartialEq + 'static>(
         false => Size::Medium,
     };
     let bar = TabBar::new("ways").segmented().with_size(size);
-    ways(bar, id, space::line_pad(space::SM), values, chosen, choose)
+    ways(bar, id, space::line_pad(space::SM), false, values, chosen, choose)
+}
+
+/// `segments` that take all the width, each as wide as the others.
+pub fn full_segments<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    values: impl IntoIterator<Item = (T, impl Into<Way>)>,
+    chosen: T,
+    choose: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> Div {
+    let size = match height::roomier(Rems(0.)).0 > 0. {
+        true => Size::Large,
+        false => Size::Medium,
+    };
+    let bar = TabBar::new("ways").segmented().with_size(size).w_full();
+    ways(bar, id, space::XS, true, values, chosen, choose)
 }
 
 /// The parts of a tool, drawn as the tabs of documents are, at the left of a `header::Header`.
@@ -552,7 +567,7 @@ fn carded<T: Copy + PartialEq + 'static>(
             (card, go)
         }),
     );
-    ways(bar, id, room, parts, shown, choose)
+    ways(bar, id, room, false, parts, shown, choose)
         .items_center()
         // In a narrow place the "?" goes below the tabs, and is not cut off.
         .flex_shrink(1.)
@@ -565,6 +580,7 @@ fn ways<T: Copy + PartialEq + 'static>(
     bar: TabBar,
     id: &'static str,
     room: Rems,
+    fill: bool,
     ways: impl IntoIterator<Item = (T, impl Into<Way>)>,
     chosen: T,
     choose: impl Fn(&T, &mut Window, &mut App) + 'static,
@@ -588,6 +604,7 @@ fn ways<T: Copy + PartialEq + 'static>(
                 ),
                 None => tab.child(div().text_label().child(way.shown)),
             };
+            let tab = tab.when(fill, |tab| tab.flex_1());
             tab.when_some(way.mark, |tab, colour| tab.prefix(dot(colour)))
         }))
         .on_click(move |i, window, cx| {
@@ -595,7 +612,10 @@ fn ways<T: Copy + PartialEq + 'static>(
                 choose(value, window, cx)
             }
         });
-    h_flex().flex_none().child(div().id(id).test_support().child(bar))
+    h_flex()
+        .flex_none()
+        .when(fill, |row| row.w_full())
+        .child(div().id(id).test_support().when(fill, |of| of.flex_1()).child(bar))
 }
 
 /// The mark of a row, such as its icon or its number. A tick box takes its place while the pointer is

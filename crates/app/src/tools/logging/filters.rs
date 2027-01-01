@@ -3,7 +3,7 @@
 use super::page::Logs;
 use super::state::{self, Counted, Counts, Memory, Source};
 use crate::ui;
-use crate::ui::controls::{Tone, icon_button, search_field, segments};
+use crate::ui::controls::{Tone, full_segments, icon_button, search_field};
 use crate::ui::desk;
 use crate::ui::roles::roles;
 use crate::ui::row::{Row, boxed_list, tick_box};
@@ -198,18 +198,12 @@ impl Logs {
             })
             .ok();
         };
-        // Two to a row: three are wider than the card needs.
-        let rows = ["logs-time", "logs-time-hours", "logs-time-days"]
-            .into_iter()
-            .enumerate();
-        let rows: Vec<_> = rows
-            .map(|(row, id)| {
-                let spans = Span::ALL.into_iter().skip(row * 2).take(2);
-                let choices = spans.map(|s| (Some(s), s.label()));
-                segments(id, choices, time.span(), look.clone())
-            })
-            .collect();
-        v_flex().items_start().gap(space::XS).children(rows)
+        let choices = Span::ALL.into_iter().map(|s| (Some(s), s.label()));
+        // As far in as the box below, so that their ends line up.
+        div()
+            .px(space::MD)
+            .pt(space::MD)
+            .child(full_segments("logs-time", choices, time.span(), look))
     }
 
     /// The sources, with a search of their names.

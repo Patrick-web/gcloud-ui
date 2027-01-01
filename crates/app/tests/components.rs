@@ -1107,3 +1107,22 @@ fn a_graph_says_in_words_what_its_bars_show(cx: &mut TestAppContext) {
     let empty = ui.find("piece-graph-empty").unwrap().label().map(str::to_string);
     assert_eq!(empty.as_deref(), Some("Server errors: Nothing in this time"));
 }
+
+#[gpui_kit::test]
+fn segments_over_the_whole_width_are_equal(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let (bar, tabs) = ui.with(|w, _| {
+        let bar = w.find("full-ways").bounds();
+        let all = w.find_all_by_role(gpui_kit::Role::Tab);
+        let ours = all.iter().filter(|t| bar.contains(&t.bounds().center()));
+        (bar, ours.map(|t| t.bounds()).collect::<Vec<_>>())
+    });
+    assert_eq!(tabs.len(), 3);
+    for tab in &tabs {
+        assert!((tab.size.width - tabs[0].size.width).abs() < px(1.5), "{tabs:?}");
+    }
+    assert!(
+        tabs[2].right() - tabs[0].left() > bar.size.width * 0.9,
+        "{tabs:?} {bar:?}"
+    );
+}

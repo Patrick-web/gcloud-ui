@@ -1392,3 +1392,9 @@ file = "crates/app/src/tools/logging/page.rs"
 find = '''state::with_severity_boxes(&search, &before)'''
 replace = '''state::with_severity_boxes(&search, &[false; 4])'''
 tests = ["the_keys_of_the_list_do_what_the_list_of_keys_says"]
+
+[[mutant]]
+file = "crates/app/src/ui/controls.rs"
+find = '''let tab = tab.when(fill, |tab| tab.flex_1());'''
+replace = '''let tab = tab.when(false && fill, |tab| tab.flex_1());'''
+tests = ["the_six_quick_times_are_equal_and_as_wide_as_the_box_below"]

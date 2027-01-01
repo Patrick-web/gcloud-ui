@@ -3825,3 +3825,31 @@ fn a_value_in_the_json_is_chosen_and_opened_by_keyboard(cx: &mut TestAppContext)
     assert!(!whole.is_empty());
     assert!(ui.labels_of(Role::Button).iter().any(|l| l == "Show only"));
 }
+
+#[gpui_kit::test]
+fn the_six_quick_times_are_equal_and_as_wide_as_the_box_below(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    ui.click("logs-other-time");
+    ui.settle();
+    let tabs: Vec<_> = ui.with(|w, _| {
+        let spans = ["5 min", "15 min", "1 hour", "6 hours", "1 day", "7 days"];
+        let all = w.find_all_by_role(Role::Tab);
+        let ours = all.iter().filter(|t| t.label().is_some_and(|l| spans.contains(&l)));
+        ours.map(|t| t.bounds()).collect()
+    });
+    assert_eq!(tabs.len(), 6);
+    let wide = tabs[0].size.width;
+    for tab in &tabs {
+        assert!((tab.size.width - wide).abs() < gpui_kit::px(1.5), "{tabs:?}");
+        assert_eq!(tab.top(), tabs[0].top(), "one row");
+    }
+    let field = ui.find("time-type").unwrap().bounds();
+    assert!(
+        (tabs[0].left() - field.left()).abs() < gpui_kit::px(8.),
+        "{tabs:?} {field:?}"
+    );
+    assert!(
+        (tabs[5].right() - field.right()).abs() < gpui_kit::px(8.),
+        "{tabs:?} {field:?}"
+    );
+}

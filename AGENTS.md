@@ -25,7 +25,7 @@ A native macOS app in Rust with GPUI Kit: a fast interface for Google Cloud. You
 1. Write the interaction test first, in `crates/app/tests/<tool>.rs`. Run it and see it fail for the right reason.
 2. Write the smallest code that passes, then tidy.
 3. Break the code for a moment, or add a break to `scripts/mutants/<tool>.toml`, and see the test fail.
-4. Run all app tests and the lint.
+4. Run the tests of what you touched, and the lint. Run all app tests only when the user asks, or after a large change to code that many tools share (the user's decision, 2 January 2027). Photos (step 5) only for a visible change, of that screen.
 5. Drive the real app, take photos, **open every photo and look at it**: cut text, crowding, contrast, alignment, at both sizes and in dark. Fix what you see and take them again. Tests can't see these things, and photos found a fault in almost every group so far.
 6. The photos in `docs/screens` stay on this Mac and out of Git (the user's decision): never `git add -f` them. Record the evidence with `scripts/behaviours.py pass`, update `docs/PROGRESS.md`, and commit all of it together. Small commits, in plain words.
 
