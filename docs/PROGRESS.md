@@ -538,6 +538,9 @@ The click-through player is replaced by one scrolling page per lesson, read from
 317. (Secret Manager) Where the middle of an empty page offers to create or add, or nothing could be listed, the button in the header is left out. ⌘N still works.
 318. (Secret Manager) Not built: disabling several versions at once, which the second review asked for. It is a new feature, not a fix. A message at the bottom right can still cover the buttons of a version for a few seconds in a small window.
 319. (Secret Manager) The column of secrets says "2 locations" instead of cutting the names, and is dropped whole below 60 text widths. The Who column of Access gets more of the room. Still open: after three zoom steps in a small window the secret's name in the header is cut, and at 1000 wide the Access table is tight.
+320. In Secret Manager's Access view, Google's own accounts show without `.gserviceaccount.com` (copy, tooltip, search and export keep the whole address), and "Given on" says "Organisation" without its name, so nothing is cut at 1000 wide.
+321. A low window shows less of a secret value, so the message after copying leaves Disable and Destroy free.
+322. Left open from the third review: choosing several versions at once, a stated order and sorting for the column of secrets, icons on access warnings.
 
 ## Review of the release additions
 

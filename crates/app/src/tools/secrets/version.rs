@@ -30,6 +30,10 @@ use time::OffsetDateTime;
 /// As high as a value grows before it scrolls.
 const VALUE: Rems = rems(16.);
 
+/// What stands around a value in its panel, in text sizes. A lower window shows less of the
+/// value, so that a message at its foot leaves the buttons under the value free.
+const AROUND: f32 = 35.;
+
 /// The state as icon, word and colour together, with when a waiting destroy happens.
 pub fn state_cell(version: &Version, now: OffsetDateTime) -> Item {
     let (icon, tone) = match version.state {
@@ -220,7 +224,7 @@ impl VersionPanel {
         (!buttons.is_empty()).then(|| row.children(buttons).into_any_element())
     }
 
-    fn render_value(&self, version: &Version, cx: &mut Context<Self>) -> AnyElement {
+    fn render_value(&self, version: &Version, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         if !version.can_reveal() {
             let why = match version.state {
                 State::Destroyed => "This version is destroyed, so it has no value any more.",
@@ -256,7 +260,10 @@ impl VersionPanel {
             }
             Some((Some(text), _)) => v_flex()
                 .gap(space::SM)
-                .child(dialog::code("secret-value", text.to_string(), VALUE).labelled("Secret value, shown"))
+                .child(
+                    dialog::code("secret-value", text.to_string(), most_of_value(window))
+                        .labelled("Secret value, shown"),
+                )
                 .child(h_flex().gap(space::SM).child(hide).child(copy)),
             Some((None, size)) => {
                 let save = button("save-value", "Save to a file")
@@ -270,6 +277,11 @@ impl VersionPanel {
         };
         body.gap(space::SM).children(failed).into_any_element()
     }
+}
+
+fn most_of_value(window: &Window) -> Rems {
+    let high = window.viewport_size().height / window.rem_size();
+    rems((high - AROUND).clamp(6., VALUE.0))
 }
 
 /// A line of the panel that a screen reader is told too.
@@ -322,7 +334,7 @@ fn moment(t: OffsetDateTime, now: OffsetDateTime) -> String {
 }
 
 impl Render for VersionPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let button = |id: &'static str, icon, label: &'static str, keys: &str| {
             icon_button(id, icon, label).tooltip(format!("{label} ({keys})"))
         };
@@ -372,7 +384,7 @@ impl Render for VersionPanel {
                     let tag = production(cx);
                     h_flex().id("secret-production").test_support().child(tag)
                 });
-                let value = self.render_value(version, cx);
+                let value = self.render_value(version, window, cx);
                 let changes = self.render_changes(version, cx);
                 v_flex()
                     .id("secret-version-body")

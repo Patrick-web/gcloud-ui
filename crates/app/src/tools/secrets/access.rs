@@ -74,6 +74,14 @@ impl Answer {
     }
 }
 
+/// An address without the ending that every account of Google's own has. Copying, the tooltip
+/// and the export keep the whole of it.
+fn short(name: &str) -> String {
+    let short = name.strip_suffix(".gserviceaccount.com");
+    let short = short.map(|s| s.strip_suffix(".iam").unwrap_or(s));
+    short.unwrap_or(name).to_string()
+}
+
 fn given_on(on: &Option<Level>) -> String {
     let Some(level) = on else {
         return "This secret".into();
@@ -81,7 +89,8 @@ fn given_on(on: &Option<Level>) -> String {
     let kind = match level.kind {
         LevelKind::Project => return "This project".into(),
         LevelKind::Folder => "Folder",
-        LevelKind::Organization => "Organisation",
+        // A project has one organisation: its name says nothing more.
+        LevelKind::Organization => return "Organisation".into(),
     };
     format!("{kind} {}", level.name.as_ref().unwrap_or(&level.id))
 }
@@ -127,6 +136,8 @@ impl Access {
         heads[2].rest = true;
         // Beside the secrets column there is less room, and the note has to stay in sight.
         heads[0].share = 2.;
+        // A warning is read whole.
+        heads[4].share = 2.;
         let (search, listing, wired) = browse::wire("Find who, or a role", "Secrets", heads, window, cx);
         let mut subscriptions = Vec::from(wired);
         // Who counts as outside follows the projects and the own domains.
@@ -253,12 +264,13 @@ impl Access {
             // Every role of this view is about secrets: the words that say so are left out.
             let role = whole.strip_prefix("Secret Manager ").unwrap_or(&whole).to_string();
             let (note, tone) = self.marks(&g, cx);
-            let cells = [g.member.name.clone(), can, role, given_on(&g.on), note];
+            let cells = [short(&g.member.name), can, role, given_on(&g.on), note];
             (g, cells, tone)
         });
         rows.filter(|(g, cells, _)| {
             let title = roles.map(|all| access::title(&g.role, all)).unwrap_or_default();
-            let mut all = cells.iter().chain([&g.role, &title]);
+            // The cell leaves out the end of an address: the whole of it is found too.
+            let mut all = cells.iter().chain([&g.member.name, &g.role, &title]);
             all.any(|c| c.to_lowercase().contains(&query))
         })
         .collect()

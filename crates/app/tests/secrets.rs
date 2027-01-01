@@ -1672,3 +1672,51 @@ fn the_column_of_secrets_counts_several_locations(cx: &mut TestAppContext) {
     until_id(&mut ui, "version-count");
     assert!(ui.shows("2 locations"), "{:?}", ui.labels());
 }
+
+// After the third review
+
+#[gpui_kit::test]
+fn an_account_of_google_is_listed_without_the_shared_ending(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "payments-api-key", FakeCloud::start(), cx);
+    let cells = ui.labels_of(Role::Cell);
+    // What stands in the cell, then the whole of it, which is copied and read out.
+    for (shown, whole) in [
+        ("checkout@northwind-prod-4481", CHECKOUT),
+        (
+            "100000-compute@developer",
+            "100000-compute@developer.gserviceaccount.com",
+        ),
+    ] {
+        let cell = format!("{shown}, {whole}");
+        assert!(cells.contains(&cell), "{cell} not in {cells:?}");
+    }
+    // The whole address still finds the account.
+    ui.input(CHECKOUT);
+    let found = ui.labels_of(Role::Cell);
+    let cell = format!("checkout@northwind-prod-4481, {CHECKOUT}");
+    assert!(found.contains(&cell), "{found:?}");
+    assert!(!found.iter().any(|c| c.starts_with("100000-compute")), "{found:?}");
+}
+
+#[gpui_kit::test]
+fn the_organisation_is_not_named_where_there_is_only_one(cx: &mut TestAppContext) {
+    let mut ui = access(PROD, "payments-api-key", FakeCloud::start(), cx);
+    ui.input("platform-admins");
+    assert!(ui.shows("Organisation"));
+    assert!(!ui.shows("Organisation northwind"), "{:?}", ui.labels());
+}
+
+#[gpui_kit::test]
+fn a_message_in_a_small_window_leaves_the_buttons_of_a_long_value_free(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    small(&mut ui);
+    pick(&mut ui, "certificate-bundle", "Version 1, latest");
+    reveal(&mut ui);
+    ui.press("cmd-c");
+    ui.until("the message below the buttons", |w, _| {
+        let buttons = ["disable-version", "destroy-version"];
+        let buttons: Vec<_> = buttons.into_iter().filter_map(|b| w.try_find(b)).collect();
+        let note = w.try_find("notice");
+        buttons.len() == 2 && note.is_some_and(|n| buttons.iter().all(|b| b.bounds().bottom() <= n.bounds().top()))
+    });
+}
