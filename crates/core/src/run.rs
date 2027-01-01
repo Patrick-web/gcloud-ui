@@ -434,9 +434,20 @@ pub fn duration(started: &str, completed: &str) -> String {
 #[derive(Debug, Clone, Copy)]
 pub enum Logs<'a> {
     Service(&'a str),
-    Revision { service: &'a str, revision: &'a str },
+    Revision {
+        service: &'a str,
+        revision: &'a str,
+    },
     Job(&'a str),
-    Run { job: &'a str, execution: &'a str },
+    Run {
+        job: &'a str,
+        execution: &'a str,
+    },
+    Task {
+        job: &'a str,
+        execution: &'a str,
+        task: &'a str,
+    },
 }
 
 /// The search that finds the log of it.
@@ -458,6 +469,14 @@ pub fn log_query(of: Logs, location: &str) -> String {
                 ("labels.\"run.googleapis.com/execution_name\"", execution),
             ],
         ),
+        Logs::Task { job, execution, task } => (
+            "cloud_run_job",
+            vec![
+                ("resource.labels.job_name", job),
+                ("labels.\"run.googleapis.com/execution_name\"", execution),
+                ("labels.\"run.googleapis.com/task_index\"", task),
+            ],
+        ),
     };
     lines.push(("resource.labels.location", location));
     let lines = lines.iter().map(|(key, value)| format!("\n{key}=\"{value}\""));
@@ -468,7 +487,7 @@ pub fn log_query(of: Logs, location: &str) -> String {
 pub fn log_link(project: &str, of: Logs, location: &str) -> String {
     let span = match of {
         Logs::Service(_) | Logs::Revision { .. } => Span::Day1,
-        Logs::Job(_) | Logs::Run { .. } => Span::Day7,
+        Logs::Job(_) | Logs::Run { .. } | Logs::Task { .. } => Span::Day7,
     };
     View {
         project: project.to_string(),

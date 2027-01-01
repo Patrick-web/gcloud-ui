@@ -91,10 +91,13 @@ impl Tasks {
         self.tasks.value.is_busy()
     }
 
+    /// The logs of the chosen task, or of the whole run.
     pub fn logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let of = Logs::Run {
-            job: &self.job,
-            execution: &self.run.id,
+        let task = self.listing.read(cx).selected(cx);
+        let (job, execution) = (&self.job, &self.run.id);
+        let of = match &task {
+            Some(task) => Logs::Task { job, execution, task },
+            None => Logs::Run { job, execution },
         };
         window.dispatch_action(parts::logs_visit(&self.project, of, &self.location), cx);
     }
@@ -116,7 +119,9 @@ impl Tasks {
             Row {
                 id: t.index.to_string(),
                 items: vec![
-                    Item::text(format!("Task {}", t.index)).icon(IconName::SquareTerminal),
+                    Item::text(format!("Task {}", t.index))
+                        .icon(IconName::SquareTerminal)
+                        .opens(),
                     parts::run_state(Some(t.state)),
                     Item::number(t.exit.unwrap_or_default() as f64, exit),
                     Item::text(took),
@@ -179,7 +184,18 @@ impl Browse for Tasks {
         cx.notify();
     }
 
-    fn open(&mut self, _: &str, _: &mut Context<Self>) {}
+    fn open(&mut self, _: &str, cx: &mut Context<Self>) {
+        // A task has no page of its own: its lines are what there is to open.
+        let page = cx.entity();
+        cx.defer(move |cx| {
+            let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+                return;
+            };
+            window
+                .update(cx, |_, window, cx| page.update(cx, |p, cx| p.logs(window, cx)))
+                .ok();
+        });
+    }
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
         let loading = self.busy();

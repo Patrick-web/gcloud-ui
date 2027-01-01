@@ -349,7 +349,7 @@ impl ServicePage {
     }
 
     /// What is wrong or under way, above both parts.
-    fn strips(service: &Service) -> Vec<AnyElement> {
+    fn strips(service: &Service, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let note = |id: &'static str, tone, title: &str, text: String| {
             Note::new(id, tone, text)
                 .title(title.to_string())
@@ -361,12 +361,29 @@ impl ServicePage {
             false => format!("{} serves meanwhile.", service.latest_ready),
         };
         match service.health {
-            Health::Failed => vec![note(
-                "run-reason",
-                Tone::Danger,
-                "The newest revision never became ready",
-                format!("{} {serving}", service.reason),
-            )],
+            Health::Failed => {
+                let (id, revision) = (service.id.clone(), service.latest_created.clone());
+                let location = service.location.clone();
+                let logs = Button::new("run-reason-logs")
+                    .fitted()
+                    .icon(IconName::FileText)
+                    .label("Logs of this revision")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let of = Logs::Revision {
+                            service: &id,
+                            revision: &revision,
+                        };
+                        window.dispatch_action(parts::logs_visit(&this.project, of, &location), cx);
+                    }));
+                let text = format!("{} {serving}", service.reason);
+                vec![
+                    Note::new("run-reason", Tone::Danger, text)
+                        .title("The newest revision never became ready")
+                        .strip()
+                        .button(logs)
+                        .into_any_element(),
+                ]
+            }
             Health::Deploying => vec![note(
                 "run-deploying",
                 Tone::Busy,
@@ -616,9 +633,9 @@ impl Render for ServicePage {
         if let Some(((access, _), open)) = self.access.as_ref().zip(open) {
             access.update(cx, |a, _| a.subject_mut().sign_in_off = open);
         }
-        let service = self.service(cx);
-        let mut strips = service.map(Self::strips).unwrap_or_default();
-        let title = service.map_or_else(|| self.key.clone(), |s| s.id.clone());
+        let service = self.service(cx).cloned();
+        let mut strips = service.as_ref().map(|s| Self::strips(s, cx)).unwrap_or_default();
+        let title = service.as_ref().map_or_else(|| self.key.clone(), |s| s.id.clone());
         let revisions = self.part == Part::Revisions && self.comparing.is_none();
         if let Some(base) = self.base.as_ref().filter(|_| revisions) {
             let text = format!("Choose a second revision to compare with {base}, then press Enter.");

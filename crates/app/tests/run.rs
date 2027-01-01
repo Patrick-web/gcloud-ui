@@ -649,6 +649,28 @@ fn the_logs_of_a_job_open_with_its_name(cx: &mut TestAppContext) {
     logs_name(&mut ui, &["cloud_run_job", "invoice-run", "europe-west1"]);
 }
 
+#[gpui_kit::test]
+fn the_logs_of_one_task_are_its_own_lines(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    ui.click_label("Runs");
+    until_id(&mut ui, "run-count");
+    open_first(&mut ui);
+    until_id(&mut ui, "task-count");
+    let first = rows(&mut ui)[0].clone();
+    let number = first.split([' ', ',']).nth(1).unwrap().to_string();
+    ui.click_role(Role::Row, &first);
+    ui.press("enter");
+    let task = format!("task_index\"=\"{number}\"");
+    logs_name(&mut ui, &["cloud_run_job", "execution_name", &task]);
+}
+
+#[gpui_kit::test]
+fn a_failed_deploy_leads_to_the_logs_of_its_revision(cx: &mut TestAppContext) {
+    let mut ui = open_service("orders-api", cx);
+    ui.click("run-reason-logs");
+    logs_name(&mut ui, &["cloud_run_revision", "orders-api", "revision_name"]);
+}
+
 fn asked(ui: &Ui, part: &str) -> usize {
     ui.fake.requests().iter().filter(|r| r.contains(part)).count()
 }
