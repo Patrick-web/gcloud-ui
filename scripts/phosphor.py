@@ -23,7 +23,7 @@ delete backspace | download download-simple:regular | ellipsis dots-three:bold |
 file file | file-braces file-code | file-code file-code | file-music file-audio | file-pen note-pencil
 file-spreadsheet file-csv | file-text file-text | film film-strip | folder folder | gauge gauge | folder-down tray-arrow-down
 folder-kanban folders | folder-open folder-open | globe globe-simple | hourglass hourglass-medium | image image
-inbox tray | info info | key-round key | keyboard keyboard | link link-simple:regular | layers stack | list list-bullets:regular
+inbox tray | mail envelope-simple | mail-x envelope-open | radio broadcast | send paper-plane-tilt | info info | key-round key | keyboard keyboard | link link-simple:regular | layers stack | list list-bullets:regular
 list-clock clock-counter-clockwise | list-filter funnel-simple:regular | list-video queue | list-x funnel-simple-x:regular
 loader spinner:regular | loader-circle circle-notch:regular | lock lock-simple | lock-open lock-simple-open
 package package | palette palette | maximize-2 arrows-out-simple:regular | maximize arrows-out:regular | minimize-2 arrows-in-simple:regular | minimize arrows-in:regular

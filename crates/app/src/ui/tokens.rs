@@ -197,8 +197,8 @@ pub mod width {
     pub const ALL: [(&str, Rems); 14] = [
         ("CELL", CELL),
         ("FACT", FACT),
-        ("FACT_WIDE", FACT_WIDE),
         ("MAP", MAP),
+        ("FACT_WIDE", FACT_WIDE),
         ("FIELD", FIELD),
         ("PANEL", PANEL),
         ("TEXT", TEXT),
