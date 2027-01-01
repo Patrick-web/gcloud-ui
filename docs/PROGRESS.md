@@ -194,7 +194,7 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 
 ## Pub/Sub, messages (2 January 2027)
 
-The Messages tab (peek), Publish on a topic and "Send again" for dead letters are built, with tests and breaks in `scripts/mutants/pubsub.toml`. Copying anything out of a message no longer saves it: a list column can be private, and that holds for a cell, a whole row, the keyboard and the menu. **Not reviewed yet:** a fresh agent reviews the whole tool, as `docs/reviews/pubsub-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
+The Messages tab (peek), Publish on a topic and "Send again" for dead letters are built, with tests and breaks in `scripts/mutants/pubsub.toml`. All behaviours P001 to P070 pass. Some Pub/Sub tests older than this stage were never run against a break of their own. Copying anything out of a message no longer saves it: a list column can be private, and that holds for a cell, a whole row, the keyboard and the menu. **Not reviewed yet:** a fresh agent reviews the whole tool, as `docs/reviews/pubsub-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
 
 ## Decisions for the user to check
 
