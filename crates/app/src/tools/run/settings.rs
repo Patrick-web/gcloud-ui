@@ -104,10 +104,7 @@ impl Render for Settings {
             if s.group != group {
                 group = s.group;
                 let id = ui::id(format!("settings-{}", group.to_lowercase()));
-                let heading = match group {
-                    "Variable" => "Variables",
-                    other => other,
-                };
+                let heading = super::parts::heading(group);
                 lines.push(details::group(id, heading, cx).into_any_element());
             }
             let slug = slug(&s);
@@ -140,7 +137,13 @@ impl Render for Settings {
                         .on_click(cx.listener(move |this, _, _, cx| this.reveal(id.clone(), cx))),
                 );
             }
-            lines.push(field.draw(cx).into_any_element());
+            // The line that is clicked is the one that the keys then act on.
+            let line = field.draw(cx).on_click(cx.listener(move |this, _, window, cx| {
+                this.cursor = at;
+                this.keyboard.focus(window, cx);
+                cx.notify();
+            }));
+            lines.push(line.into_any_element());
         }
         div()
             .id("run-settings")

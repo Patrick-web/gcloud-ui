@@ -204,7 +204,7 @@ impl JobPage {
     }
 
     /// The logs of the chosen run, or of the whole job.
-    fn logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((tasks, _)) = &self.tasks {
             return tasks.update(cx, |t, cx| t.logs(window, cx));
         }
@@ -393,6 +393,15 @@ impl Render for JobPage {
                     .icon(IconName::FileText)
                     .label("Open logs")
                     .on_click(cx.listener(|this, _, window, cx| this.logs(window, cx)));
+                let retry = ui::handler(cx, |this: &mut Self, _, cx| {
+                    this.catalog.update(cx, |c, cx| c.load(cx));
+                    this.load(cx);
+                });
+                let mut strips = self.strips();
+                strips.extend(match runs {
+                    true => parts::stale(&self.runs, retry, cx),
+                    false => parts::stale(&self.catalog.read(cx).jobs, retry, cx),
+                });
                 let around = Around {
                     id: "run-job",
                     bar: "run-job-bar",
@@ -404,7 +413,7 @@ impl Render for JobPage {
                     layout: None,
                     find: runs.then_some("Find a run"),
                     main: Some(logs.into_any_element()),
-                    strips: self.strips(),
+                    strips,
                     body,
                     read_at: match runs {
                         true => self.runs.read_at(),

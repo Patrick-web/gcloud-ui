@@ -269,7 +269,9 @@ impl Render for Tasks {
             layout: None,
             find: Some("Find a task"),
             main: Some(logs.into_any_element()),
-            strips: vec![],
+            strips: parts::stale(&self.tasks, ui::handler(cx, |this: &mut Self, _, cx| this.load(cx)), cx)
+                .into_iter()
+                .collect(),
             body,
             read_at: self.tasks.read_at(),
         };

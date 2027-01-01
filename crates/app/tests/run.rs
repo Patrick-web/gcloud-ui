@@ -786,3 +786,61 @@ fn the_path_starts_at_the_list_and_goes_back_to_it(cx: &mut TestAppContext) {
     ui.click_label("Jobs");
     ui.until("the jobs in the path", |w, _| w.try_find("path-jobs").is_some());
 }
+
+fn refused_refresh(ui: &mut Ui, part: &str) {
+    ui.fake.fault(Fault::new(part, FaultKind::Unavailable));
+    ui.press("cmd-r");
+    until_id(ui, "run-stale");
+}
+
+#[gpui_kit::test]
+fn a_failed_refresh_of_the_revisions_is_said_above_the_old_ones(cx: &mut TestAppContext) {
+    let mut ui = revisions_of("checkout-api", cx);
+    let before = rows(&mut ui);
+    refused_refresh(&mut ui, "revisions");
+    assert_eq!(rows(&mut ui), before);
+}
+
+#[gpui_kit::test]
+fn a_failed_refresh_of_the_runs_and_tasks_is_said_too(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    refused_refresh(&mut ui, "executions");
+    ui.fake.clear_faults();
+    open_first(&mut ui);
+    until_id(&mut ui, "task-count");
+    refused_refresh(&mut ui, "tasks");
+}
+
+#[gpui_kit::test]
+fn a_clicked_setting_is_the_one_that_copy_copies(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    ui.click("setting-variable-region_group");
+    ui.settle();
+    ui.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string(String::new()));
+    ui.press("cmd-c");
+    assert_eq!(clipboard(&mut ui), "eu");
+}
+
+#[gpui_kit::test]
+fn comparing_with_no_revision_chosen_starts_from_the_newest(cx: &mut TestAppContext) {
+    let mut ui = revisions_of("checkout-api", cx);
+    let newest = rows(&mut ui)[0].clone();
+    ui.click("run-mark");
+    ui.settle();
+    assert!(ui.shows(&format!("compare with {newest}")));
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_offers_what_the_open_service_can_do(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.press("cmd-k");
+    ui.input("Copy address");
+    ui.press("enter");
+    ui.settle();
+    assert!(clipboard(&mut ui).ends_with(".europe-west1.run.app"));
+    ui.press("cmd-k");
+    ui.input("logs of checkout-api");
+    ui.press("enter");
+    logs_name(&mut ui, &["cloud_run_revision", "checkout-api"]);
+}

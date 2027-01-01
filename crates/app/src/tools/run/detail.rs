@@ -280,22 +280,30 @@ impl ServicePage {
         })
     }
 
+    /// From the list of revisions, the first half of a comparison.
+    pub(super) fn compare_from(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Part::Revisions, window, cx);
+        self.mark(window, cx);
+    }
+
     /// The chosen revision is the one to compare the next with.
     fn mark(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.base = self.listing.read(cx).selected(cx);
+        // With none chosen, the newest is the one to compare from.
+        let newest = || self.revisions.get()?.first().map(|r| r.id.clone());
+        self.base = self.listing.read(cx).selected(cx).or_else(newest);
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
         self.arrange(cx);
         self.focus_handle(cx).focus(window, cx);
     }
 
-    fn copy_address(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_address(&mut self, cx: &mut Context<Self>) {
         if let Some(uri) = self.service(cx).map(|s| s.uri.clone()) {
             ui::copy("Address", uri, cx);
         }
     }
 
     /// The logs of the chosen revision, or of the whole service.
-    fn logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let revision = (self.part == Part::Revisions)
             .then(|| self.listing.read(cx).selected(cx))
             .flatten();
@@ -417,7 +425,7 @@ impl ServicePage {
                 Some(v) => v.words(),
             };
             Line {
-                group: d.group.into(),
+                group: super::parts::heading(d.group).into(),
                 name: d.name.clone().into(),
                 change: d.change,
                 before: words(d.before).into(),
@@ -643,6 +651,15 @@ impl Render for ServicePage {
             let note = Note::new("run-marked", Tone::Quiet, text).strip();
             strips.push(note.into_any_element());
         }
+        let retry = ui::handler(cx, |this: &mut Self, _, cx| {
+            this.catalog.update(cx, |c, cx| c.load(cx));
+            this.load(cx);
+        });
+        let stale = match revisions {
+            true => parts::stale(&self.revisions, retry, cx),
+            false => parts::stale(&self.catalog.read(cx).services, retry, cx),
+        };
+        strips.extend(stale);
         let read_at = match revisions {
             true => self.revisions.read_at(),
             false => self.catalog.read(cx).services.read_at(),

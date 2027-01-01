@@ -1,11 +1,21 @@
 //! How a state is shown, wherever it is shown: icon, word and colour together.
 
+use crate::load::Load;
 use crate::shell::actions::Visit;
 use crate::ui::controls::Tone;
 use crate::ui::listing::Item;
+use crate::ui::{self, states};
 use cloud_core::run::{Health, RunState};
 use cloud_core::run::{Logs, log_link};
 use gpui_kit::assets::IconName;
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, div};
+
+/// A refresh that failed, above what was read before it.
+pub fn stale<T>(load: &Load<T>, retry: ui::Handler, cx: &App) -> Option<AnyElement> {
+    let (error, at) = load.value.error().zip(load.read_at())?;
+    let bar = states::stale_bar("run-stale", error, at, retry, cx)?;
+    Some(div().child(bar).into_any_element())
+}
 
 pub fn health(health: Health) -> Item {
     let (icon, tone) = health_mark(health);
@@ -42,4 +52,12 @@ pub fn logs_visit(project: &str, of: Logs, location: &str) -> Box<Visit> {
         tool: "logging".into(),
         place: log_link(project, of, location),
     })
+}
+
+/// What stands above the settings of one group, on the settings page and in the comparison.
+pub fn heading(group: &'static str) -> &'static str {
+    match group {
+        "Variable" => "Variables",
+        other => other,
+    }
 }
