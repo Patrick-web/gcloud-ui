@@ -33,6 +33,7 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("cmd-shift-s", Export, tool),
         crate::ui::keys::bind("cmd-l", OpenLogs, tool),
         crate::ui::keys::bind("cmd-l", OpenLogs, Some("CloudRun > Input")),
+        crate::ui::keys::bind("cmd-c", CopyAddress, tool),
         crate::ui::keys::bind("cmd-c", CopyAddress, Some("CloudRun > DataTable")),
         crate::ui::keys::bind("escape", Stop, tool),
         // Before the table's own Escape, which only lets go of the selection.

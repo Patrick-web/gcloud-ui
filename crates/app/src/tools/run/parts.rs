@@ -6,13 +6,17 @@ use cloud_core::run::{Health, RunState};
 use gpui_kit::assets::IconName;
 
 pub fn health(health: Health) -> Item {
-    let (icon, tone) = match health {
+    let (icon, tone) = health_mark(health);
+    Item::text(health.word()).icon(icon).tone(tone)
+}
+
+pub fn health_mark(health: Health) -> (IconName, Tone) {
+    match health {
         Health::Ready => (IconName::CircleCheck, Tone::Good),
         Health::Failed => (IconName::CircleX, Tone::Danger),
         Health::Deploying => (IconName::LoaderCircle, Tone::Busy),
         Health::Unknown => (IconName::CircleQuestionMark, Tone::Quiet),
-    };
-    Item::text(health.word()).icon(icon).tone(tone)
+    }
 }
 
 /// How the last run went, or that there was none.

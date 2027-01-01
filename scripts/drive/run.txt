@@ -10,3 +10,24 @@ click label:"Jobs"
 !until 20 id:job-count
 wait 800
 !photo run/jobs
+# One service: its overview and its revisions, and one that failed.
+click label:"Services"
+!until 10 id:service-count
+key cmd-k
+type checkout-api
+wait 600
+key enter
+!until 20 id:run-service
+wait 800
+!photo run/service
+click label:"Revisions"
+!until 20 id:revision-count
+wait 800
+!photo run/revisions
+key cmd-k
+type orders-api
+wait 600
+key enter
+!until 20 id:run-reason
+wait 800
+!photo run/failed

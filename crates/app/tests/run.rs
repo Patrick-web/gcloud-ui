@@ -152,3 +152,87 @@ fn the_search_everywhere_finds_services_and_jobs(cx: &mut TestAppContext) {
     ui.input("invoice-run");
     assert!(ui.shows("Job · europe-west1"));
 }
+
+/// The page of one service, opened from the list.
+fn open_service<'a>(name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    search(&mut ui, name);
+    ui.click_role(Role::Row, name);
+    ui.press("enter");
+    until_id(&mut ui, "run-service");
+    ui
+}
+
+#[gpui_kit::test]
+fn a_service_shows_its_state_address_traffic_and_tags(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    for part in [
+        "Ready",
+        "europe-west1",
+        "Serves 70%",
+        "Serves 20%",
+        "Tag previous",
+        "Tag canary",
+        "@northwind",
+    ] {
+        assert!(ui.shows(part), "{part}");
+    }
+    ui.press("cmd-c");
+    assert!(clipboard(&mut ui).ends_with(".europe-west1.run.app"));
+    ui.press("escape");
+    until_id(&mut ui, "service-count");
+}
+
+#[gpui_kit::test]
+fn a_failed_service_says_why(cx: &mut TestAppContext) {
+    let mut ui = open_service("orders-api", cx);
+    assert!(ui.shows("failed to start and listen on the port"));
+    assert!(ui.shows("never became ready"));
+}
+
+#[gpui_kit::test]
+fn a_deployment_in_progress_says_what_serves_meanwhile(cx: &mut TestAppContext) {
+    let mut ui = open_service("search-api", cx);
+    assert!(ui.shows("being deployed"));
+    assert!(ui.shows("serves meanwhile"));
+}
+
+#[gpui_kit::test]
+fn revisions_are_listed_newest_first_with_their_traffic(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.click_label("Revisions");
+    until_id(&mut ui, "revision-count");
+    assert_eq!(says(&mut ui, "revision-count"), "9 revisions, newest first");
+    let all = rows(&mut ui);
+    assert!(all[0].starts_with("checkout-api-00009"), "{all:?}");
+    for part in ["70%", "previous", "canary"] {
+        assert!(ui.shows(part), "{part}");
+    }
+}
+
+#[gpui_kit::test]
+fn hundreds_of_revisions_are_all_counted(cx: &mut TestAppContext) {
+    let mut ui = open_service("ledger-sync", cx);
+    ui.click_label("Revisions");
+    until_id(&mut ui, "revision-count");
+    assert_eq!(says(&mut ui, "revision-count"), "300 revisions, newest first");
+}
+
+#[gpui_kit::test]
+fn the_logs_of_a_service_open_in_the_logs_tool(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.press("cmd-l");
+    ui.until("the logs", |w, _| w.try_find("run-service").is_none());
+    assert_eq!(ui.settings().last_tool.as_deref(), Some("logging"));
+    assert!(ui.shows("checkout-api"), "the filter names the service");
+}
+
+#[gpui_kit::test]
+fn cmd_k_opens_the_page_of_a_service(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    ui.input("orders-api");
+    ui.press("enter");
+    until_id(&mut ui, "run-service");
+    assert!(ui.shows("never became ready"));
+}

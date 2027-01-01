@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod catalog;
+mod detail;
 mod list;
 mod offers;
 mod parts;
@@ -10,14 +11,17 @@ mod state;
 use super::{PathPart, Tool, ToolInfo};
 use crate::state::PaletteEntry;
 use crate::ui::browse::Go;
+use actions::Stop;
 use catalog::Catalog;
 use cloud_core::console;
+use detail::ServicePage;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyView, App, Context, Entity, Focusable, Subscription, Window};
+use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window};
 use list::List;
 use state::{Memory, Place};
+use std::rc::Rc;
 use std::time::Duration;
 
 const ID: &str = "run";
@@ -45,6 +49,8 @@ struct Pages {
     place: Place,
     services: Entity<List>,
     jobs: Entity<List>,
+    /// The page of one service, over the list.
+    service: Option<(Entity<ServicePage>, Subscription)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -63,13 +69,38 @@ impl Pages {
                 })
             })
             .into();
-        Self {
+        let mut this = Self {
             place: Memory::read(&project, cx).place,
             project,
             catalog,
             services,
             jobs,
+            service: None,
             _subscriptions: subscriptions,
+        };
+        this.arrive(window, cx);
+        this
+    }
+
+    /// Makes the page that the place asks for.
+    fn arrive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = self.place.open.clone().filter(|_| !self.place.jobs);
+        if self.service.as_ref().map(|(p, _)| p.read(cx).key().to_string()) == wanted {
+            return;
+        }
+        self.service = wanted.map(|key| {
+            let (project, catalog) = (self.project.clone(), self.catalog.clone());
+            let page = cx.new(|cx| ServicePage::new(project, catalog, key, window, cx));
+            // It draws from the catalog, and the shell asks the tool what it is doing.
+            let told = cx.observe(&page, |_, _, cx| cx.notify());
+            (page, told)
+        });
+    }
+
+    fn page_focus(&self, cx: &App) -> FocusHandle {
+        match &self.service {
+            Some((page, _)) => page.focus_handle(cx),
+            None => self.list().focus_handle(cx),
         }
     }
 
@@ -86,14 +117,26 @@ impl Pages {
         if let Some(row) = self.place.open.clone() {
             self.list().update(cx, |l, cx| l.reveal(&row, window, cx));
         }
-        self.list().focus_handle(cx).focus(window, cx);
+        self.arrive(window, cx);
+        self.page_focus(cx).focus(window, cx);
         cx.notify();
     }
 }
 
 impl Render for Pages {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        v_flex().key_context("CloudRun").size_full().child(self.list().clone())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = match &self.service {
+            Some((page, _)) => page.clone().into_any_element(),
+            None => self.list().clone().into_any_element(),
+        };
+        v_flex()
+            .key_context("CloudRun")
+            .size_full()
+            .on_action(cx.listener(|this, _: &Stop, window, cx| match this.place.open {
+                Some(_) => this.go(Place::list(this.place.jobs), window, cx),
+                None => cx.propagate(),
+            }))
+            .child(page)
     }
 }
 
@@ -102,8 +145,25 @@ impl Tool for CloudRun {
         self.0.clone().into()
     }
 
-    fn path(&self, _: &App) -> Vec<PathPart> {
-        vec![]
+    fn path(&self, cx: &App) -> Vec<PathPart> {
+        let pages = self.0.read(cx);
+        let open = pages.place.open.as_ref().filter(|_| !pages.place.jobs);
+        let Some((_, name)) = open.and_then(|k| k.split_once('/')) else {
+            return vec![];
+        };
+        let (to, place) = (self.0.downgrade(), pages.place.clone());
+        vec![PathPart {
+            id: "path-service",
+            spoken: format!("Service {name}").into(),
+            name: name.to_string().into(),
+            icon: IconName::Server,
+            mark: None,
+            open: Rc::new(move |window, cx| {
+                let place = place.clone();
+                to.update(cx, |p, cx| p.go(place, window, cx)).ok();
+            }),
+            switch: None,
+        }]
     }
 
     fn home(&self, window: &mut Window, cx: &mut App) {
@@ -111,13 +171,16 @@ impl Tool for CloudRun {
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {
-        let list = self.0.read(cx).list().clone();
-        list.focus_handle(cx).focus(window, cx);
+        self.0.read(cx).page_focus(cx).focus(window, cx);
     }
 
     fn refresh(&self, _: &mut Window, cx: &mut App) {
-        let catalog = self.0.read(cx).catalog.clone();
-        catalog.update(cx, |c, cx| c.load(cx));
+        self.0.update(cx, |p, cx| {
+            p.catalog.update(cx, |c, cx| c.load(cx));
+            if let Some((page, _)) = &p.service {
+                page.update(cx, |page, cx| page.load(cx));
+            }
+        });
     }
 
     fn busy(&self, cx: &App) -> bool {

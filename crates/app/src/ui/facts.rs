@@ -1,6 +1,7 @@
 //! What a question is about, one line for each fact: a quiet name and what it is.
 
 use crate::ui;
+use crate::ui::controls::Tone;
 use crate::ui::controls::{icon_button, line_icon};
 use crate::ui::roles::roles;
 use crate::ui::text::ends;
@@ -22,6 +23,8 @@ pub enum Fact {
     Text(SharedString),
     /// A gs:// address, to be read in parts and copied whole.
     Place(SharedString),
+    /// A status: icon, word and colour together.
+    Status(IconName, Tone, SharedString),
     /// A folder on this Mac.
     Folder(SharedString),
     /// Still being worked out, and what is known so far.
@@ -67,6 +70,14 @@ impl RenderOnce for Facts {
                 Fact::Later(line) => {
                     let text = line.read(cx).clone();
                     (text.clone(), div().child(text).into_any_element())
+                }
+                Fact::Status(icon, tone, text) => {
+                    let row = h_flex()
+                        .gap(space::SM)
+                        .text_color(tone.text(cx))
+                        .child(line_icon(Icon::new(icon)))
+                        .child(text.clone());
+                    (text, row.into_any_element())
                 }
                 Fact::Busy(text) => {
                     let row = h_flex()
