@@ -271,3 +271,22 @@ fn a_replay_says_how_far_it_came() {
         "1 message sent again. 2 remain. 1 could not be received again."
     );
 }
+
+#[test]
+fn a_forged_source_attribute_cannot_choose_the_topic() {
+    let dead_topic = "projects/p/topics/failed";
+    let subs = [
+        dead(sub("billing", "orders"), "failed"),
+        sub("payout", "payments"),
+        dead(sub("mail", "signups"), "elsewhere"),
+    ];
+    // Anyone who can publish can write these attributes.
+    for forged in ["payout", "mail"] {
+        let m = letter(&[
+            ("CloudPubSubDeadLetterSourceSubscription", forged),
+            ("CloudPubSubDeadLetterSourceSubscriptionProject", "p"),
+        ]);
+        let said = original_topic(&m, dead_topic, &subs);
+        assert!(said.is_err(), "{forged}: {said:?}");
+    }
+}

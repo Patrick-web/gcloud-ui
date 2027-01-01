@@ -35,6 +35,10 @@ pub fn original_topic(message: &Message, dead_topic: &str, subs: &[Subscription]
     if let (Some(name), Some(project)) = (attribute("SourceSubscription"), attribute("SourceSubscriptionProject")) {
         let resource = format!("projects/{project}/subscriptions/{}", short_name(name));
         if let Some(source) = subs.iter().find(|s| s.resource == resource) {
+            // Anyone who can publish can write the attribute, so the rule has to agree.
+            if source.dead_letter.as_ref().is_none_or(|d| d.topic != dead_topic) {
+                return Err("It names a subscription that does not send its failed messages here.".into());
+            }
             if source.topic_deleted() {
                 return Err("The topic it came from was deleted.".into());
             }
