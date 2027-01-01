@@ -146,6 +146,20 @@ enum Detail {
 }
 
 impl Detail {
+    /// The page of the web console for the service or job, once it is read.
+    fn console_url(&self, project: &str, cx: &App) -> Option<String> {
+        match self {
+            Self::Service(p) => {
+                let s = p.read(cx).service(cx)?;
+                Some(console::run_service(project, &s.location, &s.id))
+            }
+            Self::Job(p) => {
+                let j = p.read(cx).job(cx)?;
+                Some(console::run_job(project, &j.location, &j.id))
+            }
+        }
+    }
+
     /// Whether it is a job, and which.
     fn of(&self, cx: &App) -> (bool, String) {
         match self {
@@ -311,7 +325,12 @@ impl Tool for CloudRun {
     }
 
     fn console_url(&self, cx: &App) -> String {
-        console::run(&self.0.read(cx).project)
+        let pages = self.0.read(cx);
+        let open = pages
+            .detail
+            .as_ref()
+            .and_then(|(page, _)| page.console_url(&pages.project, cx));
+        open.unwrap_or_else(|| console::run(&pages.project))
     }
 
     fn place(&self, cx: &App) -> Option<String> {

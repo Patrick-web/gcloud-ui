@@ -119,7 +119,7 @@ impl ServicePage {
         &self.key
     }
 
-    fn service<'a>(&self, cx: &'a App) -> Option<&'a Service> {
+    pub(super) fn service<'a>(&self, cx: &'a App) -> Option<&'a Service> {
         let all = self.catalog.read(cx).services.get()?;
         all.list.iter().find(|s| key(&s.location, &s.id) == self.key)
     }

@@ -671,6 +671,21 @@ fn a_failed_deploy_leads_to_the_logs_of_its_revision(cx: &mut TestAppContext) {
     logs_name(&mut ui, &["cloud_run_revision", "orders-api", "revision_name"]);
 }
 
+#[gpui_kit::test]
+fn the_web_console_opens_on_the_service_or_job_that_is_open(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.press("cmd-shift-o");
+    let url = ui.cx.opened_url().unwrap();
+    assert!(url.contains("/run/detail/europe-west1/checkout-api?"), "{url}");
+    ui.press("cmd-k");
+    ui.input("invoice-run");
+    ui.press("enter");
+    until_id(&mut ui, "run-count");
+    ui.press("cmd-shift-o");
+    let url = ui.cx.opened_url().unwrap();
+    assert!(url.contains("/run/jobs/details/europe-west1/invoice-run?"), "{url}");
+}
+
 fn asked(ui: &Ui, part: &str) -> usize {
     ui.fake.requests().iter().filter(|r| r.contains(part)).count()
 }

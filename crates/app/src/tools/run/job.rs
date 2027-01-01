@@ -98,7 +98,7 @@ impl JobPage {
         &self.key
     }
 
-    fn job<'a>(&self, cx: &'a App) -> Option<&'a Job> {
+    pub(super) fn job<'a>(&self, cx: &'a App) -> Option<&'a Job> {
         let all = self.catalog.read(cx).jobs.get()?;
         all.list.iter().find(|j| key(&j.location, &j.id) == self.key)
     }
