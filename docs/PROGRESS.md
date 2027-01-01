@@ -541,6 +541,7 @@ The click-through player is replaced by one scrolling page per lesson, read from
 320. In Secret Manager's Access view, Google's own accounts show without `.gserviceaccount.com` (copy, tooltip, search and export keep the whole address), and "Given on" says "Organisation" without its name, so nothing is cut at 1000 wide.
 321. A low window shows less of a secret value, so the message after copying leaves Disable and Destroy free.
 322. Left open from the third review: choosing several versions at once, a stated order and sorting for the column of secrets, icons on access warnings.
+323. (Secret Manager) Passed review 4, every score 4. Also left open: the Disable and Destroy questions do not say that programs reading `latest` will fail; no focus ring on Cancel shows in the question photos; a small window shows the project id during a refresh; the Cmd+K placeholder does not name secrets; offline was never photographed (the script answers "unavailable", which is a server error).
 
 ## Review of the release additions
 
