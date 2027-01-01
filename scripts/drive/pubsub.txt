@@ -1,0 +1,81 @@
+# Pub/Sub: the two lists, the pages of subscriptions and topics, and who may do what.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+key cmd-9
+!until 20 id:subscription-count
+wait 800
+!photo pubsub/subscriptions
+key down
+key enter
+!until 10 id:fact-waiting
+wait 900
+!photo pubsub/subscription-behind
+key escape
+wait 300
+click id:pubsub-search
+type mail-signups
+key enter
+!until 10 id:pubsub-graph-waiting
+wait 900
+!photo pubsub/subscription
+click label:"Access"
+wait 900
+!photo pubsub/subscription-access
+click label:"Overview"
+wait 300
+key escape
+wait 300
+key escape
+wait 300
+click id:pubsub-search
+type old-reports
+key enter
+!until 10 id:topic-deleted
+wait 500
+!photo pubsub/subscription-deleted-topic
+key escape
+wait 300
+key escape
+wait 300
+click id:pubsub-search
+type new-reader
+key enter
+!until 10 id:fact-waiting
+wait 900
+!photo pubsub/subscription-not-measured
+key escape
+wait 300
+key escape
+wait 300
+click label:"Topics"
+!until 10 id:topic-count
+wait 600
+!photo pubsub/topics
+click id:pubsub-search
+type audit-events
+key enter
+!until 10 id:listener-count
+wait 900
+!photo pubsub/topic
+click label:"Access"
+wait 900
+!photo pubsub/topic-access
+click label:"Overview"
+wait 300
+key escape
+wait 300
+key escape
+wait 300
+click id:pubsub-search
+type cart-abandoned
+key enter
+!until 10 id:no-subscriptions
+wait 500
+!photo pubsub/topic-no-subscriptions
+key escape
+wait 300
+key cmd-k
+type click-arch
+wait 600
+!photo pubsub/palette

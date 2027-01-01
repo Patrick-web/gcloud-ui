@@ -9,6 +9,7 @@ mod learn;
 mod logging;
 mod messages;
 mod passing;
+mod pubsub;
 mod registry;
 mod reuse;
 mod run;

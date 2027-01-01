@@ -1,0 +1,49 @@
+# Breaks for Pub/Sub. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/parts.rs"
+find = '''_ => Item::unknown(),'''
+replace = '''_ => Item::number(0.0, "0".to_string()),'''
+tests = ["a_number_that_is_not_there_is_a_dash"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/list.rs"
+find = '''b.unwrap_or(&none), Number::Waiting, true)'''
+replace = '''b.unwrap_or(&none), Number::Waiting, false)'''
+tests = ["the_rows_start_with_the_most_waiting"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/list.rs"
+find = '''|| s.topic_id().to_lowercase().contains(&query)'''
+replace = ''''''
+tests = ["the_filter_finds_by_name_and_by_topic_and_offers_to_clear"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/subscription.rs"
+find = '''None => missing.to_string(),'''
+replace = '''None => "0".to_string(),'''
+tests = ["numbers_nobody_measured_are_said_to_be_unknown_on_the_page"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/subscription.rs"
+find = '''sub.topic_deleted().then('''
+replace = '''false.then('''
+tests = ["a_subscription_whose_topic_was_deleted_says_so"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/topic.rs"
+find = '''is_some_and(Vec::is_empty).then('''
+replace = '''is_some_and(|_| false).then('''
+tests = ["a_topic_without_subscriptions_warns_that_messages_are_lost"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/topic.rs"
+find = '''parts::number(listener.backlog, Number::Waiting),'''
+replace = '''parts::number(None, Number::Waiting),'''
+tests = ["a_topic_lists_its_subscriptions_with_their_backlog_and_each_opens"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/access.rs"
+find = '''let kind = if TOPIC { "topics" } else { "subscriptions" };'''
+replace = '''let kind = "topics";'''
+tests = ["access_shows_who_has_which_role"]

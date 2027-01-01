@@ -548,7 +548,7 @@ fn cmd_1_and_the_rail_select_a_tool(cx: &mut TestAppContext) {
     ui.click("tool-spanner");
     assert_eq!(ui.settings().last_tool.as_deref(), Some("spanner"));
     ui.press("cmd-9");
-    assert!(ui.shows("Commerce main"), "a number without a tool does nothing");
+    assert_eq!(ui.settings().last_tool.as_deref(), Some("pubsub"));
 }
 
 #[gpui_kit::test]
@@ -556,7 +556,7 @@ fn the_shell_works_without_a_mouse(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.until_text("Commerce main, instance");
     let mut seen = vec![];
-    for _ in 0..15 {
+    for _ in 0..16 {
         ui.press("tab");
         let focused = ui.with(|w, _| {
             use gpui_kit::test::TestQueryExt;

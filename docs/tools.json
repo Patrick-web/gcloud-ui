@@ -7213,128 +7213,190 @@
     {
      "id": "P001",
      "text": "The subscriptions of a project are listed, from every page of the answer",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_subscription_of_every_page_of_the_answer_is_listed",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P002",
      "text": "The topics of a project are listed, from every page of the answer",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_topic_of_every_page_of_the_answer_is_listed",
+      "screen:docs/screens/pubsub/topics-dark-1440.png"
+     ]
     },
     {
      "id": "P003",
      "text": "Each subscription row shows its name, topic, kind of delivery, waiting messages and age of the oldest",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_row_shows_name_topic_delivery_waiting_and_oldest",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P004",
      "text": "Subscriptions start sorted by waiting messages, the most first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_rows_start_with_the_most_waiting",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P005",
      "text": "Subscriptions sort by the age of the oldest message, and rows with an unknown number stay last in both directions",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:sorting_by_oldest_keeps_the_unknown_last_both_ways",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P006",
      "text": "A number that Monitoring does not have is a dash, never 0",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_number_that_is_not_there_is_a_dash",
+      "screen:docs/screens/pubsub/subscription-not-measured-light-1440.png"
+     ]
     },
     {
      "id": "P007",
      "text": "When the numbers can't be read, the list is still shown and says why there are none",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:numbers_that_cannot_be_read_leave_the_list_and_say_why",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P008",
      "text": "The list says when the numbers were read, and Cmd+R reads them again while the old rows stay",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_r_reads_the_numbers_again_while_the_old_rows_stay",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P009",
      "text": "Typing in the filter narrows the list by name and topic, and nothing found offers to clear it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_filter_finds_by_name_and_by_topic_and_offers_to_clear",
+      "screen:docs/screens/pubsub/subscriptions-light-1440.png"
+     ]
     },
     {
      "id": "P010",
      "text": "Return opens the chosen row and Escape goes back with the filter and the row kept",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:return_opens_a_row_and_escape_comes_back_to_it",
+      "screen:docs/screens/pubsub/subscription-light-1440.png"
+     ]
     },
     {
      "id": "P011",
      "text": "Topics show their number of subscriptions, and one with none is marked",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_topic_shows_how_many_subscriptions_it_has_and_none_is_marked",
+      "screen:docs/screens/pubsub/topics-light-1000.png"
+     ]
     },
     {
      "id": "P012",
      "text": "Cmd+K finds every topic and subscription and opens its page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_k_finds_every_topic_and_subscription_and_opens_its_page",
+      "screen:docs/screens/pubsub/palette-light-1000.png"
+     ]
     },
     {
      "id": "P020",
      "text": "A subscription page shows delivery, acknowledgement deadline, retention, ordering, exactly-once, filter, dead letters, retry and expiry in words",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_subscription_says_its_settings_in_words",
+      "screen:docs/screens/pubsub/subscription-light-1000.png"
+     ]
     },
     {
      "id": "P021",
      "text": "A push or export subscription says where it delivers",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_push_subscription_says_where_it_delivers",
+      "test:an_export_subscription_says_where_it_writes",
+      "screen:docs/screens/pubsub/subscription-light-1000.png"
+     ]
     },
     {
      "id": "P022",
      "text": "A subscription page shows its waiting messages and oldest age with the time of each, and a graph of both",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:waiting_and_oldest_have_their_time_and_a_graph_each",
+      "screen:docs/screens/pubsub/subscription-dark-1440.png"
+     ]
     },
     {
      "id": "P023",
      "text": "A subscription whose topic was deleted says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_subscription_whose_topic_was_deleted_says_so",
+      "screen:docs/screens/pubsub/subscription-deleted-topic-dark-1000.png"
+     ]
     },
     {
      "id": "P024",
      "text": "A topic page lists its subscriptions with their backlog, and each opens",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_topic_lists_its_subscriptions_with_their_backlog_and_each_opens",
+      "screen:docs/screens/pubsub/topic-light-1440.png"
+     ]
     },
     {
      "id": "P025",
      "text": "A topic with no subscriptions warns that messages sent to it are lost",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_topic_without_subscriptions_warns_that_messages_are_lost",
+      "screen:docs/screens/pubsub/topic-no-subscriptions-dark-1440.png"
+     ]
     },
     {
      "id": "P026",
      "text": "Access shows who has which role on the topic or subscription",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:access_shows_who_has_which_role",
+      "screen:docs/screens/pubsub/topic-access-dark-1440.png"
+     ]
     },
     {
      "id": "P027",
      "text": "No permission to list names the permission and the project, and never looks like an empty project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:without_permission_it_is_named_and_nothing_looks_empty"
+     ]
     },
     {
      "id": "P028",
      "text": "An empty project says what Pub/Sub is for and gives the command that creates a topic",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_project_with_none_says_what_pubsub_is_for_and_how_to_make_a_topic"
+     ]
     },
     {
      "id": "P030",
