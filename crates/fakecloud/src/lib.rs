@@ -7,6 +7,7 @@ pub mod iam;
 pub mod logging;
 mod projects;
 pub mod registry;
+mod run;
 mod scheduling;
 mod secrets;
 mod spanner;

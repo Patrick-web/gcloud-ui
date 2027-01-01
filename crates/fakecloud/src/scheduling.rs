@@ -438,7 +438,7 @@ pub(crate) fn cloud_tasks(changes: &Changes, call: &Call) -> Response {
 }
 
 /// A page of at most this many, however many were asked for, as Google may answer.
-fn short(call: &Call, key: &str, items: Vec<Value>, size: usize) -> Response {
+pub(crate) fn short(call: &Call, key: &str, items: Vec<Value>, size: usize) -> Response {
     let start: usize = call.param("pageToken").trim_start_matches("page-").parse().unwrap_or(0);
     let next = start + size;
     let total = items.len();

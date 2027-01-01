@@ -1,6 +1,6 @@
 use crate::faults::FaultKind;
 use crate::{
-    DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, scheduling, secrets, spanner, storage,
+    DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, run, scheduling, secrets, spanner, storage,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -163,6 +163,9 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                         _ => "storage.objects.list",
                     },
                     Some("artifactregistry") => "artifactregistry.repositories.list",
+                    Some("run") if call.verb() == "getIamPolicy" => "run.services.getIamPolicy",
+                    Some("run") => "run.services.list",
+                    Some("monitoring") => "monitoring.timeSeries.list",
                     Some("secretmanager") => secrets::permission(call),
                     Some("cloudscheduler") => match call.verb() {
                         "run" => "cloudscheduler.jobs.run",
@@ -245,6 +248,8 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                     "storage.googleapis.com" => "storage.buckets.list",
                     "artifactregistry.googleapis.com" => "artifactregistry.repositories.list",
                     "cloudscheduler.googleapis.com" => "cloudscheduler.jobs.list",
+                    "run.googleapis.com" => "run.services.list",
+                    "monitoring.googleapis.com" => "monitoring.timeSeries.list",
                     "secretmanager.googleapis.com" => secrets::permission(call),
                     "cloudtasks.googleapis.com" => "cloudtasks.queues.list",
                     _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
@@ -266,6 +271,8 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "policyanalyzer.googleapis.com" => iam::last_use(call),
         "logging.googleapis.com" => logging::handle(state, call),
         "artifactregistry.googleapis.com" => registry::handle(call),
+        "run.googleapis.com" => run::handle(call),
+        "monitoring.googleapis.com" => run::monitoring(call),
         "cloudscheduler.googleapis.com" => scheduling::scheduler(&state.scheduling, call),
         "cloudtasks.googleapis.com" => scheduling::cloud_tasks(&state.scheduling, call),
         "secretmanager.googleapis.com" => secrets::handle(&state.secrets, call),

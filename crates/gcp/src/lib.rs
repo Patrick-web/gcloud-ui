@@ -6,6 +6,7 @@ mod locations;
 pub mod logging;
 mod projects;
 pub mod registry;
+pub mod run;
 mod runtime;
 pub mod scheduler;
 pub mod secrets;
@@ -19,6 +20,7 @@ pub use iam::{IamApi, RestIam};
 pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
 pub use registry::{Missed, RegistryApi, Repositories, RestRegistry};
+pub use run::{Measure, MetricsApi, RestRun, RunApi, RunJobs, Services};
 pub use runtime::{Call, Runtime, pause};
 pub use scheduler::{Jobs, RestScheduler, SchedulerApi};
 pub use secrets::{RestSecrets, SecretsApi};
@@ -45,15 +47,20 @@ pub struct Cloud {
     pub scheduler: Arc<dyn SchedulerApi>,
     pub tasks: Arc<dyn TasksApi>,
     pub secrets: Arc<dyn SecretsApi>,
+    pub run: Arc<dyn RunApi>,
+    pub metrics: Arc<dyn MetricsApi>,
 }
 
 impl Cloud {
     pub fn new(endpoint: Endpoint, auth: Arc<dyn TokenSource>) -> Self {
         let runtime = Runtime::new();
         let transport = Arc::new(Transport::new(endpoint, auth.clone()));
+        let run = Arc::new(RestRun::new(transport.clone()));
         Self {
             runtime,
             auth,
+            run: run.clone(),
+            metrics: run,
             projects: Arc::new(RestProjects::new(transport.clone())),
             spanner: Arc::new(RestSpanner::new(transport.clone())),
             storage: Arc::new(RestStorage::new(transport.clone())),
