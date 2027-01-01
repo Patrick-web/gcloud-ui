@@ -193,6 +193,11 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 
 ## Decisions for the user to check
 
+- **Logs review 6, not changed on purpose** (1 January 2027): search words from a pasted message already have a "Search for this text" button (3); long JSON values scroll sideways (8); an unknown count stays blank rather than 0 (9); zooming in hides every line but the open one (12).
+- **Cloud Run review 1** (1 January 2027). Fixed: graph errors, keyboard on Settings and Overview, logs of one task, logs from a failed deploy, the web console link now opens the service or job, the permission of a refused list, the "Variables" heading. By design: a slow first load offers Cancel once it has taken long (6).
+- **Cloud Run review 1, still open**: graphs have no axis values and a bar does not open logs (7); "Open logs" can be cut off when zoomed (9); Cmd+C gives no message and the row menu lacks "Copy address" and "Open logs" (10); sorting takes the keyboard from the filter (11); job settings may list service fields (12); changing the graph range blanks the graphs (13); the Traffic column shows no "100%" (14); status words do not filter (15).
+- **Two Cloud Run tests time out on a busy Mac** (the ones that open the service with 300 revisions). They pass alone, and did so before today's changes.
+
 - **Logs filter panel now follows Supabase** (your picture, 1 January 2027): plain group names with the arrow at the end, bordered lists, square tick boxes, and one time button. The six quick times moved into the card that button opens. A count that is not known stays blank rather than 0.
 
 - Logs (2027-01-01): the panel of filters is open at first, and hiding it is remembered for each project.
