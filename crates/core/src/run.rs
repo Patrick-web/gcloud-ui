@@ -96,6 +96,45 @@ impl Setting {
     }
 }
 
+/// The points of the last so many minutes as sixty stretches of equal length, the oldest first.
+/// `None` is a stretch nothing was said about.
+pub fn stretches(points: &[(i64, f64)], end: i64, minutes: u32) -> Vec<Option<f64>> {
+    // Sixty of them, so each is as many seconds long as the time has minutes.
+    let long = i64::from(minutes.max(1));
+    let start = end - long * 60;
+    let mut all = vec![None; 60];
+    for (time, value) in points {
+        // A point is named after the end of what it counts.
+        let at = (time - start - 1).div_euclid(long);
+        if let Some(slot) = usize::try_from(at).ok().and_then(|at| all.get_mut(at)) {
+            *slot = Some(slot.map_or(*value, |old: f64| old.max(*value)));
+        }
+    }
+    all
+}
+
+/// What a role lets somebody do with a service. Reading about it is not counted.
+pub fn may(permissions: &[String]) -> Vec<&'static str> {
+    let holds = |permission: &str| permissions.iter().any(|p| p == permission);
+    let mut all = vec![];
+    if holds("run.routes.invoke") {
+        all.push("Call");
+    }
+    let manage = [
+        "run.services.setIamPolicy",
+        "run.services.update",
+        "run.services.delete",
+        // Who can change the access above can give themselves either.
+        "resourcemanager.projects.setIamPolicy",
+        "resourcemanager.folders.setIamPolicy",
+        "resourcemanager.organizations.setIamPolicy",
+    ];
+    if manage.iter().any(|p| holds(p)) {
+        all.push("Change");
+    }
+    all
+}
+
 /// Whether a setting of this name is likely to hold a secret. Wider than for a column of a
 /// table, where "key" is an everyday name.
 fn is_secret_setting(name: &str) -> bool {
@@ -104,16 +143,21 @@ fn is_secret_setting(name: &str) -> bool {
     }
     let low = name.to_ascii_lowercase();
     // A number or a version at the end says nothing about what it is.
-    let mut words = low
-        .split(|c: char| !c.is_alphanumeric())
-        .map(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()));
-    let key = !low.contains("public") && words.any(|w| w.ends_with("key") || w.ends_with("keys"));
+    let mut before = "";
+    let mut key = false;
+    for word in low.split(|c: char| !c.is_alphanumeric()) {
+        let word = word.trim_end_matches(|c: char| c.is_ascii_digit());
+        // A public key is for everybody to see, and only where "public" says so of the key itself.
+        let public = word.starts_with("publickey") || before == "public";
+        key |= !public && (word.ends_with("key") || word.ends_with("keys"));
+        before = word;
+    }
     key || low.contains("credential")
 }
 
 /// A secret given to a command, as in `--api-key abc`.
 fn has_a_secret_flag(text: &str) -> bool {
-    const FLAG: &str = r"(?i)(^|\s)--?[a-z0-9_-]*(password|passwd|pwd|secret|token|key|credentials?)(\s+|=)[^-\s]";
+    const FLAG: &str = r"(?i)(^|\s)--?[a-z0-9_.-]*(password|passwd|pwd|secret|token|key|credentials?)(=\S|\s+[^-\s])";
     regex::Regex::new(FLAG).is_ok_and(|r| r.is_match(text))
 }
 
@@ -559,6 +603,14 @@ mod compare_tests {
     use super::*;
 
     #[test]
+    fn points_are_put_into_sixty_stretches_of_the_time() {
+        let all = stretches(&[(3600, 2.0), (60, 1.0), (0, 9.0), (3601, 9.0)], 3600, 60);
+        assert_eq!(all.len(), 60);
+        assert_eq!((all[0], all[59], all[30]), (Some(1.0), Some(2.0), None));
+        assert_eq!(all.iter().flatten().count(), 2);
+    }
+
+    #[test]
     fn a_password_inside_a_value_is_covered_whatever_its_name() {
         for (name, value) in [
             ("DATABASE_URL", "postgres://orders:not-a-real-pass-4481@10.0.0.1/orders"),
@@ -571,6 +623,10 @@ mod compare_tests {
             ("REDIS_URL", "redis://:not-a-real-pass-4481@10.0.0.1:6379"),
             ("Arguments", "serve --password not-a-real-pass-4481"),
             ("Command", "run -api-key abc123"),
+            ("PUBLIC_API_SIGNING_KEY", "abc123"),
+            ("REPUBLIC_HMAC_KEY", "abc123"),
+            ("Arguments", "serve --auth.token abcdef"),
+            ("Arguments", "serve --signing-key=-Xy12abc"),
         ] {
             let of = Setting::new("Variable", name, value.to_string());
             assert!(of.covered(), "{name}");

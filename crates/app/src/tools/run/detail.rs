@@ -1,7 +1,9 @@
 //! The page of one service: how it is doing, and its revisions.
 
+use super::access::{Access, ServiceAccess};
 use super::actions::{CopyAddress, OpenLogs};
 use super::catalog::Catalog;
+use super::health::Vitals;
 use super::parts;
 use super::settings::Settings;
 use super::state::key;
@@ -27,7 +29,9 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, WeakEntity, Window, div,
+};
 use time::OffsetDateTime;
 
 const HEADS: [&str; 5] = ["Revision", "Status", "Traffic", "Image", "Created"];
@@ -37,6 +41,7 @@ pub(super) enum Part {
     Overview,
     Revisions,
     Settings,
+    Access,
 }
 
 pub struct ServicePage {
@@ -49,6 +54,8 @@ pub struct ServicePage {
     /// The revisions were asked for.
     asked: bool,
     settings: Entity<Settings>,
+    health: Option<Entity<Vitals>>,
+    access: Option<(Entity<Access>, Subscription)>,
     /// The revision that the next chosen one is compared with.
     base: Option<String>,
     /// The two being compared, the older first.
@@ -89,6 +96,8 @@ impl ServicePage {
             revisions: Load::default(),
             asked: false,
             settings: cx.new(|_| Settings::default()),
+            access: None,
+            health: None,
             base: None,
             comparing: None,
             search,
@@ -127,6 +136,12 @@ impl ServicePage {
             return;
         };
         self.asked = true;
+        if self.part == Part::Overview {
+            self.read_health(cx);
+        }
+        if let Some((access, _)) = &self.access {
+            access.update(cx, |a, cx| a.load(cx));
+        }
         let (cloud, project) = (AppState::cloud(cx), self.project.clone());
         let work = async move { cloud.run.revisions(&project, &name).await };
         load::start_with(
@@ -146,10 +161,52 @@ impl ServicePage {
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         self.cancel(cx);
+        if let Some((access, _)) = &self.access {
+            access.update(cx, |a, cx| a.cancel(cx));
+        }
+        if let Some(health) = &self.health {
+            health.update(cx, |h, _| h.cancel());
+        }
     }
 
-    pub fn busy(&self) -> bool {
-        self.revisions.value.is_busy()
+    /// Only while the overview is open.
+    fn read_health(&mut self, cx: &mut Context<Self>) {
+        let health = self.health.clone().or_else(|| {
+            let service = self.service(cx)?;
+            let (project, location) = (self.project.clone(), service.location.clone());
+            let health = Vitals::new(project, location, service.id.clone());
+            let health = cx.new(|_| health);
+            cx.observe(&health, |_, _, cx| cx.notify()).detach();
+            self.health = Some(health.clone());
+            Some(health)
+        });
+        if let Some(health) = health {
+            health.update(cx, |h, cx| h.load(cx));
+        }
+    }
+
+    /// Read when first looked at.
+    fn read_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(service) = self.service(cx).filter(|_| self.access.is_none()) else {
+            return;
+        };
+        let of = ServiceAccess {
+            project: self.project.clone(),
+            full: service.name.clone(),
+            name: service.id.clone(),
+            location: service.location.clone(),
+        };
+        let page = cx.entity().downgrade();
+        let switch = move || tabs(&page, Part::Access);
+        let access = cx.new(|cx| Access::new(of, Box::new(switch), window, cx));
+        let changed = cx.observe(&access, |_, _, cx| cx.notify());
+        self.access = Some((access, changed));
+    }
+
+    pub fn busy(&self, cx: &App) -> bool {
+        let access = self.access.as_ref().is_some_and(|(a, _)| a.read(cx).busy());
+        let health = self.health.as_ref().is_some_and(|h| h.read(cx).busy());
+        self.revisions.value.is_busy() || access || health
     }
 
     fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
@@ -157,7 +214,15 @@ impl ServicePage {
         self.comparing = None;
         self.settings.update(cx, |s, _| s.hide());
         self.arrange(cx);
-        self.focus_handle(cx).focus(window, cx);
+        if part == Part::Access {
+            self.read_access(window, cx);
+        }
+        if part == Part::Overview && self.health.is_none() {
+            self.read_health(cx);
+        }
+        // After the click, which would give the keyboard to the tab.
+        let next = self.focus_handle(cx);
+        window.defer(cx, move |window, cx| next.focus(window, cx));
     }
 
     fn wanted(&self, cx: &App) -> Vec<&Revision> {
@@ -270,6 +335,7 @@ impl ServicePage {
             .overflow_y_scroll()
             .p(space::MD)
             .child(facts)
+            .children(self.health.clone())
             .into_any_element()
     }
 
@@ -392,6 +458,8 @@ impl ServicePage {
             Part::Overview => return self.overview(service),
             Part::Settings => return self.settings.clone().into_any_element(),
             Part::Revisions => {}
+            // It draws a page of its own.
+            Part::Access => return div().into_any_element(),
         }
         if let Some(pair) = &self.comparing {
             return self.comparison(pair);
@@ -446,7 +514,7 @@ impl Browse for ServicePage {
             cx.notify();
             return true;
         }
-        let loading = self.busy();
+        let loading = self.revisions.value.is_busy();
         if loading {
             self.revisions.cancel();
             cx.notify();
@@ -493,11 +561,31 @@ impl Exports for ServicePage {
 
 impl Focusable for ServicePage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match self.part {
-            Part::Revisions if self.comparing.is_none() => browse::focus(self, cx),
+        match (self.part, &self.access) {
+            (Part::Revisions, _) if self.comparing.is_none() => browse::focus(self, cx),
+            (Part::Access, Some((access, _))) => access.focus_handle(cx),
             _ => self.keyboard.clone(),
         }
     }
+}
+
+fn tabs(page: &WeakEntity<ServicePage>, selected: Part) -> AnyElement {
+    let page = page.clone();
+    views(
+        "run-parts",
+        [
+            (Part::Overview, "Overview"),
+            (Part::Revisions, "Revisions"),
+            (Part::Settings, "Settings"),
+            (Part::Access, "Access"),
+        ],
+        selected,
+        move |part, window, cx| {
+            let part = *part;
+            page.update(cx, |p, cx| p.show(part, window, cx)).ok();
+        },
+    )
+    .into_any_element()
 }
 
 impl Render for ServicePage {
@@ -520,20 +608,7 @@ impl Render for ServicePage {
             true => self.words(cx),
             false => None,
         };
-        let page = cx.entity().downgrade();
-        let tabs = views(
-            "run-parts",
-            [
-                (Part::Overview, "Overview"),
-                (Part::Revisions, "Revisions"),
-                (Part::Settings, "Settings"),
-            ],
-            self.part,
-            move |part, window, cx| {
-                let part = *part;
-                page.update(cx, |p, cx| p.show(part, window, cx)).ok();
-            },
-        );
+        let tabs = tabs(&cx.entity().downgrade(), self.part);
         let mut buttons = h_flex().gap(space::SM);
         if revisions {
             buttons = buttons.child(
@@ -575,13 +650,18 @@ impl Render for ServicePage {
             left_out: ("run-only-reads", "This tool only reads"),
             title,
             count: ("revision-count", words),
-            parts: Some(tabs.into_any_element()),
+            parts: Some(tabs),
             layout: None,
             find: revisions.then_some("Find a revision"),
             main: Some(buttons.into_any_element()),
             strips,
             body,
             read_at,
+        };
+        let access = self.access.as_ref().filter(|_| self.part == Part::Access);
+        let page = match access {
+            Some((access, _)) => access.clone().into_any_element(),
+            None => browse::frame(self, around, cx).into_any_element(),
         };
         div()
             .size_full()
@@ -596,6 +676,6 @@ impl Render for ServicePage {
                     cx.propagate();
                 }
             }))
-            .child(browse::frame(self, around, cx))
+            .child(page)
     }
 }

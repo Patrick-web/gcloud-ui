@@ -518,7 +518,7 @@ pub fn roles(owner: &str) -> Vec<Value> {
     if !owner.is_empty() {
         return vec![];
     }
-    const GOOGLES: [(&str, &str, &str, &[&str]); 18] = [
+    const GOOGLES: [(&str, &str, &str, &[&str]); 19] = [
         (
             "owner",
             "Owner",
@@ -544,6 +544,8 @@ pub fn roles(owner: &str) -> Vec<Value> {
             &[
                 "compute.instances.create",
                 "iam.serviceAccounts.actAs",
+                "run.routes.invoke",
+                "run.routes.invoke",
                 "run.services.update",
                 "secretmanager.versions.add",
                 "secretmanager.versions.destroy",
@@ -661,6 +663,12 @@ pub fn roles(owner: &str) -> Vec<Value> {
             "Secret Manager Secret Accessor",
             "Allows accessing the payload of secrets.",
             &["secretmanager.versions.access"],
+        ),
+        (
+            "run.invoker",
+            "Cloud Run Invoker",
+            "Can call a Cloud Run service.",
+            &["run.routes.invoke"],
         ),
         (
             "run.developer",

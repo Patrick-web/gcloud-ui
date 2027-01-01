@@ -1107,3 +1107,17 @@ fn a_comparison_says_what_changed_in_words_and_keeps_long_values_inside(cx: &mut
     holds(&mut ui, "piece-compare", "compare-variable-legacy_mode");
     assert!(ui.shows("12 other settings are the same."));
 }
+
+#[gpui_kit::test]
+fn a_graph_says_in_words_what_its_bars_show(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let said = ui.find("piece-graph").unwrap().label().map(str::to_string);
+    assert_eq!(
+        said.as_deref(),
+        Some("Requests: Latest 42 a second, highest 60 a second")
+    );
+    let from = ui.find("piece-graph-from").unwrap().label().map(str::to_string);
+    assert_eq!(from.as_deref(), Some("1 hour ago"));
+    let empty = ui.find("piece-graph-empty").unwrap().label().map(str::to_string);
+    assert_eq!(empty.as_deref(), Some("Server errors: Nothing in this time"));
+}

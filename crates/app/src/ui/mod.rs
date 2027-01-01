@@ -21,6 +21,7 @@ pub mod fact_list;
 pub mod facts;
 pub mod files;
 pub mod form;
+pub mod graph;
 pub mod header;
 pub mod icons;
 pub mod keys;
@@ -43,6 +44,7 @@ pub mod time_card;
 pub mod tokens;
 pub mod toolbar;
 pub mod turn;
+pub mod who_can;
 pub mod whole;
 
 pub use passing::copy_secret;

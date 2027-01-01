@@ -404,3 +404,68 @@ fn a_job_has_its_settings(cx: &mut TestAppContext) {
     }
     assert!(!ui.shows(TOKEN));
 }
+
+fn open_access<'a>(name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open_service(name, cx);
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    ui
+}
+
+#[gpui_kit::test]
+fn a_service_says_who_can_call_it_and_who_can_change_it(cx: &mut TestAppContext) {
+    let mut ui = open_access("checkout-api", cx);
+    for part in [
+        "support@northwind.example",
+        "priya@northwind.example",
+        "Call",
+        "This service",
+    ] {
+        assert!(ui.shows(part), "{part}: {:?}", rows(&mut ui));
+    }
+    assert!(ui.find("access-public").is_none());
+}
+
+#[gpui_kit::test]
+fn a_service_that_anybody_can_call_says_so(cx: &mut TestAppContext) {
+    let mut ui = open_access("storefront-web", cx);
+    assert!(says(&mut ui, "access-public").contains("anybody who can reach"));
+    assert!(ui.shows("Public"), "{:?}", rows(&mut ui));
+    assert!(!ui.shows("Unknown"), "the role of the public was not read");
+}
+
+fn graph(ui: &mut Ui, id: &'static str) -> String {
+    for _ in 0..200 {
+        until_id(ui, id);
+        let said = says(ui, id);
+        if !said.ends_with("Reading") {
+            return said;
+        }
+        ui.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("{id} is still being read");
+}
+
+#[gpui_kit::test]
+fn the_overview_shows_how_a_service_has_been_doing(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    for (id, unit) in [
+        ("run-graph-requests", "a second"),
+        ("run-graph-errors", "a second"),
+        ("run-graph-latency", "ms"),
+        ("run-graph-instances", "highest"),
+    ] {
+        let said = graph(&mut ui, id);
+        assert!(said.contains("Latest") && said.contains(unit), "{said}");
+    }
+    ui.click_role(Role::Tab, "24 hours");
+    assert!(graph(&mut ui, "run-graph-requests").contains("Latest"));
+    assert!(ui.shows("24 hours ago"));
+}
+
+#[gpui_kit::test]
+fn a_service_with_no_requests_says_so_instead_of_drawing_nothing(cx: &mut TestAppContext) {
+    let mut ui = open_service("search-api", cx);
+    assert!(graph(&mut ui, "run-graph-requests").ends_with("Nothing in this time"));
+}

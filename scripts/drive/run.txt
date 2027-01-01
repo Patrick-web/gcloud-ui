@@ -63,3 +63,21 @@ key enter
 !until 20 id:task-count
 wait 800
 !photo run/tasks
+# Who can call a service that anybody can call.
+key cmd-k
+type storefront-web
+wait 600
+key enter
+!until 20 id:run-service
+click role:Tab label:"Access" within=run-service-bar
+!until 20 id:access-count
+wait 800
+!photo run/access
+# One service that is failing: its overview with the graphs.
+key cmd-k
+type orders-api
+wait 600
+key enter
+!until 20 id:run-graph-requests
+wait 1500
+!photo run/health

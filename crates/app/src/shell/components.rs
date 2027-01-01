@@ -22,6 +22,7 @@ use crate::ui::fact_list::{FactLine, FactList, Followed, Picked};
 use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
+use crate::ui::graph::Graph;
 use crate::ui::header::Header;
 use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
@@ -1304,6 +1305,20 @@ impl Components {
                 states::error("piece-error", &refused, again.clone(), cx).into_any_element(),
             )))
             .child(specimen("stale_bar", cx).children(states::stale_bar("piece-stale", &refused, loaded, again, cx)))
+            .child(
+                specimen("graph::Graph", cx).child(
+                    v_flex()
+                        .w_full()
+                        .max_w(width::PROMPT)
+                        .gap(space::MD)
+                        .child(
+                            Graph::new("piece-graph", "Requests", "Latest 42 a second, highest 60 a second")
+                                .bars(&[Some(20.), Some(60.), None, Some(42.)], |v| format!("{v} a second"))
+                                .ends("1 hour ago", "Now"),
+                        )
+                        .child(Graph::new("piece-graph-empty", "Server errors", "Nothing in this time")),
+                ),
+            )
     }
 }
 

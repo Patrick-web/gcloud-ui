@@ -1,6 +1,6 @@
 //! The page of one secret: its facts, its versions newest first, and one of them beside the list.
 
-use super::access::Access;
+use super::access::{Access, SecretAccess};
 use super::act::{self, Change};
 use super::actions::{CopyValue, New, Reveal};
 use super::columns;
@@ -157,7 +157,14 @@ impl SecretPage {
             let (project, name) = (self.project.clone(), self.secret.name.clone());
             let switch = move || parts(&page, Part::Access);
             let secrets = self.secrets.clone();
-            let access = cx.new(|cx| Access::new(project, name, Box::new(switch), secrets, window, cx));
+            let access = cx.new(|cx| {
+                let of = SecretAccess {
+                    project,
+                    secret: name,
+                    secrets,
+                };
+                Access::new(of, Box::new(switch), window, cx)
+            });
             let changed = cx.observe(&access, |_, _, cx| cx.notify());
             self.access = Some((access, changed));
         }

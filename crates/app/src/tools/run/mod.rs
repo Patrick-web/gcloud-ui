@@ -1,8 +1,10 @@
 //! Cloud Run: services and jobs, and how they are doing. It only reads.
 
-pub mod actions;
+pub mod access;
+mod actions;
 mod catalog;
 mod detail;
+mod health;
 mod job;
 mod list;
 mod offers;
@@ -168,7 +170,7 @@ impl Detail {
 
     fn busy(&self, cx: &App) -> bool {
         match self {
-            Self::Service(p) => p.read(cx).busy(),
+            Self::Service(p) => p.read(cx).busy(cx),
             Self::Job(p) => p.read(cx).busy(cx),
         }
     }
