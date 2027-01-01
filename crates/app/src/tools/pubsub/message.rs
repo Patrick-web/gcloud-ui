@@ -107,7 +107,7 @@ impl MessagePanel {
                         .icon(IconName::Copy)
                         .label("Copy")
                         .on_click(cx.listener(move |_, _, window, cx| {
-                            ui::copy("Message", whole.clone(), cx);
+                            ui::copy_private(whole.clone(), cx);
                             notice::done("Copied the message".to_string(), window, cx);
                         })),
                 );

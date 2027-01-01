@@ -90,7 +90,7 @@ pub fn copy(what: impl Into<String>, text: impl Into<String>, cx: &mut App) {
         let from = AppState::whereabouts(cx);
         AppState::keep_copy(&text, Origin { what, ..from }, cx);
         if cloud_core::copies::is_secret(&text) {
-            say_not_kept(cx);
+            say_not_kept("it looks like a secret", cx);
         }
     });
 }
@@ -101,16 +101,26 @@ pub fn copy_field(what: impl Into<String>, field: &str, text: impl Into<String>,
     if !cloud_core::copies::is_secret_name(field) {
         return copy(what, text, cx);
     }
+    unkept(text, "it looks like a secret", cx);
+}
+
+/// Copies something that is read from the user's data and must never be saved, such as what a message holds.
+/// It is on the clipboard only, and an earlier copy of the same text is forgotten.
+pub fn copy_private(text: impl Into<String>, cx: &mut App) {
+    unkept(text.into(), "what it holds is never saved", cx);
+}
+
+fn unkept(text: String, why: &'static str, cx: &mut App) {
     cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()));
     cx.defer(move |cx| {
         AppState::edit_copies(cx, |copies| copies.refuse(&text));
-        say_not_kept(cx);
+        say_not_kept(why, cx);
     });
 }
 
-fn say_not_kept(cx: &mut App) {
+fn say_not_kept(why: &str, cx: &mut App) {
     if let Some(window) = cx.active_window() {
-        let said = "Copied, but not kept in Copies: it looks like a secret";
+        let said = format!("Copied, but not kept in Copies: {why}");
         window.update(cx, |_, window, cx| notice::done(said, window, cx)).ok();
     }
 }

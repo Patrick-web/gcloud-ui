@@ -71,6 +71,8 @@ Receives up to 10 messages and hands them straight back. It never acknowledges. 
 
 Closing the page during a peek still hands the messages back. The result says "Showing 4 received", never "4 messages".
 
+What a message holds is never saved: copying its ordering key, its text, its row or the whole message puts it on the clipboard only, never in Copies.
+
 ## Publish
 
 Data, attributes and an optional ordering key. Needs editing switched on. A question names the topic and everyone who listens; in a production project the topic name is typed. What was typed stays after a failure. A lost answer is not sent again by itself: the page says it may or may not have been sent.

@@ -227,6 +227,8 @@ pub struct Head {
     pub share: f32,
     /// It also takes the room that the others leave over: for text that is often cut.
     pub rest: bool,
+    /// What its cells hold is never saved: a copy of one, or of a whole row, is not kept in Copies.
+    pub private: bool,
 }
 
 pub fn heads(names: &[&'static str]) -> Vec<Head> {
@@ -235,6 +237,7 @@ pub fn heads(names: &[&'static str]) -> Vec<Head> {
         number: false,
         share: 1.,
         rest: false,
+        private: false,
     };
     names.iter().map(head).collect()
 }
@@ -515,6 +518,10 @@ impl Things {
             .unwrap_or_default()
     }
 
+    fn private_head(&self) -> bool {
+        self.heads.iter().any(|h| h.private)
+    }
+
     fn line(&self, row: usize) -> String {
         // One column is one value, which is pasted as it is.
         if let [only] = &self.rows[row].items[..] {
@@ -523,6 +530,14 @@ impl Things {
         let names: Vec<&str> = self.heads.iter().map(|h| h.name.as_ref()).collect();
         let texts: Vec<String> = (self.rows[row].items.iter()).map(|i| i.copied().to_string()).collect();
         table(&names, [texts], None)
+    }
+}
+
+/// Copies a cell or a row: kept in Copies unless its column is private or its name says that it is secret.
+fn copy_cell(what: impl Into<String>, field: &str, text: String, private: bool, cx: &mut App) {
+    match private {
+        true => ui::copy_private(text, cx),
+        false => ui::copy_field(what, field, text, cx),
     }
 }
 
@@ -762,19 +777,20 @@ impl TableDelegate for Things {
             )
             .separator()
         });
-        let cell = self
-            .pointed
-            .take()
-            .and_then(|c| Some((self.heads.get(c)?.name.clone(), line.items[c].copied().to_string())));
+        let cell = self.pointed.take().and_then(|c| {
+            let head = self.heads.get(c)?;
+            Some((head.name.clone(), line.items[c].copied().to_string(), head.private))
+        });
         let whole = self.line(row);
         let secret = self.secret_head();
+        let private = self.private_head();
         let menu = menu
-            .when_some(cell.filter(|c| !c.1.is_empty()), |menu, (name, text)| {
+            .when_some(cell.filter(|c| !c.1.is_empty()), |menu, (name, text, private)| {
                 menu.item(
                     PopupMenuItem::new(format!("Copy {}", name.to_lowercase()))
                         .icon(IconName::Copy)
                         .on_click(move |_, window, cx| {
-                            ui::copy_field(name.clone(), &name, text.clone(), cx);
+                            copy_cell(name.clone(), &name, text.clone(), private, cx);
                             ui::notice::done(format!("Copied the {}", name.to_lowercase()), window, cx);
                         }),
                 )
@@ -783,7 +799,7 @@ impl TableDelegate for Things {
                 PopupMenuItem::new("Copy the row")
                     .icon(IconName::Copy)
                     .on_click(move |_, window, cx| {
-                        ui::copy_field("Row", &secret, whole.clone(), cx);
+                        copy_cell("Row", &secret, whole.clone(), private, cx);
                         ui::notice::done("Copied the row", window, cx);
                     }),
             )
@@ -1240,8 +1256,8 @@ impl Listing {
         let t = self.table.read(cx);
         if let Some(row) = t.selected_row() {
             let d = t.delegate();
-            let (secret, line) = (d.secret_head(), d.line(row));
-            ui::copy_field("Row", &secret, line, cx);
+            let (secret, line, private) = (d.secret_head(), d.line(row), d.private_head());
+            copy_cell("Row", &secret, line, private, cx);
             ui::notice::done("Copied the row", window, cx);
         }
     }

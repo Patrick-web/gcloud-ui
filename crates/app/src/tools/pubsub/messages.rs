@@ -72,6 +72,9 @@ impl MessagesPage {
         heads[3].number = true;
         heads[4].rest = true;
         heads[4].share = 3.;
+        // The ordering key and the text are what the message holds.
+        heads[1].private = true;
+        heads[4].private = true;
         let panel = cx.new(MessagePanel::new);
         let width = Width {
             id: "pubsub-messages-panes",

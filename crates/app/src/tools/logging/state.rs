@@ -898,6 +898,7 @@ pub fn columns(added: &[String]) -> Vec<Head> {
         number: false,
         share: 1.,
         rest: false,
+        private: false,
     }));
     all
 }

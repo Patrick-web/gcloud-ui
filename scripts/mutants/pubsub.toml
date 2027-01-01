@@ -47,3 +47,23 @@ file = "crates/app/src/tools/pubsub/access.rs"
 find = '''let kind = if TOPIC { "topics" } else { "subscriptions" };'''
 replace = '''let kind = "topics";'''
 tests = ["access_shows_who_has_which_role"]
+
+# What a message holds is never saved when it is copied.
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''heads[1].private = true;'''
+replace = '''heads[1].private = false;'''
+tests = ["nothing_copied_out_of_a_message_is_saved"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/message.rs"
+find = '''ui::copy_private(whole.clone(), cx);'''
+replace = '''ui::copy("Message", whole.clone(), cx);'''
+tests = ["nothing_copied_out_of_a_message_is_saved"]
+
+[[mutant]]
+file = "crates/app/src/ui/listing.rs"
+find = '''true => ui::copy_private(text, cx),'''
+replace = '''true => ui::copy_field(what, field, text, cx),'''
+tests = ["nothing_copied_out_of_a_message_is_saved"]

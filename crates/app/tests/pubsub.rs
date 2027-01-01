@@ -5,7 +5,7 @@ use crate::support;
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind, PROD};
 use gcloud_ui::state::AppState;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, TestAppContext};
 use support::{Ui, settings_for};
 
@@ -799,4 +799,69 @@ fn without_the_permission_to_publish_it_is_named(cx: &mut TestAppContext) {
     let said = says(&mut ui, "publish-said");
     assert!(said.contains("pubsub.topics.publish"), "{said}");
     assert!(said.contains("Pub/Sub Publisher"), "{said}");
+}
+
+/// Right clicks the first cell whose words hold this, and takes the command from the menu.
+fn cell_menu(ui: &mut Ui, holding: &str, command: &str) {
+    ui.until("no menu", |w, _| w.find_all_by_role(Role::MenuItem).is_empty());
+    ui.with(|w, cx| {
+        let cells = w.find_all_by_role(Role::Cell);
+        let cell = cells.iter().find(|c| c.label().is_some_and(|l| l.contains(holding)));
+        let at = cell
+            .unwrap_or_else(|| panic!("no cell with {holding}"))
+            .bounds()
+            .center();
+        w.pointer_down(at, gpui_kit::MouseButton::Right, cx);
+        w.pointer_up(at, gpui_kit::MouseButton::Right, cx);
+    });
+    ui.click_role(Role::MenuItem, command);
+}
+
+/// What was just copied is on the clipboard, and nowhere on the disk.
+fn copied_and_not_kept(ui: &mut Ui, path: &str, holding: &str) {
+    ui.settle();
+    let pasted = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+    assert!(pasted.contains(holding), "{path}: {pasted}");
+    ui.cx.executor().advance_clock(std::time::Duration::from_millis(400));
+    ui.settle();
+    let kept: Vec<String> = ui
+        .cx
+        .update(|cx| AppState::copies(cx).all().iter().map(|c| c.text.clone()).collect());
+    assert!(
+        kept.iter().all(|t| !t.contains(holding)),
+        "{path} is in Copies: {kept:?}"
+    );
+    for file in std::fs::read_dir(ui.dir.path()).unwrap().flatten() {
+        let text = std::fs::read_to_string(file.path()).unwrap_or_default();
+        assert!(!text.contains(holding), "{path} is written to {:?}", file.path());
+    }
+}
+
+#[gpui_kit::test]
+fn nothing_copied_out_of_a_message_is_saved(cx: &mut TestAppContext) {
+    let mut ui = messages("shipment-tracker", cx);
+    peek(&mut ui);
+    // A click on a line gives the list the keyboard.
+    ui.with(|w, cx| {
+        let cells = w.find_all_by_role(Role::Cell);
+        let cell = cells.iter().find(|c| c.label().is_some_and(|l| l.contains("packed")));
+        let at = cell.expect("a line with its text").bounds().center();
+        w.pointer_down(at, gpui_kit::MouseButton::Left, cx);
+        w.pointer_up(at, gpui_kit::MouseButton::Left, cx);
+    });
+    ui.press("cmd-c");
+    copied_and_not_kept(&mut ui, "cmd-c on the row", "parcel-900");
+    cell_menu(&mut ui, "parcel-900", "Copy ordering key");
+    copied_and_not_kept(&mut ui, "the ordering key cell", "parcel-900");
+    cell_menu(&mut ui, "packed", "Copy start of the text");
+    copied_and_not_kept(&mut ui, "the text cell", "packed");
+    cell_menu(&mut ui, "parcel-900", "Copy the row");
+    copied_and_not_kept(&mut ui, "the row menu", "packed");
+    ui.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string(String::new()));
+    ui.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string(String::new()));
+    first_message(&mut ui);
+    ui.click("copy-message");
+    copied_and_not_kept(&mut ui, "the panel", "packed");
 }
