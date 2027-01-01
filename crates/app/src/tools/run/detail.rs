@@ -9,7 +9,7 @@ use super::settings::Settings;
 use super::state::key;
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::actions::Stop;
+use crate::ui::actions::{ScrollList, Stop};
 use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::compare::{Comparison, Line};
 use crate::ui::controls::{Fitted as _, Tone, views};
@@ -30,7 +30,8 @@ use gpui_kit::component::h_flex;
 use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, WeakEntity, Window, div,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription, WeakEntity,
+    Window, div,
 };
 use time::OffsetDateTime;
 
@@ -65,6 +66,8 @@ pub struct ServicePage {
     saving: Load<()>,
     /// Holds the keyboard where there is no search box.
     keyboard: FocusHandle,
+    /// How far the overview is scrolled.
+    scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -95,7 +98,7 @@ impl ServicePage {
             part: Part::Overview,
             revisions: Load::default(),
             asked: false,
-            settings: cx.new(|_| Settings::default()),
+            settings: cx.new(Settings::new),
             access: None,
             health: None,
             base: None,
@@ -104,6 +107,7 @@ impl ServicePage {
             listing,
             saving: Load::default(),
             keyboard: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
         this.load_once(cx);
@@ -335,6 +339,7 @@ impl ServicePage {
         }
         div()
             .id("run-overview")
+            .track_scroll(&self.scroll)
             .size_full()
             .overflow_y_scroll()
             .p(space::MD)
@@ -578,6 +583,7 @@ impl Focusable for ServicePage {
         match (self.part, &self.access) {
             (Part::Revisions, _) if self.comparing.is_none() => browse::focus(self, cx),
             (Part::Access, Some((access, _))) => access.focus_handle(cx),
+            (Part::Settings, _) => self.settings.focus_handle(cx),
             _ => self.keyboard.clone(),
         }
     }
@@ -685,6 +691,17 @@ impl Render for ServicePage {
         div()
             .size_full()
             .track_focus(&self.keyboard)
+            // The parts that are only read scroll by the arrows and the page keys.
+            .when(matches!(self.part, Part::Overview | Part::Settings), |page| {
+                page.key_context("Reading")
+            })
+            .on_action(cx.listener(|this, step: &ScrollList, window, cx| {
+                match this.part {
+                    Part::Settings => step.run(&this.settings.read(cx).scroll.clone(), window),
+                    _ => step.run(&this.scroll, window),
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|this, _: &CopyAddress, _, cx| this.copy_address(cx)))
             .on_action(cx.listener(|this, _: &OpenLogs, window, cx| this.logs(window, cx)))
             // The comparison has no search box, so Escape does not pass the list's own answer.

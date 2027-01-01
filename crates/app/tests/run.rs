@@ -279,6 +279,70 @@ fn a_secret_looking_value_is_covered_until_asked_for_and_covers_itself(cx: &mut 
     assert!(!ui.shows(TOKEN), "hidden again by hand");
 }
 
+/// The top of what has this id, from the top of the window.
+fn top(ui: &mut Ui, id: &str) -> f32 {
+    let found = ui.find(id).unwrap_or_else(|| panic!("{id} is not on screen"));
+    f32::from(found.bounds().top())
+}
+
+fn small(ui: &mut Ui) {
+    let size = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, size);
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn the_settings_are_walked_and_copied_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    small(&mut ui);
+    let first = "settings-container";
+    let start = top(&mut ui, first);
+    ui.press("cmd-c");
+    let copied = clipboard(&mut ui);
+    assert!(!copied.is_empty(), "the first setting is chosen from the start");
+    ui.press("down");
+    ui.press("cmd-c");
+    assert_ne!(clipboard(&mut ui), copied, "an arrow chooses the next one");
+    ui.press("end");
+    assert!(top(&mut ui, first) < start, "the list follows the keyboard");
+    ui.press("home");
+    assert_eq!(top(&mut ui, first), start);
+    ui.press("pagedown");
+    assert!(top(&mut ui, first) < start, "a page key scrolls");
+}
+
+#[gpui_kit::test]
+fn a_covered_setting_is_shown_and_copied_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    for _ in 0..40 {
+        ui.press("cmd-c");
+        if clipboard(&mut ui) == TOKEN {
+            break;
+        }
+        ui.press("down");
+    }
+    assert_eq!(clipboard(&mut ui), TOKEN);
+    assert!(!ui.shows(TOKEN), "copying does not show it");
+    ui.press("enter");
+    assert!(ui.shows(TOKEN));
+}
+
+#[gpui_kit::test]
+fn the_overview_scrolls_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    graph(&mut ui, "run-graph-requests");
+    small(&mut ui);
+    let graph = "run-graph-requests";
+    let start = top(&mut ui, graph);
+    ui.press("down");
+    let line = start - top(&mut ui, graph);
+    assert!(line > 0., "an arrow scrolls a line");
+    ui.press("pagedown");
+    assert!(start - top(&mut ui, graph) > line, "and a page key more");
+    ui.press("home");
+    assert_eq!(top(&mut ui, graph), start);
+}
+
 #[gpui_kit::test]
 fn a_covered_value_is_copied_only_when_asked_and_leaves_the_clipboard(cx: &mut TestAppContext) {
     let mut ui = settings_of("checkout-api", cx);

@@ -82,7 +82,7 @@ impl JobPage {
             runs: Load::default(),
             asked: false,
             tasks: None,
-            settings: cx.new(|_| Settings::default()),
+            settings: cx.new(Settings::new),
             search,
             listing,
             saving: Load::default(),
@@ -365,7 +365,7 @@ impl Focusable for JobPage {
         match (&self.tasks, self.part) {
             (Some((tasks, _)), _) => tasks.focus_handle(cx),
             (None, Part::Runs) => browse::focus(self, cx),
-            (None, Part::Settings) => self.keyboard.clone(),
+            (None, Part::Settings) => self.settings.focus_handle(cx),
         }
     }
 }
