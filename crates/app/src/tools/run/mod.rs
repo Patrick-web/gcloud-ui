@@ -6,6 +6,7 @@ mod detail;
 mod list;
 mod offers;
 mod parts;
+mod settings;
 mod state;
 
 use super::{PathPart, Tool, ToolInfo};

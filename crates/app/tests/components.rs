@@ -1093,3 +1093,17 @@ fn a_tree_of_lessons_steps_in_and_wraps_a_long_name(cx: &mut TestAppContext) {
         Some("The part being read, reading now")
     );
 }
+
+#[gpui_kit::test]
+fn a_comparison_says_what_changed_in_words_and_keeps_long_values_inside(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    for (id, said) in [
+        ("compare-container-memory", "Memory Changed, from 512Mi to 1Gi"),
+        ("compare-variable-new_basket", "NEW_BASKET Added, from  to on"),
+    ] {
+        assert_eq!(ui.find(id).unwrap().label(), Some(said));
+        holds(&mut ui, "piece-compare", id);
+    }
+    holds(&mut ui, "piece-compare", "compare-variable-legacy_mode");
+    assert!(ui.shows("12 other settings are the same."));
+}

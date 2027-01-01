@@ -6,6 +6,7 @@ use cloud_core::settings::Settings;
 use fakecloud::{EMPTY, FakeCloud, Fault, FaultKind, LOCKED, PROD, STAGING};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Role, TestAppContext};
+use std::time::Duration;
 use support::{Ui, settings_for};
 
 fn settings(project: &str) -> Settings {
@@ -235,4 +236,96 @@ fn cmd_k_opens_the_page_of_a_service(cx: &mut TestAppContext) {
     ui.press("enter");
     until_id(&mut ui, "run-service");
     assert!(ui.shows("never became ready"));
+}
+
+const TOKEN: &str = "not-a-real-token-4481";
+
+fn settings_of<'a>(name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open_service(name, cx);
+    ui.click_label("Settings");
+    ui.until("the settings", |w, _| w.try_find("run-settings").is_some());
+    ui
+}
+
+fn wait(ui: &mut Ui, secs: u64) {
+    ui.cx.executor().advance_clock(Duration::from_secs(secs));
+    ui.cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_secret_looking_value_is_covered_until_asked_for_and_covers_itself(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    assert!(ui.shows("PAYMENTS_API_TOKEN"));
+    assert!(!ui.shows(TOKEN));
+    ui.click("reveal-payments_api_token");
+    assert!(ui.shows(TOKEN));
+    wait(&mut ui, 31);
+    assert!(!ui.shows(TOKEN));
+    ui.click("reveal-payments_api_token");
+    ui.click("reveal-payments_api_token");
+    assert!(!ui.shows(TOKEN), "hidden again by hand");
+}
+
+#[gpui_kit::test]
+fn a_covered_value_is_copied_only_when_asked_and_leaves_the_clipboard(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    ui.with(|w, cx| w.hover("setting-variable-payments_api_token", cx));
+    ui.click("copy-payments_api_token");
+    assert_eq!(clipboard(&mut ui), TOKEN);
+    assert!(!ui.shows(TOKEN));
+    wait(&mut ui, 46);
+    assert_eq!(clipboard(&mut ui), "");
+}
+
+#[gpui_kit::test]
+fn a_pointer_to_a_secret_is_shown_by_name_and_version(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    assert!(ui.shows("Secret orders-database-password, version"));
+}
+
+fn revisions_of<'a>(name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open_service(name, cx);
+    ui.click_label("Revisions");
+    until_id(&mut ui, "revision-count");
+    ui
+}
+
+fn choose(ui: &mut Ui, number: &str) {
+    search(ui, number);
+    let row = rows(ui)[0].clone();
+    ui.click_role(Role::Row, &row);
+}
+
+#[gpui_kit::test]
+fn enter_compares_a_revision_with_the_one_before(cx: &mut TestAppContext) {
+    let mut ui = revisions_of("checkout-api", cx);
+    let all = rows(&mut ui);
+    let eighth = all[1].clone();
+    ui.click_role(Role::Row, &eighth);
+    ui.press("enter");
+    ui.until("the comparison", |w, _| w.try_find("run-compare").is_some());
+    for part in ["NEW_BASKET", "Added", "LEGACY_MODE", "Removed"] {
+        assert!(ui.shows(part), "{part}");
+    }
+    assert!(
+        ui.find("compare-variable-payments_api_token").is_none(),
+        "what is the same is left out"
+    );
+    ui.press("escape");
+    until_id(&mut ui, "revision-count");
+}
+
+#[gpui_kit::test]
+fn two_chosen_revisions_are_compared(cx: &mut TestAppContext) {
+    let mut ui = revisions_of("checkout-api", cx);
+    choose(&mut ui, "00006");
+    ui.click("run-mark");
+    assert!(ui.shows("Choose a second revision"));
+    choose(&mut ui, "00009");
+    ui.press("enter");
+    ui.until("the comparison", |w, _| w.try_find("run-compare").is_some());
+    for part in ["Memory", "512Mi", "1Gi", "Most instances", "Changed"] {
+        assert!(ui.shows(part), "{part}");
+    }
+    assert!(!ui.shows(TOKEN));
 }

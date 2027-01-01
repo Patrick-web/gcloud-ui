@@ -6,6 +6,7 @@
 use crate::clock;
 use crate::ui::access::{self, Report};
 use crate::ui::cards;
+use crate::ui::compare::{Comparison, Line};
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
     Filter, Offered, Taken, Tick, Tone, Touch, Way, badge, chip_search, filters, folder_tabs, icon_button, line_icon,
@@ -40,6 +41,7 @@ use cloud_core::denied::{Sort, Unread};
 use cloud_core::explain;
 use cloud_core::learn::{Block, Cover};
 use cloud_core::logging::read::Time;
+use cloud_core::run::Change;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -1201,7 +1203,21 @@ impl Components {
             )
             .child(specimen("dialog: body, field, says, code and buttons", cx).child(inside.max_w(width::PROMPT)))
             .child(
-                specimen("Facts: Text, Place, Folder, Busy and Later", cx).child(
+                specimen("compare::Comparison", cx).child(
+                    div().w_full().max_w(width::PROMPT).child(
+                        Comparison::new("piece-compare", "checkout-api-00008", LONG).lines(
+                            vec![
+                                differing("Container", "Memory", Change::Changed, "512Mi", "1Gi"),
+                                differing("Variable", "NEW_BASKET", Change::Added, "", "on"),
+                                differing("Variable", "LEGACY_MODE", Change::Removed, LONG, ""),
+                            ],
+                            12,
+                        ),
+                    ),
+                ),
+            )
+            .child(
+                specimen("Facts: Text, Place, Folder, Busy, Later and Status", cx).child(
                     div().w_full().max_w(width::PROMPT).child(
                         Facts::default()
                             .fact("Copied to", Fact::Place(DEEP.into()))
@@ -1210,6 +1226,7 @@ impl Components {
                             .fact(cloud_core::platform::on_mac("On this Mac", "On this computer"), Fact::Folder("~/Downloads/northwind".into()))
                             .fact("Reaches", Fact::Later(self.later.clone()))
                             .fact("Counting", Fact::Busy("1,204 files so far".into()))
+                            .fact("State", Fact::Status(IconName::CircleX, Tone::Danger, "Failed".into()))
                             .fact("Undo", "They can be restored for 7 days, from the bucket's page, by anybody who may write to it."),
                     ),
                 ),
@@ -1372,6 +1389,22 @@ fn backups() -> Vec<listing::Row> {
 }
 
 /// A piece with its name in the code above it.
+fn differing(
+    group: &'static str,
+    name: &'static str,
+    change: Change,
+    before: &'static str,
+    after: &'static str,
+) -> Line {
+    Line {
+        group: group.into(),
+        name: name.into(),
+        change,
+        before: before.into(),
+        after: after.into(),
+    }
+}
+
 fn specimen(name: &'static str, cx: &App) -> Div {
     v_flex()
         .w_full()

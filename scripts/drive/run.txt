@@ -20,7 +20,7 @@ key enter
 !until 20 id:run-service
 wait 800
 !photo run/service
-click label:"Revisions"
+click role:Tab label:"Revisions" within=run-service-bar
 !until 20 id:revision-count
 wait 800
 !photo run/revisions
@@ -31,3 +31,22 @@ key enter
 !until 20 id:run-reason
 wait 800
 !photo run/failed
+# Settings, with a covered value, and two revisions compared.
+key cmd-k
+type checkout-api
+wait 600
+key enter
+!until 20 id:run-service
+click role:Tab label:"Settings" within=run-service-bar
+!until 20 id:run-settings
+wait 800
+!photo run/settings
+click role:Tab label:"Revisions" within=run-service-bar
+!until 20 id:revision-count
+click id:search-revisions
+type 00006
+wait 600
+key enter
+!until 20 id:run-compare
+wait 800
+!photo run/compare

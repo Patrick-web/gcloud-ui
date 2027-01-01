@@ -3,11 +3,14 @@
 use super::actions::{CopyAddress, OpenLogs};
 use super::catalog::Catalog;
 use super::parts;
+use super::settings::Settings;
 use super::state::key;
 use crate::load::{self, Load};
 use crate::shell::actions::Visit;
 use crate::state::AppState;
+use crate::ui::actions::Stop;
 use crate::ui::browse::{self, Around, Browse, Go};
+use crate::ui::compare::{Comparison, Line};
 use crate::ui::controls::{Fitted as _, Tone, views};
 use crate::ui::export::{Exports, Sheet};
 use crate::ui::facts::{Fact, Facts};
@@ -19,7 +22,7 @@ use cloud_core::Remote;
 use cloud_core::format::parse_time;
 use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::table;
-use cloud_core::run::{Health, Logs, Revision, Service, log_link};
+use cloud_core::run::{Change, Health, Logs, Revision, Service, compare, log_link};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::h_flex;
@@ -34,6 +37,7 @@ const HEADS: [&str; 5] = ["Revision", "Status", "Traffic", "Image", "Created"];
 pub(super) enum Part {
     Overview,
     Revisions,
+    Settings,
 }
 
 pub struct ServicePage {
@@ -45,6 +49,11 @@ pub struct ServicePage {
     revisions: Load<Vec<Revision>>,
     /// The revisions were asked for.
     asked: bool,
+    settings: Entity<Settings>,
+    /// The revision that the next chosen one is compared with.
+    base: Option<String>,
+    /// The two being compared, the older first.
+    comparing: Option<[String; 2]>,
     search: Entity<InputState>,
     listing: Entity<Listing>,
     saving: Load<()>,
@@ -69,6 +78,7 @@ impl ServicePage {
         let mut subscriptions = Vec::from(wired);
         subscriptions.push(cx.observe(&catalog, |this, _, cx| {
             this.load_once(cx);
+            this.fill(cx);
             this.arrange(cx);
         }));
         subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| this.arrange(cx)));
@@ -79,6 +89,9 @@ impl ServicePage {
             part: Part::Overview,
             revisions: Load::default(),
             asked: false,
+            settings: cx.new(|_| Settings::default()),
+            base: None,
+            comparing: None,
             search,
             listing,
             saving: Load::default(),
@@ -86,6 +99,7 @@ impl ServicePage {
             _subscriptions: subscriptions,
         };
         this.load_once(cx);
+        this.fill(cx);
         this
     }
 
@@ -96,6 +110,11 @@ impl ServicePage {
     fn service<'a>(&self, cx: &'a App) -> Option<&'a Service> {
         let all = self.catalog.read(cx).services.get()?;
         all.list.iter().find(|s| key(&s.location, &s.id) == self.key)
+    }
+
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        let found = self.service(cx).map(|s| s.settings.clone()).unwrap_or_default();
+        self.settings.update(cx, |s, cx| s.set(&found, cx));
     }
 
     fn load_once(&mut self, cx: &mut Context<Self>) {
@@ -132,6 +151,8 @@ impl ServicePage {
 
     fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         self.part = part;
+        self.comparing = None;
+        self.settings.update(cx, |s, _| s.hide());
         self.arrange(cx);
         self.focus_handle(cx).focus(window, cx);
     }
@@ -163,7 +184,7 @@ impl ServicePage {
         let rows = self.wanted(cx).into_iter().map(|r| Row {
             id: r.id.clone(),
             items: vec![
-                Item::text(r.id.clone()).icon(IconName::Server),
+                Item::text(r.id.clone()).icon(IconName::Server).opens(),
                 parts::health(r.health),
                 Item::text(Self::traffic(service, &r.id)),
                 Item::code(r.image().to_string()),
@@ -183,6 +204,14 @@ impl ServicePage {
             false if !self.listing.read(cx).is_sorted(cx) => format!("{words}, newest first"),
             false => words,
         })
+    }
+
+    /// The chosen revision is the one to compare the next with.
+    fn mark(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.base = self.listing.read(cx).selected(cx);
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.arrange(cx);
+        self.focus_handle(cx).focus(window, cx);
     }
 
     fn copy_address(&mut self, cx: &mut Context<Self>) {
@@ -279,6 +308,65 @@ impl ServicePage {
         }
     }
 
+    /// The settings that differ between two revisions, the older first.
+    fn comparison(&self, [older, newer]: &[String; 2]) -> AnyElement {
+        let of = |id: &str| {
+            let all = self.revisions.get().into_iter().flatten();
+            all.into_iter().find(|r| r.id == id).map(|r| r.settings.as_slice())
+        };
+        let found = compare(of(older).unwrap_or_default(), of(newer).unwrap_or_default());
+        let same = found.iter().filter(|d| d.change == Change::Same).count();
+        let lines = found.into_iter().filter(|d| d.change != Change::Same).map(|d| {
+            // A value that stays covered on Settings is not uncovered by comparing.
+            let words = |v: Option<cloud_core::run::Value>| match v {
+                None => String::new(),
+                Some(cloud_core::run::Value::Plain(text)) if d.covered && !text.is_empty() => "Covered".to_string(),
+                Some(v) => v.words(),
+            };
+            Line {
+                group: d.group.into(),
+                name: d.name.clone().into(),
+                change: d.change,
+                before: words(d.before).into(),
+                after: words(d.after).into(),
+            }
+        });
+        let lines = lines.collect();
+        Comparison::new("run-compare", older.clone(), newer.clone())
+            .lines(lines, same)
+            .into_any_element()
+    }
+
+    /// Opens a revision against the marked one, or else against the one before it.
+    fn compare_with(&mut self, revision: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let all: Vec<&str> = self
+            .revisions
+            .get()
+            .into_iter()
+            .flatten()
+            .map(|r| r.id.as_str())
+            .collect();
+        let Some(at) = all.iter().position(|id| *id == revision) else {
+            return;
+        };
+        let other = match self.base.as_deref().filter(|b| *b != revision) {
+            Some(base) => all.iter().position(|id| *id == base),
+            // The list is newest first. The oldest is compared with the one after it.
+            None if at + 1 < all.len() => Some(at + 1),
+            None => at.checked_sub(1),
+        };
+        let Some(other) = other else {
+            return;
+        };
+        let pair = [all[at.max(other)].to_string(), all[at.min(other)].to_string()];
+        self.comparing = Some(pair);
+        // No row is chosen while the list is not on screen.
+        self.listing.update(cx, |l, cx| l.select(None, cx));
+        self.base = None;
+        self.keyboard.focus(window, cx);
+        cx.notify();
+    }
+
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {
             this.catalog.update(cx, |c, cx| c.load(cx));
@@ -300,8 +388,13 @@ impl ServicePage {
             let title = "This service is not here";
             return states::empty(title, "It was deleted, or its region could not be read.", cx).into_any_element();
         };
-        if self.part == Part::Overview {
-            return self.overview(service);
+        match self.part {
+            Part::Overview => return self.overview(service),
+            Part::Settings => return self.settings.clone().into_any_element(),
+            Part::Revisions => {}
+        }
+        if let Some(pair) = &self.comparing {
+            return self.comparison(pair);
         }
         match &self.revisions.value {
             Remote::Idle => states::cancelled(retry, cx).into_any_element(),
@@ -317,7 +410,6 @@ impl ServicePage {
 
 impl Browse for ServicePage {
     type To = super::state::Place;
-    const OPENS: bool = false;
 
     fn search(&self) -> &Entity<InputState> {
         &self.search
@@ -333,9 +425,27 @@ impl Browse for ServicePage {
         cx.notify();
     }
 
-    fn open(&mut self, _: &str, _: &mut Context<Self>) {}
+    fn open(&mut self, row: &str, cx: &mut Context<Self>) {
+        // It needs the window, for the keyboard.
+        let (page, row) = (cx.entity(), row.to_string());
+        cx.defer(move |cx| {
+            let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+                return;
+            };
+            window
+                .update(cx, |_, window, cx| {
+                    page.update(cx, |p, cx| p.compare_with(&row, window, cx));
+                })
+                .ok();
+        });
+    }
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
+        // A comparison, or the mark for one, is closed first.
+        if self.comparing.take().is_some() || self.base.take().is_some() {
+            cx.notify();
+            return true;
+        }
         let loading = self.busy();
         if loading {
             self.revisions.cancel();
@@ -384,8 +494,8 @@ impl Exports for ServicePage {
 impl Focusable for ServicePage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match self.part {
-            Part::Overview => self.keyboard.clone(),
-            Part::Revisions => browse::focus(self, cx),
+            Part::Revisions if self.comparing.is_none() => browse::focus(self, cx),
+            _ => self.keyboard.clone(),
         }
     }
 }
@@ -394,9 +504,14 @@ impl Render for ServicePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body(window, cx);
         let service = self.service(cx);
-        let strips = service.map(Self::strips).unwrap_or_default();
+        let mut strips = service.map(Self::strips).unwrap_or_default();
         let title = service.map_or_else(|| self.key.clone(), |s| s.id.clone());
-        let revisions = self.part == Part::Revisions;
+        let revisions = self.part == Part::Revisions && self.comparing.is_none();
+        if let Some(base) = self.base.as_ref().filter(|_| revisions) {
+            let text = format!("Choose a second revision to compare with {base}, then press Enter.");
+            let note = Note::new("run-marked", Tone::Quiet, text).strip();
+            strips.push(note.into_any_element());
+        }
         let read_at = match revisions {
             true => self.revisions.read_at(),
             false => self.catalog.read(cx).services.read_at(),
@@ -408,30 +523,51 @@ impl Render for ServicePage {
         let page = cx.entity().downgrade();
         let tabs = views(
             "run-parts",
-            [(Part::Overview, "Overview"), (Part::Revisions, "Revisions")],
+            [
+                (Part::Overview, "Overview"),
+                (Part::Revisions, "Revisions"),
+                (Part::Settings, "Settings"),
+            ],
             self.part,
             move |part, window, cx| {
                 let part = *part;
                 page.update(cx, |p, cx| p.show(part, window, cx)).ok();
             },
         );
-        let buttons = h_flex()
-            .gap(space::SM)
-            .child(
+        let mut buttons = h_flex().gap(space::SM);
+        if revisions {
+            buttons = buttons.child(
+                Button::new("run-mark")
+                    .fitted()
+                    .icon(IconName::ArrowUpDown)
+                    .label("Compare from here")
+                    .on_click(cx.listener(|this, _, window, cx| this.mark(window, cx))),
+            );
+        } else if self.comparing.is_some() {
+            buttons = buttons.child(
+                Button::new("compare-back")
+                    .fitted()
+                    .icon(IconName::ArrowLeft)
+                    .label("Back to revisions")
+                    .on_click(cx.listener(|this, _, window, cx| this.show(Part::Revisions, window, cx))),
+            );
+        } else {
+            buttons = buttons.child(
                 Button::new("run-copy")
                     .fitted()
                     .icon(IconName::Copy)
                     .label("Copy address")
                     .on_click(cx.listener(|this, _, _, cx| this.copy_address(cx))),
-            )
-            .child(
-                Button::new("run-logs")
-                    .fitted()
-                    .primary()
-                    .icon(IconName::FileText)
-                    .label("Open logs")
-                    .on_click(cx.listener(|this, _, window, cx| this.logs(window, cx))),
             );
+        }
+        let buttons = buttons.child(
+            Button::new("run-logs")
+                .fitted()
+                .primary()
+                .icon(IconName::FileText)
+                .label("Open logs")
+                .on_click(cx.listener(|this, _, window, cx| this.logs(window, cx))),
+        );
         let around = Around {
             id: "run-service",
             bar: "run-service-bar",
@@ -452,6 +588,14 @@ impl Render for ServicePage {
             .track_focus(&self.keyboard)
             .on_action(cx.listener(|this, _: &CopyAddress, _, cx| this.copy_address(cx)))
             .on_action(cx.listener(|this, _: &OpenLogs, window, cx| this.logs(window, cx)))
+            // The comparison has no search box, so Escape does not pass the list's own answer.
+            .on_action(cx.listener(|this, _: &Stop, window, cx| {
+                if this.comparing.is_some() && this.cancel(cx) {
+                    this.focus_handle(cx).focus(window, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .child(browse::frame(self, around, cx))
     }
 }

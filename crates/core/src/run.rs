@@ -207,21 +207,22 @@ pub struct Difference {
     pub name: String,
     pub before: Option<Value>,
     pub after: Option<Value>,
+    /// Either side is a value that stays covered.
+    pub covered: bool,
 }
 
 /// Every setting of the two, in the order of the newer one, with what only the older one had
 /// at the end of its group.
 pub fn compare(before: &[Setting], after: &[Setting]) -> Vec<Difference> {
-    let find = |all: &[Setting], s: &Setting| {
-        all.iter()
-            .find(|o| o.group == s.group && o.name == s.name)
-            .map(|o| o.value.clone())
-    };
+    let find = |all: &[Setting], s: &Setting| all.iter().find(|o| o.group == s.group && o.name == s.name).cloned();
     let mut all: Vec<Difference> = after
         .iter()
         .map(|s| {
             let old = find(before, s);
+            let covered = s.covered() || old.as_ref().is_some_and(Setting::covered);
+            let old = old.map(|o| o.value);
             Difference {
+                covered,
                 change: match &old {
                     None => Change::Added,
                     Some(v) if *v == s.value => Change::Same,
@@ -237,6 +238,7 @@ pub fn compare(before: &[Setting], after: &[Setting]) -> Vec<Difference> {
     for s in before.iter().filter(|s| find(after, s).is_none()) {
         let removed = Difference {
             change: Change::Removed,
+            covered: s.covered(),
             group: s.group,
             name: s.name.clone(),
             before: Some(s.value.clone()),
@@ -526,5 +528,18 @@ mod tests {
              resource.labels.location=\"europe-west1\""
         );
         assert!(log_query(Logs::Service("api"), "us-central1").contains("service_name=\"api\""));
+    }
+}
+
+#[cfg(test)]
+mod compare_tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_of_a_second_container_stays_covered_when_compared() {
+        let of = |value: &str| Setting::new("Variable", "DB_PASSWORD", value.to_string()).on("proxy");
+        let found = compare(&[of("one")], &[of("two")]);
+        assert!(found[0].covered);
+        assert!(compare(&[of("one")], &[])[0].covered);
     }
 }

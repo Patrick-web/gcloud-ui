@@ -5,6 +5,7 @@ pub mod actions;
 pub mod browse;
 pub mod cards;
 pub mod columns;
+pub mod compare;
 pub mod controls;
 pub mod course;
 pub mod cover;
