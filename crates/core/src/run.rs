@@ -1,7 +1,7 @@
 //! Cloud Run: what services, revisions, jobs and runs are, the words for their state, what
 //! differs between two sets of settings, and the searches that find their logs.
 
-use crate::copies::is_secret_name;
+use crate::copies::{is_secret, is_secret_name};
 use crate::logging::read::{Span, Time};
 use crate::logging::share::View;
 
@@ -62,7 +62,7 @@ pub struct Setting {
     pub group: &'static str,
     pub name: String,
     pub value: Value,
-    /// Said by the name it was set with, before anything was added to it.
+    /// Said by the name it was set with, before anything was added to it, or by the value.
     secret: bool,
 }
 
@@ -73,7 +73,12 @@ impl Setting {
 
     pub fn holding(group: &'static str, name: impl Into<String>, value: Value) -> Self {
         let name = name.into();
-        let secret = is_secret_name(&name);
+        let low = name.to_ascii_lowercase();
+        // A value can carry a password under any name, such as a database address.
+        let secret = is_secret_name(&name)
+            || low.ends_with("_key")
+            || low.contains("credential")
+            || matches!(&value, Value::Plain(text) if is_secret(text));
         Self {
             group,
             name,
@@ -88,7 +93,7 @@ impl Setting {
         self
     }
 
-    /// A plain value that its name says is secret, which stays covered until asked for.
+    /// A plain value that looks secret, which stays covered until asked for.
     pub fn covered(&self) -> bool {
         matches!(&self.value, Value::Plain(v) if !v.is_empty()) && self.secret
     }
@@ -534,6 +539,21 @@ mod tests {
 #[cfg(test)]
 mod compare_tests {
     use super::*;
+
+    #[test]
+    fn a_password_inside_a_value_is_covered_whatever_its_name() {
+        for (name, value) in [
+            ("DATABASE_URL", "postgres://orders:not-a-real-pass-4481@10.0.0.1/orders"),
+            ("Arguments", "serve --password=not-a-real-pass-4481"),
+            ("SIGNING_KEY", "abc123"),
+            ("GOOGLE_CREDENTIALS", "abc123"),
+        ] {
+            let of = Setting::new("Variable", name, value.to_string());
+            assert!(of.covered(), "{name}");
+            assert!(compare(&[], &[of])[0].covered, "{name}");
+        }
+        assert!(!Setting::new("Variable", "LOG_LEVEL", "info".to_string()).covered());
+    }
 
     #[test]
     fn a_secret_of_a_second_container_stays_covered_when_compared() {
