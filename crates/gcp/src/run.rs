@@ -226,16 +226,19 @@ fn settings(t: &Template) -> Vec<Setting> {
     let mut all = vec![];
     for (i, c) in t.containers.iter().enumerate() {
         let group = if i == 0 { "Container" } else { "Sidecar" };
-        let named = |what: &str| match i {
-            0 => what.to_string(),
-            _ => format!("{what} of {}", c.name),
+        let mut add = |what: &str, value: String| {
+            let setting = Setting::new(group, what, value);
+            all.push(match i {
+                0 => setting,
+                _ => setting.on(&c.name),
+            });
         };
-        all.push(Setting::new(group, named("Image"), c.image.clone()));
+        add("Image", c.image.clone());
         if !c.command.is_empty() {
-            all.push(Setting::new(group, named("Command"), c.command.join(" ")));
+            add("Command", c.command.join(" "));
         }
         if !c.args.is_empty() {
-            all.push(Setting::new(group, named("Arguments"), c.args.join(" ")));
+            add("Arguments", c.args.join(" "));
         }
         for (key, value) in &c.resources.limits {
             let word = match key.as_str() {
@@ -243,18 +246,14 @@ fn settings(t: &Template) -> Vec<Setting> {
                 "memory" => "Memory",
                 other => other,
             };
-            all.push(Setting::new(group, named(word), value.clone()));
+            add(word, value.clone());
         }
         if let Some(port) = c.ports.first() {
-            all.push(Setting::new(group, named("Port"), port.container_port.to_string()));
+            add("Port", port.container_port.to_string());
         }
     }
     for (i, c) in t.containers.iter().enumerate() {
         for e in &c.env {
-            let name = match i {
-                0 => e.name.clone(),
-                _ => format!("{} of {}", e.name, c.name),
-            };
             let value = match e.value_source.as_ref().and_then(|s| s.secret_key_ref.as_ref()) {
                 Some(key) => Value::Secret {
                     name: last(&key.secret).to_string(),
@@ -262,10 +261,10 @@ fn settings(t: &Template) -> Vec<Setting> {
                 },
                 None => Value::Plain(e.value.clone()),
             };
-            all.push(Setting {
-                group: "Variable",
-                name,
-                value,
+            let setting = Setting::holding("Variable", e.name.clone(), value);
+            all.push(match i {
+                0 => setting,
+                _ => setting.on(&c.name),
             });
         }
     }
@@ -687,5 +686,22 @@ impl MetricsApi for RestRun {
             .collect();
         points.sort_by_key(|p| p.0);
         Ok(points)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_of_a_second_container_stays_covered() {
+        let template: Template = serde_json::from_value(serde_json::json!({"containers": [
+            {"name": "web"},
+            {"name": "proxy", "env": [{"name": "DB_PASSWORD", "value": "x"}]},
+        ]}))
+        .unwrap();
+        let found = settings(&template);
+        let password = found.iter().find(|s| s.name == "DB_PASSWORD of proxy");
+        assert!(password.expect("named after its container").covered());
     }
 }

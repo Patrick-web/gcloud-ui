@@ -62,20 +62,35 @@ pub struct Setting {
     pub group: &'static str,
     pub name: String,
     pub value: Value,
+    /// Said by the name it was set with, before anything was added to it.
+    secret: bool,
 }
 
 impl Setting {
     pub fn new(group: &'static str, name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self::holding(group, name, Value::Plain(value.into()))
+    }
+
+    pub fn holding(group: &'static str, name: impl Into<String>, value: Value) -> Self {
+        let name = name.into();
+        let secret = is_secret_name(&name);
         Self {
             group,
-            name: name.into(),
-            value: Value::Plain(value.into()),
+            name,
+            value,
+            secret,
         }
+    }
+
+    /// The same, set on a second container.
+    pub fn on(mut self, container: &str) -> Self {
+        self.name = format!("{} of {container}", self.name);
+        self
     }
 
     /// A plain value that its name says is secret, which stays covered until asked for.
     pub fn covered(&self) -> bool {
-        matches!(&self.value, Value::Plain(v) if !v.is_empty()) && is_secret_name(&self.name)
+        matches!(&self.value, Value::Plain(v) if !v.is_empty()) && self.secret
     }
 }
 
@@ -429,14 +444,18 @@ mod tests {
         assert!(Setting::new("Variable", "DB_PASSWORD", "x").covered());
         assert!(!Setting::new("Variable", "DB_PASSWORD", "").covered());
         assert!(!Setting::new("Variable", "REGION", "x").covered());
-        let pointer = Setting {
-            group: "Variable",
-            name: "DB_PASSWORD".into(),
-            value: Value::Secret {
+        // On a second container the name says which one, and the value stays covered.
+        let there = Setting::new("Variable", "DB_PASSWORD", "x").on("proxy");
+        assert_eq!(there.name, "DB_PASSWORD of proxy");
+        assert!(there.covered());
+        let pointer = Setting::holding(
+            "Variable",
+            "DB_PASSWORD",
+            Value::Secret {
                 name: "db".into(),
                 version: "latest".into(),
             },
-        };
+        );
         assert!(!pointer.covered());
     }
 
