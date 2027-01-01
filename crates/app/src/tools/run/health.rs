@@ -3,8 +3,8 @@
 
 use crate::load::{self, Load};
 use crate::state::AppState;
-use crate::ui::controls::{Tone, segments};
-use crate::ui::graph::Graph;
+use crate::ui::controls::segments;
+use crate::ui::graph::{Graph, Hue};
 use crate::ui::tokens::space;
 use cloud_core::CloudError;
 use cloud_core::run::stretches;
@@ -118,10 +118,12 @@ impl Vitals {
         let graph = Graph::new(id, title, words)
             .bars(values, move |v| said(measure, v))
             .ends(from, "Now");
-        match measure {
-            Measure::Errors => graph.tone(Tone::Danger),
-            _ => graph,
-        }
+        graph.hue(match measure {
+            Measure::Requests => Hue::Green,
+            Measure::Errors => Hue::Red,
+            Measure::Latency => Hue::Violet,
+            Measure::Instances => Hue::Blue,
+        })
     }
 }
 

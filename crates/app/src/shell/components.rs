@@ -22,7 +22,7 @@ use crate::ui::fact_list::{FactLine, FactList, Followed, Picked};
 use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
-use crate::ui::graph::Graph;
+use crate::ui::graph::{Graph, Hue};
 use crate::ui::header::Header;
 use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
@@ -1315,6 +1315,21 @@ impl Components {
                             Graph::new("piece-graph", "Requests", "Latest 42 a second, highest 60 a second")
                                 .bars(&[Some(20.), Some(60.), None, Some(42.)], |v| format!("{v} a second"))
                                 .ends("1 hour ago", "Now"),
+                        )
+                        .child(
+                            Graph::new("piece-graph-errors", "Failures", "Latest 2, highest 6")
+                                .bars(&[Some(2.), Some(6.), Some(4.)], |v| format!("{v}"))
+                                .hue(Hue::Red),
+                        )
+                        .child(
+                            Graph::new("piece-graph-time", "Response time", "Latest 2, highest 6")
+                                .bars(&[Some(2.), Some(6.), Some(4.)], |v| format!("{v}"))
+                                .hue(Hue::Violet),
+                        )
+                        .child(
+                            Graph::new("piece-graph-instances", "Instances", "Latest 2, highest 6")
+                                .bars(&[Some(2.), Some(6.), Some(4.)], |v| format!("{v}"))
+                                .hue(Hue::Blue),
                         )
                         .child(Graph::new("piece-graph-empty", "Server errors", "Nothing in this time")),
                 ),

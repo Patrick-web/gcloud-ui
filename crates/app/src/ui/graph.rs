@@ -1,12 +1,35 @@
 //! One number over a stretch of time, as bars, with what it comes to said in words.
 
 use crate::ui;
-use crate::ui::controls::Tone;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, height, space};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, ElementId, SharedString, TestSupportExt as _, Window, div, relative};
+use gpui_kit::{App, ElementId, Hsla, SharedString, TestSupportExt as _, Window, div, relative};
+
+/// What the bars count. Graphs that stand together each have their own colour; the title says
+/// which is which, so the colour never stands alone.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Hue {
+    #[default]
+    Green,
+    Blue,
+    Violet,
+    /// For a number that is bad to see.
+    Red,
+}
+
+impl Hue {
+    fn fill(self, cx: &App) -> Hsla {
+        let theme = cx.theme();
+        match self {
+            Hue::Green => theme.success,
+            Hue::Blue => theme.blue,
+            Hue::Violet => theme.info,
+            Hue::Red => theme.danger,
+        }
+    }
+}
 
 #[derive(IntoElement)]
 pub struct Graph {
@@ -15,7 +38,7 @@ pub struct Graph {
     said: SharedString,
     /// Each bar with what its tooltip says.
     bars: Vec<(f64, String)>,
-    tone: Option<Tone>,
+    hue: Hue,
     ends: (SharedString, SharedString),
 }
 
@@ -27,7 +50,7 @@ impl Graph {
             title,
             said: said.into(),
             bars: vec![],
-            tone: None,
+            hue: Hue::default(),
             ends: Default::default(),
         }
     }
@@ -41,9 +64,8 @@ impl Graph {
         self
     }
 
-    /// For a number that is bad to see.
-    pub fn tone(mut self, tone: Tone) -> Self {
-        self.tone = Some(tone);
+    pub fn hue(mut self, hue: Hue) -> Self {
+        self.hue = hue;
         self
     }
 
@@ -57,7 +79,7 @@ impl Graph {
 impl RenderOnce for Graph {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = roles(cx).quiet;
-        let colour = self.tone.map_or(quiet, |t| t.text(cx));
+        let colour = self.hue.fill(cx);
         let most = self.bars.iter().map(|b| b.0).fold(0., f64::max);
         let id = self.id;
         let bars = self.bars.into_iter().enumerate().map(|(i, (value, said))| {

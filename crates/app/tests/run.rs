@@ -638,3 +638,13 @@ fn the_settings_of_a_service_stand_by_group(cx: &mut TestAppContext) {
         assert!(ui.find(id).is_some(), "{id}");
     }
 }
+
+#[gpui_kit::test]
+fn the_path_starts_at_the_list_and_goes_back_to_it(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.click("path-services");
+    until_id(&mut ui, "service-count");
+    assert!(ui.find("path-service").is_none() && ui.find("path-services").is_some());
+    ui.click_label("Jobs");
+    ui.until("the jobs in the path", |w, _| w.try_find("path-jobs").is_some());
+}

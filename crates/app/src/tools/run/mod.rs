@@ -205,28 +205,39 @@ impl Tool for CloudRun {
         self.0.clone().into()
     }
 
+    /// The list this page is of, and then what is open.
     fn path(&self, cx: &App) -> Vec<PathPart> {
         let pages = self.0.read(cx);
-        let Some((_, name)) = pages.place.open.as_ref().and_then(|k| k.split_once('/')) else {
-            return vec![];
+        let jobs = pages.place.jobs;
+        let part = |id, name: &str, spoken: String, icon, place: Place| {
+            let to = self.0.downgrade();
+            PathPart {
+                id,
+                name: name.to_string().into(),
+                spoken: spoken.into(),
+                icon,
+                mark: None,
+                open: Rc::new(move |window, cx| {
+                    let place = place.clone();
+                    to.update(cx, |p, cx| p.go(place, window, cx)).ok();
+                }),
+                switch: None,
+            }
         };
-        let (to, place) = (self.0.downgrade(), pages.place.clone());
-        let (id, kind, icon) = match place.jobs {
-            true => ("path-job", "Job", IconName::SquareTerminal),
-            false => ("path-service", "Service", IconName::Server),
+        let (id, list) = match jobs {
+            true => ("path-jobs", "Jobs"),
+            false => ("path-services", "Services"),
         };
-        vec![PathPart {
-            id,
-            spoken: format!("{kind} {name}").into(),
-            name: name.to_string().into(),
-            icon,
-            mark: None,
-            open: Rc::new(move |window, cx| {
-                let place = place.clone();
-                to.update(cx, |p, cx| p.go(place, window, cx)).ok();
-            }),
-            switch: None,
-        }]
+        let spoken = format!("All {}", list.to_lowercase());
+        let mut path = vec![part(id, list, spoken, IconName::List, Place::list(jobs))];
+        if let Some((_, name)) = pages.place.open.as_ref().and_then(|k| k.split_once('/')) {
+            let (id, kind, icon) = match jobs {
+                true => ("path-job", "Job", IconName::SquareTerminal),
+                false => ("path-service", "Service", IconName::Server),
+            };
+            path.push(part(id, name, format!("{kind} {name}"), icon, pages.place.clone()));
+        }
+        path
     }
 
     fn home(&self, window: &mut Window, cx: &mut App) {
