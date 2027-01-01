@@ -104,7 +104,11 @@ impl Render for Settings {
             if s.group != group {
                 group = s.group;
                 let id = ui::id(format!("settings-{}", group.to_lowercase()));
-                lines.push(details::group(id, group, cx).into_any_element());
+                let heading = match group {
+                    "Variable" => "Variables",
+                    other => other,
+                };
+                lines.push(details::group(id, heading, cx).into_any_element());
             }
             let slug = slug(&s);
             let id = Self::id(&s);

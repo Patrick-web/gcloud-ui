@@ -25,6 +25,7 @@ use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::table;
 use cloud_core::run::{Change, Health, Logs, Revision, Service, compare};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::input::InputState;
@@ -658,6 +659,7 @@ impl Render for ServicePage {
                     .fitted()
                     .icon(IconName::ArrowUpDown)
                     .label("Compare from here")
+                    .disabled(self.revisions.get().is_none_or(|r| r.is_empty()))
                     .on_click(cx.listener(|this, _, window, cx| this.mark(window, cx))),
             );
         } else if self.comparing.is_some() {

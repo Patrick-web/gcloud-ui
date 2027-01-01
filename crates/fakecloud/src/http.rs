@@ -164,7 +164,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                     },
                     Some("artifactregistry") => "artifactregistry.repositories.list",
                     Some("run") if call.verb() == "getIamPolicy" => "run.services.getIamPolicy",
-                    Some("run") => "run.services.list",
+                    Some("run") => run_list(call),
                     Some("monitoring") => "monitoring.timeSeries.list",
                     Some("secretmanager") => secrets::permission(call),
                     Some("cloudscheduler") => match call.verb() {
@@ -239,6 +239,17 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
     response
 }
 
+/// The permission Cloud Run names when a list is refused, by what is listed.
+fn run_list(call: &Call) -> &'static str {
+    match call.parts.last().map(String::as_str) {
+        Some("revisions") => "run.revisions.list",
+        Some("jobs") => "run.jobs.list",
+        Some("executions") => "run.executions.list",
+        Some("tasks") => "run.tasks.list",
+        _ => "run.services.list",
+    }
+}
+
 async fn service(state: &Arc<State>, call: &Call) -> Response {
     match call.project() {
         LOCKED => {
@@ -248,7 +259,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                     "storage.googleapis.com" => "storage.buckets.list",
                     "artifactregistry.googleapis.com" => "artifactregistry.repositories.list",
                     "cloudscheduler.googleapis.com" => "cloudscheduler.jobs.list",
-                    "run.googleapis.com" => "run.services.list",
+                    "run.googleapis.com" => run_list(call),
                     "monitoring.googleapis.com" => "monitoring.timeSeries.list",
                     "secretmanager.googleapis.com" => secrets::permission(call),
                     "cloudtasks.googleapis.com" => "cloudtasks.queues.list",

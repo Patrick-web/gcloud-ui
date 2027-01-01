@@ -686,6 +686,22 @@ fn the_web_console_opens_on_the_service_or_job_that_is_open(cx: &mut TestAppCont
     assert!(url.contains("/run/jobs/details/europe-west1/invoice-run?"), "{url}");
 }
 
+#[gpui_kit::test]
+fn a_refused_revision_list_names_its_permission_and_offers_no_comparison(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("revisions", FaultKind::Forbidden));
+    search(&mut ui, "checkout-api");
+    ui.click_role(Role::Row, "checkout-api");
+    ui.press("enter");
+    until_id(&mut ui, "run-service");
+    ui.click_label("Revisions");
+    ui.until("the refusal", |w, _| w.try_find("run-revisions-error").is_some());
+    assert!(ui.shows("run.revisions.list"));
+    ui.click("run-mark");
+    ui.settle();
+    assert!(!ui.shows("compare with"), "there is nothing to compare from");
+}
+
 fn asked(ui: &Ui, part: &str) -> usize {
     ui.fake.requests().iter().filter(|r| r.contains(part)).count()
 }
