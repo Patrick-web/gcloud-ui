@@ -7206,6 +7206,335 @@
      ]
     }
    ]
+  },
+  "pubsub": {
+   "title": "Pub/Sub",
+   "behaviours": [
+    {
+     "id": "P001",
+     "text": "The subscriptions of a project are listed, from every page of the answer",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P002",
+     "text": "The topics of a project are listed, from every page of the answer",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P003",
+     "text": "Each subscription row shows its name, topic, kind of delivery, waiting messages and age of the oldest",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P004",
+     "text": "Subscriptions start sorted by waiting messages, the most first",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P005",
+     "text": "Subscriptions sort by the age of the oldest message, and rows with an unknown number stay last in both directions",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P006",
+     "text": "A number that Monitoring does not have is a dash, never 0",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P007",
+     "text": "When the numbers can't be read, the list is still shown and says why there are none",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P008",
+     "text": "The list says when the numbers were read, and Cmd+R reads them again while the old rows stay",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P009",
+     "text": "Typing in the filter narrows the list by name and topic, and nothing found offers to clear it",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P010",
+     "text": "Return opens the chosen row and Escape goes back with the filter and the row kept",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P011",
+     "text": "Topics show their number of subscriptions, and one with none is marked",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P012",
+     "text": "Cmd+K finds every topic and subscription and opens its page",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P020",
+     "text": "A subscription page shows delivery, acknowledgement deadline, retention, ordering, exactly-once, filter, dead letters, retry and expiry in words",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P021",
+     "text": "A push or export subscription says where it delivers",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P022",
+     "text": "A subscription page shows its waiting messages and oldest age with the time of each, and a graph of both",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P023",
+     "text": "A subscription whose topic was deleted says so",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P024",
+     "text": "A topic page lists its subscriptions with their backlog, and each opens",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P025",
+     "text": "A topic with no subscriptions warns that messages sent to it are lost",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P026",
+     "text": "Access shows who has which role on the topic or subscription",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P027",
+     "text": "No permission to list names the permission and the project, and never looks like an empty project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P028",
+     "text": "An empty project says what Pub/Sub is for and gives the command that creates a topic",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P030",
+     "text": "Peek shows up to 10 messages with publish time, attributes, ordering key and delivery count",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P031",
+     "text": "Peek never acknowledges a message",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P032",
+     "text": "Peek hands every received message straight back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P033",
+     "text": "Peek that is stopped or left still hands the messages back",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P034",
+     "text": "The first peek of a session says that the real reader gets the messages again, with Cancel focused",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P035",
+     "text": "With a dead-letter rule every peek asks, and gives the limit",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P036",
+     "text": "With message ordering every peek asks, and says that later messages of the key are delivered again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P037",
+     "text": "With exactly-once delivery a refused hand-back says which messages are still held",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P038",
+     "text": "A failed hand-back says that the messages stay hidden and for how long",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P039",
+     "text": "On a push or export subscription Peek is off and says why",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P040",
+     "text": "A body that is JSON is shown formatted, other text as it is",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P041",
+     "text": "A body that is not text shows its size and can be saved to a file",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P042",
+     "text": "A very large body is cut on screen with what is left out said",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P043",
+     "text": "The result says how many were received, and receiving none while messages wait is explained",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P044",
+     "text": "Without permission to pull, the permission is named and nothing else changes; Peek works with editing off",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P050",
+     "text": "Publish is off while editing is off and says why",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P051",
+     "text": "Publish sends data, attributes and an ordering key, and shows the message id",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P052",
+     "text": "Before publishing, a question names the topic and its subscriptions; in production the topic name is typed",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P053",
+     "text": "A message over the size or attribute limits is refused before sending, with the limit",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P054",
+     "text": "What was typed stays after a failure",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P055",
+     "text": "A lost answer is not sent again by itself, and is said to be possibly sent",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P056",
+     "text": "Without permission to publish, the permission is named",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P060",
+     "text": "Replay is offered for messages on a subscription of a dead-letter topic",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P061",
+     "text": "The replay question names the original topic, all its subscriptions and the number of messages",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P062",
+     "text": "In production the original topic name is typed to replay",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P063",
+     "text": "A dead letter is acknowledged only after Google accepted the published copy",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P064",
+     "text": "Replay removes the attributes Google added for dead letters and keeps the others and the ordering key",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P065",
+     "text": "Replay stops at the first failure and says how many were sent and how many remain",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P066",
+     "text": "Replay hands back the messages that were not picked or not sent",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P067",
+     "text": "At most 100 messages are replayed in one action",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P068",
+     "text": "A picked message that can't be received again is counted as not found and is not sent",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P069",
+     "text": "A message whose original topic can't be told is not replayed, and the reason is said",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "P070",
+     "text": "Replay is off while editing is off",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }

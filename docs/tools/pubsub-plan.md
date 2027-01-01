@@ -86,14 +86,17 @@ Read in Google's documents on 31 December 2026:
 - Backlog comes from Cloud Monitoring: `num_unacked_messages_by_region` and `oldest_unacked_message_age_by_region`.
 - 6,000 admin requests per minute per project.
 
-Not confirmed:
+Confirmed from Google's documentation on 2 January 2027 (not tried against real Google):
 
-| Question | If the answer is no or different |
-|---|---|
-| Exact names of the dead-letter attributes, and which one holds the original topic | Read the original topic from the subscription's dead-letter rule instead |
-| How late are the backlog numbers? | Show the time of each number |
-| Is reading graph data billed? | Read only when a page is open |
-| Can backlog for all subscriptions be read in one request? | Read visible rows only |
+| Question | Answer | What the tool does |
+|---|---|---|
+| Names of the dead-letter attributes | `CloudPubSubDeadLetterSourceDeliveryCount`, `...SourceSubscription`, `...SourceSubscriptionProject`, `...SourceTopicPublishTime`, and `...SourceDeliveryErrorMessage` (export subscriptions only). **None names the original topic** | The original topic is the topic of the source subscription. If that subscription is gone, the one topic whose subscriptions name this dead-letter topic; if there are several, the message can't be replayed. All `CloudPubSubDeadLetter...` attributes are removed before publishing |
+| How late are the backlog numbers? | Sampled every 60 seconds, visible up to 120 seconds later; gaps of several minutes happen | Each number has its time. No point means unknown, never 0 |
+| Is reading graph data billed? | Yes: $0.50 per million time series returned, the first million a month free per billing account (since 2 October 2025). Google's own metrics cost nothing to collect | Read when a Pub/Sub page is open and on refresh, never in the background |
+| Backlog of all subscriptions in one request? | Yes: `timeSeries.list` takes one metric type, and without a subscription in the filter returns a series for each | Two requests (count and age), grouped by subscription, regions summed (count) or the highest (age) |
+| Is the delivery limit of a dead-letter rule exact? | No: 5 to 100, forwarded on a best-effort basis, and the count can reset | Says "about" |
+| Exactly-once delivery and a late hand-back | `INVALID_ARGUMENT` for an expired id; the shape of per-message details is not documented | If handing back everything is refused, each message is handed back alone to learn which are still held |
+| Limits of a message | Data 10 MB, 100 attributes, key 256 bytes, value 1,024 bytes; one publish request 10 MB | Checked before sending |
 
 ## 8. Steps
 
