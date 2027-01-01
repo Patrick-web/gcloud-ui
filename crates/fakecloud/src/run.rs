@@ -87,7 +87,7 @@ fn template(project: &str, id: &str, number: u32) -> Value {
     let plain = |name: &str, value: &str| json!({"name": name, "value": value});
     let secret = |name: &str, secret: &str, version: &str| json!({"name": name, "valueSource": {"secretKeyRef": {"secret": secret, "version": version}}});
     let mut env = vec![
-        plain("LOG_LEVEL", if number % 4 == 0 { "debug" } else { "info" }),
+        plain("LOG_LEVEL", if number.is_multiple_of(4) { "debug" } else { "info" }),
         plain("REGION_GROUP", "eu"),
         plain("PAYMENTS_API_TOKEN", "not-a-real-token-4481"),
         secret(
@@ -167,7 +167,7 @@ fn service(project: &str, at: usize, s: &Run) -> Value {
         "description": if s.id == "storefront-web" { "The public shop" } else { "" },
         "uri": format!("https://{}-{}.{}.run.app", s.id, crate::projects::number(project), s.region),
         "ingress": if at % 5 == 3 { "INGRESS_TRAFFIC_INTERNAL_ONLY" } else { "INGRESS_TRAFFIC_ALL" },
-        "lastModifier": if at % 3 == 0 { account(project, "deployer") } else { "priya@northwind.example".into() },
+        "lastModifier": if at.is_multiple_of(3) { account(project, "deployer") } else { "priya@northwind.example".into() },
         "updateTime": ago(days),
         "reconciling": state == "CONDITION_RECONCILING",
         "terminalCondition": condition(state, message),
