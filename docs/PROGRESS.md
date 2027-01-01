@@ -183,8 +183,16 @@ The user approved `docs/prototypes/registry.html` and `schedule.html` on 29 Dece
 
 The click-through player is replaced by one scrolling page per lesson, read from `docs/courses/`. All eight courses are in. New lessons are picked up at the next build from `docs/courses/README.md`. Text, tables, code and "Your turn" work; all 71 diagrams are drawn and stand in the text (L033), with the course on the left and "On this page" on the right (L034 to L036), after a mock-up the user approved. L001 to L008, L014 and L016 to L024 described the player and are now marked as not passing, with that reason. Six deliberate faults are all caught. Search lists lessons only once something is typed, or about 90 of them would hide everything else. Not independently reviewed yet.
 
+## Cloud Run (2027-01-01)
+
+The first version is built from `docs/tools/cloudrun-plan.md`, read only: services and jobs of every region, a service page (Overview with four graphs, Revisions with a comparison, Settings, Access) and a job page (Runs with their tasks, Settings). Tests are in `crates/app/tests/run.rs`, faults in `scripts/mutants/run.toml`, photos from `scripts/drive/run.txt`. **Not reviewed yet:** the user wants to see it first. Next: show it, then an independent review by a fresh agent.
+
 ## Decisions for the user to check
 
+- Cloud Run: a value is covered when its name says it is a secret (including names ending in "key"), when it looks like one, or when it is a flag that carries a password. Some harmless values are covered too.
+- Cloud Run: "Can" on the Access page says "Call" or "Change". Group members, deny rules and network limits are not shown.
+- Cloud Run: the "who can" page of Secret Manager became a shared piece (`ui/who_can.rs`), so that tool's code changed too. It has no entry on the Components screen; the tests of both tools cover it.
+- Cloud Run: a service whose sign-in check is switched off is warned about like one open to everybody.
 - Lesson page (2026-12-31): the "This lesson" block (questions answered, time left) is removed, as asked. The line under the title ("IAM, level 1, lesson 3 · 3 minute read") is gone, because the green line above the title now says the same and the reading time.
 - The larger text sizes are for lessons only; the rest of the app keeps 14px. Long lesson names in the tree wrap instead of ending in "…".
 

@@ -1,0 +1,73 @@
+# Breaks for Cloud Run. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/app/src/tools/run/list.rs"
+find = '''has(&s.id) || has(&s.location) || has(&s.uri)'''
+replace = '''has(&s.uri) && query.is_empty()'''
+tests = ["the_search_finds_a_service"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/list.rs"
+find = '''wanted.sort_by_key(|j| (!failed(j), j.id.as_str()));'''
+replace = '''wanted.sort_by_key(|j| j.id.as_str());'''
+tests = ["jobs_have_their_own_list"]
+
+[[mutant]]
+file = "crates/core/src/run.rs"
+find = '''        RunState::Failed => 0,'''
+replace = '''        RunState::Failed => 9,'''
+tests = ["a_run_shows_its_failed_tasks_first"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/run/detail.rs"
+find = '''        if self.part == Part::Overview {
+            self.read_health(cx);
+        }'''
+replace = '''        self.read_health(cx);'''
+tests = ["the_graphs_are_read_only"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/detail.rs"
+find = '''        if service.sign_in_off {'''
+replace = '''        if false && service.sign_in_off {'''
+tests = ["sign_in_check_off"]
+
+[[mutant]]
+file = "crates/app/src/ui/who_can.rs"
+find = '''self.subject.open_to_all() || grants'''
+replace = '''false && self.subject.open_to_all() || grants'''
+tests = ["sign_in_check_off"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/settings.rs"
+find = '''let covered = s.covered() && self.shown.get() != Some(&id);'''
+replace = '''let covered = false;'''
+tests = ["a_secret_looking_value_is_covered"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/settings.rs"
+find = '''true => passing::copy_secret(words.clone(), &name, cx),'''
+replace = '''true => ui::copy("Value", words.clone(), cx),'''
+tests = ["a_covered_value_is_copied"]
+
+[[mutant]]
+file = "crates/core/src/run.rs"
+find = '''self.name = format!("{} of {container}", self.name);'''
+replace = '''let _ = container;'''
+tests = ["a_second_container"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/run/health.rs"
+find = '''return Graph::new(id, title, "Nothing in this time");'''
+replace = '''return Graph::new(id, title, "");'''
+tests = ["a_service_with_no_requests"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/health.rs"
+find = '''self.minutes = minutes;
+'''
+replace = '''let _ = minutes;
+'''
+tests = ["the_overview_shows_how"]

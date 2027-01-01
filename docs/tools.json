@@ -6758,296 +6758,454 @@
     {
      "id": "R001",
      "text": "The rail, Cmd+8 and Cmd+K open Cloud Run, and it returns to the same page",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_8_opens_cloud_run_on_the_page_that_was_left",
+      "test:cmd_k_opens_the_page_of_a_service",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R002",
      "text": "Services of every region and every page are in one list, failed and deploying first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_services_of_every_region_are_listed_failed_first",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R003",
      "text": "Each service shows status as icon, word and colour, region, traffic and last change",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_services_of_every_region_are_listed_failed_first",
+      "test:the_search_finds_a_service_and_says_how_many",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R004",
      "text": "The search finds a service or job by name or region and says how many of how many",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_search_finds_a_service_and_says_how_many",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R005",
      "text": "A region that can't be read is named, and the others are shown",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_region_that_can_not_be_read_is_named",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R006",
      "text": "A failure never looks like an empty list, and can be tried again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failure_is_never_an_empty_list_and_can_be_tried_again",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R007",
      "text": "A project without permission says which permission is missing",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_project_without_permission_says_which",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R008",
      "text": "An empty project says so and offers the command that creates the first one",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_empty_project_offers_the_command_that_creates_the_first_service",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R009",
      "text": "Jobs have their own list with the last run, failed first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:jobs_have_their_own_list_with_the_failed_first",
+      "screen:docs/screens/run/jobs-light-1440.png"
+     ]
     },
     {
      "id": "R010",
      "text": "Cmd+K finds every service and job by name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_search_everywhere_finds_services_and_jobs",
+      "test:cmd_k_opens_the_page_of_a_service",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R011",
      "text": "The list can be exported, and the address of the chosen service copied",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_list_is_written_to_a_file",
+      "test:the_address_of_the_chosen_service_is_copied",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R012",
      "text": "Cmd+L opens the logs of the chosen service or job",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_of_the_chosen_service_open_from_the_list",
+      "test:the_logs_of_the_chosen_job_open_from_the_list",
+      "screen:docs/screens/run/services-light-1440.png"
+     ]
     },
     {
      "id": "R020",
      "text": "A service shows its status with the reason it failed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failed_service_says_why",
+      "screen:docs/screens/run/failed-light-1440.png"
+     ]
     },
     {
      "id": "R021",
      "text": "A service shows its address and can copy it",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_shows_its_state_address_traffic_and_tags",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R022",
      "text": "The traffic split is shown for each revision",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_shows_its_state_address_traffic_and_tags",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R023",
      "text": "Tags and their addresses are shown",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_shows_its_state_address_traffic_and_tags",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R024",
      "text": "A deployment in progress is said, with the revision that serves meanwhile",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_deployment_in_progress_says_what_serves_meanwhile",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R025",
      "text": "A service says who changed it last and when",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_shows_its_state_address_traffic_and_tags",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R026",
      "text": "A service that never became ready says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failed_service_says_why",
+      "screen:docs/screens/run/failed-light-1440.png"
+     ]
     },
     {
      "id": "R040",
      "text": "Revisions are listed newest first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:revisions_are_listed_newest_first_with_their_traffic",
+      "screen:docs/screens/run/revisions-light-1440.png"
+     ]
     },
     {
      "id": "R041",
      "text": "Revisions that receive traffic are marked",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:revisions_are_listed_newest_first_with_their_traffic",
+      "screen:docs/screens/run/revisions-light-1440.png"
+     ]
     },
     {
      "id": "R042",
      "text": "Two revisions can be chosen and compared",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:two_chosen_revisions_are_compared",
+      "screen:docs/screens/run/compare-light-1440.png"
+     ]
     },
     {
      "id": "R043",
      "text": "The comparison shows only what differs",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:enter_compares_a_revision_with_the_one_before",
+      "screen:docs/screens/run/compare-light-1440.png"
+     ]
     },
     {
      "id": "R044",
      "text": "Added, removed and changed settings are told apart",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:enter_compares_a_revision_with_the_one_before",
+      "test:two_chosen_revisions_are_compared",
+      "screen:docs/screens/run/compare-light-1440.png"
+     ]
     },
     {
      "id": "R045",
      "text": "Hundreds of revisions scroll without waiting",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:hundreds_of_revisions_are_all_counted",
+      "screen:docs/screens/run/revisions-light-1440.png"
+     ]
     },
     {
      "id": "R046",
      "text": "A revision shows its image and status",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:revisions_are_listed_newest_first_with_their_traffic",
+      "screen:docs/screens/run/revisions-light-1440.png"
+     ]
     },
     {
      "id": "R050",
      "text": "Settings are shown by group",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_settings_of_a_service_stand_by_group",
+      "test:a_job_has_its_settings",
+      "screen:docs/screens/run/settings-light-1440.png"
+     ]
     },
     {
      "id": "R051",
      "text": "A plain value with a secret-looking name is covered until asked for",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_looking_value_is_covered_until_asked_for_and_covers_itself",
+      "screen:docs/screens/run/settings-light-1440.png"
+     ]
     },
     {
      "id": "R052",
      "text": "A shown value covers itself again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_secret_looking_value_is_covered_until_asked_for_and_covers_itself",
+      "screen:docs/screens/run/settings-light-1440.png"
+     ]
     },
     {
      "id": "R053",
      "text": "A pointer to Secret Manager is shown by name and version, and never read",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_pointer_to_a_secret_is_shown_by_name_and_version",
+      "test:a_secret_that_a_setting_points_at_is_never_read",
+      "screen:docs/screens/run/settings-light-1440.png"
+     ]
     },
     {
      "id": "R054",
      "text": "A covered value is never copied without being asked for",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_covered_value_is_copied_only_when_asked_and_leaves_the_clipboard",
+      "screen:docs/screens/run/settings-light-1440.png"
+     ]
     },
     {
      "id": "R055",
      "text": "Settings of a second container are told apart and covered the same way",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_settings_of_a_second_container_are_told_apart_and_covered",
+      "screen:docs/screens/run/settings-light-1440.png"
+     ]
     },
     {
      "id": "R060",
      "text": "A job lists its runs, newest first, with task counts",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_job_lists_its_runs_newest_first_with_what_came_of_them",
+      "screen:docs/screens/run/job-light-1440.png"
+     ]
     },
     {
      "id": "R061",
      "text": "The tasks of a run are listed, failed first",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_run_shows_its_failed_tasks_first_with_the_exit_code_and_why",
+      "screen:docs/screens/run/tasks-light-1440.png"
+     ]
     },
     {
      "id": "R062",
      "text": "A failed task says why and with which exit code",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_run_shows_its_failed_tasks_first_with_the_exit_code_and_why",
+      "screen:docs/screens/run/tasks-light-1440.png"
+     ]
     },
     {
      "id": "R063",
      "text": "A running run is said to be running",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_run_that_is_still_going_is_said_to_be_running",
+      "screen:docs/screens/run/job-light-1440.png"
+     ]
     },
     {
      "id": "R064",
      "text": "A job that never ran says so",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_job_that_never_ran_says_so",
+      "screen:docs/screens/run/job-light-1440.png"
+     ]
     },
     {
      "id": "R065",
      "text": "A job shows its settings",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_job_has_its_settings",
+      "screen:docs/screens/run/job-light-1440.png"
+     ]
     },
     {
      "id": "R070",
      "text": "Logs of a service open with its filter",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_of_a_service_open_in_the_logs_tool",
+      "test:the_logs_of_the_chosen_service_open_from_the_list",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R071",
      "text": "Logs of a revision open with its filter",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_of_a_revision_open_with_its_name",
+      "screen:docs/screens/run/revisions-light-1440.png"
+     ]
     },
     {
      "id": "R072",
      "text": "Logs of a job open with its filter",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_of_a_job_open_with_its_name",
+      "screen:docs/screens/run/job-light-1440.png"
+     ]
     },
     {
      "id": "R073",
      "text": "Logs of one run open with its filter",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_of_a_run_open_in_the_logs_tool",
+      "screen:docs/screens/run/job-light-1440.png"
+     ]
     },
     {
      "id": "R074",
      "text": "Logs open in the correct project and region",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_logs_of_the_chosen_service_open_from_the_list",
+      "test:the_logs_of_the_chosen_job_open_from_the_list",
+      "screen:docs/screens/run/service-light-1440.png"
+     ]
     },
     {
      "id": "R080",
      "text": "Who can call a service is listed",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_says_who_can_call_it_and_who_can_change_it",
+      "screen:docs/screens/run/access-light-1440.png"
+     ]
     },
     {
      "id": "R081",
      "text": "A service open to everyone is marked plainly",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_that_anybody_can_call_says_so",
+      "test:a_service_with_the_sign_in_check_off_is_said_to_be_open",
+      "screen:docs/screens/run/access-light-1440.png"
+     ]
     },
     {
      "id": "R082",
      "text": "Requests, errors, response time and instances are drawn with units",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_overview_shows_how_a_service_has_been_doing",
+      "screen:docs/screens/run/health-light-1440.png"
+     ]
     },
     {
      "id": "R083",
      "text": "The time range can be 1, 6 or 24 hours",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_overview_shows_how_a_service_has_been_doing",
+      "screen:docs/screens/run/health-light-1440.png"
+     ]
     },
     {
      "id": "R084",
      "text": "No data is said plainly",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_service_with_no_requests_says_so_instead_of_drawing_nothing",
+      "screen:docs/screens/run/health-light-1440.png"
+     ]
     },
     {
      "id": "R085",
      "text": "Graphs are read only while the Overview is open",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_graphs_are_read_only_while_the_overview_is_open",
+      "screen:docs/screens/run/health-light-1440.png"
+     ]
     }
    ]
   }

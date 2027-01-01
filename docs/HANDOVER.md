@@ -11,6 +11,7 @@
 - Artifact Registry is new: repositories, packages, versions and the commands to pull or install them. It only reads. It passed its fourth review.
 - Secret Manager is new: secrets and their versions, showing or copying a value, adding, disabling and destroying, and who can read it. Every listed behaviour is proven. It passed its fourth independent review. What the reviews left open is in `docs/reviews/secrets-4.md` and the decisions in `docs/PROGRESS.md`.
 - Cloud Scheduler and Cloud Tasks are new: jobs and queues, with run, pause and resume. Editing is off until you switch it on, and production asks for the project name. They passed their third review.
+- Cloud Run is new: services and jobs, their revisions, runs, settings, who can call them, and four graphs. It only reads. Every listed behaviour is proven by a test. Nobody independent has reviewed it yet.
 - No agent has tried anything against real Google Cloud, only against a stand-in. The short checks to do with a real login are listed in a separate document.
 - Version 0.0.1 is being prepared for release: Mac, Windows and Linux builds, updates, a welcome, sample data and a website. The release itself waits for `scripts/release-secrets.sh` (only you can run it) and then the tag `v0.0.1`: see `docs/releasing.md`.
 - The next agent starts with `AGENTS.md`, then this page.
@@ -48,7 +49,7 @@ BigQuery has a plan, `docs/tools/bigquery-plan.md`, that is **not to be built un
 
 Secret Manager is built (1 January 2027), in columns, with its design in `docs/tools/secrets.md` and behaviours V001 to V080. Its independent review comes next, as `docs/reviews/secrets-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
 
-Cloud Run has a plan, `docs/tools/cloudrun-plan.md`, also to be built only when the user asks.
+Cloud Run is built (1 January 2027) from `docs/tools/cloudrun-plan.md`, read only, with behaviours R001 to R085 recorded. **Not reviewed:** the user wants to see it first; then a fresh agent reviews it, as `docs/reviews/run-1.md`.
 
 Pub/Sub has a plan, `docs/tools/pubsub-plan.md`, on the same condition.
 
@@ -124,6 +125,35 @@ Nothing open.
 Nothing open.
 
 ### Scheduler and Tasks: 31 of 31 recorded as passing
+
+Nothing open.
+
+### Learn: 18 of 36 recorded as passing
+
+- L001 The course list names the course and its one lesson, and says where you are in it
+- L002 A lesson opens on step 1 of 6 and shows the progress
+- L003 Next and Back move one step, and the first step has no way back
+- L004 The right and left arrows move between steps, and the right arrow waits when Next does
+- L005 Step 2 keeps Next off until one of the three guesses is picked, and every guess is answered
+- L006 Step 5 goes on only with the smallest role that works, and each other role says why not
+- L007 A wrong pick can be changed as often as you like
+- L008 The last step answers who, can do what, on which thing, as a table, and Start again returns to step 1
+- L014 The picture says in words what it shows, for each step
+- L016 The course list has a second course about Spanner, with its own place
+- L017 A step of the Spanner lesson is seen one move at a time, with a bubble naming who says it
+- L018 A question's answer shows after its moves have been seen
+- L019 A guess that misses is not marked as a fault, and what nobody says stands above the picture
+- L020 With two zones off, Next waits for the right answer
+- L021 The picture says in words what is on it, also which zone is off
+- L022 A move can be played again by button or the R key
+- L023 The last step is a table, and each lesson remembers its own place
+- L024 No speech bubble covers a piece of its picture
+
+### Secret Manager: 55 of 55 recorded as passing
+
+Nothing open.
+
+### Cloud Run: 49 of 49 recorded as passing
 
 Nothing open.
 

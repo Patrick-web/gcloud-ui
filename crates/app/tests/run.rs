@@ -62,7 +62,12 @@ fn the_services_of_every_region_are_listed_failed_first(cx: &mut TestAppContext)
         says(&mut ui, "service-count"),
         "120 services in 4 regions, failed first"
     );
-    assert_eq!(rows(&mut ui)[0], "orders-api");
+    assert_eq!(
+        rows(&mut ui)[..2],
+        ["orders-api", "search-api"],
+        "failed, then deploying"
+    );
+    assert!(ui.shows("ago") || ui.shows("yesterday"), "the last change");
     for part in ["Failed", "us-central1", "Deploying"] {
         assert!(ui.shows(part), "{part}");
     }
@@ -75,6 +80,9 @@ fn the_search_finds_a_service_and_says_how_many(cx: &mut TestAppContext) {
     assert_eq!(rows(&mut ui), ["checkout-api"]);
     assert_eq!(says(&mut ui, "service-count"), "1 of 120 services");
     assert!(ui.shows("canary") || ui.shows("70%"), "the split of traffic");
+    search(&mut ui, "australia");
+    assert!(says(&mut ui, "service-count").ends_with(" of 120 services"));
+    assert!(!rows(&mut ui).contains(&"checkout-api".to_string()), "found by region");
     search(&mut ui, "nothing-like-this");
     assert!(ui.shows("No service matches"));
     ui.press("escape");
@@ -175,6 +183,8 @@ fn a_service_shows_its_state_address_traffic_and_tags(cx: &mut TestAppContext) {
         "Tag previous",
         "Tag canary",
         "@northwind",
+        "ago by ",
+        "---checkout-api",
     ] {
         assert!(ui.shows(part), "{part}");
     }
@@ -206,7 +216,8 @@ fn revisions_are_listed_newest_first_with_their_traffic(cx: &mut TestAppContext)
     assert_eq!(says(&mut ui, "revision-count"), "9 revisions, newest first");
     let all = rows(&mut ui);
     assert!(all[0].starts_with("checkout-api-00009"), "{all:?}");
-    for part in ["70%", "previous", "canary"] {
+    assert!(ui.shows("checkout-api:v1.9"), "the image");
+    for part in ["70%", "previous", "canary", "Ready"] {
         assert!(ui.shows(part), "{part}");
     }
 }
@@ -217,6 +228,8 @@ fn hundreds_of_revisions_are_all_counted(cx: &mut TestAppContext) {
     ui.click_label("Revisions");
     until_id(&mut ui, "revision-count");
     assert_eq!(says(&mut ui, "revision-count"), "300 revisions, newest first");
+    // Only what is in sight is drawn, so scrolling costs the same however many there are.
+    assert!(rows(&mut ui).len() < 80, "{}", rows(&mut ui).len());
 }
 
 #[gpui_kit::test]
@@ -366,6 +379,7 @@ fn a_run_shows_its_failed_tasks_first_with_the_exit_code_and_why(cx: &mut TestAp
     until_id(&mut ui, "task-count");
     assert!(says(&mut ui, "task-count").starts_with("10 tasks, failed first"));
     assert_eq!(rows(&mut ui)[0], "Task 7");
+    assert!(ui.shows("Exit code"));
     for part in ["Failed", "could not reach the accounting system"] {
         assert!(ui.shows(part), "{part}");
     }
@@ -396,6 +410,7 @@ fn a_job_has_its_settings(cx: &mut TestAppContext) {
     until_id(&mut ui, "run-settings");
     // The list is longer than the window.
     for id in [
+        "settings-running",
         "setting-running-tasks-at-once",
         "setting-running-retries",
         "setting-variable-payments_api_token",
@@ -459,6 +474,9 @@ fn the_overview_shows_how_a_service_has_been_doing(cx: &mut TestAppContext) {
         let said = graph(&mut ui, id);
         assert!(said.contains("Latest") && said.contains(unit), "{said}");
     }
+    ui.click_role(Role::Tab, "6 hours");
+    assert!(graph(&mut ui, "run-graph-requests").contains("Latest"));
+    assert!(ui.shows("6 hours ago"));
     ui.click_role(Role::Tab, "24 hours");
     assert!(graph(&mut ui, "run-graph-requests").contains("Latest"));
     assert!(ui.shows("24 hours ago"));
@@ -486,6 +504,10 @@ fn cmd_8_opens_cloud_run_on_the_page_that_was_left(cx: &mut TestAppContext) {
     ui.press("cmd-8");
     until_id(&mut ui, "run-service");
     assert!(ui.shows("Serves 70%"));
+    ui.click("tool-spanner");
+    ui.until("Spanner", |w, _| w.try_find("run-service").is_none());
+    ui.click("tool-run");
+    until_id(&mut ui, "run-service");
 }
 
 #[gpui_kit::test]
@@ -526,6 +548,7 @@ fn logs_name(ui: &mut Ui, what: &[&str]) {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(ui.settings().last_tool.as_deref(), Some("logging"));
+    assert!(ui.shows(PROD), "the logs are those of the same project");
     let filter = ui.fake.asked_filter().unwrap_or_default();
     for part in what {
         assert!(filter.contains(part), "{part} is not in {filter}");
@@ -589,4 +612,29 @@ fn a_service_with_the_sign_in_check_off_is_said_to_be_open(cx: &mut TestAppConte
     until_id(&mut ui, "access-count");
     assert!(says(&mut ui, "access-public").contains("anybody who can reach"));
     assert!(!ui.shows("Public"), "no role is given to everybody here");
+}
+
+#[gpui_kit::test]
+fn a_run_that_is_still_going_is_said_to_be_running(cx: &mut TestAppContext) {
+    let mut ui = open_job("reindex-catalog", cx);
+    assert!(ui.shows("Running"), "{:?}", rows(&mut ui));
+    assert!(ui.shows("9 running"));
+}
+
+#[gpui_kit::test]
+fn the_logs_of_the_chosen_job_open_from_the_list(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.click_label("Jobs");
+    until_id(&mut ui, "job-count");
+    ui.click_role(Role::Row, "invoice-run");
+    ui.press("cmd-l");
+    logs_name(&mut ui, &["cloud_run_job", "invoice-run", "europe-west1"]);
+}
+
+#[gpui_kit::test]
+fn the_settings_of_a_service_stand_by_group(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    for id in ["settings-container", "settings-variable"] {
+        assert!(ui.find(id).is_some(), "{id}");
+    }
 }

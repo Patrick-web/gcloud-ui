@@ -78,3 +78,11 @@ Use one throwaway secret that holds a made-up value. Never test with a real secr
 4. **Delayed destroy.** On a secret with a destroy delay, Destroy switches the version off and shows the date. Enable cancels it.
 5. **Access.** The list matches the secret's own policy plus the project's. Check whether Google's answer for the secret already includes the project's grants.
 6. **No permission to read a value.** With Secret Manager Viewer only, Reveal names the missing permission.
+
+## Cloud Run
+
+- The shapes of services, revisions, jobs, executions and tasks of the Run API v2 were written from knowledge, not checked against Google.
+- The graphs assume the metrics `run.googleapis.com/request_count`, `request_latencies` and `container/instance_count`, with these aligners and labels.
+- `invokerIamDisabled` is taken to mean that anybody who can reach the service can call it.
+- Listing jobs and services with `locations/-`, and what is said when one region does not answer.
+- The logs filters for a service, a revision, a job and one run find the lines that are meant.
