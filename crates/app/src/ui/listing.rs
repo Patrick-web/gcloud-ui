@@ -125,6 +125,15 @@ impl Item {
         self
     }
 
+    /// One line for where there are no columns: its tail, or else `other`, follows the text.
+    pub fn and_then_said(mut self, other: &str) -> Self {
+        let more = self.tail.take().unwrap_or_else(|| other.to_string().into());
+        if !more.is_empty() {
+            self.text = format!("{}, {more}", self.text).into();
+        }
+        self
+    }
+
     pub fn named(mut self, name: impl Into<SharedString>) -> Self {
         self.named = Some(name.into());
         self
@@ -1173,6 +1182,7 @@ impl Listing {
     fn render_column(&mut self, note: Note, cx: &mut Context<Self>) -> AnyElement {
         let name = self.table.read(cx).delegate().name;
         let focus = self.focus_handle(cx);
+        let ring = cx.theme().ring;
         let high = self.scroll.0.borrow().base_handle.bounds().size.height;
         if self.high.replace(high) != high
             && self.behind
@@ -1197,6 +1207,10 @@ impl Listing {
             .key_context("Listing Column")
             .track_focus(&focus)
             .size_full()
+            // A column holds the keyboard as a whole, so it says so as a whole.
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .focus_visible(|s| s.border_color(ring))
             .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| this.show_menu(window, cx)))

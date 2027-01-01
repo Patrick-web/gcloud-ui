@@ -5,6 +5,7 @@ use crate::ui::controls::{Fitted as _, Tone, icon_button, production};
 use crate::ui::desk::Side;
 use crate::ui::details::Head;
 use crate::ui::facts::Facts;
+use crate::ui::keys;
 use crate::ui::listing::Item;
 use crate::ui::note::Note;
 use crate::ui::passing::Shown;
@@ -112,6 +113,10 @@ impl VersionPanel {
         held
     }
 
+    pub fn shows_value(&self) -> bool {
+        self.value.get().is_some()
+    }
+
     pub fn reveal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.value.get() {
             Some(_) => {
@@ -123,9 +128,15 @@ impl VersionPanel {
 
     pub fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.value.get().cloned() {
-            Some(value) => take(&value, window, cx),
+            Some(value) => take(&value, &self.what(), window, cx),
             None => self.read(Then::Copy, window, cx),
         }
+    }
+
+    /// The version in words, for what is said of it.
+    fn what(&self) -> String {
+        let number = self.shown.as_ref().map_or(0, |(v, _)| v.number);
+        format!("version {number} of {}", self.secret)
     }
 
     /// The one place a value is asked for: one version, by its number.
@@ -151,7 +162,7 @@ impl VersionPanel {
                 match got {
                     Ok(value) => match then {
                         Then::Show => this.value.show(value, |p: &mut Self| &mut p.value, cx),
-                        Then::Copy => take(&value, window, cx),
+                        Then::Copy => take(&value, &this.what(), window, cx),
                     },
                     Err(e) => this.failed = Some(e),
                 }
@@ -226,6 +237,7 @@ impl VersionPanel {
         let copy = button("copy-value", "Copy value")
             .icon(IconName::Copy)
             .disabled(asking)
+            .children(keys::shown("cmd-c"))
             .tooltip(cloud_core::platform::on_mac("Copy value (⌘C)", "Copy value (Ctrl+C)"))
             .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)));
         let hide = button("hide-value", "Hide")
@@ -237,6 +249,7 @@ impl VersionPanel {
             None => {
                 let reveal = button("reveal-value", "Reveal")
                     .loading(asking)
+                    .children(keys::shown("r"))
                     .tooltip("Reveal (R)")
                     .on_click(cx.listener(|this, _, window, cx| this.reveal(window, cx)));
                 v_flex().child(h_flex().gap(space::SM).child(reveal).child(copy))
@@ -266,9 +279,9 @@ fn said(id: &'static str, text: String) -> impl IntoElement {
 }
 
 /// Puts a value on the clipboard, or says why it can't be.
-fn take(value: &Value, window: &mut Window, cx: &mut App) {
+fn take(value: &Value, what: &str, window: &mut Window, cx: &mut App) {
     match value.text() {
-        Some(text) => ui::copy_secret(text.to_string(), cx),
+        Some(text) => ui::copy_secret(text.to_string(), what, cx),
         None => notice::warn("This value is not text. Reveal it to save it to a file.", window, cx),
     }
 }

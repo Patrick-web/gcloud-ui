@@ -51,7 +51,8 @@ impl Global for Copied {}
 
 /// Copies a secret value. It is not kept in Copies, and it leaves the clipboard after a while
 /// or when the app quits, unless something else was copied since.
-pub fn copy_secret(value: String, cx: &mut App) {
+pub fn copy_secret(value: String, what: &str, cx: &mut App) {
+    let said = format!("Copied {what}. It leaves the clipboard in 45 seconds");
     let mark = fingerprint(&value);
     AppState::edit_copies(cx, |copies| copies.refuse(&value));
     cx.write_to_clipboard(ClipboardItem::new_string(value));
@@ -70,7 +71,6 @@ pub fn copy_secret(value: String, cx: &mut App) {
     cx.defer(|cx| {
         // The window need not be in front.
         if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
-            let said = "Copied. It leaves the clipboard in 45 seconds";
             window.update(cx, |_, window, cx| notice::done(said, window, cx)).ok();
         }
     });

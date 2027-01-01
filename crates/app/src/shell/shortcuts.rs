@@ -8,12 +8,9 @@ use crate::ui::dialog::{self, Frame as _};
 use crate::ui::row::group_name;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    App, Context, Entity, Keystroke, Role, ScrollHandle, Subscription, TestSupportExt as _, Window, div, point, px,
-};
+use gpui_kit::{App, Context, Entity, Role, ScrollHandle, Subscription, TestSupportExt as _, Window, div, point, px};
 use std::cell::Cell;
 
 /// In rems, when the window is high enough.
@@ -122,10 +119,4 @@ impl Render for Shortcuts {
     }
 }
 
-pub(super) fn keys(keys: &'static str) -> Option<Kbd> {
-    if keys == "escape" {
-        // Its symbol is one that few people know.
-        return Some(Kbd::label("esc"));
-    }
-    Keystroke::parse(crate::ui::keys::native(keys)).ok().map(Kbd::new)
-}
+pub(super) use crate::ui::keys::shown as keys;

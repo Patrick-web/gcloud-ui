@@ -21,7 +21,7 @@ fn pass(ui: &mut Ui, secs: u64) {
 fn a_copied_secret_leaves_the_clipboard_after_45_seconds(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.cx
-        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), cx));
+        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), "the value", cx));
     assert_eq!(clipboard(&mut ui), "example-value-not-a-secret");
     pass(&mut ui, 44);
     assert_eq!(clipboard(&mut ui), "example-value-not-a-secret");
@@ -33,7 +33,7 @@ fn a_copied_secret_leaves_the_clipboard_after_45_seconds(cx: &mut TestAppContext
 fn what_was_copied_after_a_secret_stays(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.cx
-        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), cx));
+        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), "the value", cx));
     ui.cx
         .write_to_clipboard(ClipboardItem::new_string("something else".into()));
     pass(&mut ui, 46);
@@ -44,10 +44,10 @@ fn what_was_copied_after_a_secret_stays(cx: &mut TestAppContext) {
 fn a_second_copy_of_a_secret_gets_its_own_45_seconds(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.cx
-        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), cx));
+        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), "the value", cx));
     pass(&mut ui, 30);
     ui.cx
-        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), cx));
+        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), "the value", cx));
     pass(&mut ui, 30);
     assert_eq!(clipboard(&mut ui), "example-value-not-a-secret");
     pass(&mut ui, 16);
@@ -59,7 +59,7 @@ fn a_copied_secret_is_never_in_copies(cx: &mut TestAppContext) {
     let ui = Ui::open(PROD, cx);
     ui.cx.update(|cx| {
         ui::copy("Name", "example-value-not-a-secret", cx);
-        ui::copy_secret("example-value-not-a-secret".into(), cx);
+        ui::copy_secret("example-value-not-a-secret".into(), "the value", cx);
     });
     ui.cx.run_until_parked();
     ui.cx.update(|cx| {
@@ -84,7 +84,7 @@ fn a_copied_secret_is_never_in_copies(cx: &mut TestAppContext) {
 fn a_copied_secret_leaves_the_clipboard_when_the_app_quits(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     ui.cx
-        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), cx));
+        .update(|cx| ui::copy_secret("example-value-not-a-secret".into(), "the value", cx));
     ui.cx.quit();
     assert_eq!(clipboard(&mut ui), "");
 }

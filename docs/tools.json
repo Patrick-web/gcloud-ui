@@ -6592,10 +6592,10 @@
     },
     {
      "id": "V057",
-     "text": "Destroy a version, with the project name typed in production",
+     "text": "Destroy a version, with the secret name typed in production",
      "passes": true,
      "evidence": [
-      "test:destroying_in_production_needs_the_name_of_the_project",
+      "test:destroying_in_production_needs_the_name_of_the_secret",
       "screen:docs/screens/secrets/change-destroy-light-1440.png",
       "screen:docs/screens/secrets/change-destroy-dark-1000.png"
      ]

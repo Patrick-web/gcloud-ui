@@ -100,12 +100,18 @@ pub fn ask(change: Change, page: Entity<SecretPage>, before: Option<&'static str
     if !questions::may_change(&change.project, again, window, cx) {
         return;
     }
-    let (delay, newest) = {
+    let (delay, newest, aliases) = {
         let page = page.read(cx);
-        (page.delay(), newest_enabled(page.versions()))
+        let aliases = page.aliases(change.version.number);
+        (page.delay(), newest_enabled(page.versions()), aliases)
     };
     let title = format!("{} {}?", change.button(), change.what());
-    let mut question = Confirm::new(title, change.button()).text(change.effect(delay));
+    let mut question = Confirm::new(title, change.button());
+    let mut effect = change.effect(delay);
+    if change.verb != Verb::Enable && !aliases.is_empty() {
+        effect = format!("{effect} Programs that read it as “{aliases}” fail too.");
+    }
+    question = question.text(effect);
     let production = AppState::settings(cx).is_production(&change.project);
     let newest = change.verb != Verb::Enable && newest == Some(change.version.number);
     let warnings: Vec<&str> = [
@@ -123,7 +129,7 @@ pub fn ask(change: Change, page: Entity<SecretPage>, before: Option<&'static str
         question = question.danger();
     }
     if production && change.verb == Verb::Destroy {
-        question = question.typed(change.project.clone());
+        question = question.typed(change.secret.clone());
     }
     let send = move |window: &mut Window, cx: &mut App| {
         let change = change.clone();
@@ -142,13 +148,15 @@ pub fn new_version(project: &str, secret: &str, window: &mut Window, cx: &mut Ap
 pub fn said_added(
     about: SharedString,
     secret: &str,
+    on: Option<u64>,
     result: &Result<Version, CloudError>,
     window: &mut Window,
     cx: &mut App,
 ) {
     match result {
         Ok(added) => {
-            let text = format!("Added version {} to {secret}.", added.number);
+            let still = on.map_or_else(String::new, |n| format!(" Version {n} is still on."));
+            let text = format!("Added version {} to {secret}.{still}", added.number);
             notice::done_about(about, text, window, cx);
         }
         Err(e) if e.may_have_happened() => {

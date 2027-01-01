@@ -1,6 +1,7 @@
 //! Shortcuts are written the Mac way, `cmd-k`. Elsewhere the command key is Ctrl.
 
-use gpui_kit::{Action, KeyBinding};
+use gpui_kit::component::kbd::Kbd;
+use gpui_kit::{Action, KeyBinding, Keystroke};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -20,6 +21,15 @@ pub fn native(keys: &'static str) -> &'static str {
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
     made.entry(keys)
         .or_insert_with(|| Box::leak(translate(keys).into_boxed_str()))
+}
+
+/// `keys` as the mark that stands on a button or beside an entry.
+pub fn shown(keys: &'static str) -> Option<Kbd> {
+    if keys == "escape" {
+        // Its symbol is one that few people know.
+        return Some(Kbd::label("esc"));
+    }
+    Keystroke::parse(native(keys)).ok().map(Kbd::new)
 }
 
 pub fn bind<A: Action>(keys: &'static str, action: A, context: Option<&str>) -> KeyBinding {

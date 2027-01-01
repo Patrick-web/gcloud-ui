@@ -21,7 +21,7 @@ use crate::ui::tokens::space;
 use crate::ui::{self, export, states};
 use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::{exact, table};
-use cloud_core::secrets::{Secret, Value, Verb, Version, latest, latest_note};
+use cloud_core::secrets::{Secret, Value, Verb, Version, latest, latest_note, newest_enabled};
 use cloud_core::{ErrorKind, Remote};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, v_flex};
@@ -33,8 +33,12 @@ use time::OffsetDateTime;
 
 const FIND: &str = "Find a version or alias";
 
+/// The widths, in the size of the text, below which the secrets no longer stand beside.
+const BESIDE_VERSIONS: f32 = 55.;
+const BESIDE_ACCESS: f32 = 72.;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Part {
+pub(super) enum Part {
     Versions,
     Access,
 }
@@ -65,6 +69,10 @@ pub struct SecretPage {
     part: Part,
     /// All secrets, which stand before this one in columns.
     secrets: Entity<Listing>,
+    /// The window has no room for them.
+    narrow: bool,
+    /// A version to choose once it is listed: the one just added.
+    pick: Option<u64>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -110,6 +118,8 @@ impl SecretPage {
             access: None,
             part: Part::Versions,
             secrets,
+            narrow: false,
+            pick: None,
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -134,7 +144,7 @@ impl SecretPage {
         access.map(|(a, _)| a)
     }
 
-    fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         // A value does not stay behind another view.
         self.conceal(cx);
         desk::close(self, window, cx);
@@ -211,7 +221,25 @@ impl SecretPage {
         self.secret.destroy_delay
     }
 
-    fn change(&mut self, verb: Verb, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn part(&self) -> Part {
+        self.part
+    }
+
+    /// The version in the panel, and whether its value is on screen.
+    pub(super) fn chosen<'a>(&'a self, cx: &App) -> Option<(&'a Version, bool)> {
+        let open = self.versions().iter().find(|v| Some(v.number) == self.open)?;
+        Some((open, self.desk.panel.read(cx).shows_value()))
+    }
+
+    pub(super) fn reveal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.desk.panel.update(cx, |p, cx| p.reveal(window, cx));
+    }
+
+    pub(super) fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.desk.panel.update(cx, |p, cx| p.copy(window, cx));
+    }
+
+    pub(super) fn change(&mut self, verb: Verb, window: &mut Window, cx: &mut Context<Self>) {
         let open = self.versions().iter().find(|v| Some(v.number) == self.open);
         let Some(version) = open.filter(|v| v.allows(verb)).cloned() else {
             return;
@@ -319,6 +347,7 @@ impl SecretPage {
         if std::mem::replace(&mut self.adding, true) {
             return;
         }
+        let on = newest_enabled(self.versions());
         let (project, name) = (self.project.clone(), self.secret.name.clone());
         let about = act::new_version(&project, &name, window, cx);
         let cloud = AppState::cloud(cx);
@@ -335,10 +364,11 @@ impl SecretPage {
                     AppState::report(cx, &health);
                     page.update(cx, |p, cx| {
                         p.adding = false;
+                        p.pick = result.as_ref().ok().map(|v| v.number);
                         p.load(cx);
                     })
                     .ok();
-                    act::said_added(about, &name, &result, window, cx);
+                    act::said_added(about, &name, on, &result, window, cx);
                 })
                 .ok();
             })
@@ -354,7 +384,7 @@ impl SecretPage {
     }
 
     /// The other names of a version.
-    fn aliases(&self, number: u64) -> String {
+    pub(super) fn aliases(&self, number: u64) -> String {
         let all = self.secret.aliases.iter().filter(|(_, n)| **n == number);
         all.map(|(a, _)| a.as_str()).collect::<Vec<_>>().join(", ")
     }
@@ -448,6 +478,13 @@ impl desk::Page for SecretPage {
         let rows = self.wanted(cx).into_iter().map(|v| self.row(v, newest, now)).collect();
         self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
         desk::keep_to_list(self, cx);
+        let listed = |n: &u64| self.versions().iter().any(|v| v.number == *n);
+        if let Some(number) = self.pick.filter(listed) {
+            self.pick = None;
+            self.open = Some(number);
+            let id = number.to_string();
+            self.desk.listing.update(cx, |l, cx| l.select_id(&id, cx));
+        }
         // What is open may have changed.
         if let Some(open) = self.open {
             self.open(&open.to_string(), cx);
@@ -472,7 +509,10 @@ impl desk::Page for SecretPage {
     }
 
     fn before(&self, _: &App) -> Vec<Entity<Listing>> {
-        vec![self.secrets.clone()]
+        match self.narrow {
+            true => vec![],
+            false => vec![self.secrets.clone()],
+        }
     }
 
     fn resting(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -529,6 +569,14 @@ impl desk::Page for SecretPage {
 
     fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+
+    fn entered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open.is_some() {
+            // After the key press is over, which would give the keyboard back to the list.
+            let panel = self.desk.panel.focus_handle(cx);
+            window.defer(cx, move |window, cx| panel.focus(window, cx));
+        }
     }
 
     fn shut(&mut self) {
@@ -603,8 +651,11 @@ impl Render for SecretPage {
             l.behind(true);
             l.select_id(&name, cx);
         });
+        let width = window.viewport_size().width / window.rem_size();
+        self.narrow = width < BESIDE_VERSIONS;
         // What is bound for a version does nothing here.
         if let Some(access) = self.access() {
+            access.update(cx, |a, _| a.alone(width < BESIDE_ACCESS));
             return div().size_full().child(access.clone());
         }
         let count = ("version-count", self.words(cx));

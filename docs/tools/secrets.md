@@ -26,7 +26,7 @@
 
 The path bar says where you are: `Project / Secret`. `Return` opens a secret, `Esc` hides a value first and then goes back.
 
-It opens in columns, like the other tools where one drills down: the secrets, then the versions of the picked one, then the picked version, which fills the rest. One click picks a line. Until a version is picked, the rest says what the secret is. The Access view takes the room of the versions and the version, because its table is too wide for a column. "List" in the header gives the two pages described below, and the choice is kept for each project.
+It opens in columns, like the other tools where one drills down: the secrets, then the versions of the picked one, then the picked version, which fills the rest. One click picks a line. Return on a version moves the keyboard into it. In a narrow window, or with large text, the secrets give up their room. Until a version is picked, the rest says what the secret is. The Access view takes the room of the versions and the version, because its table is too wide for a column. "List" in the header gives the two pages described below, and the choice is kept for each project.
 
 - **Secrets:** name, where it is stored, labels, when it expires or rotates, when it was created. A filter for name and labels. "Create secret" is the primary action. A line says that regional secrets are not shown.
 - **One secret:** its facts at the top, then two views.
@@ -71,7 +71,7 @@ Loading, refreshing, no secrets (with Create), filtered to nothing, no permissio
 
 | What | Cost | What the tool does |
 |---|---|---|
-| The wrong version is destroyed | The value is lost for good | Names the secret and number, asks for the project name in production, warns on the newest version that is on |
+| The wrong version is destroyed | The value is lost for good | Names the secret and number, asks for the secret's name in production, warns on the newest version that is on |
 | Disabling the version programs read | They fail until it is enabled | The question says so; a warning on the newest one that is on |
 | Someone else changed the item first | A change on old facts | The `etag` goes with the change; on a conflict the tool reads again and asks again |
 | The answer to a change is lost | It may or may not be done | Says so, reads again, does not send again by itself |

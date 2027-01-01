@@ -97,6 +97,8 @@ pub struct Access {
     parts: Box<dyn Fn() -> AnyElement>,
     /// All secrets, which stay beside this view in columns.
     secrets: Entity<Listing>,
+    /// The window has no room for them.
+    alone: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -128,6 +130,7 @@ impl Access {
             saving: Load::default(),
             parts,
             secrets,
+            alone: false,
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -232,13 +235,16 @@ impl Access {
                 Some(may) => may.iter().map(|m| m.word()).collect::<Vec<_>>().join(", "),
                 None => "Unknown".into(),
             };
-            let role = roles.map_or_else(|| g.role.clone(), |all| access::title(&g.role, all));
+            let whole = roles.map_or_else(|| g.role.clone(), |all| access::title(&g.role, all));
+            // Every role of this view is about secrets: the words that say so are left out.
+            let role = whole.strip_prefix("Secret Manager ").unwrap_or(&whole).to_string();
             let (note, tone) = self.marks(&g, cx);
             let cells = [g.member.name.clone(), can, role, given_on(&g.on), note];
             (g, cells, tone)
         });
         rows.filter(|(g, cells, _)| {
-            let mut all = cells.iter().chain([&g.role]);
+            let title = roles.map(|all| access::title(&g.role, all)).unwrap_or_default();
+            let mut all = cells.iter().chain([&g.role, &title]);
             all.any(|c| c.to_lowercase().contains(&query))
         })
         .collect()
@@ -267,6 +273,10 @@ impl Access {
             0 => states::empty("No grant matches", "A name, a role or a level finds it.", cx).into_any_element(),
             _ => self.listing.clone().into_any_element(),
         }
+    }
+
+    pub fn alone(&mut self, alone: bool) {
+        self.alone = alone;
     }
 
     /// Leads to who did read the value in the last week.
@@ -386,7 +396,7 @@ impl Focusable for Access {
 impl Render for Access {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut body = self.render_body(window, cx);
-        if self.secrets.read(cx).is_column() {
+        if self.secrets.read(cx).is_column() && !self.alone {
             body = listing::side_by_side(std::slice::from_ref(&self.secrets), body, cx);
         }
         let layout = h_flex()

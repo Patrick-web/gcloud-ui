@@ -113,7 +113,16 @@ pub fn item(id: impl Into<SharedString>, entry: Entry, mark: Mark, cx: &App) -> 
                     .text_label()
                     .text_color(colour)
                     .children(under.icon.map(|icon| Icon::new(icon).xsmall().flex_none()))
-                    .child(div().min_w_0().truncate().child(under.text))
+                    .child(
+                        div()
+                            .id("under")
+                            .test_support()
+                            .role(Role::Label)
+                            .aria_label(under.text.clone())
+                            .min_w_0()
+                            .truncate()
+                            .child(under.text),
+                    )
             });
             v_flex().flex_1().min_w_0().child(room).children(under)
         })

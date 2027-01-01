@@ -195,6 +195,8 @@ pub trait Page: Render + Focusable + Sized + 'static {
     /// Shows this row in the panel.
     fn open(&mut self, row: &str, cx: &mut Context<Self>);
     fn is_open(&self) -> bool;
+    /// A row was opened with Return, not followed by the arrows.
+    fn entered(&mut self, _: &mut Window, _: &mut Context<Self>) {}
     /// Forgets what the panel shows.
     fn shut(&mut self);
     /// The search or the filter leaves out what the panel shows. It is not gone, that is another thing.
@@ -251,7 +253,9 @@ fn on_listing<P: Page>(
 ) {
     match event {
         ListingEvent::Act { row, act } => page.choose(row, act, window, cx),
-        ListingEvent::Open { row } => page.open(row, cx),
+        ListingEvent::Open { row } => {
+            page.open(row, cx);
+        }
         // The panel follows the keyboard and the pointer.
         ListingEvent::Moved { .. } if page.is_open() => open_selected(page, cx),
         ListingEvent::Seen { rows } => page.seen(rows, cx),
@@ -458,7 +462,10 @@ pub fn frame<P: Page, B: IntoElement>(
         .on_action(cx.listener(|page, _: &CursorDown, _, cx| step(page, 1, cx)))
         .on_action(cx.listener(|page, _: &RowAbove, _, cx| step(page, -1, cx)))
         .on_action(cx.listener(|page, _: &RowBelow, _, cx| step(page, 1, cx)))
-        .on_action(cx.listener(|page, _: &OpenCursor, _, cx| open_selected(page, cx)))
+        .on_action(cx.listener(|page, _: &OpenCursor, window, cx| {
+            open_selected(page, cx);
+            page.entered(window, cx);
+        }))
         .on_action(cx.listener(|page, _: &ShowPanel, window, cx| match page.is_open() {
             true => close(page, window, cx),
             false => open_selected(page, cx),

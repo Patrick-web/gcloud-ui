@@ -6,7 +6,7 @@ use cloud_core::settings::Settings;
 use fakecloud::{DISABLED, EMPTY, FLOOD, FakeCloud, Fault, FaultKind, LOCKED, PROD, STAGING};
 use gcloud_ui::state::AppState;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Role, TestAppContext};
+use gpui_kit::{Role, TestAppContext, px, size};
 use serde_json::json;
 use std::time::Duration;
 use support::{Ui, settings_for};
@@ -740,7 +740,7 @@ fn disabling_or_destroying_the_newest_version_that_is_on_warns(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn destroying_in_production_needs_the_name_of_the_project(cx: &mut TestAppContext) {
+fn destroying_in_production_needs_the_name_of_the_secret(cx: &mut TestAppContext) {
     let mut ui = changing(PROD, "database-url", "1", cx);
     question(&mut ui, "destroy-version");
     assert!(ui.shows("Destroy version 1 of database-url?"));
@@ -749,6 +749,10 @@ fn destroying_in_production_needs_the_name_of_the_project(cx: &mut TestAppContex
     ui.settle();
     assert_eq!(posts(&ui, ":destroy"), 0);
     yes(&mut ui, Some(PROD));
+    ui.settle();
+    assert_eq!(posts(&ui, ":destroy"), 0, "the name of the project is not enough");
+    ui.press("cmd-a");
+    yes(&mut ui, Some("database-url"));
     ui.until_text("Destroyed version 1 of database-url");
     ui.until("no more changes", |w, _| w.try_find("destroy-version").is_none());
     assert_eq!(posts(&ui, ":destroy"), 1);
@@ -759,7 +763,7 @@ fn a_delayed_destroy_says_when_and_enabling_cancels_it(cx: &mut TestAppContext) 
     let mut ui = changing(PROD, "session-signing-key", "2", cx);
     question(&mut ui, "destroy-version");
     assert!(ui.shows("This secret waits 30 days first."));
-    yes(&mut ui, Some(PROD));
+    yes(&mut ui, Some("session-signing-key"));
     ui.until_text("will be destroyed in");
     ui.until("the panel reread", |w, _| w.try_find("enable-version").is_some());
     // Asked for already: it is not offered twice.
@@ -1384,4 +1388,153 @@ fn the_copy_key_after_picking_the_secret_again_reads_no_value(cx: &mut TestAppCo
     ui.press("cmd-c");
     ui.settle();
     assert!(reads(&mut ui).is_empty(), "no version is chosen any more");
+}
+
+/// Opens a version the way somebody does who never leaves the keyboard.
+fn by_keyboard<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.input("payments");
+    ui.press("enter");
+    until_id(&mut ui, "version-count");
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "secret-version-panel");
+    ui.settle();
+    ui
+}
+
+#[gpui_kit::test]
+fn a_version_opened_by_keyboard_takes_the_reveal_key(cx: &mut TestAppContext) {
+    let mut ui = by_keyboard(cx);
+    reveal(&mut ui);
+    assert!(revealed(&mut ui).is_some());
+}
+
+#[gpui_kit::test]
+fn a_version_opened_by_keyboard_takes_the_copy_key(cx: &mut TestAppContext) {
+    let mut ui = by_keyboard(cx);
+    ui.press("cmd-c");
+    ui.until_text("Copied version");
+    assert!(!clipboard(&mut ui).is_empty());
+    assert!(ui.shows("of payments-api-key. It leaves the clipboard in 45 seconds"));
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_offers_what_can_be_done_to_the_open_version(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "database-url", "2", cx);
+    for (words, then) in [
+        ("Reveal the value", "secret-value"),
+        ("Disable version 2", "confirm-ok"),
+    ] {
+        ui.press("cmd-k");
+        ui.input(words);
+        ui.settle();
+        ui.press("enter");
+        ui.until(words, |w, _| w.try_find(then).is_some());
+    }
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_goes_to_who_has_access_and_back(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    open_secret(&mut ui, "database-url");
+    ui.press("cmd-k");
+    ui.input("Who has access to this secret");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "access-count");
+    ui.press("cmd-k");
+    ui.input("Versions of this secret");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "version-count");
+}
+
+#[gpui_kit::test]
+fn disabling_a_version_names_the_alias_that_stops_working(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "payments-api-key", "3", cx);
+    question(&mut ui, "disable-version");
+    assert!(ui.shows("Programs that read it as “stable” fail too."));
+}
+
+#[gpui_kit::test]
+fn a_version_in_a_column_says_how_old_it_is(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert!(ui.shows("Enabled, "), "{:?}", ui.labels());
+}
+
+fn small(ui: &mut Ui) {
+    ui.cx.simulate_window_resize(ui.window, size(px(1000.), px(700.)));
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn a_small_window_gives_access_the_room_of_the_secrets(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    small(&mut ui);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert!(ui.find("column-1").is_some(), "versions still stand beside the secrets");
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    assert!(ui.find("column-0").is_none());
+    assert!(ui.shows("Secret Accessor"));
+    assert!(!ui.shows("Secret Manager Secret Accessor"));
+}
+
+#[gpui_kit::test]
+fn large_text_in_a_small_window_drops_the_secrets_column(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    small(&mut ui);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    for _ in 0..3 {
+        ui.press("cmd-=");
+    }
+    ui.settle();
+    assert!(ui.find("column-1").is_none(), "only the versions are left");
+    assert!(ui.shows("Version 3"));
+}
+
+#[gpui_kit::test]
+fn return_in_the_name_of_a_new_secret_goes_on(cx: &mut TestAppContext) {
+    let mut ui = changing_list(cx);
+    form(&mut ui, "create-secret");
+    ui.input("example-new-secret");
+    ui.press("enter");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+/// The list, in a project that may be changed.
+fn changing_list<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    editing(&mut ui, PROD);
+    ui
+}
+
+#[gpui_kit::test]
+fn an_added_version_is_chosen_and_the_one_still_on_is_named(cx: &mut TestAppContext) {
+    let mut ui = filling(PROD, "database-url", cx);
+    form(&mut ui, "add-version");
+    ui.input("example-new-value");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("Added version 3 to database-url. Version 2 is still on.");
+    until_id(&mut ui, "secret-version-panel");
+    ui.until("the new one is chosen", |w, _| {
+        w.try_find("panel-title")
+            .is_some_and(|t| t.label() == Some("Version 3"))
+    });
+}
+
+#[gpui_kit::test]
+fn a_version_opened_by_a_click_takes_the_copy_key(cx: &mut TestAppContext) {
+    // In a column the same keys copy the line. A click must take the keyboard to the version.
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "payments-api-key", "Version 3, latest");
+    ui.settle();
+    ui.press("cmd-c");
+    ui.until_text("Copied version 3 of payments-api-key");
 }

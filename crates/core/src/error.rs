@@ -212,7 +212,9 @@ impl CloudError {
             }
             ErrorKind::Exists => self.detail.clone(),
             ErrorKind::Conflict => "Refresh to see the current state, then try again.".into(),
-            ErrorKind::Server { status } => format!("It answered with status {status}. Trying again usually helps."),
+            ErrorKind::Server { status } => {
+                format!("Google Cloud answered with status {status}. Trying again usually helps.")
+            }
             ErrorKind::Unexpected => self.detail.clone(),
         }
     }

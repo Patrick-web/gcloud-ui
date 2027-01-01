@@ -526,6 +526,12 @@ The click-through player is replaced by one scrolling page per lesson, read from
 306. (Sample data) It takes the look, the text size and how updates come from your own settings, each time it starts. A change of those made inside sample data is not carried back.
 
 307. (Secret Manager) The Access view shows only roles that let somebody read, add to or manage the secret. A role that could not be read is kept and says "Unknown". The IAM sentence about which domains count as yours is shown there too.
+308. (Secret Manager) Destroying in production asks for the name of the secret, not of the project: it names the thing that is lost.
+309. (Secret Manager) Return on a version moves the keyboard into it, so R and Cmd+C act at once. The arrows then step through versions. A click needs no move: the keys work from the list too.
+310. (Secret Manager) In a narrow window the secrets no longer stand beside: below 72 text widths on Access, below 55 on Versions. The Access table drops "Secret Manager" from role names; the search still finds the full name.
+311. (Secret Manager) The review asked for a plainer word than "Outside" on a grant. It stays, because the IAM tool uses the same rule and word, and a second word would read as a second rule.
+312. (Secret Manager) Not changed: the column of secrets keeps its set width, so long names are cut there. The whole name shows when pointed at.
+313. (All tools) A column that holds the keyboard has a thin ring around it. Without it the Tab key passed through two places that showed nothing.
 
 ## Review of the release additions
 

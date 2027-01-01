@@ -15,7 +15,7 @@ pub fn secret(row: &Row) -> Item {
 
 /// Under the number of a version: its state.
 pub fn version(row: &Row) -> Item {
-    row.item(1).clone()
+    row.item(1).clone().and_then_said(row.item(3).words())
 }
 
 pub fn show(project: &str, listing: &Entity<Listing>, note: Note, cx: &mut App) {

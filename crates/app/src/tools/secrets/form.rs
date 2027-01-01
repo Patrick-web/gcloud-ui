@@ -90,7 +90,7 @@ impl ValueForm {
         cx.defer(move |cx| {
             let written = held(cx).filter(|t| !t.is_empty() && (selected || before.as_ref() != Some(t)));
             if let Some(value) = written {
-                passing::copy_secret(value, cx);
+                passing::copy_secret(value, "what you selected", cx);
             }
         });
     }
@@ -273,7 +273,18 @@ pub fn create(project: String, send: SendSecret, window: &mut Window, cx: &mut A
             });
         }
     };
+    let go = Rc::new(go);
+    let enter = |field: &Entity<InputState>, window: &mut Window, cx: &mut App| {
+        let go = go.clone();
+        window.subscribe(field, cx, move |_, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                go(window, cx);
+            }
+        })
+    };
+    let on_enter = Rc::new([enter(&name, window, cx), enter(&places, window, cx)]);
     window.open_dialog(cx, move |dialog, window, cx| {
+        let _keep = on_enter.clone();
         let go = go.clone();
         let next = Button::new("prompt-ok").primary().label("Continue");
         let answers = dialog::buttons(
