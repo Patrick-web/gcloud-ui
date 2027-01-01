@@ -73,12 +73,9 @@ impl Setting {
 
     pub fn holding(group: &'static str, name: impl Into<String>, value: Value) -> Self {
         let name = name.into();
-        let low = name.to_ascii_lowercase();
         // A value can carry a password under any name, such as a database address.
-        let secret = is_secret_name(&name)
-            || low.ends_with("_key")
-            || low.contains("credential")
-            || matches!(&value, Value::Plain(text) if is_secret(text));
+        let secret = is_secret_setting(&name)
+            || matches!(&value, Value::Plain(text) if is_secret(text) || has_a_secret_flag(text));
         Self {
             group,
             name,
@@ -97,6 +94,27 @@ impl Setting {
     pub fn covered(&self) -> bool {
         matches!(&self.value, Value::Plain(v) if !v.is_empty()) && self.secret
     }
+}
+
+/// Whether a setting of this name is likely to hold a secret. Wider than for a column of a
+/// table, where "key" is an everyday name.
+fn is_secret_setting(name: &str) -> bool {
+    if is_secret_name(name) {
+        return true;
+    }
+    let low = name.to_ascii_lowercase();
+    // A number or a version at the end says nothing about what it is.
+    let mut words = low
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()));
+    let key = !low.contains("public") && words.any(|w| w.ends_with("key") || w.ends_with("keys"));
+    key || low.contains("credential")
+}
+
+/// A secret given to a command, as in `--api-key abc`.
+fn has_a_secret_flag(text: &str) -> bool {
+    const FLAG: &str = r"(?i)(^|\s)--?[a-z0-9_-]*(password|passwd|pwd|secret|token|key|credentials?)(\s+|=)[^-\s]";
+    regex::Regex::new(FLAG).is_ok_and(|r| r.is_match(text))
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -547,12 +565,24 @@ mod compare_tests {
             ("Arguments", "serve --password=not-a-real-pass-4481"),
             ("SIGNING_KEY", "abc123"),
             ("GOOGLE_CREDENTIALS", "abc123"),
+            ("ENCRYPTION_KEY_2", "abc123"),
+            ("SIGNING_KEY_V2", "abc123"),
+            ("SIGNINGKEY", "abc123"),
+            ("REDIS_URL", "redis://:not-a-real-pass-4481@10.0.0.1:6379"),
+            ("Arguments", "serve --password not-a-real-pass-4481"),
+            ("Command", "run -api-key abc123"),
         ] {
             let of = Setting::new("Variable", name, value.to_string());
             assert!(of.covered(), "{name}");
             assert!(compare(&[], &[of])[0].covered, "{name}");
         }
-        assert!(!Setting::new("Variable", "LOG_LEVEL", "info".to_string()).covered());
+        for (name, value) in [
+            ("LOG_LEVEL", "info"),
+            ("PUBLIC_KEY", "abc123"),
+            ("Arguments", "serve --secret-name orders"),
+        ] {
+            assert!(!Setting::new("Variable", name, value.to_string()).covered(), "{name}");
+        }
     }
 
     #[test]

@@ -250,7 +250,7 @@ fn looks_secret(text: &str) -> bool {
         r"\bmysql[a-z]*\b[^\n]*\s-p[^\s-]\S{2,}",
         // A password written after its name. It has a digit or a sign in it: "password reset" does not.
         r"(?i)\b(password|passwd|pwd)(\s+is)?\s+([a-z_-]+[0-9!@#$%^&*]\S*|[0-9]{4,})",
-        r"\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@",
+        r"\b[a-z][a-z0-9+.-]*://[^/\s:@]*:[^/\s@]+@",
         // A field whose name says that its value is secret, with a value.
         r#"(?i)["']?[a-z0-9_.-]*(password|passwd|pwd|secret|secret_access_key|private_key|api[_-]?key|token|authorization|cookie)["']?\s*[:=]\s*["']?[^\s"',{}\[\]]{3,}"#,
     ];
