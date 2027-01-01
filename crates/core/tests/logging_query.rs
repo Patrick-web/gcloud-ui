@@ -2,7 +2,7 @@
 //! documents (`docs/tools/logging-research/google-reference.md`, section 7). What each sample finds
 //! in 101 invented lines was written down by the reader of the prototype, which the user tried.
 
-use cloud_core::logging::query::{self, Entry, Tree};
+use cloud_core::logging::query::{self, Entry, Tree, chips, parse, pick, picked, text};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -322,4 +322,53 @@ fn a_pasted_message_with_a_colon_or_an_apostrophe_is_searched_as_text() {
     assert_eq!(asked("custom:ada"), "custom:ada");
     // A quote at the start of a word still opens a quoted text.
     assert!(query::parse("'open").is_err());
+}
+
+#[test]
+fn tick_boxes_write_the_search_and_read_it_back() {
+    let method = |m: &str| Tree::is("httpRequest.requestMethod", "=", m);
+    let class = |from: u32, to: u32| {
+        let both = vec![
+            Tree::number("httpRequest.status", ">=", from),
+            Tree::number("httpRequest.status", "<", to),
+        ];
+        Tree::Group(Box::new(Tree::And(both)))
+    };
+    let methods = [method("GET"), method("POST")];
+    let classes = [class(200, 300), class(500, 600)];
+    let read = |search: &str, options: &[Tree]| picked(&parse(search).unwrap(), options);
+    let after = |search: &str, options: &[Tree], on: &[bool]| {
+        let written = text(&pick(parse(search).unwrap(), options, on)).replace('\n', " ");
+        assert_eq!(read(&written, options), on, "{written} is read back");
+        written
+    };
+
+    assert_eq!(
+        after("timeout", &methods, &[true, false]),
+        "timeout httpRequest.requestMethod=GET"
+    );
+    assert_eq!(
+        after("httpRequest.requestMethod=\"GET\" timeout", &methods, &[true, true]),
+        "timeout (httpRequest.requestMethod=GET OR httpRequest.requestMethod=POST)"
+    );
+    assert_eq!(
+        after("(httpRequest.requestMethod=\"GET\")", &methods, &[false, false]),
+        ""
+    );
+    assert_eq!(
+        after("", &classes, &[false, true]),
+        "(httpRequest.status>=500 AND httpRequest.status<600)"
+    );
+    assert_eq!(
+        after("", &classes, &[true, true]),
+        "((httpRequest.status>=200 AND httpRequest.status<300) OR (httpRequest.status>=500 AND httpRequest.status<600))"
+    );
+    // Each is shown as one chip, so it can be taken off again.
+    for search in [after("", &classes, &[false, true]), after("", &classes, &[true, true])] {
+        assert_eq!(chips(&parse(&search).unwrap()).map(|c| c.len()), Some(1), "{search}");
+    }
+    // A condition that says more than its tick boxes is not theirs to take away.
+    let mixed = "httpRequest.requestMethod=\"GET\" OR severity>=ERROR";
+    assert_eq!(read(mixed, &methods), [false, false]);
+    assert_eq!(after(mixed, &methods, &[false, false]), mixed);
 }

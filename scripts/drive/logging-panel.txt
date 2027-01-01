@@ -35,7 +35,7 @@ wait 500
 !snap logging/panel-json-menu
 key escape
 wait 300
-click id:request-link
+click label:"This request, 2 lines"
 wait 1500
 !photo logging/panel-request
 click label:"Same time"
@@ -74,6 +74,6 @@ wait 2500
 key down
 key enter
 wait 1500
-click id:request-link
+click label:"This request, 1 line"
 wait 1500
 !snap logging/panel-alone

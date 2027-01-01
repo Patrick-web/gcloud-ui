@@ -155,6 +155,20 @@ impl Tree {
     }
 }
 
+impl Tree {
+    /// A condition on a number, which stands without quotes.
+    pub fn number(field: &str, sign: &str, value: u32) -> Tree {
+        Tree::Compare {
+            left: Left::Field(field.into()),
+            op: Op::of(sign).unwrap_or(Op::Is),
+            value: Want::One {
+                value: value.to_string(),
+                quoted: false,
+            },
+        }
+    }
+}
+
 // ---- words ---------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
@@ -687,11 +701,26 @@ const WORDS: usize = 4;
 /// stays text.
 pub fn chips(tree: &Tree) -> Option<Vec<Chip>> {
     let leaf = |t: &Tree| matches!(t, Tree::Compare { .. } | Tree::Text { .. });
-    let leaves = |t: &Tree| matches!(t, Tree::Or(parts) if parts.iter().all(leaf));
+    // One condition, or a range of one field in brackets.
+    let field = |t: &Tree| match t {
+        Tree::Compare {
+            left: Left::Field(path),
+            ..
+        } => Some(path.clone()),
+        _ => None,
+    };
+    let range = |t: &Tree| {
+        let Tree::Group(g) = t else { return false };
+        let Tree::And(parts) = &**g else { return false };
+        let first = parts.first().and_then(field);
+        first.is_some() && parts.iter().all(|p| field(p) == first)
+    };
+    let either = |t: &Tree| leaf(t) || range(t);
+    let leaves = |t: &Tree| matches!(t, Tree::Or(parts) if parts.iter().all(either));
     let simple = |t: &Tree| match t {
         Tree::Call(_) => true,
         Tree::Not(part) => leaf(part),
-        Tree::Group(part) => leaves(part),
+        Tree::Group(part) => leaves(part) || range(t),
         other => leaf(other) || leaves(other),
     };
     let parts = match tree {
@@ -793,6 +822,82 @@ pub fn keep(tree: Tree, field: &str, value: &str, way: Option<Keep>) -> Tree {
         Some(Keep::Only) => rest.push(is),
         Some(Keep::Hidden) => rest.push(Tree::Not(Box::new(is))),
         None => {}
+    }
+    joined(rest)
+}
+
+// ---- tick boxes ------------------------------------------------------------------------------------
+
+/// A condition without the brackets around it.
+fn bare(mut tree: &Tree) -> &Tree {
+    while let Tree::Group(inner) = tree {
+        tree = inner;
+    }
+    tree
+}
+
+/// What a condition allows, one by one: the sides of an OR, or the condition itself.
+fn choices(part: &Tree) -> Vec<&Tree> {
+    match bare(part) {
+        Tree::Or(sides) => sides.iter().map(bare).collect(),
+        one => vec![one],
+    }
+}
+
+/// A condition as it is compared: quotes and brackets change nothing in what it asks.
+fn same(tree: &Tree) -> Tree {
+    match bare(tree) {
+        Tree::And(parts) => Tree::And(parts.iter().map(same).collect()),
+        Tree::Compare {
+            left,
+            op,
+            value: Want::One { value, .. },
+        } => Tree::Compare {
+            left: left.clone(),
+            op: *op,
+            value: Want::One {
+                value: value.clone(),
+                quoted: false,
+            },
+        },
+        other => other.clone(),
+    }
+}
+
+/// Whether a condition says nothing but some of these options: then their tick boxes wrote it.
+fn ticked(part: &Tree, options: &[Tree]) -> bool {
+    choices(part).iter().all(|c| options.iter().any(|o| same(o) == same(c)))
+}
+
+/// Which of the options the query asks for, as its tick boxes show it.
+pub fn picked(tree: &Tree, options: &[Tree]) -> Vec<bool> {
+    let parts = match tree {
+        Tree::And(parts) => &parts[..],
+        one => std::slice::from_ref(one),
+    };
+    let on: Vec<_> = parts
+        .iter()
+        .filter(|p| ticked(p, options))
+        .flat_map(choices)
+        .map(same)
+        .collect();
+    options.iter().map(|o| on.contains(&same(o))).collect()
+}
+
+/// The same query asking for any of the ticked options, and for nothing else of them.
+pub fn pick(tree: Tree, options: &[Tree], on: &[bool]) -> Tree {
+    let mut rest = parts(tree);
+    rest.retain(|p| !ticked(p, options));
+    let mut chosen: Vec<_> = options
+        .iter()
+        .zip(on)
+        .filter(|(_, on)| **on)
+        .map(|(o, _)| o.clone())
+        .collect();
+    match chosen.len() {
+        0 => {}
+        1 => rest.append(&mut chosen),
+        _ => rest.push(Tree::Group(Box::new(Tree::Or(chosen)))),
     }
     joined(rest)
 }

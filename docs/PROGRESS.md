@@ -187,8 +187,15 @@ The click-through player is replaced by one scrolling page per lesson, read from
 
 The first version is built from `docs/tools/cloudrun-plan.md`, read only: services and jobs of every region, a service page (Overview with four graphs, Revisions with a comparison, Settings, Access) and a job page (Runs with their tasks, Settings). Tests are in `crates/app/tests/run.rs`, faults in `scripts/mutants/run.toml`, photos from `scripts/drive/run.txt`. **Not reviewed yet:** the user wants to see it first. Next: show it, then an independent review by a fresh agent.
 
+## Filters side panel (1 January 2027)
+
+The log filters now stand in a panel at the left. Done and photographed. Next: independent reviews of Logs and Cloud Run.
+
 ## Decisions for the user to check
 
+- Logs (2027-01-01): the panel of filters is open at first, and hiding it is remembered for each project.
+- Logs: the source menu and its "Only this" are gone. Ticking one source does the same; several ticks mean any of them.
+- Logs: the severity buttons became four tick boxes. "Warnings and worse" is now ticking "Error and worse" and "Warning".
 - Cloud Run: a value is covered when its name says it is a secret (including names ending in "key"), when it looks like one, or when it is a flag that carries a password. Some harmless values are covered too.
 - Cloud Run: "Can" on the Access page says "Call" or "Change". Group members, deny rules and network limits are not shown.
 - Cloud Run: the "who can" page of Secret Manager became a shared piece (`ui/who_can.rs`), so that tool's code changed too. It has no entry on the Components screen; the tests of both tools cover it.

@@ -62,6 +62,11 @@ fn rows(ui: &mut Ui) -> Vec<String> {
     rows.into_iter().filter(|r| !r.is_empty()).collect()
 }
 
+/// Whether a line of the list holds this. The panel of filters names the sources too.
+fn in_list(ui: &mut Ui, part: &str) -> bool {
+    ui.labels_of(Role::Cell).iter().any(|c| c.contains(part))
+}
+
 /// The top of the list. A bar above the list takes the place of its last row, so the end can differ.
 fn top(ui: &mut Ui) -> Vec<String> {
     rows(ui).into_iter().take(15).collect()
@@ -168,8 +173,8 @@ fn a_search_in_the_language_of_google_runs_on_enter(cx: &mut TestAppContext) {
     until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
     let found = rows(&mut ui);
     assert!(!found.is_empty() && found.iter().all(|r| r == "Error"), "{found:?}");
-    assert!(ui.shows(CHECKOUT) && ui.shows(DEADLINE));
-    assert!(!ui.shows(FRONT), "only lines of the service with the errors");
+    assert!(in_list(&mut ui, CHECKOUT) && ui.shows(DEADLINE));
+    assert!(!in_list(&mut ui, FRONT), "only lines of the service with the errors");
     assert!(ui.find("read-older").is_none());
 }
 
@@ -743,27 +748,29 @@ fn as_text(ui: &mut Ui) -> bool {
     ui.find("search-as-text").unwrap().checked() == Some(true)
 }
 
-/// The whole name of a severity button. It ends with a count, which changes.
+/// The whole name of a severity box. It ends with a count, which changes.
 fn level(ui: &mut Ui, word: &str) -> String {
-    let start = format!("{word}: ");
-    let all = ui.labels_of(Role::Tab);
-    let found = all.iter().find(|l| l.starts_with(&start));
-    found.unwrap_or_else(|| panic!("no button {word} in {all:?}")).clone()
+    ui.settle();
+    // A box has no count when the search leaves its lines out.
+    let name = format!("Severity {word}");
+    let all = ui.labels_of(Role::CheckBox);
+    let found = all.iter().find(|l| **l == name || l.starts_with(&format!("{name}:")));
+    found.unwrap_or_else(|| panic!("no box {word} in {all:?}")).clone()
 }
 
 fn press_level(ui: &mut Ui, word: &str) {
     let name = level(ui, word);
     ui.click_label(&name);
+    ui.settle();
 }
 
-/// The severity button that is pressed in.
+/// The severity boxes that are ticked.
 fn chosen_level(ui: &mut Ui) -> String {
+    ui.settle();
     ui.with(|w, _| {
-        let all = w.find_all_by_role(Role::Tab);
-        let on = all
-            .iter()
-            .filter(|t| t.selected() == Some(true) && t.label().is_some_and(|l| l.contains(" read")));
-        on.filter_map(|t| t.label())
+        let all = w.find_all_by_role(Role::CheckBox);
+        let on = all.iter().filter(|t| t.selected() == Some(true));
+        on.filter_map(|t| t.label()?.strip_prefix("Severity "))
             .map(|l| l.split(':').next().unwrap().to_string())
             .collect::<Vec<_>>()
             .join(", ")
@@ -771,50 +778,48 @@ fn chosen_level(ui: &mut Ui) -> String {
 }
 
 #[gpui_kit::test]
-fn the_severity_buttons_write_the_search_and_count_the_lines_read(cx: &mut TestAppContext) {
+fn the_severity_boxes_write_the_search_and_count_the_lines_read(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
-    assert_eq!(level(&mut ui, "All"), "All: 1,000 lines read");
-    assert_eq!(chosen_level(&mut ui), "All");
+    assert_eq!(chosen_level(&mut ui), "", "nothing is ticked: every level is listed");
     // The first thousand lines go back past the six minutes in which payments failed.
     assert_eq!(
-        level(&mut ui, "Errors and worse"),
-        format!("Errors and worse: {ERRORS} of 1,000 lines read")
+        level(&mut ui, "Error and worse"),
+        format!("Severity Error and worse: {ERRORS} lines read")
     );
-    assert_eq!(
-        level(&mut ui, "Warnings and worse"),
-        "Warnings and worse: 108 of 1,000 lines read"
-    );
+    assert!(level(&mut ui, "Warning").ends_with(" lines read"));
 
-    press_level(&mut ui, "Errors and worse");
+    press_level(&mut ui, "Error and worse");
     until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
-    assert_eq!(written(&mut ui), ONLY_ERRORS, "the button writes what it means");
+    assert_eq!(written(&mut ui), ONLY_ERRORS, "the box writes what it means");
     assert_eq!(ui.fake.count(LOG), 2, "one question to Google");
     assert!(rows(&mut ui).iter().all(|r| r == "Error"));
-    assert_eq!(chosen_level(&mut ui), "Errors and worse");
-    let all_errors = format!("Errors and worse: {ERRORS} of {ERRORS} lines read");
-    assert_eq!(level(&mut ui, "Errors and worse"), all_errors);
-    assert_eq!(level(&mut ui, "All"), format!("All: {ERRORS} lines read"));
+    assert_eq!(chosen_level(&mut ui), "Error and worse");
 
-    // A level replaces the level before it, and never stands twice.
-    press_level(&mut ui, "Warnings and worse");
+    // Boxes from the worst down are "this level and worse", and never stand twice.
+    press_level(&mut ui, "Warning");
     until_foot(&mut ui, "108 lines in the last hour");
     assert_eq!(written(&mut ui), "severity>=WARNING");
+    assert_eq!(chosen_level(&mut ui), "Error and worse, Warning");
     let found = rows(&mut ui);
     assert!(found.iter().all(|r| r == "Error" || r == "Warning") && found.contains(&"Warning".to_string()));
-    assert_eq!(
-        level(&mut ui, "Errors and worse"),
-        format!("Errors and worse: {ERRORS} of 108 lines read")
-    );
 
-    // What the user wrote stays, in any letter case, and the button shows a level that was typed.
+    // A box alone is that level alone.
+    press_level(&mut ui, "Error and worse");
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(written(&mut ui), "severity=WARNING");
+    assert!(rows(&mut ui).iter().all(|r| r == "Warning"));
+
+    // What the user wrote stays, in any letter case, and the boxes show a level that was typed.
     search(&mut ui, "deadlineexceeded severity>=INFO");
     until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
-    assert_eq!(chosen_level(&mut ui), "Info and worse");
-    press_level(&mut ui, "All");
+    assert_eq!(chosen_level(&mut ui), "Error and worse, Warning, Info");
+    press_level(&mut ui, "Info");
+    press_level(&mut ui, "Warning");
+    press_level(&mut ui, "Error and worse");
     until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
     assert_eq!(written(&mut ui), "deadlineexceeded");
-    assert_eq!(chosen_level(&mut ui), "All");
-    assert!(ui.shows(DEADLINE));
+    assert_eq!(chosen_level(&mut ui), "");
+    assert!(in_list(&mut ui, DEADLINE));
 }
 
 const ONLY_CHECKOUT: &str = "resource.labels.service_name=\"checkout-api\"";
@@ -822,74 +827,57 @@ const NO_FRONT: &str = "-resource.labels.url_map_name=\"shop-front\"";
 const ONLY_REPORTS: &str = "resource.labels.container_name=\"report-builder\"";
 
 #[gpui_kit::test]
-fn the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it(cx: &mut TestAppContext) {
+fn the_panel_counts_the_sources_and_ticks_or_hides_them(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
-    assert_eq!(says(&mut ui, "logs-source"), "Source");
-    assert!(ui.find("source-checkout-api").is_none(), "the menu is closed");
-    ui.click("logs-source");
-    ui.settle();
-    assert!(
-        ui.has_keyboard("find-source"),
-        "one can write at once: {:?}",
-        ui.keyboard_on()
-    );
-    let told = |ui: &mut Ui, name: &str| says(ui, &format!("source-{name}"));
-    let front = told(&mut ui, FRONT);
-    let lines: usize = front.split(' ').nth(1).unwrap().parse().expect(&front);
+    let front = source_row(&mut ui, FRONT);
+    let lines: usize = front.split(' ').nth(2).unwrap().parse().expect(&front);
     assert!(lines > 500 && front.ends_with(" lines read"), "{front}");
-    assert!(told(&mut ui, CHECKOUT).starts_with("checkout-api: "));
-    assert!(told(&mut ui, "report-builder").starts_with("report-builder: "));
-    assert_eq!(says(&mut ui, "only-checkout-api"), "Only checkout-api");
+    let boxes = ui.labels_of(Role::CheckBox);
+    let first = boxes.iter().find(|l| l.starts_with("Source "));
+    assert_eq!(first, Some(&front), "the busiest source comes first");
     assert_eq!(says(&mut ui, "hide-checkout-api"), "Hide checkout-api");
 
-    ui.click("only-checkout-api");
+    ui.click(&format!("filter-Source-{CHECKOUT}"));
     until_foot(&mut ui, " lines in the last hour");
-    assert!(ui.find("source-checkout-api").is_none(), "a choice closes the menu");
-    assert_eq!(written(&mut ui), ONLY_CHECKOUT, "the menu writes what it means");
+    assert_eq!(written(&mut ui), ONLY_CHECKOUT, "the box writes what it means");
     assert_eq!(ui.fake.count(LOG), 2);
-    assert_eq!(says(&mut ui, "logs-source"), "Source: checkout-api");
-    open_sources(&mut ui);
     assert_eq!(
-        told(&mut ui, FRONT),
-        FRONT,
-        "it stays in the menu, to get back to it, with no count of lines that were not asked for"
+        source_row(&mut ui, FRONT),
+        format!("Source {FRONT}"),
+        "it stays in the panel, to get back to it, with no count of lines that were not asked for"
     );
-    assert_eq!(ui.find("only-checkout-api").unwrap().checked(), Some(true));
 
+    // A second box is added to the first.
+    ui.click("filter-Source-report-builder");
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(written(&mut ui), format!("({ONLY_CHECKOUT} OR {ONLY_REPORTS})"));
+    ui.click(&format!("filter-Source-{CHECKOUT}"));
+    until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(written(&mut ui), ONLY_REPORTS);
+
+    // The button of a row shows under the pointer.
+    ui.with(|w, cx| w.hover("filter-Source-shop-front", cx));
+    ui.settle();
     ui.click("hide-shop-front");
     until_foot(&mut ui, " lines in the last hour");
-    assert_eq!(written(&mut ui), format!("{ONLY_CHECKOUT} {NO_FRONT}"));
-
-    // Only one source can be the only one.
-    open_sources(&mut ui);
-    ui.click("only-report-builder");
-    until_foot(&mut ui, " lines in the last hour");
-    assert_eq!(written(&mut ui), format!("{NO_FRONT} {ONLY_REPORTS}"));
-    assert_eq!(says(&mut ui, "logs-source"), "Source: report-builder");
-    let found = rows(&mut ui);
-    assert!(!found.is_empty() && found.iter().all(|r| r == "Debug"), "{found:?}");
-
-    // Pressed again, it is taken back.
-    open_sources(&mut ui);
-    ui.click("only-report-builder");
+    assert_eq!(written(&mut ui), format!("{ONLY_REPORTS} {NO_FRONT}"));
+    assert_eq!(says(&mut ui, "hide-shop-front"), "Show shop-front again");
+    ui.click("filter-Source-report-builder");
     until_foot(&mut ui, " lines ");
     assert_eq!(written(&mut ui), NO_FRONT);
-    assert_eq!(says(&mut ui, "logs-source"), "Source: 1 hidden");
-    open_sources(&mut ui);
-    assert_eq!(ui.find("hide-shop-front").unwrap().checked(), Some(true));
-    assert_eq!(ui.fake.count(LOG), 5, "each choice is one question to Google");
+    let asked = ui.fake.count(LOG);
 
-    // The menu has a search of its own, which asks Google nothing.
+    // The group has a search of its own, which asks Google nothing.
     ui.click("find-source");
     ui.input("CHECK");
     ui.settle();
-    assert!(ui.find("source-checkout-api").is_some() && ui.find("source-shop-front").is_none());
+    assert!(ui.find(&format!("filter-Source-{CHECKOUT}")).is_some() && ui.find("filter-Source-shop-front").is_none());
     ui.input("xx");
     ui.settle();
-    assert!(ui.find("source-checkout-api").is_none());
+    assert!(ui.find(&format!("filter-Source-{CHECKOUT}")).is_none());
     assert_eq!(says(&mut ui, "no-source"), "No source has this in its name.");
     assert_eq!(written(&mut ui), NO_FRONT, "the search of the log is not written over");
-    assert_eq!(ui.fake.count(LOG), 5);
+    assert_eq!(ui.fake.count(LOG), asked);
 }
 
 #[gpui_kit::test]
@@ -902,22 +890,19 @@ fn a_search_stands_as_chips_in_plain_words_and_a_chip_is_taken_away_with_its_cro
     assert_eq!(chips(&mut ui), all);
     assert_eq!(written(&mut ui), "severity>=ERROR deadline textPayload:provider");
     assert_eq!(says(&mut ui, "remove-chip-1"), "Remove \"deadline\"");
-    assert_eq!(chosen_level(&mut ui), "Errors and worse");
+    assert_eq!(chosen_level(&mut ui), "Error and worse");
 
     // The cross takes one condition away, and Google is asked again.
     ui.click("remove-chip-0");
     ui.settle();
     assert_eq!(written(&mut ui), "deadline textPayload:provider");
     assert_eq!(chips(&mut ui), all[1..]);
-    assert_eq!(chosen_level(&mut ui), "All");
+    assert_eq!(chosen_level(&mut ui), "");
 
     // A button of the toolbar writes a chip too.
-    press_level(&mut ui, "Warnings and worse");
+    press_level(&mut ui, "Warning");
     ui.settle();
-    assert_eq!(
-        chips(&mut ui),
-        ["Warnings and worse", "\"deadline\"", "textPayload:provider"]
-    );
+    assert_eq!(chips(&mut ui), ["\"deadline\"", "textPayload:provider", "Warning"]);
 
     // What is written behind the chips is one more condition after Enter.
     into_search(&mut ui);
@@ -928,7 +913,7 @@ fn a_search_stands_as_chips_in_plain_words_and_a_chip_is_taken_away_with_its_cro
     assert_eq!(chips(&mut ui).last().unwrap(), "\"checkout\"");
     assert_eq!(
         written(&mut ui),
-        "severity>=WARNING deadline textPayload:provider checkout"
+        "deadline textPayload:provider severity=WARNING checkout"
     );
 }
 
@@ -1026,7 +1011,7 @@ fn a_bare_word_finds_the_lines_that_hold_it_in_any_case(cx: &mut TestAppContext)
     until_foot(&mut ui, " lines in the last hour");
     let (small, foot) = (rows(&mut ui), says(&mut ui, "logs-read"));
     assert!(!small.is_empty() && ui.shows(DEADLINE));
-    assert!(!ui.shows(FRONT), "a line without the word is not listed");
+    assert!(!in_list(&mut ui, FRONT), "a line without the word is not listed");
     search(&mut ui, "DEADline");
     until_foot(&mut ui, " lines in the last hour");
     assert_eq!((rows(&mut ui), says(&mut ui, "logs-read")), (small, foot));
@@ -1044,7 +1029,7 @@ fn a_query_pasted_into_the_search_runs_unchanged(cx: &mut TestAppContext) {
     ui.press("enter");
     ui.settle();
     until_foot(&mut ui, " lines in the last hour");
-    assert!(ui.shows(DEADLINE) && !ui.shows(FRONT));
+    assert!(ui.shows(DEADLINE) && !in_list(&mut ui, FRONT));
     // What Google was asked holds the pasted text, byte for byte.
     // Conditions that chips can show stand on one line, where a space means AND as a new line did.
     assert_eq!(written(&mut ui), pasted.replace('\n', " "));
@@ -1132,7 +1117,7 @@ fn cmd_enter_runs_a_search_of_several_lines_too(cx: &mut TestAppContext) {
     assert_eq!(ui.fake.count(LOG), 2);
     assert_eq!(written(&mut ui), "severity>=ERROR deadline", "no line is added");
     assert_eq!(chips(&mut ui), ["Errors and worse", "\"deadline\""]);
-    assert!(ui.shows(DEADLINE) && !ui.shows(FRONT));
+    assert!(ui.shows(DEADLINE) && !in_list(&mut ui, FRONT));
 }
 
 /// What the search field offers to write, row by row.
@@ -1330,43 +1315,72 @@ fn a_search_is_saved_under_a_name_used_again_and_removed_for_each_project(cx: &m
     assert!(!offered(&mut ui).iter().any(|o| o.starts_with("Saved search")));
 }
 
-/// The names of the groups in the column of filters.
+/// The names of the groups in the panel of filters, from the top.
 fn filter_groups(ui: &mut Ui) -> Vec<String> {
-    let all = ui.labels_of(Role::Heading);
-    let ours = ["Severity", "Source", "Resource type", "Log name"];
+    let all = ui.labels_of(Role::Button);
+    let ours = [
+        "Saved queries",
+        "Time range",
+        "Severity",
+        "Source",
+        "Resource type",
+        "Log name",
+        "Status",
+        "Method",
+        "Path",
+    ];
     all.into_iter().filter(|h| ours.contains(&h.as_str())).collect()
 }
 
-/// What the rows of one group of the column of filters say.
+/// What the boxes of one group say.
 fn filter_rows(ui: &mut Ui, group: &str) -> Vec<String> {
     ui.settle();
-    let all = ui.labels_of(Role::ListItem);
+    let all = ui.labels_of(Role::CheckBox);
     all.into_iter()
         .filter(|r| r.starts_with(&format!("{group} ")))
         .collect()
 }
 
-/// Whether this row of the column of filters is the one the search asks for.
+/// Whether this box is ticked.
 fn filter_on(ui: &mut Ui, said: &str) -> bool {
     ui.settle();
     ui.with(|w, _| w.find_all_by_label(said).iter().any(|r| r.selected() == Some(true)))
 }
 
-#[gpui_kit::test]
-fn the_column_of_filters_opens_from_the_view_menu_and_its_rows_write_the_search(cx: &mut TestAppContext) {
-    let mut ui = logs(PROD, FakeCloud::start(), cx);
-    assert!(ui.find("logs-filters").is_none(), "it is closed at first");
-    ui.click("logs-view");
-    ui.click_label("Filters");
+fn source_row(ui: &mut Ui, name: &str) -> String {
     ui.settle();
+    says(ui, &format!("filter-Source-{name}"))
+}
+
+fn fold(ui: &mut Ui, group: &str) {
+    ui.click(&format!("fold-{group}"));
+    ui.settle();
+}
+
+#[gpui_kit::test]
+fn the_panel_of_filters_stands_open_and_its_boxes_write_the_search(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
     assert_eq!(says(&mut ui, "logs-filters"), "Filters");
+    let groups = filter_groups(&mut ui);
     assert_eq!(
-        filter_groups(&mut ui),
-        ["Severity", "Source", "Resource type", "Log name"]
+        groups,
+        [
+            "Saved queries",
+            "Time range",
+            "Severity",
+            "Source",
+            "Resource type",
+            "Log name",
+            "Status",
+            "Method",
+            "Path"
+        ]
     );
-    let errors = format!("Severity Errors and worse: {ERRORS} lines read");
-    assert_eq!(filter_rows(&mut ui, "Severity")[0], errors);
-    assert_eq!(filter_rows(&mut ui, "Severity").len(), 3);
+    assert!(filter_rows(&mut ui, "Resource type").is_empty(), "folded at first");
+    fold(&mut ui, "Severity");
+    fold(&mut ui, "Source");
+    assert!(filter_rows(&mut ui, "Severity").is_empty(), "a group folds");
+    fold(&mut ui, "Resource type");
     let kinds = filter_rows(&mut ui, "Resource type");
     let most_first = [
         "Resource type http_load_balancer: 726 lines read",
@@ -1375,72 +1389,83 @@ fn the_column_of_filters_opens_from_the_view_menu_and_its_rows_write_the_search(
         "Resource type cloud_run_job: 2 lines read",
     ];
     assert_eq!(kinds, most_first);
-    let sources = filter_rows(&mut ui, "Source");
-    assert_eq!(sources[0], format!("Source {FRONT}: 726 lines read"));
-    assert_eq!(sources[1], format!("Source {CHECKOUT}: 181 lines read"));
-    let logs = ["Log name requests: 726 lines read", "Log name stdout: 274 lines read"];
-    assert_eq!(filter_rows(&mut ui, "Log name"), logs, "only the end of the long name");
+    fold(&mut ui, "Log name");
+    let logs_of = ["Log name requests: 726 lines read", "Log name stdout: 274 lines read"];
+    assert_eq!(
+        filter_rows(&mut ui, "Log name"),
+        logs_of,
+        "only the end of the long name"
+    );
+    fold(&mut ui, "Log name");
     assert_eq!(
         ui.fake.count(LOG),
         1,
         "the counts are of the lines read: nothing is asked"
     );
 
-    // A row asks for only that. It writes the search, as the buttons of the toolbar do.
-    let pods = kinds[2].clone();
-    ui.click_label(&pods);
+    // A box asks for only that. A second box of the group is added to it.
+    ui.click_label(&kinds[2]);
     until_foot(&mut ui, " lines in the last hour");
     assert_eq!(written(&mut ui), "resource.type=\"k8s_container\"");
-    // Now all the lines of the hour that are these were read, so it is alone and counts more.
     let pods = filter_rows(&mut ui, "Resource type");
-    // How many these are depends on the minute, so only that there are more of them now.
-    assert_eq!(pods.len(), 1, "{pods:?}");
-    assert!(pods[0].starts_with("Resource type k8s_container: 2"), "{pods:?}");
-    assert!(filter_on(&mut ui, &pods[0]));
-
-    // A second click takes it back. Another row of the group takes its place, and one of another group is added.
-    ui.click_label(&pods[0]);
+    assert_eq!(pods.len(), 4, "the others stay, to be ticked too: {pods:?}");
+    let on = pods.iter().find(|p| p.contains("k8s_container")).unwrap().clone();
+    assert!(filter_on(&mut ui, &on));
+    ui.click_label(&on);
     until_foot(&mut ui, FIRST);
     assert_eq!(written(&mut ui), "");
-    assert_eq!(filter_rows(&mut ui, "Resource type"), kinds);
-    ui.click_label(&kinds[1]);
+
+    // The status, the method and the path of requests.
+    fold(&mut ui, "Resource type");
+    fold(&mut ui, "Status");
+    let status = filter_rows(&mut ui, "Status");
+    assert!(status.iter().any(|s| s.starts_with("Status 2xx: ")), "{status:?}");
+    // More than a thousand lines are these, so the foot does not say that they are all of the hour.
+    ui.click("filter-Status-2xx");
+    until_foot(&mut ui, " lines ");
+    assert_eq!(written(&mut ui), "(httpRequest.status>=200 AND httpRequest.status<300)");
+    ui.settle();
+    assert_eq!(ui.find("filter-Status-2xx").unwrap().selected(), Some(true));
+    ui.click("filter-Status-2xx");
+    until_foot(&mut ui, FIRST);
+    fold(&mut ui, "Status");
+    fold(&mut ui, "Method");
+    ui.click("filter-Method-POST");
     until_foot(&mut ui, " lines in the last hour");
-    assert_eq!(written(&mut ui), "resource.type=\"cloud_run_revision\"");
-    ui.click_label(&errors);
-    until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
-    assert_eq!(written(&mut ui), "severity>=ERROR resource.type=\"cloud_run_revision\"");
-    assert_eq!(chosen_level(&mut ui), "Errors and worse");
-    assert!(filter_on(&mut ui, &errors));
-    let run = format!("Resource type cloud_run_revision: {ERRORS} lines read");
-    assert!(filter_on(&mut ui, &run));
-    ui.click_label(&run);
+    assert_eq!(written(&mut ui), "httpRequest.requestMethod=POST");
+    ui.click("filter-Method-POST");
+    until_foot(&mut ui, FIRST);
+    fold(&mut ui, "Method");
+    fold(&mut ui, "Path");
+    let paths = filter_rows(&mut ui, "Path");
+    assert!(!paths.is_empty() && paths.len() <= 10, "{paths:?}");
+
+    // The button beside the search hides it, and it stays so for this project.
+    ui.click("logs-filters-button");
+    ui.settle();
+    assert!(ui.find("logs-filters").is_none());
+    switch(&mut ui, STAGING);
+    assert!(ui.find("logs-filters").is_some());
+    switch(&mut ui, PROD);
+    assert!(ui.find("logs-filters").is_none());
+    ui.click("logs-filters-button");
+    ui.settle();
+    assert!(ui.find("logs-filters").is_some());
+}
+
+#[gpui_kit::test]
+fn a_box_of_the_panel_is_reached_and_ticked_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    let mut tabs = 0;
+    while !ui.has_keyboard("filter-Severity-Error") {
+        tabs += 1;
+        assert!(tabs < 40, "Tab never came to the box: {:?}", ui.keyboard_on());
+        ui.press("tab");
+        ui.settle();
+    }
+    ui.press("space");
     until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
     assert_eq!(written(&mut ui), ONLY_ERRORS);
-    assert!(!filter_on(&mut ui, &run));
-
-    // It stays open for this project until it is closed from the same menu.
-    switch(&mut ui, STAGING);
-    assert!(ui.find("logs-filters").is_none());
-    switch(&mut ui, PROD);
-    assert!(ui.find("logs-filters").is_some());
-    // The column has the same name as the entry of the menu, so the entry is found by what it is.
-    ui.click("logs-view");
-    ui.settle();
-    let entry = ui.with(|w, _| {
-        let all = w.find_all_by_label("Filters");
-        let entry = all
-            .iter()
-            .find(|e| e.role() != Some(Role::Group) && e.visible())
-            .unwrap();
-        (entry.bounds().center(), entry.checked())
-    });
-    assert_eq!(entry.1, Some(true), "the menu says that it is open");
-    ui.with(|w, cx| {
-        w.pointer_down(entry.0, gpui_kit::MouseButton::Left, cx);
-        w.pointer_up(entry.0, gpui_kit::MouseButton::Left, cx);
-    });
-    ui.settle();
-    assert!(ui.find("logs-filters").is_none());
 }
 
 /// Whether the panel holds this. The chart leaves it less room, so its fields are scrolled to.
@@ -2985,8 +3010,9 @@ fn the_keys_of_the_list_do_what_the_list_of_keys_says(cx: &mut TestAppContext) {
     ui.press("escape");
     ui.settle();
     // E: errors and worse alone, and back to what stood before.
-    press_level(&mut ui, "Warnings and worse");
+    press_level(&mut ui, "Warning");
     until_foot(&mut ui, " lines in the last hour");
+    assert_eq!(written(&mut ui), "severity=WARNING");
     ui.click_role(Role::Cell, CHECKOUT);
     ui.press("escape");
     ui.press("e");
@@ -2999,7 +3025,7 @@ fn the_keys_of_the_list_do_what_the_list_of_keys_says(cx: &mut TestAppContext) {
         let foot = w.try_find("logs-read").and_then(|e| e.label().map(str::to_string));
         foot.is_some_and(|f| !f.starts_with(&format!("{ERRORS} lines")))
     });
-    assert_eq!(written(&mut ui), "severity>=WARNING");
+    assert_eq!(written(&mut ui), "severity=WARNING");
     // Cmd+C: the selected line.
     ui.click_role(Role::Cell, CHECKOUT);
     ui.press("cmd-c");
@@ -3124,7 +3150,7 @@ fn at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable(cx: &mut Te
         );
         assert!(b.size.width > gpui_kit::px(20.), "{id}: {b:?}");
     };
-    for id in ["logs-view", "live", "logs-time", "logs-read"] {
+    for id in ["logs-view", "live", "logs-filters", "logs-filters-button", "logs-read"] {
         inside(&mut ui, id);
     }
     assert!(field(&mut ui).is_some_and(|f| f.bounds().size.width > gpui_kit::px(200.)));
@@ -3147,7 +3173,7 @@ fn at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable(cx: &mut Te
     ui.press("down");
     ui.press("enter");
     ui.settle();
-    for id in ["logs-panel", "entry-menu", "logs-time", "live"] {
+    for id in ["logs-panel", "entry-menu", "logs-filters-button", "live"] {
         inside(&mut ui, id);
     }
     assert!(ui.shows(DEADLINE));
@@ -3250,30 +3276,21 @@ fn a_wrapped_row_shows_the_lines_that_were_hidden(cx: &mut TestAppContext) {
     assert!(ui.shows("+1 line") && !ui.shows("+3 lines"));
 }
 
-fn open_sources(ui: &mut Ui) {
-    ui.click("logs-source");
-    ui.settle();
-}
-
 #[gpui_kit::test]
-fn enter_in_the_source_menu_keeps_the_only_match(cx: &mut TestAppContext) {
+fn enter_in_the_search_of_the_sources_keeps_the_only_match(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
-    open_sources(&mut ui);
+    ui.settle();
+    ui.click("find-source");
     // Several match: nothing is chosen for the user.
     ui.input("-");
     ui.press("enter");
     ui.settle();
     assert_eq!(written(&mut ui), "");
-    assert!(ui.find("find-source").is_some(), "the menu stays");
     ui.press("backspace");
     ui.input("checkout");
     ui.press("enter");
     until_foot(&mut ui, " lines in the last hour");
     assert_eq!(written(&mut ui), ONLY_CHECKOUT);
-    assert!(ui.find("find-source").is_none(), "the menu closes");
-    // The next time it starts with an empty search.
-    open_sources(&mut ui);
-    assert!(ui.find("source-shop-front").is_some());
 }
 
 #[gpui_kit::test]
@@ -3428,7 +3445,6 @@ fn in_a_small_window_the_filters_make_room_for_an_open_line(cx: &mut TestAppCont
     let mut ui = logs(PROD, FakeCloud::start(), cx);
     let narrow = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
     ui.cx.simulate_window_resize(ui.window, narrow);
-    from_palette(&mut ui, "filters column");
     assert!(ui.find("logs-filters").is_some());
     open_first(&mut ui, ONLY_ERRORS);
     assert!(ui.find("logs-filters").is_none(), "no room for both");
@@ -3491,7 +3507,6 @@ fn asking_for_the_filters_closes_the_line_that_took_their_place(cx: &mut TestApp
     let mut ui = logs(PROD, FakeCloud::start(), cx);
     let narrow = gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(700.));
     ui.cx.simulate_window_resize(ui.window, narrow);
-    from_palette(&mut ui, "filters column");
     open_first(&mut ui, ONLY_ERRORS);
     assert!(!view_entry(&mut ui, "Filters"), "not shown, so not ticked");
     assert!(ui.find("logs-filters").is_some());
@@ -3666,21 +3681,6 @@ fn an_hour_that_does_not_exist_is_said_to_be_wrong(cx: &mut TestAppContext) {
     ui.click("show-time");
     ui.settle();
     assert!(ui.find("time-type").is_some(), "the picker stays open");
-}
-
-#[gpui_kit::test]
-fn the_arrows_in_the_source_menu_stay_in_it(cx: &mut TestAppContext) {
-    let mut ui = logs(PROD, FakeCloud::start(), cx);
-    open_sources(&mut ui);
-    ui.input("check");
-    ui.press("down");
-    assert!(ui.has_keyboard("only-checkout-api"), "{:?}", ui.keyboard_on());
-    ui.press("up");
-    ui.press("down");
-    assert!(ui.has_keyboard("only-checkout-api"), "{:?}", ui.keyboard_on());
-    ui.press("enter");
-    until_foot(&mut ui, " lines in the last hour");
-    assert_eq!(says(&mut ui, "logs-source"), "Source: checkout-api");
 }
 
 #[gpui_kit::test]

@@ -118,10 +118,10 @@ pub(super) fn offers(view: &Entity<Logs>, cx: &App) -> Vec<PaletteEntry> {
         ("Closer lines", memory.close, |m| m.close = !m.close),
         ("UTC times", memory.utc, |m| m.utc = !m.utc),
     ];
-    let filters = memory.filters && !page.crowded.get();
+    let filters = !memory.hide_filters && !page.crowded.get();
     let label = match filters {
-        true => "Turn off: Filters column",
-        false => "Turn on: Filters column",
+        true => "Turn off: Filters panel",
+        false => "Turn on: Filters panel",
     };
     all.add(label, IconName::Eye, None, |p, window, cx| p.toggle_filters(window, cx));
     for (name, on, change) in views {

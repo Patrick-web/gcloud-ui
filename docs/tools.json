@@ -4426,20 +4426,20 @@
     },
     {
      "id": "L013",
-     "text": "The severity buttons All, Info, Warnings and Errors each mean that level and worse, and show their count of the lines read",
+     "text": "The severity boxes Error and worse, Warning, Info and Debug write their levels, and show their count of the lines read",
      "passes": true,
      "evidence": [
-      "test:the_severity_buttons_write_the_search_and_count_the_lines_read",
-      "screen:docs/screens/logging/chips-light-1440.png"
+      "test:the_severity_boxes_write_the_search_and_count_the_lines_read",
+      "screen:docs/screens/logging/filters-light-1440.png"
      ]
     },
     {
      "id": "L014",
-     "text": "The source menu lists the sources seen with counts, can be searched, and offers Only this and Hide",
+     "text": "The panel lists the sources seen with counts, can be searched, and each can be ticked or hidden",
      "passes": true,
      "evidence": [
-      "test:the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it",
-      "screen:docs/screens/logging/sources-light-1440.png"
+      "test:the_panel_counts_the_sources_and_ticks_or_hides_them",
+      "screen:docs/screens/logging/sources-dark-1440.png"
      ]
     },
     {
@@ -4447,20 +4447,18 @@
      "text": "Severity and source write into the search field, so that there is one statement of what is filtered",
      "passes": true,
      "evidence": [
-      "test:the_severity_buttons_write_the_search_and_count_the_lines_read",
-      "test:the_source_menu_counts_the_sources_and_keeps_one_alone_or_hides_it",
-      "screen:docs/screens/logging/saved-light-1000.png"
+      "test:the_severity_boxes_write_the_search_and_count_the_lines_read",
+      "test:the_panel_counts_the_sources_and_ticks_or_hides_them",
+      "screen:docs/screens/logging/filters-chosen-dark-1440.png"
      ]
     },
     {
      "id": "L016",
-     "text": "A column of filters with counts for severity, source, resource type and log name can be opened and closed from the View menu",
+     "text": "A panel of filters stands open beside the lines with folding groups, and is hidden and shown by its button or the View menu",
      "passes": true,
      "evidence": [
-      "test:the_column_of_filters_opens_from_the_view_menu_and_its_rows_write_the_search",
-      "test:the_filter_column_counts_what_was_read_and_a_row_is_taken_back_by_a_second_click",
-      "screen:docs/screens/logging/filters-light-1440.png",
-      "screen:docs/screens/logging/filters-chosen-dark-1000.png"
+      "test:the_panel_of_filters_stands_open_and_its_boxes_write_the_search",
+      "screen:docs/screens/logging/filters-dark-1440.png"
      ]
     },
     {
@@ -5006,7 +5004,7 @@
      "passes": true,
      "evidence": [
       "test:at_a_thousand_wide_the_toolbar_the_list_and_the_panel_stay_usable",
-      "screen:docs/screens/logging/list-panel-light-1440.png"
+      "screen:docs/screens/logging/filters-light-1000.png"
      ]
     },
     {

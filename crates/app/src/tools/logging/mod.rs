@@ -4,6 +4,7 @@ mod actions;
 mod chart;
 mod entry;
 mod export;
+mod filters;
 mod live;
 mod offers;
 mod page;

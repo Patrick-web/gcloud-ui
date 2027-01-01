@@ -5,10 +5,7 @@ use crate::shell::actions::ShowShortcuts;
 pub use crate::ui::actions::{CursorUp, Export, Find, RowAbove, RowBelow, ShowPanel, Stop};
 use gpui_kit::{App, actions};
 
-actions!(
-    logs,
-    [Run, IntoList, Live, ExportAs, OnlyErrors, SourceNext, SourcePrevious]
-);
+actions!(logs, [Run, IntoList, Live, ExportAs, OnlyErrors]);
 
 /// The key context of the tool.
 pub const KEYS: &str = "Logs";
@@ -66,10 +63,5 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("cmd-enter", Run, Some("Logs > Input")),
         crate::ui::keys::bind("down", IntoList, Some("Logs > Input")),
         crate::ui::keys::bind("up", CursorUp, Some("Logs > Input")),
-        // In the Source menu the arrows walk its rows, not the lines behind it.
-        crate::ui::keys::bind("down", SourceNext, Some("SourceMenu > Input")),
-        crate::ui::keys::bind("up", SourcePrevious, Some("SourceMenu > Input")),
-        crate::ui::keys::bind("down", SourceNext, Some("SourceMenu")),
-        crate::ui::keys::bind("up", SourcePrevious, Some("SourceMenu")),
     ]);
 }

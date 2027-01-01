@@ -1,6 +1,6 @@
 //! The page of the Logs tool: a search, the lines newest first, and one line in the panel.
 
-use super::actions::{IntoList, Run, SourceNext, SourcePrevious};
+use super::actions::{IntoList, Run};
 use super::entry::{self, Act, Leaf};
 use super::offers::{self, Offer};
 use super::panel::{Panel, PanelEvent};
@@ -11,37 +11,33 @@ use crate::state::AppState;
 use crate::ui::actions::{CursorUp, Stop};
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{
-    Offered, Taken, Tone, Touch, chip_search, icon_button, offer_list, open_chip, search_buttons, search_field,
-    segments, write_chips,
+    Offered, Taken, Tone, Touch, chip_search, icon_button, offer_list, open_chip, search_buttons, write_chips,
 };
 use crate::ui::desk::{self, Desk, Width, frame, keep_to_list, missing, strip};
 use crate::ui::export::Sheet;
 use crate::ui::listing::ListingEvent;
 use crate::ui::prompt;
-use crate::ui::roles::roles;
-use crate::ui::row::{Row, group_heading};
 use crate::ui::time_card::{Chose, TimeCard};
-use crate::ui::tokens::{TextStyle as _, height, space, width};
+use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::toolbar::Toolbar;
 use crate::ui::{self, states};
 use cloud_core::logging::entry::Line;
 use cloud_core::logging::live::Live;
 use cloud_core::logging::query::{self, Keep};
 use cloud_core::logging::read::DATA_ACCESS;
-use cloud_core::logging::read::{Ask, Nothing, Phase, Reading, Span, Time};
+use cloud_core::logging::read::{Ask, Nothing, Phase, Reading, Time};
 use cloud_core::logging::share::View;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, Toggle, ToggleVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, Role, ScrollHandle, SharedString, Subscription, Task,
-    TestSupportExt as _, Window, div,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, ScrollHandle, SharedString, Subscription, Task, Window,
+    div,
 };
-use std::rc::Rc;
 use std::time::Duration;
 use time::OffsetDateTime;
 
@@ -75,7 +71,8 @@ pub struct Logs {
     /// The line of a link: it is opened once it was read.
     pub(super) wanted_line: Option<String>,
     /// The level that stood before E showed errors alone.
-    floor_before: Option<Floor>,
+    /// The boxes of severity as they were before "errors only".
+    floor_before: Option<Vec<bool>>,
     /// Counts over the lines read, made when they are first drawn.
     pub(super) tally: state::Tally,
     /// The filters are wanted and an open line has their place.
@@ -86,19 +83,21 @@ pub struct Logs {
     pub(super) export: Option<Entity<super::export::Question>>,
     /// Every source that wrote a line since the page was opened: its field and its value.
     seen: Vec<(String, String)>,
+    /// And every value of a field that has tick boxes.
+    pub(super) values: Vec<(state::Facet, String)>,
+    /// The groups of the filters that were folded or opened.
+    pub(super) turned: Vec<&'static str>,
     /// The source menu, as the lines and the search of now make it.
     pub(super) sources: Vec<Source>,
     /// Narrows the source menu down.
-    find_source: Entity<InputState>,
+    pub(super) find_source: Entity<InputState>,
     /// The times that were looked at before this one, the last at the end.
-    back: Vec<Time>,
+    pub(super) back: Vec<Time>,
     /// The stretches of the chart that the pointer is dragged over: where it began and where it is.
     pub(super) drag: Option<(usize, usize)>,
     /// Where another time is chosen, and whether it is open.
     time_card: Entity<TimeCard>,
-    source_menu: FocusHandle,
     typing_time: bool,
-    choosing_source: bool,
     /// The user wants the search as text, not as chips.
     as_text: bool,
     /// What the search field offers to write now. Empty while it offers nothing.
@@ -196,14 +195,14 @@ impl Logs {
             as_written: String::new(),
             export: None,
             seen: vec![],
+            values: vec![],
+            turned: vec![],
             sources: vec![],
             find_source,
             back: vec![],
             drag: None,
             time_card,
-            source_menu: cx.focus_handle(),
             typing_time: false,
-            choosing_source: false,
             as_text: false,
             offers: vec![],
             offer: None,
@@ -240,7 +239,7 @@ impl Logs {
     }
 
     /// One step back: the time that was looked at before this one.
-    fn look_back(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn look_back(&mut self, cx: &mut Context<Self>) {
         if let Some(time) = self.back.pop() {
             self.search(time, cx);
         }
@@ -379,6 +378,7 @@ impl Logs {
         });
         self.desk.panel.update(cx, |p, cx| p.mark(marks, cx));
         state::see(&mut self.seen, self.reading.lines());
+        state::see_values(&mut self.values, self.reading.lines());
         self.sources = state::sources(&self.seen, self.reading.lines(), &self.reading.ask().query);
         keep_to_list(self, cx);
         let wanted = self
@@ -401,13 +401,16 @@ impl Logs {
     fn only_errors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let search = self.desk.query(cx);
         let to = match Floor::of(&search) {
-            Floor::Errors => self.floor_before.take().unwrap_or(Floor::All),
-            before => {
-                self.floor_before = Some(before);
-                Floor::Errors
+            Floor::Errors => {
+                let before = self.floor_before.take().unwrap_or_else(|| vec![false; 4]);
+                state::with_severity_boxes(&search, &before)
+            }
+            _ => {
+                self.floor_before = Some(state::severity_boxes(&search));
+                Floor::Errors.write(&search)
             }
         };
-        self.write(to.write(&search), window, cx);
+        self.write(to, window, cx);
     }
 
     /// Something from the menu of a line of the list.
@@ -524,7 +527,7 @@ impl Logs {
 
     /// Asks Google, and shows what was asked as chips where that leaves nothing out.
     fn ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Enter in the search of the Source menu keeps the only source that is left. With several,
+        // Enter in the search of the sources keeps the only source that is left. With several,
         // nobody can say which.
         if self.find_source.focus_handle(cx).is_focused(window) {
             if let [only] = state::named(&self.sources, &self.find_source.read(cx).value())[..] {
@@ -660,11 +663,11 @@ impl Logs {
     }
 
     /// Changes how the screen looks, and writes the list again: its times and rows may differ.
-    /// Shows or hides the column of filters. Where an open line has its place, the line is closed.
+    /// Shows or hides the panel of filters. Where an open line has its place, the line is closed.
     pub(super) fn toggle_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.crowded.get() {
             true => desk::close(self, window, cx),
-            false => self.setting(|m| m.filters = !m.filters, cx),
+            false => self.setting(|m| m.hide_filters = !m.hide_filters, cx),
         }
     }
 
@@ -809,184 +812,17 @@ impl Logs {
             .children(offers)
     }
 
-    fn render_levels(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let page = cx.weak_entity();
-        let choose = move |floor: &Floor, window: &mut Window, cx: &mut App| {
-            let floor = *floor;
-            page.update(cx, |this, cx| {
-                let search = floor.write(&this.desk.query(cx));
-                this.to_list(window, cx);
-                this.write(search, window, cx);
-            })
-            .ok();
-        };
-        let counted = self
-            .tally
-            .ways
-            .get_or_init(|| Floor::ALL.map(|f| (f, f.way(self.reading.lines()))));
-        let ways = counted.clone();
-        segments("logs-severity", ways, Floor::of(&self.reading.ask().query), choose)
-    }
-
-    /// One source of the menu: its name, its lines, and the two things a search can do with it.
-    fn render_source(&self, source: &Source, cx: &mut Context<Self>) -> AnyElement {
-        let name = source.name().to_string();
-        let way = |id: &str, label: &'static str, says: &str, way: Keep| {
-            let source = source.clone();
-            // Pressed in while the search says it.
-            Toggle::new(ui::id(format!("{id}-{name}")))
-                .small()
-                .ghost()
-                .tooltip(format!("{says} {name}"))
-                .child(label)
-                .checked(source.kept == Some(way))
-                .on_click(cx.listener(move |this, _, window, cx| this.keep_source(&source, way, window, cx)))
-        };
-        h_flex()
-            .id(ui::id(format!("source-{name}")))
-            .test_support()
-            .aria_label(source.said())
-            .h(height::row())
-            .gap(space::SM)
-            .child(div().flex_1().min_w_0().truncate().child(name.clone()))
-            .child(
-                div()
-                    .text_color(roles(cx).quiet)
-                    .font_features(ui::tabular())
-                    .children(source.counted.then(|| cloud_core::format::count(source.found as i128))),
-            )
-            .child(way("only", "Only this", "Only", Keep::Only))
-            .child(way("hide", "Hide", "Hide", Keep::Hidden))
-            .into_any_element()
-    }
-
-    /// Writes the choice into the search, closes the menu and goes to the lines.
+    /// Writes the choice into the search and goes to the lines.
     pub(super) fn keep_source(&mut self, source: &Source, way: Keep, window: &mut Window, cx: &mut Context<Self>) {
         let search = state::keep_source(&self.desk.query(cx), &self.sources, source, way);
-        self.choosing_source = false;
         let list = self.desk.listing.focus_handle(cx);
         // Before asking: an Enter that came from the menu would else be answered once more.
         list.focus(window, cx);
         self.write(search, window, cx);
     }
 
-    /// The sources that wrote the lines read, to keep one alone or to leave some out.
-    fn render_sources(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let find = self.find_source.clone();
-        let shown = state::named(&self.sources, &find.read(cx).value());
-        let none = match self.sources.is_empty() {
-            true => "No lines were read yet.",
-            false => "No source has this in its name.",
-        };
-        let quiet = roles(cx).quiet;
-        let none = shown.is_empty().then(|| {
-            let said = div().id("no-source").test_support().aria_label(none);
-            said.py(space::SM).text_color(quiet).child(none)
-        });
-        let rows: Vec<_> = shown.into_iter().map(|s| self.render_source(s, cx)).collect();
-        let list = v_flex()
-            .id("source-rows")
-            .max_h(height::PICTURE)
-            .overflow_y_scroll()
-            .children(rows)
-            .children(none);
-        let field = search_field(&find, "Search the sources", cx).id("find-source");
-        let field_focus = find.focus_handle(cx);
-        // A row has two buttons, so from one row to the next is two steps.
-        let steps = move |window: &Window| match field_focus.is_focused(window) {
-            true => 1,
-            false => 2,
-        };
-        let (back, within, back_within) = (steps.clone(), self.source_menu.clone(), self.source_menu.clone());
-        let (to_field, back_field) = (find.focus_handle(cx), find.focus_handle(cx));
-        let menu = v_flex()
-            .key_context("SourceMenu")
-            .track_focus(&self.source_menu)
-            .on_action(move |_: &SourceNext, window, cx| {
-                for _ in 0..steps(window) {
-                    window.focus_next(cx);
-                }
-                // Past the last row, or before the first, is the search field again.
-                if !within.contains_focused(window, cx) {
-                    to_field.focus(window, cx);
-                }
-            })
-            .on_action(move |_: &SourcePrevious, window, cx| {
-                for _ in 0..back(window) {
-                    window.focus_prev(cx);
-                }
-                if !back_within.contains_focused(window, cx) {
-                    back_field.focus(window, cx);
-                }
-            })
-            .w(width::TEXT)
-            .gap(space::SM)
-            .text_body()
-            .child(field)
-            .child(list);
-        // The menu is drawn anew with the page, so it is built once for each drawing.
-        let menu = std::cell::RefCell::new(Some(menu.into_any_element()));
-        let button = Button::new("logs-source")
-            .fitted()
-            .outline()
-            .label(state::source_word(&self.sources))
-            .dropdown_caret(true);
-        let page = cx.weak_entity();
-        Popover::new("source-menu")
-            .open(self.choosing_source)
-            .on_open_change(move |open, window, cx| {
-                page.update(cx, |this, cx| {
-                    this.choosing_source = *open;
-                    // It starts with every source each time.
-                    this.find_source.update(cx, |find, cx| find.set_value("", window, cx));
-                    cx.notify();
-                })
-                .ok();
-            })
-            .trigger(button)
-            .track_focus(&find.focus_handle(cx))
-            .content(move |_, _, _| menu.borrow_mut().take().unwrap_or_else(|| div().into_any_element()))
-    }
-
-    fn render_times(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let levels = self.render_levels(cx);
-        let sources = self.render_sources(cx);
-        let page = cx.weak_entity();
-        let look = move |span: &Option<Span>, window: &mut Window, cx: &mut App| {
-            let Some(span) = *span else { return };
-            page.update(cx, |this, cx| {
-                this.to_list(window, cx);
-                this.look(Time::Span(span), cx);
-            })
-            .ok();
-        };
-        let times = Span::ALL.map(|s| (Some(s), s.label()));
-        let time = self.reading.ask().time;
-        let clock = self.zones(cx).clock();
-        let back = self.back.last().map(|before| {
-            let says = format!("Back to the time before: {}", before.label(clock));
-            icon_button("time-back", IconName::Undo2, says).on_click(cx.listener(|this, _, window, cx| {
-                this.to_list(window, cx);
-                this.look_back(cx);
-            }))
-        });
-        h_flex()
-            .flex_none()
-            .flex_wrap()
-            .gap(space::MD)
-            .px(space::MD)
-            .py(space::SM)
-            .child(levels)
-            .child(sources)
-            .child(segments("logs-time", times, time.span(), look))
-            .child(self.render_other_time(cx))
-            .children(back)
-            .child(self.render_live(cx))
-            .child(self.render_view(cx))
-    }
-
     /// The time card. Its button names the time when it is none of the six.
-    fn render_other_time(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_other_time(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let time = self.reading.ask().time;
         let label = match time.span() {
             Some(_) => "Other time".to_string(),
@@ -1038,7 +874,7 @@ impl Logs {
                 let memory = memory.unwrap_or_default();
                 let (page, zone) = (page.clone(), page.clone());
                 let hidden = page.read_with(cx, |this, _| this.crowded.get()).unwrap_or_default();
-                let filters = PopupMenuItem::new("Filters").checked(memory.filters && !hidden);
+                let filters = PopupMenuItem::new("Filters").checked(!memory.hide_filters && !hidden);
                 let utc = PopupMenuItem::new("UTC").checked(memory.utc);
                 // How the rows stand, then which columns there are.
                 let rows = [
@@ -1083,72 +919,6 @@ impl Logs {
                     .ok();
                 }))
             })
-    }
-
-    /// The column of filters: what the lines read hold, with counts.
-    fn render_counts(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        // In a small window an open line takes their place: the message stays readable.
-        let room = window.viewport_size().width >= window.rem_size() * (<Self as desk::Page>::BOTH + 20.);
-        let wanted = Memory::read(&self.project, cx).filters;
-        self.crowded.set(wanted && desk::Page::is_open(self) && !room);
-        if !wanted || self.crowded.get() {
-            return None;
-        }
-        let search = self.desk.query(cx);
-        let mut kept = self.tally.counts.borrow_mut();
-        let groups = match kept.as_ref().filter(|(of, _)| *of == search) {
-            Some((_, groups)) => groups.clone(),
-            None => {
-                let groups = Rc::new(state::counts(self.reading.lines(), &self.sources, &search));
-                *kept = Some((search, groups.clone()));
-                groups
-            }
-        };
-        drop(kept);
-        let quiet = roles(cx).quiet;
-        let none = groups.is_empty().then(|| {
-            let none = "No lines were read yet.";
-            let said = div().id("no-filters").test_support().aria_label(none);
-            said.p(space::SM).text_color(quiet).child(none)
-        });
-        let mut column = v_flex()
-            .id("logs-filters")
-            .test_support()
-            .role(Role::Group)
-            .aria_label("Filters")
-            .flex_none()
-            .w(width::FIELD)
-            .h_full()
-            .p(space::XS)
-            .border_r_1()
-            .border_color(cx.theme().border)
-            .text_body()
-            .overflow_y_scroll()
-            .children(none);
-        for (g, group) in groups.iter().cloned().enumerate() {
-            column = column.child(group_heading(group.name, cx));
-            for (i, row) in group.rows.into_iter().enumerate() {
-                let found = div()
-                    .text_color(quiet)
-                    .font_features(ui::tabular())
-                    // No line of a source under a search is not the same as zero lines.
-                    .children(
-                        (row.found > 0 || group.name == "Severity")
-                            .then(|| cloud_core::format::count(row.found as i128)),
-                    );
-                let name = div().truncate().child(row.label);
-                let line = Row::new(ui::id(format!("filter-{g}-{i}")), name, row.said)
-                    .end(found)
-                    .chosen(row.on);
-                let write = row.write;
-                column = column.child(
-                    line.draw(cx)
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, window, cx| this.write(write.clone(), window, cx))),
-                );
-            }
-        }
-        Some(column.into_any_element())
     }
 
     fn render_foot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -1258,7 +1028,7 @@ impl desk::Page for Logs {
     }
 
     fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut all = vec![self.render_times(cx).into_any_element(), self.render_chart(cx)];
+        let mut all = vec![self.render_chart(cx)];
         let mistake = self.reading.mistake().map(|m| {
             let text = state::mistake_said(&self.reading.ask().query, &m.message, m.at);
             strip("query-mistake", Tone::Warning, text)
@@ -1313,12 +1083,7 @@ impl desk::Page for Logs {
                     .children(self.render_new_lines(cx)),
             )
             .children(self.render_foot(cx));
-        h_flex()
-            .size_full()
-            .items_start()
-            .children(self.render_counts(window, cx))
-            .child(lines)
-            .into_any_element()
+        lines.into_any_element()
     }
 
     fn open(&mut self, row: &str, cx: &mut Context<Self>) {
@@ -1401,13 +1166,28 @@ impl Focusable for Logs {
 
 impl Render for Logs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let bar = Toolbar::new("logs-bar").left(self.render_search(window, cx)).right(
+        // Before the button, which says whether an open line has the place of the filters.
+        let filters = self.render_filters(window, cx);
+        let left = h_flex()
+            .w_full()
+            .items_start()
+            .gap(space::SM)
+            .child(div().pt(space::XS + space::XXS).child(self.render_filters_button(cx)))
+            .child(self.render_search(window, cx));
+        let bar = Toolbar::new("logs-bar").left(left).right(
             h_flex()
                 .gap(space::SM)
+                .child(self.render_live(cx))
+                .child(self.render_view(cx))
                 .child(self.render_share(cx))
                 .child(self.render_export(cx)),
         );
-        frame(self, "logs", "Logs", bar, window, cx)
+        let page = frame(self, "logs", "Logs", bar, window, cx);
+        // The filters stand beside the page, and their keys are the page's.
+        h_flex()
+            .size_full()
+            .items_start()
+            .key_context(super::actions::KEYS)
             .on_action(cx.listener(|this, _: &Run, window, cx| {
                 // Enter in the search goes on to what was found. A search that can't be read stays.
                 let searching = this.desk.field(cx).is_focused(window);
@@ -1429,5 +1209,7 @@ impl Render for Logs {
                 let list = this.desk.listing.focus_handle(cx);
                 window.defer(cx, move |window, cx| list.focus(window, cx));
             }))
+            .children(filters)
+            .child(div().flex_1().min_w_0().h_full().child(page))
     }
 }

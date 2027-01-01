@@ -31,7 +31,7 @@ minus minus:regular | monitor monitor | moon moon | network tree-structure | pan
 pause pause | pencil pencil-simple | pin push-pin | pin-off push-pin-slash | pencil-line pencil-simple-line | play play | plus plus:regular | power-off power:regular
 refresh-cw arrows-clockwise:regular | replace swap | rotate-ccw arrow-counter-clockwise:regular | rotate-cw arrow-clockwise:regular | save floppy-disk
 search magnifying-glass | search-x file-magnifying-glass | server hard-drives | settings gear | settings-2 sliders-horizontal
-shield-alert shield-warning | shield-check shield-check | sigma sigma:regular | circle-question-mark question | square square | square-terminal terminal-window | star star
+shield-alert shield-warning | shield-check shield-check | sigma sigma:regular | circle-question-mark question | square square | square-check check-square | square-terminal terminal-window | star star
 sun sun | table-2 table | terminal terminal:regular | trash trash | triangle-alert warning | undo-2 arrow-u-up-left:regular
 upload upload-simple:regular | user user | user-x user-minus | users users | wand-sparkles magic-wand | whole-word text-t:regular | wifi-off wifi-slash
 workflow flow-arrow | x x:bold | zoom-in magnifying-glass-plus | zoom-out magnifying-glass-minus

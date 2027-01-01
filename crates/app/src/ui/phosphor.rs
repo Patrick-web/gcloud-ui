@@ -166,6 +166,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ),
     ("sigma", include_bytes!("../../assets/phosphor/sigma.svg")),
     ("square", include_bytes!("../../assets/phosphor/square.svg")),
+    ("square-check", include_bytes!("../../assets/phosphor/square-check.svg")),
     (
         "square-terminal",
         include_bytes!("../../assets/phosphor/square-terminal.svg"),

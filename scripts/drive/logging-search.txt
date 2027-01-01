@@ -1,4 +1,4 @@
-# The search of the log: what the empty field offers, saved searches, chips, the severity buttons, the source menu, and the search as text over several lines.
+# The search of the log: what the empty field offers, saved searches, chips, the panel of filters, and the search as text over several lines.
 !project northwind-prod-4481
 !production northwind-prod-4481
 !until 10 id:account
@@ -30,9 +30,12 @@ wait 400
 !photo logging/chip-open
 key enter
 !until 10 id:chip-1
-click id:logs-source
-!until 5 id:find-source
+click id:find-source
+type check
+wait 400
 !photo logging/sources
+key cmd-a
+key backspace
 key escape
 click id:search-as-text
 wait 400
@@ -54,14 +57,21 @@ key down
 wait 400
 !photo logging/offers-saved
 key escape
-click id:logs-view
-wait 400
-click label:"Filters"
 !until 5 id:logs-filters
+click id:fold-Source
+click id:fold-Status
+click id:fold-Method
+click id:fold-Path
+wait 400
 !photo logging/filters
-click id:filter-2-1
+click id:filter-Method-GET
 wait 1500
 !photo logging/filters-chosen
+click id:logs-filters-button
+wait 400
+!photo logging/filters-hidden
+click id:logs-filters-button
+wait 400
 click id:search-as-text
 click id:search-logs
 key cmd-a

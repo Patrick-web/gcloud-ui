@@ -87,38 +87,32 @@ impl Floor {
     pub fn found(self, lines: &[Line]) -> (String, usize) {
         let worse = if self == Self::All { "" } else { " and worse" };
         let found = lines.iter().filter(|l| l.severity >= self.least()).count();
-        (format!("{}{worse}", self.word()), found)
-    }
-
-    /// What the button shows, and what it says: its name and how many of the lines read it means.
-    /// Without lines it counts nothing: "0" would read as if Google had none.
-    pub fn way(self, lines: &[Line]) -> (String, String) {
-        let (name, found) = self.found(lines);
-        if lines.is_empty() {
-            let plus = if self == Self::All { "" } else { "+" };
-            return (format!("{}{plus}", self.word()), name);
-        }
-        let said = match self {
-            Self::All => lines_read(found),
-            _ => format!("{} of {}", count(found as i128), lines_read(lines.len())),
+        let word = match self {
+            Self::All => "All",
+            Self::Info => "Info",
+            Self::Warnings => "Warnings",
+            Self::Errors => "Errors",
         };
-        (
-            // A plus says on the button what the name says: that level and worse.
-            format!(
-                "{}{} {}",
-                self.word(),
-                if self == Self::All { "" } else { "+" },
-                count(found as i128)
-            ),
-            format!("{name}: {said}"),
-        )
+        (format!("{word}{worse}"), found)
     }
 
-    /// The search with this level in place of the one it had.
+    /// The search with this level in place of the one it had, and of any ticked box.
     pub fn write(self, search: &str) -> Option<String> {
-        let tree = query::parse(search).ok()?;
+        let tree = write_bands(query::parse(search).ok()?, &[false; 4]);
         Some(one_line(&query::with_floor(tree, self.level())))
     }
+}
+
+/// Which boxes of severity the search ticks, from the worst down.
+pub fn severity_boxes(search: &str) -> Vec<bool> {
+    let tree = query::parse(search).ok();
+    let found = severities(&[], tree.as_ref(), false);
+    found.rows.iter().map(|row| row.on).collect()
+}
+
+/// The search with these boxes of severity ticked, and no others.
+pub fn with_severity_boxes(search: &str, on: &[bool]) -> Option<String> {
+    Some(one_line(&write_bands(query::parse(search).ok()?, on)))
 }
 
 /// What wrote lines: a service, a function, a job or a resource. One row of the source menu.
@@ -142,6 +136,11 @@ impl Source {
             true => self.value.rsplit('/').next().unwrap_or_default(),
             false => &self.value,
         }
+    }
+
+    /// The condition that its box writes.
+    fn option(&self) -> Tree {
+        Tree::is(&self.field, "=", &self.value)
     }
 
     pub fn said(&self) -> String {
@@ -203,25 +202,19 @@ pub fn named<'a>(all: &'a [Source], find: &str) -> Vec<&'a Source> {
     all.iter().filter(|s| s.name().to_lowercase().contains(&find)).collect()
 }
 
-/// What the button of the menu says: what the search does with the sources.
-pub fn source_word(all: &[Source]) -> String {
-    let only = all.iter().find(|s| s.kept == Some(Keep::Only));
-    let hidden = all.iter().filter(|s| s.kept == Some(Keep::Hidden)).count();
-    match (only, hidden) {
-        (Some(only), _) => format!("Source: {}", only.name()),
-        (None, 0) => "Source".into(),
-        (None, hidden) => format!("Source: {hidden} hidden"),
-    }
-}
-
 /// The search with only this source, or without it. Pressing what holds already takes it back.
 /// Only one source can be the only one.
 pub fn keep_source(search: &str, all: &[Source], at: &Source, way: Keep) -> Option<String> {
     let mut tree = query::parse(search).ok()?;
-    if way == Keep::Only {
-        for other in all.iter().filter(|s| s.kept == Some(Keep::Only)) {
-            tree = query::keep(tree, &other.field, &other.value, None);
+    // Ticked sources stand together in one condition, which is taken apart first.
+    let options: Vec<_> = all.iter().map(Source::option).collect();
+    let mut on = query::picked(&tree, &options);
+    tree = query::pick(tree, &options, &vec![false; options.len()]);
+    if way != Keep::Only {
+        for (source, on) in all.iter().zip(&mut on) {
+            *on &= (source.field.as_str(), &source.value) != (at.field.as_str(), &at.value);
         }
+        tree = query::pick(tree, &options, &on);
     }
     let way = (at.kept != Some(way)).then_some(way);
     Some(one_line(&query::keep(tree, &at.field, &at.value, way)))
@@ -242,97 +235,290 @@ pub fn mistake_said(search: &str, message: &str, at: usize) -> String {
     format!("The search can't be read{place}: {message}. The lines are from the search before it.")
 }
 
-/// One row of the column of filters.
+/// One tick box of the filters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Counted {
     pub label: String,
+    /// So many of the lines read are its.
     pub found: usize,
-    /// The search asks for only this.
+    /// False when the search leaves lines out and none of these were read: "0" would then read as if
+    /// there were none.
+    pub counted: bool,
+    /// The box is ticked.
     pub on: bool,
-    /// The search after a click on the row: with only this, or without it when it is on. `None`
-    /// while the search can't be read.
+    /// The search after a click on the box. `None` while the search can't be read.
     pub write: Option<String>,
     pub said: String,
+    /// Only a source can be left out: whether it is, and the search after a press.
+    pub hide: Option<(bool, Option<String>)>,
 }
 
-/// One group of the column of filters.
+/// One group of tick boxes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Counts {
     pub name: &'static str,
     pub rows: Vec<Counted>,
 }
 
-/// The values that a field has in these lines, the most lines first.
-fn values(lines: &[Line], search: &str, field: &str, pick: fn(&Line) -> Option<&str>) -> Vec<Source> {
-    let mut seen = vec![];
-    for value in lines.iter().filter_map(pick) {
-        if !seen.iter().any(|(_, v)| v == value) {
-            seen.push((field.to_string(), value.to_string()));
-        }
-    }
-    let tree = query::parse(search).unwrap_or(Tree::All);
-    let count = |(field, value): (String, String)| Source {
-        found: lines.iter().filter(|l| pick(l) == Some(value.as_str())).count(),
-        counted: true,
-        kept: query::kept(&tree, &field, &value),
-        field,
-        value,
-    };
-    let mut all: Vec<_> = seen.into_iter().map(count).collect();
-    all.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.name().cmp(b.name())));
-    all
+/// A field whose values have tick boxes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Facet {
+    Kind,
+    Log,
+    Status,
+    Method,
+    Path,
 }
 
-fn counted(name: &'static str, all: &[Source], search: &str) -> Counts {
-    let row = |source: &Source| {
-        let label = source.name().to_string();
+const STATUS: &str = "httpRequest.status";
+const METHOD: &str = "httpRequest.requestMethod";
+const URL: &str = "httpRequest.requestUrl";
+
+/// So many paths at most have a box: a busy service has thousands.
+const PATHS: usize = 10;
+
+impl Facet {
+    const ALL: [Self; 5] = [Self::Kind, Self::Log, Self::Status, Self::Method, Self::Path];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Kind => "Resource type",
+            Self::Log => "Log name",
+            Self::Status => "Status",
+            Self::Method => "Method",
+            Self::Path => "Path",
+        }
+    }
+
+    /// What this line has for it.
+    fn of(self, line: &Line) -> Option<String> {
+        let request = &line.raw["httpRequest"];
+        match self {
+            Self::Kind => line.raw["resource"]["type"].as_str().map(str::to_string),
+            Self::Log => line.raw["logName"].as_str().map(str::to_string),
+            Self::Status => {
+                let status = request["status"].as_u64().filter(|s| (100..600).contains(s))?;
+                Some((status / 100).to_string())
+            }
+            Self::Method => request["requestMethod"].as_str().map(str::to_string),
+            Self::Path => {
+                let url = request["requestUrl"].as_str()?;
+                let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+                let path = &rest[rest.find('/')?..];
+                Some(path.split(['?', '#']).next().unwrap_or(path).to_string()).filter(|p| p != "/")
+            }
+        }
+    }
+
+    fn label(self, value: &str) -> String {
+        match self {
+            Self::Log => value.rsplit('/').next().unwrap_or_default().to_string(),
+            Self::Status => format!("{value}xx"),
+            _ => value.to_string(),
+        }
+    }
+
+    /// The condition that its box writes.
+    fn option(self, value: &str) -> Tree {
+        match self {
+            Self::Kind => Tree::is("resource.type", "=", value),
+            Self::Log => Tree::is("logName", "=", value),
+            Self::Method => Tree::is(METHOD, "=", value),
+            Self::Path => Tree::is(URL, ":", value),
+            Self::Status => {
+                let first = value.parse::<u32>().unwrap_or_default() * 100;
+                let both = vec![
+                    Tree::number(STATUS, ">=", first),
+                    Tree::number(STATUS, "<", first + 100),
+                ];
+                Tree::Group(Box::new(Tree::And(both)))
+            }
+        }
+    }
+}
+
+/// Adds the values of these lines to those that were seen before, so that a box stays when its
+/// lines are left out, and a second one can be ticked.
+pub fn see_values(seen: &mut Vec<(Facet, String)>, lines: &[Line]) {
+    for facet in Facet::ALL {
+        for value in lines.iter().filter_map(|l| facet.of(l)) {
+            if !seen.iter().any(|(f, v)| *f == facet && *v == value) {
+                seen.push((facet, value));
+            }
+        }
+    }
+}
+
+/// The boxes of severity, from the worst: their names, and what each asks for.
+fn bands() -> [(&'static str, Tree); 4] {
+    let at = |sign, level| Tree::is("severity", sign, level);
+    let info = Tree::Group(Box::new(Tree::And(vec![at(">=", "INFO"), at("<", "WARNING")])));
+    [
+        ("Error", at(">=", "ERROR")),
+        ("Warning", at("=", "WARNING")),
+        ("Info", info),
+        ("Debug", at("<", "INFO")),
+    ]
+}
+
+fn band(severity: Severity) -> usize {
+    match severity {
+        s if s >= Severity::Error => 0,
+        Severity::Warning => 1,
+        s if s >= Severity::Info => 2,
+        _ => 3,
+    }
+}
+
+/// The search after the boxes of severity are so. Boxes from the worst down are written as "this
+/// level and worse".
+fn write_bands(tree: Tree, on: &[bool]) -> Tree {
+    let options: Vec<_> = bands().into_iter().map(|(_, t)| t).collect();
+    let tree = query::pick(query::with_floor(tree, None), &options, &[false; 4]);
+    let least = match on {
+        [true, false, false, false] => Some("ERROR"),
+        [true, true, false, false] => Some("WARNING"),
+        [true, true, true, false] => Some("INFO"),
+        _ => None,
+    };
+    match least {
+        Some(level) => query::with_floor(tree, Some(level)),
+        None => query::pick(tree, &options, on),
+    }
+}
+
+fn severities(lines: &[Line], tree: Option<&Tree>, narrowed: bool) -> Counts {
+    let options: Vec<_> = bands().into_iter().map(|(_, t)| t).collect();
+    let on = tree.map_or_else(
+        || vec![false; 4],
+        |tree| match query::floor(tree).as_deref() {
+            Some("ERROR") => vec![true, false, false, false],
+            Some("WARNING") => vec![true, true, false, false],
+            Some("INFO") => vec![true, true, true, false],
+            _ => query::picked(tree, &options),
+        },
+    );
+    let row = |(i, (label, _)): (usize, (&str, Tree))| {
+        let found = lines.iter().filter(|l| band(l.severity) == i).count();
+        let mut next = on.clone();
+        next[i] = !next[i];
+        let worse = if i == 0 { " and worse" } else { "" };
+        // Without lines nothing is counted: "0" would read as if Google had none.
+        let counted = !lines.is_empty() && (!narrowed || found > 0);
+        let said = match counted {
+            false => format!("Severity {label}{worse}"),
+            true => format!("Severity {label}{worse}: {}", lines_read(found)),
+        };
         Counted {
-            said: format!("{name} {label}: {}", lines_read(source.found)),
-            label,
-            found: source.found,
-            on: source.kept == Some(Keep::Only),
-            write: keep_source(search, all, source, Keep::Only),
+            said,
+            label: label.to_string(),
+            found,
+            counted,
+            on: on[i],
+            write: tree.map(|tree| one_line(&write_bands(tree.clone(), &next))),
+            hide: None,
         }
     };
     Counts {
-        name,
-        rows: all.iter().map(row).collect(),
+        name: "Severity",
+        rows: bands().into_iter().enumerate().map(row).collect(),
     }
 }
 
-/// The column of filters: what the lines read hold, with counts. A click on a row asks for only
-/// that, and a second click takes it back. Groups without a row are left out.
-pub fn counts(lines: &[Line], sources: &[Source], search: &str) -> Vec<Counts> {
-    let now = Floor::of(search);
-    let level = |floor: Floor| {
-        let (label, found) = floor.found(lines);
-        let next = if floor == now { Floor::All } else { floor };
+fn by_source(sources: &[Source], search: &str) -> Counts {
+    let options: Vec<_> = sources.iter().map(Source::option).collect();
+    let tree = query::parse(search).ok();
+    let on = tree.as_ref().map(|t| query::picked(t, &options)).unwrap_or_default();
+    let row = |(i, source): (usize, &Source)| {
+        let ticked = on.get(i).copied().unwrap_or_default();
+        let hidden = source.kept == Some(Keep::Hidden);
+        let label = source.name().to_string();
+        let write = tree.clone().map(|tree| {
+            let mut next = on.clone();
+            next[i] = !ticked;
+            let tree = query::keep(tree, &source.field, &source.value, None);
+            one_line(&query::pick(tree, &options, &next))
+        });
         Counted {
-            said: format!("Severity {label}: {}", lines_read(found)),
+            said: format!("Source {}", source.said()),
             label,
-            found,
-            on: floor == now,
-            write: next.write(search),
+            found: source.found,
+            counted: source.counted,
+            on: ticked,
+            write,
+            hide: Some((hidden, keep_source(search, sources, source, Keep::Hidden))),
         }
     };
-    let levels = Counts {
-        name: "Severity",
-        rows: Floor::ALL
-            .into_iter()
-            .rev()
-            .filter(|f| *f != Floor::All)
-            .map(level)
-            .collect(),
+    Counts {
+        name: "Source",
+        rows: sources.iter().enumerate().map(row).collect(),
+    }
+}
+
+fn by_field(facet: Facet, lines: &[Line], seen: &[(Facet, String)], search: &str) -> Counts {
+    let tree = query::parse(search).ok();
+    let narrowed = !search.trim().is_empty();
+    let all: Vec<(String, usize)> = seen
+        .iter()
+        .filter(|(f, _)| *f == facet)
+        .map(|(_, value)| {
+            let found = lines.iter().filter(|l| facet.of(l).as_ref() == Some(value)).count();
+            (value.clone(), found)
+        })
+        .collect();
+    let options: Vec<_> = all.iter().map(|(v, _)| facet.option(v)).collect();
+    let on = tree.as_ref().map(|t| query::picked(t, &options)).unwrap_or_default();
+    let row = |(i, (value, found)): (usize, &(String, usize))| {
+        let ticked = on.get(i).copied().unwrap_or_default();
+        let label = facet.label(value);
+        let write = tree.clone().map(|tree| {
+            let mut next = on.clone();
+            next[i] = !ticked;
+            one_line(&query::pick(tree, &options, &next))
+        });
+        let counted = !narrowed || *found > 0;
+        let said = match counted {
+            true => format!("{} {label}: {}", facet.name(), lines_read(*found)),
+            false => format!("{} {label}", facet.name()),
+        };
+        Counted {
+            said,
+            label,
+            found: *found,
+            counted,
+            on: ticked,
+            write,
+            hide: None,
+        }
     };
-    let kinds = values(lines, search, "resource.type", |l| l.raw["resource"]["type"].as_str());
-    let logs = values(lines, search, "logName", |l| l.raw["logName"].as_str());
-    let all = [
-        levels,
-        counted("Source", sources, search),
-        counted("Resource type", &kinds, search),
-        counted("Log name", &logs, search),
-    ];
-    all.into_iter().filter(|group| !group.rows.is_empty()).collect()
+    let mut rows: Vec<_> = all.iter().enumerate().map(row).collect();
+    // Status and method read in their own order; the others with the most lines first.
+    match facet {
+        Facet::Status | Facet::Method => rows.sort_by(|a, b| a.label.cmp(&b.label)),
+        _ => rows.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.label.cmp(&b.label))),
+    }
+    if facet == Facet::Path {
+        let mut left = PATHS;
+        rows.retain(|r| {
+            let shown = r.on || left > 0;
+            left = left.saturating_sub(1);
+            shown
+        });
+    }
+    Counts {
+        name: facet.name(),
+        rows,
+    }
+}
+
+/// The filters: what the lines read hold, with counts. Groups without a box are left out.
+pub fn counts(lines: &[Line], sources: &[Source], seen: &[(Facet, String)], search: &str) -> Vec<Counts> {
+    let tree = query::parse(search).ok();
+    let narrowed = !search.trim().is_empty();
+    let mut all = vec![severities(lines, tree.as_ref(), narrowed), by_source(sources, search)];
+    all.extend(Facet::ALL.map(|facet| by_field(facet, lines, seen, search)));
+    all.retain(|group| !group.rows.is_empty());
+    all
 }
 
 /// What is kept for a project between visits.
@@ -347,8 +533,8 @@ pub struct Memory {
     pub recent: Vec<String>,
     /// The searches the user kept: a name and the search.
     pub saved: Vec<(String, String)>,
-    /// The column of filters is open.
-    pub filters: bool,
+    /// The panel of filters was hidden.
+    pub hide_filters: bool,
     /// Every time is shown in UTC.
     pub utc: bool,
     /// The fields that have a column of their own, as a search writes them.
@@ -578,7 +764,6 @@ pub fn telling(added: &[String], lines: &[Line]) -> Vec<String> {
 /// counted once and not for every frame.
 #[derive(Default)]
 pub struct Tally {
-    pub ways: OnceCell<[(Floor, (String, String)); 4]>,
     pub chart: OnceCell<Chart>,
     /// With the search they were counted for.
     pub counts: RefCell<Option<(String, Rc<Vec<Counts>>)>>,
@@ -802,7 +987,19 @@ fn has_note(search: &str) -> bool {
 /// What a condition means, in plain words. `None` for one that is clearest as it is written.
 fn plain(tree: &Tree) -> Option<String> {
     use query::{Left, Op, Want};
+    if let Some((name, _)) = bands().into_iter().skip(1).find(|(_, band)| band == tree) {
+        return Some(name.to_string());
+    }
+    if let Some(class) = (1..6).find(|c| Facet::Status.option(&c.to_string()) == *tree) {
+        return Some(format!("Status {class}xx"));
+    }
     match tree {
+        // Several boxes of one group.
+        Tree::Group(inner) => {
+            let Tree::Or(sides) = &**inner else { return None };
+            let said: Option<Vec<_>> = sides.iter().map(plain).collect();
+            Some(said?.join(" or "))
+        }
         Tree::Text { value, .. } => Some(format!("\"{value}\"")),
         Tree::Not(part) => match &**part {
             Tree::Text { value, .. } => Some(format!("Not \"{value}\"")),
@@ -864,6 +1061,15 @@ pub fn without(search: &str, part: Range<usize>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn errors_alone_take_the_place_of_ticked_boxes_and_give_them_back() {
+        let before = super::severity_boxes("severity=WARNING deadline");
+        let errors = super::Floor::Errors.write("severity=WARNING deadline").unwrap();
+        assert_eq!(errors, "severity>=ERROR deadline");
+        let back = super::with_severity_boxes(&errors, &before).unwrap();
+        assert_eq!(back, "deadline severity=WARNING");
+    }
+
     use super::*;
     use serde_json::json;
     use time::macros::datetime;
@@ -993,58 +1199,93 @@ mod tests {
         // The rarer ones are read first: the rows are ordered by how many lines they have.
         let mut lines = vec![line(9, "k8s_container", "stderr", "ERROR")];
         lines.extend((0..3).map(|i| line(i, "cloud_run_revision", "stdout", "INFO")));
-        let all = counts(&lines, &[], "");
+        let mut request = line(5, "cloud_run_revision", "requests", "WARNING");
+        request.raw["httpRequest"] = json!({"status": 503, "requestMethod": "GET",
+            "requestUrl": "https://shop.northwind.example/orders?page=2"});
+        lines.push(request);
+        let mut seen = vec![];
+        see_values(&mut seen, &lines);
+        see_values(&mut seen, &lines);
+        let all = counts(&lines, &[], &seen, "");
         let names: Vec<_> = all.iter().map(|g| g.name).collect();
-        assert_eq!(
-            names,
-            ["Severity", "Resource type", "Log name"],
-            "no source was seen, so no group for it"
-        );
+        let expected = ["Severity", "Resource type", "Log name", "Status", "Method", "Path"];
+        assert_eq!(names, expected, "no source was seen, so no group for it");
         let said = |g: &Counts| g.rows.iter().map(|r| r.said.clone()).collect::<Vec<_>>();
         assert_eq!(
             said(&all[0]),
             [
-                "Severity Errors and worse: 1 line read",
-                "Severity Warnings and worse: 1 line read",
-                "Severity Info and worse: 4 lines read"
+                "Severity Error and worse: 1 line read",
+                "Severity Warning: 1 line read",
+                "Severity Info: 3 lines read",
+                "Severity Debug: 0 lines read"
             ]
         );
         assert_eq!(
             said(&all[1]),
             [
-                "Resource type cloud_run_revision: 3 lines read",
+                "Resource type cloud_run_revision: 4 lines read",
                 "Resource type k8s_container: 1 line read"
             ]
         );
+        assert_eq!(said(&all[3]), ["Status 5xx: 1 line read"]);
         assert_eq!(
-            said(&all[2]),
-            ["Log name stdout: 3 lines read", "Log name stderr: 1 line read"]
+            said(&all[5]),
+            ["Path /orders: 1 line read"],
+            "without what is asked of it"
         );
         assert!(all.iter().all(|g| g.rows.iter().all(|r| !r.on)));
 
-        let only = all[1].rows[1].write.clone().unwrap();
-        assert_eq!(only, "resource.type=\"k8s_container\"");
-        let log = all[2].rows[1].write.clone().unwrap();
+        let after = |search: &str, group: usize, row: usize| {
+            counts(&lines, &[], &seen, search)[group].rows[row]
+                .write
+                .clone()
+                .unwrap()
+        };
+        // From the worst down, the boxes say "this level and worse".
+        assert_eq!(after("", 0, 0), "severity>=ERROR");
+        assert_eq!(after("severity>=ERROR", 0, 1), "severity>=WARNING");
+        assert_eq!(after("severity>=WARNING", 0, 2), "severity>=INFO");
+        assert_eq!(after("severity>=WARNING", 0, 0), "severity=WARNING");
+        assert_eq!(after("severity=WARNING", 0, 1), "");
+        assert_eq!(after("", 0, 3), "severity<INFO");
+        let both = after("severity<INFO", 0, 0);
+        assert_eq!(both, "(severity>=ERROR OR severity<INFO)");
+        assert!(counts(&lines, &[], &seen, &both)[0].rows[0].on);
         assert_eq!(
-            log, "logName=\"projects/northwind-prod-4481/logs/stderr\"",
+            after("severity>=INFO", 0, 3),
+            "(severity>=ERROR OR severity=WARNING OR (severity>=INFO AND severity<WARNING) OR severity<INFO)"
+        );
+
+        let pods = after("", 1, 1);
+        assert_eq!(pods, "resource.type=\"k8s_container\"");
+        let two = after(&pods, 1, 0);
+        assert_eq!(
+            two,
+            "(resource.type=\"k8s_container\" OR resource.type=\"cloud_run_revision\")"
+        );
+        let ticked = counts(&lines, &[], &seen, &two);
+        assert!(ticked[1].rows.iter().all(|r| r.on));
+        assert_eq!(after(&two, 1, 0), pods, "the other stays");
+        assert_eq!(after("", 3, 0), "(httpRequest.status>=500 AND httpRequest.status<600)");
+        assert_eq!(after("", 4, 0), "httpRequest.requestMethod=GET");
+        assert_eq!(after("", 5, 0), "httpRequest.requestUrl:\"/orders\"");
+        assert_eq!(
+            after("", 2, 2),
+            "logName=\"projects/northwind-prod-4481/logs/stderr\"",
             "the whole name is asked for"
         );
-        let errors = counts(&lines, &[], &only)[0].rows[0].write.clone().unwrap();
-        assert_eq!(errors, "severity>=ERROR resource.type=\"k8s_container\"");
-        let now = counts(&lines, &[], &errors);
-        assert!(now[0].rows[0].on && now[1].rows[1].on && !now[1].rows[0].on);
-        // Another value of the same field takes the place of the one before, and a second click takes it back.
-        assert_eq!(
-            now[1].rows[0].write.as_deref(),
-            Some("severity>=ERROR resource.type=\"cloud_run_revision\"")
-        );
-        assert_eq!(now[1].rows[1].write.as_deref(), Some("severity>=ERROR"));
-        assert_eq!(now[0].rows[0].write.as_deref(), Some("resource.type=\"k8s_container\""));
         // A search that can't be read is not written over.
-        assert!(
-            counts(&lines, &[], "severity>=")
-                .iter()
-                .all(|g| g.rows.iter().all(|r| r.write.is_none()))
+        let unread = counts(&lines, &[], &seen, "severity>=");
+        assert!(unread.iter().all(|g| g.rows.iter().all(|r| r.write.is_none())));
+        let said = |search: &str| chips(search).unwrap().into_iter().map(|c| c.label).collect::<Vec<_>>();
+        assert_eq!(said("severity=WARNING"), ["Warning"]);
+        assert_eq!(
+            said("(httpRequest.status>=500 AND httpRequest.status<600)"),
+            ["Status 5xx"]
+        );
+        assert_eq!(
+            said("(severity>=ERROR OR severity<INFO)"),
+            ["Errors and worse or Debug"]
         );
     }
 
@@ -1070,7 +1311,6 @@ mod tests {
         let all = sources(&seen, &lines, "");
         let told: Vec<_> = all.iter().map(Source::said).collect();
         assert_eq!(told, ["shop-front: 3 lines read", "checkout-api: 2 lines read"]);
-        assert_eq!(source_word(&all), "Source");
         assert_eq!(named(&all, " CHECK ").len(), 1);
         assert_eq!(named(&all, "").len(), 2);
         let capital = from("Report-Builder", 1);
@@ -1096,7 +1336,6 @@ mod tests {
             (all[0].name(), all[0].kept, all[1].found),
             ("checkout-api", Some(Only), 0)
         );
-        assert_eq!(source_word(&all), "Source: checkout-api");
         let other = keep_source(&only, &all, &all[1], Only).unwrap();
         assert_eq!(
             other, "timeout resource.labels.service_name=\"shop-front\"",
@@ -1109,7 +1348,6 @@ mod tests {
         );
         let hidden = keep_source(&only, &all, &all[0], Hidden).unwrap();
         assert_eq!(hidden, "timeout -resource.labels.service_name=\"checkout-api\"");
-        assert_eq!(source_word(&sources(&seen, &lines, &hidden)), "Source: 1 hidden");
         assert_eq!(
             keep_source("a OR", &all, &all[0], Only),
             None,
@@ -1118,7 +1356,7 @@ mod tests {
     }
 
     #[test]
-    fn a_severity_button_is_the_nearest_that_leaves_nothing_of_the_search_out() {
+    fn a_floor_is_the_nearest_that_leaves_nothing_of_the_search_out() {
         assert_eq!(Floor::of(""), Floor::All);
         assert_eq!(Floor::of("severity>=DEBUG"), Floor::All);
         assert_eq!(Floor::of("severity>=NOTICE x"), Floor::Info);
@@ -1131,15 +1369,6 @@ mod tests {
         );
         assert_eq!(Floor::All.write("x severity>=INFO").as_deref(), Some("x"));
         assert_eq!(Floor::Errors.write("x OR"), None);
-        let lines = [line()];
-        assert_eq!(
-            Floor::Errors.way(&lines),
-            ("Errors+ 1".into(), "Errors and worse: 1 of 1 line read".into())
-        );
-        assert_eq!(Floor::Info.way(&from("a", 2)).1, "Info and worse: 0 of 2 lines read");
-        assert_eq!(Floor::All.way(&lines), ("All 1".into(), "All: 1 line read".into()));
-        assert_eq!(Floor::All.way(&[]), ("All".into(), "All".into()), "no count of nothing");
-        assert_eq!(Floor::Errors.way(&[]), ("Errors+".into(), "Errors and worse".into()));
     }
 
     fn line() -> Line {

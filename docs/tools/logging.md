@@ -3,7 +3,7 @@
 ## TL;DR
 
 - This tool reads the logs of a project: find what went wrong, read around it, open one entry, watch live, and take it out as a copy, a link or a file.
-- The user chose the layout "Lines first": no side column, the lines across the full width, and one entry in a panel on the right.
+- The user first chose "Lines first" (no side column). On 1 January 2027 they replaced that with a panel of all filters at the left; one entry still opens in a panel on the right.
 - One search field takes plain words and also a query pasted from Google's Logs Explorer, unchanged.
 - It never says "No lines" while something could not be read or is still being read, and a count says "at least" until all is read.
 - It only reads. Nothing for you to do: the layout and the four small decisions at the end are confirmed.
@@ -34,7 +34,8 @@ From top to bottom, in the place of a tool in the shell:
 
 | Part | What it holds |
 |---|---|
-| Toolbar, one row | The search field. Severity: All, Info, Warnings, Errors. The source menu. The time button. Live. View. Share. Export |
+| Panel of filters, at the left | Saved queries, Time range, Severity, Source, Resource type, Log name, Status, Method, Path. Each group folds. A button beside the search hides it |
+| Toolbar, one row | The button for the filters, the search field, Live, View, Share, Export |
 | Chart, 60 high | Lines for each stretch of time, stacked by severity. Time not read is hatched and says "Not read yet before 13:45" |
 | The bar | Only when something is missing, old or failed: one bar, one button |
 | List | Columns Severity, Time, Source, added columns, Message. Newest first |
@@ -54,10 +55,11 @@ There is no primary button: a search runs on Enter and a filter on the click.
 
 ### Severity and source
 
-1. "Errors" means errors and worse (Error, Critical, Alert, Emergency); "Warnings" means warnings and worse; "Info" means info and worse. Each button shows its count of the lines read.
-2. The source menu lists the sources seen in the lines read, with counts, a search, and "Only this" and "Hide". It closes after a choice; Enter in its search keeps the only source that matches. A source is the service, function, job or resource that wrote the line.
-3. Both write into the search field, so there is one truth about what is filtered.
-4. "Filters" in the View menu opens a column at the left with the counts for severity, source, resource type and log name. It is closed at first.
+1. Severity has four tick boxes: "Error and worse" (Error, Critical, Alert, Emergency), Warning, Info and Debug. Boxes ticked from the worst down are written as "this level and worse"; any other mix is written as those levels alone. Each box shows its count of the lines read.
+2. Source lists the sources seen in the lines read, with counts, a search, a tick box for each and a Hide button under the pointer. Several ticked sources mean any of them. Enter in the search keeps the only source that matches. A source is the service, function, job or resource that wrote the line.
+3. Every box writes into the search field, so there is one truth about what is filtered.
+4. The panel is open at first. It is hidden with the button beside the search or "Filters" in the View menu, and that is remembered for each project. In a small window an open line takes its place.
+5. Saved queries, Time range and the groups for requests (Status, Method, Path) are in the same panel.
 
 ### Time
 
