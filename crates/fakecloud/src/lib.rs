@@ -63,6 +63,11 @@ impl FakeCloud {
         self.state.pubsub.add_pull_subscription(project, topic, subscription);
     }
 
+    /// So many more messages wait in a subscription.
+    pub fn hold_messages(&self, project: &str, subscription: &str, count: usize) {
+        self.state.pubsub.hold_messages(project, subscription, count);
+    }
+
     pub fn send_task(&self, name: &str) {
         self.state.scheduling.send_task(name);
     }

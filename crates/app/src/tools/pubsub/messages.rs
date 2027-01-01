@@ -309,8 +309,12 @@ impl MessagesPage {
             Body::Binary(_) => Item::text("Not text").tone(Tone::Quiet),
             _ => {
                 let text = String::from_utf8_lossy(&message.data);
-                let line = cut(&text, START).0.split_whitespace().collect::<Vec<_>>();
-                Item::code(line.join(" "))
+                let (start, left) = cut(&text, START);
+                let mut line = start.split_whitespace().collect::<Vec<_>>().join(" ");
+                if left > 0 {
+                    line.push('…');
+                }
+                Item::code(line)
             }
         };
         let deliveries = match message.deliveries {

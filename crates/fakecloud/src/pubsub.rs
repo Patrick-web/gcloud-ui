@@ -364,6 +364,14 @@ fn topic(project: &str, t: &Topic) -> Value {
 }
 
 impl Broker {
+    pub(crate) fn hold_messages(&self, project: &str, id: &str, count: usize) {
+        let mut all = self.0.lock().unwrap();
+        let held = all.entry(project.to_string()).or_insert_with(|| seed(project));
+        for n in 0..count {
+            held.add(id, format!("message {n}").into_bytes(), &[], "", 1.0);
+        }
+    }
+
     pub(crate) fn add_pull_subscription(&self, project: &str, topic: &str, id: &str) {
         let mut all = self.0.lock().unwrap();
         let held = all.entry(project.to_string()).or_insert_with(|| seed(project));

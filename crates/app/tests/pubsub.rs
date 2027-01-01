@@ -426,12 +426,19 @@ fn the_attributes_of_a_message_are_shown(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn peek_takes_at_most_ten(cx: &mut TestAppContext) {
-    let mut ui = messages("click-archive", cx);
+    let fake = FakeCloud::start();
+    fake.add_pull_subscription(PROD, "busy", "busy-reader");
+    fake.hold_messages(PROD, "busy-reader", 12);
+    let mut ui = open(PROD, fake, cx);
+    find(&mut ui, "busy-reader");
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
     peek(&mut ui);
-    assert!(ui.fake.count(":pull") == 1);
+    assert_eq!(ui.fake.count(":pull"), 1);
     let shown = says(&mut ui, "peek-count");
-    let n: usize = shown.split(' ').nth(1).unwrap().parse().unwrap();
-    assert!((1..=10).contains(&n), "{shown}");
+    assert!(shown.starts_with("Showing 10 received"), "{shown}");
 }
 
 #[gpui_kit::test]
@@ -596,6 +603,8 @@ fn what_is_not_text_shows_its_size_and_can_be_saved(cx: &mut TestAppContext) {
 fn a_very_large_body_is_cut_and_says_how_much_is_left_out(cx: &mut TestAppContext) {
     let mut ui = messages("report-builder", cx);
     peek(&mut ui);
+    let line = ui.labels_of(Role::Cell).join(" ");
+    assert!(line.contains('…'), "a cut start of the text says so: {line}");
     first_message(&mut ui);
     let said = says(&mut ui, "message-cut");
     assert!(said.contains("is not shown"), "{said}");
@@ -702,6 +711,7 @@ fn publish_sends_data_attributes_and_an_ordering_key_and_shows_the_id(cx: &mut T
     published(&mut ui);
     assert!(says(&mut ui, "publish-said").contains("Message ID: "));
     assert_eq!(ui.fake.count(":publish"), 1);
+    assert_eq!(says(&mut ui, "publish-cancel"), "Close", "nothing is left to cancel");
     ui.press("escape");
     ui.until_faded();
     ui.press("cmd-k");
@@ -722,7 +732,10 @@ fn publish_sends_data_attributes_and_an_ordering_key_and_shows_the_id(cx: &mut T
 fn the_question_names_the_topic_and_who_listens(cx: &mut TestAppContext) {
     let mut ui = publishing("signups", false, FakeCloud::start(), cx);
     filled(&mut ui, "x");
+    write(&mut ui, "publish-attributes", "kind=welcome");
     let said = ask_to_publish(&mut ui);
+    let size = says(&mut ui, "fact-message");
+    assert!(size.ends_with("1 attribute"), "{size}");
     for part in ["signups", "mail-signups", "crm-signups"] {
         assert!(said.contains(part), "{part}: {said}");
     }
@@ -738,8 +751,9 @@ fn in_production_the_topic_name_is_typed_to_publish(cx: &mut TestAppContext) {
     filled(&mut ui, "x");
     ask_to_publish(&mut ui);
     ui.click("confirm-ok");
-    ui.settle();
+    ui.until_faded();
     assert_eq!(ui.fake.count(":publish"), 0, "not before the name is typed");
+    assert!(ui.find("confirm-ok").is_some(), "the question waits for the name");
     ui.input("signups");
     published(&mut ui);
     assert_eq!(ui.fake.count(":publish"), 1);
@@ -982,8 +996,9 @@ fn in_production_the_topic_name_is_typed_to_replay(cx: &mut TestAppContext) {
     ui.click("pick-0");
     ask_to_replay(&mut ui);
     ui.click("confirm-ok");
-    ui.settle();
+    ui.until_faded();
     assert_eq!(ui.fake.count(":publish"), 0, "the name was not typed");
+    assert!(ui.find("confirm-ok").is_some(), "the question waits for the name");
     ui.input("orders");
     assert!(replayed(&mut ui).starts_with("1 message sent again."));
 }

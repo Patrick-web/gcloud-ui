@@ -8,7 +8,7 @@ use crate::ui::prompt::Confirm;
 use crate::ui::roles::roles;
 use crate::ui::tokens::{TextStyle as _, space, width};
 use cloud_core::error::ErrorKind;
-use cloud_core::format::{bytes, short_name};
+use cloud_core::format::{bytes, plural, short_name};
 use cloud_core::pubsub::{Outgoing, subscribers};
 use cloud_core::{CloudError, denied};
 use gpui_kit::assets::IconName;
@@ -131,8 +131,11 @@ impl Publisher {
                 .children(said);
             let go = this.clone();
             let send = Button::new("publish-send").primary().label("Publish…");
+            // Once it is published there is nothing left to cancel.
+            let done = form.said.as_ref().is_some_and(|(tone, _)| *tone == Tone::Good);
+            let leave = if done { "Close" } else { "Cancel" };
             let answers = dialog::buttons(
-                dialog::cancel("publish-cancel"),
+                dialog::cancel("publish-cancel").label(leave),
                 [send.on_click(move |_, window, cx| Self::review(go.clone(), window, cx))],
             );
             let title = format!("Publish to {}", form.topic);
@@ -171,9 +174,9 @@ impl Publisher {
                 },
             };
             let size = format!(
-                "{} of data, {} attributes",
+                "{} of data, {}",
                 bytes(message.data.len() as u64),
-                message.attributes.len()
+                plural(message.attributes.len() as i128, "attribute", "attributes")
             );
             let mut question = Confirm::new(format!("Publish a message to {topic}?"), "Publish")
                 .fact("Topic", topic.clone())

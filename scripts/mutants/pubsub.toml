@@ -148,3 +148,90 @@ file = "crates/app/src/tools/pubsub/messages.rs"
 find = '''let off = !AppState::can_edit(cx, &self.project);'''
 replace = '''let off = false;'''
 tests = ["replay_is_off_while_editing_is_off"]
+
+# Peek and publish.
+[[mutant]]
+file = "crates/app/src/tools/pubsub/message.rs"
+find = '''.map(|(name, value)| format!("{name}: {value}"))'''
+replace = '''.map(|(name, _)| format!("{name}:"))'''
+tests = ["the_attributes_of_a_message"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''const MOST: u32 = 10;'''
+replace = '''const MOST: u32 = 20;'''
+tests = ["peek_takes_at_most_ten"]
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''if let Err(error) = self.hide(project, &sub.resource, &ids, 0).await {'''
+replace = '''if let Err(error) = self.hide(project, &sub.resource, &ids, 60).await {'''
+tests = ["peek_hands_everything_back"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''to_the_end(async move { client.look(&project, &sub, most).await }).await'''
+replace = '''client.look(&project, &sub, most).await'''
+tests = ["a_peek_that_is_stopped"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''if ask == Ask::OncePerSession && agreed {'''
+replace = '''if agreed {'''
+tests = ["with_a_dead_letter_rule_every_peek_asks"]
+
+[[mutant]]
+file = "crates/core/src/pubsub/mod.rs"
+find = '''warnings.insert(0, "The real reader gets these messages again.".into());'''
+replace = ''''''
+tests = ["the_first_peek_of_a_session"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/core/src/pubsub/mod.rs"
+find = '''if self.delivery != Delivery::Pull {'''
+replace = '''if false {'''
+tests = ["a_push_subscription_can_not"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''if peek.held.is_empty() {'''
+replace = '''if true {'''
+tests = ["a_refused_hand_back"]
+
+[[mutant]]
+file = "crates/core/src/pubsub/message.rs"
+find = '''.filter(|v| v.is_object() || v.is_array())'''
+replace = '''.filter(|_| false)'''
+tests = ["json_is_formatted"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''message.check()?;'''
+replace = ''''''
+tests = ["a_message_over_a_limit"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''question = question.warning("This is a production project.").typed(topic);'''
+replace = '''question = question.warning("This is a production project.");'''
+tests = ["in_production_the_topic_name_is_typed_to_publish"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''match e.may_have_happened() {'''
+replace = '''match false {'''
+tests = ["a_lost_answer_is_not_sent_again"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''Err(e) => failure(&e),'''
+replace = '''Err(e) => {
+                self.data.update(cx, |s, cx| s.set_value("", window, cx));
+                failure(&e)
+            }'''
+tests = ["what_was_typed_stays"]

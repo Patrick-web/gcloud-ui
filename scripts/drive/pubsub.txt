@@ -132,6 +132,13 @@ wait 400
 click id:confirm-ok
 !until 10 id:peek-count
 wait 600
+key down
+key enter
+!until 10 id:message-panel
+wait 800
+!photo pubsub/dead-letter-message
+key escape
+wait 500
 click id:pick-0
 click id:pick-1
 wait 500
