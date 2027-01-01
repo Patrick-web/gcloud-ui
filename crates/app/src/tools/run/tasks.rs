@@ -121,7 +121,7 @@ impl Tasks {
                     Item::number(t.exit.unwrap_or_default() as f64, exit),
                     Item::text(took),
                     Item::number(t.retried as f64, retried),
-                    Item::text(reason),
+                    Item::text(reason.clone()).exact(reason),
                 ],
                 acts: vec![],
             }
