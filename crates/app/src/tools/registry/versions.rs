@@ -10,7 +10,7 @@ use crate::ui::controls::search_field;
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::header::Header;
-use crate::ui::listing::{Act, Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Act, Item, Listing, Row, heads_led};
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
 use cloud_core::console::decode;
@@ -303,21 +303,22 @@ impl desk::Page for Versions {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     desk::Page::cancel(this, cx);
                 });
-                return states::loading("Loading versions", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading versions", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("registry-error", e, retry, cx).into_any_element(),
             _ => {}
         }
         match self.desk.listing.read(cx).len(cx) {
             0 if self.versions.get().is_some_and(Vec::is_empty) => {
-                states::empty("No versions", "This package holds nothing now.", cx).into_any_element()
+                states::empty(IconName::Package, "No versions", "This package holds nothing now.", cx)
+                    .into_any_element()
             }
             0 => {
                 let how = match self.repository.format {
                     Format::Docker => "Any part of a tag or digest finds it.",
                     _ => "Any part of a version or tag finds it.",
                 };
-                states::empty("No version matches", how, cx).into_any_element()
+                states::empty(IconName::SearchX, "No version matches", how, cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
         }
@@ -386,6 +387,10 @@ impl desk::Page for Versions {
         }
     }
 
+    fn counted(&self, cx: &App) -> Option<(&'static str, String)> {
+        self.words(cx).map(|words| ("version-count", words))
+    }
+
     fn left_out(&self) -> (&'static str, &'static str) {
         ("registry-only-reads", "This tool only reads")
     }
@@ -420,13 +425,11 @@ impl Render for Versions {
         if self.desk.listing.read(cx).is_column() {
             let [repositories, packages] = self.before.clone();
             let key = self.repository.key();
-            columns::way(&self.project, &repositories, columns::repository, &key, cx);
+            columns::way(&self.project, &repositories, listing::names, &key, cx);
             columns::way(&self.project, &packages, columns::package, &self.package, cx);
         }
-        let count = ("version-count", self.words(cx));
         let field = search_field(&self.desk.search, find(&self.repository), cx).id("search-registry");
         let bar = Header::new("registry-bar")
-            .title(self.name(), count)
             .search(field)
             .right(columns::layout(&self.project, cx))
             .right(export::button(self, cx));

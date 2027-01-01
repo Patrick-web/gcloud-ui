@@ -4414,3 +4414,15 @@ fn an_address_pasted_into_move_takes_the_place_of_the_old_one(cx: &mut TestAppCo
     ui.settle();
     assert!(ui.shows(refused), "{:?}", ui.labels());
 }
+
+#[gpui_kit::test]
+fn the_buckets_start_with_their_search_and_count_below(cx: &mut TestAppContext) {
+    let mut ui = buckets(PROD, FakeCloud::start(), cx);
+    ui.until("the page", |w, _| w.try_find("bucket-count").is_some());
+    let search = ui.find("buckets-toolbar").unwrap().bounds();
+    let count = ui.find("bucket-count").unwrap().bounds();
+    assert!(
+        count.top() > search.bottom() + gpui_kit::px(100.),
+        "{count:?} {search:?}"
+    );
+}

@@ -13,10 +13,11 @@ use crate::state::AppState;
 use crate::ui::cards;
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{search_field, tight_views, views};
+use crate::ui::desk;
 use crate::ui::form::Form;
 use crate::ui::listing::{Item, Listing, ListingEvent, Row, heads};
 use crate::ui::prompt::Confirm;
-use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::tokens::{space, width};
 use crate::ui::{Handler, handler, notice, states};
 use cloud_core::format::{date_time, plural, short_name};
 use cloud_core::spanner::admin::{backup_id_problem, database_id_problem, expiry};
@@ -25,9 +26,9 @@ use cloud_core::spanner::value::Type;
 use cloud_core::{CloudError, Remote};
 use cloud_gcp::spanner::{Backup, Database, Operation, OperationKind};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Task,
@@ -715,73 +716,35 @@ impl PlaceDoc {
 
     // Drawing
 
-    /// The things that are true of the place as a whole.
-    fn render_facts(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// What is true of an instance, below its list. A database has no such line: the list on the
+    /// page of its instance says how it is kept.
+    fn render_facts(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        if self.database.is_some() {
+            return None;
+        }
         let catalog = self.common.catalog.read(cx);
-        let zone = zone(&self.common, cx).0;
-        let title = catalog.instance_title(&self.instance);
+        let name = catalog.instance_title(&self.instance);
         let mut facts: Vec<String> = vec![];
-        let (name, link) = match &self.database {
-            Some(database) => {
-                let all = catalog.databases(&self.instance).and_then(|d| d.get());
-                if let Some(d) = all.into_iter().flatten().find(|d| &d.name == database) {
-                    if !d.create_time.is_empty() {
-                        facts.push(format!("Made {}", date_time(&d.create_time, zone)));
-                    }
-                    if !d.version_retention_period.is_empty() {
-                        let kept = long_work::retention(&d.version_retention_period);
-                        facts.push(format!("Old versions kept for {kept}"));
-                    }
-                    facts.push(match d.enable_drop_protection {
-                        true => "Protected from being dropped".into(),
-                        false => "Can be dropped".into(),
-                    });
-                }
-                (short_name(database).to_string(), Some(title))
-            }
-            None => {
-                let all = catalog.instances.get().into_iter().flatten();
-                if let Some(i) = all.into_iter().find(|i| i.name == self.instance) {
-                    facts.push(short_name(&i.config).to_string());
-                    facts.push(match i.processing_units % 1000 {
-                        0 if i.processing_units > 0 => plural(i.processing_units / 1000, "node", "nodes"),
-                        _ => format!("{} processing units", i.processing_units),
-                    });
-                    facts.push(match i.state.as_str() {
-                        "CREATING" => "Being made".into(),
-                        _ => "Ready".into(),
-                    });
-                }
-                (title, None)
-            }
-        };
-        let muted = cx.theme().muted_foreground;
+        let all = catalog.instances.get().into_iter().flatten();
+        if let Some(i) = all.into_iter().find(|i| i.name == self.instance) {
+            facts.push(short_name(&i.config).to_string());
+            facts.push(match i.processing_units % 1000 {
+                0 if i.processing_units > 0 => plural(i.processing_units / 1000, "node", "nodes"),
+                _ => format!("{} processing units", i.processing_units),
+            });
+            facts.push(match i.state.as_str() {
+                "CREATING" => "Being made".into(),
+                _ => "Ready".into(),
+            });
+        }
         let text = facts.join(" · ");
-        h_flex()
+        let foot = desk::foot(cx)
             .id("place")
             .test_support()
             .role(Role::Group)
             .aria_label(format!("{name}. {text}"))
-            .px(space::MD)
-            .pt(space::MD)
-            .gap_x(space::MD)
-            .flex_wrap()
-            .items_center()
-            .child(div().text_section().child(name))
-            .children(link.map(|title| {
-                Button::new("go-instance")
-                    .link()
-                    .fitted()
-                    .p_0()
-                    .label(title)
-                    .accessibility_label("Open the instance")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.emit(DocEvent::Open(Doc::Instance {
-                            instance: this.instance.clone(),
-                        }))
-                    }))
-            }))
-            .child(div().max_w_full().text_body().text_color(muted).child(text))
+            .child(div().min_w_0().child(text));
+        Some(foot)
     }
 
     /// The first-visit explanation of the part that is shown.
@@ -931,21 +894,23 @@ impl PlaceDoc {
                     this.cancel(cx);
                     this.common.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                states::loading(loading, 6, stop, window, cx).into_any_element()
+                states::loading(loading, stop, window, cx).into_any_element()
             }
             Remote::Failed(e, None) => states::error("place-error", e, retry, cx).into_any_element(),
-            _ if all == 0 => states::empty(&nothing, why, cx).into_any_element(),
-            _ if listing.read(cx).len(cx) == 0 => states::empty("Nothing fits the search", "Try fewer letters.", cx)
-                .child(
-                    Button::new("clear-search")
-                        .fitted()
-                        .label("Clear the search")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.search.update(cx, |s, cx| s.set_value("", window, cx));
-                            this.fill(cx);
-                        })),
-                )
-                .into_any_element(),
+            _ if all == 0 => states::empty(IconName::Database, &nothing, why, cx).into_any_element(),
+            _ if listing.read(cx).len(cx) == 0 => {
+                states::empty(IconName::SearchX, "Nothing fits the search", "Try fewer letters.", cx)
+                    .child(
+                        Button::new("clear-search")
+                            .fitted()
+                            .label("Clear the search")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.search.update(cx, |s, cx| s.set_value("", window, cx));
+                                this.fill(cx);
+                            })),
+                    )
+                    .into_any_element()
+            }
             value => {
                 let bar = value
                     .error()
@@ -1113,10 +1078,10 @@ impl Render for PlaceDoc {
             .key_context("PlaceDoc")
             .track_focus(&self.focus)
             .size_full()
-            .child(self.render_facts(cx))
             .child(self.render_bar(window, cx))
             .children(self.note(cx))
             .child(div().flex_1().min_h_0().child(self.render_body(window, cx)))
+            .children(self.render_facts(cx))
     }
 }
 

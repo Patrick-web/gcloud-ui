@@ -138,7 +138,7 @@ impl QueryDoc {
         let grid = session.grid().cloned();
         if grid.is_none() && o.is_running() {
             let stop = handler(cx, |this: &mut Self, _, cx| this.cancel(cx));
-            return states::loading("Running", 6, stop, window, cx).into_any_element();
+            return states::loading("Running", stop, window, cx).into_any_element();
         }
         // Changes before the statement that failed are in place, and must not run twice.
         let goes_on = session.stopped_at().is_some();
@@ -162,7 +162,7 @@ impl QueryDoc {
         {
             let text =
                 format!("It did not run, because the login had ended. A change never runs again by itself.{kept}");
-            return states::empty("You are signed in again", &text, cx)
+            return states::empty(IconName::CircleCheck, "You are signed in again", &text, cx)
                 .child(run_again("run-after-login"))
                 .into_any_element();
         }
@@ -195,19 +195,22 @@ impl QueryDoc {
             }
             (Phase::Failed(e), _) => states::error("query-error", e, again, cx).into_any_element(),
             (Phase::Stopped, _) if o.is_schema() => states::empty(
+                IconName::CircleStop,
                 "No longer followed",
                 "The schema change goes on at the server. It is listed under Operations, where it can be cancelled.",
                 cx,
             )
             .into_any_element(),
             (Phase::Stopped, _) if o.job.how == session::How::Pieces => states::empty(
+                IconName::CircleStop,
                 "Stopped",
                 "Pieces that were already saved stay. Some rows may be changed and others not.",
                 cx,
             )
             .into_any_element(),
             (Phase::Stopped, _) if o.job.kind.is_change() => {
-                states::empty("Stopped", "The transaction was rolled back.", cx).into_any_element()
+                states::empty(IconName::CircleStop, "Stopped", "The transaction was rolled back.", cx)
+                    .into_any_element()
             }
             (Phase::Stopped, Some(grid)) => {
                 let what = match o.grid.is_some() {
@@ -218,18 +221,27 @@ impl QueryDoc {
                     .child(div().flex_1().min_h_0().child(grid))
                     .into_any_element()
             }
-            (Phase::Stopped, None) => states::empty("Stopped", "Nothing was read.", cx)
+            (Phase::Stopped, None) => states::empty(IconName::CircleStop, "Stopped", "Nothing was read.", cx)
                 .child(run_again("run-again"))
                 .into_any_element(),
-            (Phase::NotRun, _) => {
-                states::empty("Not run", "A statement before it failed or was stopped.", cx).into_any_element()
-            }
-            (Phase::Done, _) if o.is_schema() => {
-                states::empty("The schema was changed", "The table list shows it as well.", cx).into_any_element()
-            }
+            (Phase::NotRun, _) => states::empty(
+                IconName::CircleStop,
+                "Not run",
+                "A statement before it failed or was stopped.",
+                cx,
+            )
+            .into_any_element(),
+            (Phase::Done, _) if o.is_schema() => states::empty(
+                IconName::CircleCheck,
+                "The schema was changed",
+                "The table list shows it as well.",
+                cx,
+            )
+            .into_any_element(),
             (Phase::Done, _) if o.job.how == session::How::Pieces => {
                 let rows = plural(o.changed.unwrap_or(0) as i128, "row was", "rows were");
                 states::empty(
+                    IconName::CircleCheck,
                     &format!("At least {rows} changed"),
                     "The change is saved. Spanner does not tell the exact number.",
                     cx,
@@ -237,6 +249,7 @@ impl QueryDoc {
                 .into_any_element()
             }
             (Phase::Done, _) if o.changed == Some(0) => states::empty(
+                IconName::CircleCheck,
                 "No rows changed",
                 "No row fits the statement, so there is nothing to save.",
                 cx,
@@ -245,13 +258,16 @@ impl QueryDoc {
             (Phase::Done, Some(grid)) if o.held == 0 => {
                 let names: Vec<String> = grid.read(cx).cells(cx).fields.iter().map(|f| f.name.clone()).collect();
                 states::empty(
+                    IconName::Table,
                     "No rows",
                     &format!("The query ran. Its columns are {}.", names.join(", ")),
                     cx,
                 )
                 .into_any_element()
             }
-            (Phase::Done, None) => states::empty("Done", "The statement returned no rows.", cx).into_any_element(),
+            (Phase::Done, None) => {
+                states::empty(IconName::CircleCheck, "Done", "The statement returned no rows.", cx).into_any_element()
+            }
             (_, Some(grid)) => div()
                 .size_full()
                 // Rows of the run before stay readable, but look old.

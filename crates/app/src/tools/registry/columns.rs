@@ -6,11 +6,6 @@ use crate::ui::controls::Tone;
 use crate::ui::listing::{self, Item, Listing, Note, Row};
 use gpui_kit::{AnyElement, App, Context, Entity};
 
-/// Under the name of a repository: what it holds.
-pub fn repository(row: &Row) -> Item {
-    row.item(2).clone().tone(Tone::Quiet)
-}
-
 /// Under the name of a package: how many versions, or else when it was last pushed.
 pub fn package(row: &Row) -> Item {
     // Only an image is counted.

@@ -6,7 +6,6 @@ use super::state::{self, Place, View};
 use crate::load::Load;
 use crate::state::AppState;
 use crate::ui::browse::{self, Around, Browse, Go};
-use crate::ui::controls::Tone;
 use crate::ui::export::{Exports, Sheet};
 use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::{self, desk, states};
@@ -22,16 +21,6 @@ use time::OffsetDateTime;
 
 const FIND: &str = "Find a queue";
 const HEADS: [&str; 6] = ["Queue", "Waiting", "Oldest task", "Sends at most", "At once", "State"];
-
-/// Under the name of a queue in a column: that it does not run, or how much waits in it.
-pub fn note(row: &Row) -> Item {
-    let state = row.item(5);
-    let waiting = row.item(1).copied();
-    match state.is_failure() || state.copied() != "Running" || waiting.is_empty() {
-        true => state.clone(),
-        false => Item::text(format!("{waiting} waiting")).tone(Tone::Quiet),
-    }
-}
 
 pub struct Queues {
     project: String,
@@ -112,7 +101,7 @@ impl Queues {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading_stoppable("Loading queues", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading queues", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = ("You can't list task queues", "the queues of Cloud Tasks");
@@ -132,7 +121,7 @@ impl Queues {
             0 => {
                 let open = load.get().is_some_and(|q| !q.missed.is_empty());
                 let title = desk::no_match("No queue matches", open);
-                states::empty(title, "Any part of a name finds it.", cx).into_any_element()
+                states::empty(IconName::SearchX, title, "Any part of a name finds it.", cx).into_any_element()
             }
             _ => self.listing.clone().into_any_element(),
         }
@@ -225,11 +214,16 @@ impl Focusable for Queues {
 
 impl Render for Queues {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        parts::in_columns(&self.project, &self.listing, note, cx);
+        parts::in_columns(&self.project, &self.listing, listing::names, cx);
         self.listing.update(cx, |l, _| l.behind(false));
         let mut body = self.render_body(window, cx);
         if self.listing.read(cx).is_column() && self.listing.read(cx).len(cx) > 0 {
-            let hint = states::empty("No queue chosen", "One click shows its tasks here.", cx);
+            let hint = states::empty(
+                IconName::MousePointerClick,
+                "No queue chosen",
+                "One click shows its tasks here.",
+                cx,
+            );
             body = listing::side_by_side(std::slice::from_ref(&self.listing), hint, cx);
         }
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {

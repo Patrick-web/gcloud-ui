@@ -172,7 +172,7 @@ impl Access {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                return states::loading("Loading who has access", 12, stop, window, cx).into_any_element();
+                return states::loading("Loading who has access", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => match permission(e) {
                 Some(needed) => {
@@ -200,7 +200,7 @@ impl Access {
                 let older = self.look == Some(Look::Acting) && catalog.roles_older().is_some();
                 let title = no_match(title, narrowed && (catalog.open().is_some() || open || older));
                 let text = [hint.to_string(), catalog.open().unwrap_or_default()].join(" ");
-                states::empty(title, text.trim(), cx).into_any_element()
+                states::empty(IconName::SearchX, title, text.trim(), cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
         }

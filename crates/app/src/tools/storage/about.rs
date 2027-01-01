@@ -307,7 +307,7 @@ impl Render for About {
                 let id = if settings { "settings-error" } else { "access-error" };
                 return page.child(states::error(id, &e, again, cx));
             }
-            (false, None) => return page.child(states::loading_rows("Loading the bucket", 6)),
+            (false, None) => return page.child(states::turning("Loading the bucket", cx)),
             (true, Some((e, at))) => page.children(states::stale_bar("about-stale", &e, at, again, cx)),
             (true, None) => page,
         };

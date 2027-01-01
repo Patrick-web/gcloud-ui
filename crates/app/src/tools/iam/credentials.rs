@@ -21,6 +21,7 @@ use cloud_core::Remote;
 use cloud_core::format::plural;
 use cloud_core::iam::Level;
 use cloud_core::iam::access::Reading;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -154,7 +155,7 @@ impl Credentials {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading the service account", 12, stop, window, cx).into_any_element();
+                return states::loading("Loading the service account", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("credentials-error", e, retry, cx).into_any_element(),
             _ => {}
@@ -182,7 +183,7 @@ impl Credentials {
                 "The project {} has no service account with this address now. It can have been deleted, or never have been there. Its roles can still stand in the list.",
                 self.home
             );
-            let empty = states::empty("Not in its project", &text, cx);
+            let empty = states::empty(IconName::ShieldQuestionMark, "Not in its project", &text, cx);
             return v_flex().size_full().children(bar).child(empty).into_any_element();
         }
         let reading = roster.busy().then(|| {

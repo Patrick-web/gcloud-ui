@@ -1666,11 +1666,10 @@ fn one_step_larger_text_in_a_small_window_drops_the_whole_secrets_column(cx: &mu
 }
 
 #[gpui_kit::test]
-fn the_column_of_secrets_counts_several_locations(cx: &mut TestAppContext) {
+fn the_column_of_secrets_says_only_the_names(cx: &mut TestAppContext) {
+    // Before a secret is chosen, the first column is the only one.
     let mut ui = in_columns(cx);
-    ui.click_role(Role::Row, "payments-api-key");
-    until_id(&mut ui, "version-count");
-    assert!(ui.shows("2 locations"), "{:?}", ui.labels());
+    assert!(ui.find("under").is_none(), "{:?}", ui.labels());
 }
 
 // After the third review
@@ -1719,4 +1718,15 @@ fn a_message_in_a_small_window_leaves_the_buttons_of_a_long_value_free(cx: &mut 
         let note = w.try_find("notice");
         buttons.len() == 2 && note.is_some_and(|n| buttons.iter().all(|b| b.bounds().bottom() <= n.bounds().top()))
     });
+}
+
+#[gpui_kit::test]
+fn the_page_of_a_secret_says_the_count_below_and_does_not_repeat_its_name(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert!(ui.find("secrets-bar-name").is_none(), "the path already names it");
+    let header = ui.find("secrets-bar").unwrap().bounds();
+    let count = ui.find("version-count").unwrap().bounds();
+    assert!(count.top() > header.bottom(), "the count is below the list");
 }

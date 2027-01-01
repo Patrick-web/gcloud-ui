@@ -133,11 +133,17 @@ impl Render for Switcher {
             .max_h(ui::list_height(26., false, window))
             .empty(move |_, _, cx| match missing {
                 true => states::empty(
+                    IconName::FolderOpen,
                     "The buckets are not loaded",
                     "One you know can still be opened: paste its gs:// address.",
                     cx,
                 ),
-                false => states::empty("No bucket matches", "Any part of a name finds it.", cx),
+                false => states::empty(
+                    IconName::SearchX,
+                    "No bucket matches",
+                    "Any part of a name finds it.",
+                    cx,
+                ),
             })
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {

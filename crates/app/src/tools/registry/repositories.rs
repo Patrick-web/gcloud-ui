@@ -101,7 +101,7 @@ impl Repositories {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading repositories", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading repositories", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 return failed(&self.project, e, retry, cx);
@@ -116,7 +116,7 @@ impl Repositories {
             0 => {
                 let open = load.get().is_some_and(|r| !r.missed.is_empty());
                 let title = desk::no_match("No repository matches", open);
-                states::empty(title, "Any part of a name finds it.", cx).into_any_element()
+                states::empty(IconName::SearchX, title, "Any part of a name finds it.", cx).into_any_element()
             }
             _ => self.listing.clone().into_any_element(),
         }
@@ -128,6 +128,7 @@ impl Repositories {
             self.project
         );
         states::empty(
+            IconName::Package,
             "No repositories",
             "Artifact Registry keeps the images and packages you build. This project has none yet.",
             cx,
@@ -233,11 +234,16 @@ impl Focusable for Repositories {
 
 impl Render for Repositories {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        columns::show(&self.project, &self.listing, columns::repository, cx);
+        columns::show(&self.project, &self.listing, listing::names, cx);
         self.listing.update(cx, |l, _| l.behind(false));
         let mut body = self.render_body(window, cx);
         if self.listing.read(cx).is_column() && self.listing.read(cx).len(cx) > 0 {
-            let nothing = states::empty("No repository chosen", "One click shows what is in it.", cx);
+            let nothing = states::empty(
+                IconName::MousePointerClick,
+                "No repository chosen",
+                "One click shows what is in it.",
+                cx,
+            );
             body = listing::side_by_side(std::slice::from_ref(&self.listing), nothing, cx);
         }
         let retry = ui::handler(cx, |this: &mut Self, _, cx| {

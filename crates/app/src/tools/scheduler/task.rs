@@ -92,7 +92,7 @@ impl TaskPanel {
                 Note::new("task-body-error", Tone::Warning, text).into_any_element()
             }
             _ => match self.body.get() {
-                None => states::loading_rows("Loading the body", 3).into_any_element(),
+                None => states::turning("Loading the body", cx).into_any_element(),
                 Some(Body::Empty) => div().text_body().child("This task has no body.").into_any_element(),
                 Some(Body::Binary(size)) => {
                     let text = format!("{} that are no text.", bytes(*size as u64));
@@ -228,7 +228,13 @@ impl Render for TaskPanel {
             );
         let body = match self.shown.clone() {
             Some(task) => self.render_task(&task, cx),
-            None => states::empty("No task chosen", "Choose one in the list.", cx).into_any_element(),
+            None => states::empty(
+                IconName::MousePointerClick,
+                "No task chosen",
+                "Choose one in the list.",
+                cx,
+            )
+            .into_any_element(),
         };
         v_flex()
             .id("task-panel")

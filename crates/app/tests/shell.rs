@@ -719,13 +719,14 @@ fn the_safety_signs_stay_visible_when_space_is_short(cx: &mut TestAppContext) {
         let mark = ui.find("production-mark").unwrap().bounds();
         let project = ui.find("project").unwrap().bounds();
         let editing = ui.find("editing").unwrap().bounds();
+        let palette = ui.find("palette").unwrap().bounds();
         let letters = f32::from(project.size.width) / ui.settings().font_size;
         assert!(
             letters >= 12.,
             "zoom {zoom}: the project is no longer readable, {letters} wide"
         );
         assert!(
-            project.right() <= mark.left() && mark.right() <= editing.left(),
+            project.right() <= palette.left() && palette.right() <= mark.left() && mark.right() <= editing.left(),
             "zoom {zoom}: they overlap"
         );
         ui.press("cmd-=");
@@ -775,9 +776,9 @@ fn a_slow_first_load_says_so_and_can_be_cancelled(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
     ui.until_label("Loading instances");
     assert!(ui.find("cancel-loading").is_none());
-    ui.cx.executor().advance_clock(std::time::Duration::from_secs(9));
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(29));
     ui.cx.run_until_parked();
-    assert!(!ui.shows("taking longer than usual"), "ten seconds are not up");
+    assert!(!ui.shows("taking longer than usual"), "thirty seconds are not up");
     ui.cx.executor().advance_clock(std::time::Duration::from_secs(2));
     ui.until_text("taking longer than usual");
     ui.click("cancel-loading");
@@ -1350,7 +1351,6 @@ fn every_part_has_a_name_that_leads_there_and_a_button_that_switches(cx: &mut Te
     let mut ui = Ui::open(PROD, cx);
     in_orders(&mut ui);
     for (name, switch, spoken) in [
-        ("project", "switch-project", "Switch project"),
         ("path-instance", "switch-instance", "Switch instance"),
         ("path-database", "switch-database", "Switch database"),
     ] {
@@ -1368,33 +1368,111 @@ fn every_part_has_a_name_that_leads_there_and_a_button_that_switches(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn the_name_of_the_project_leads_to_where_the_tool_starts(cx: &mut TestAppContext) {
+fn the_name_of_the_tool_leads_to_where_the_tool_starts(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     in_orders(&mut ui);
-    ui.click("project");
+    ui.click("path-tool");
     ui.until_label("orders in Commerce main, open now");
     // The open database is chosen, so that Enter leads back to it.
     ui.press("enter");
     ui.until("the tables", |w, _| w.try_find("table-Orders").is_some());
     assert!(ui.shows("Database orders in Commerce main"));
+}
+
+#[gpui_kit::test]
+fn the_project_is_the_first_step_of_the_path_and_opens_the_list(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    in_orders(&mut ui);
+    assert!(ui.find("switch-project").is_none(), "no arrows beside the project");
+    let place = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds();
+    let steps = ["project", "path-tool", "path-instance", "path-database"].map(|id| place(&mut ui, id));
+    assert!(steps.windows(2).all(|p| p[0].right() <= p[1].left()), "{steps:?}");
+    assert!(
+        steps
+            .iter()
+            .all(|b| (b.center().y - steps[0].center().y).abs() < gpui_kit::px(2.)),
+        "one line: {steps:?}"
+    );
+    assert_eq!(ui.find("path-tool").unwrap().label(), Some("Spanner"));
+    ui.click("project");
+    ui.until("the list", gpui_kit::component::WindowExt::has_active_dialog);
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.has_keyboard("project"), "after Escape");
     // From a page of the shell too.
     ui.press("cmd-,");
     ui.until("the settings", |w, _| w.try_find("settings").is_some());
     ui.click("project");
+    ui.until("the list", gpui_kit::component::WindowExt::has_active_dialog);
+}
+
+#[gpui_kit::test]
+fn search_and_the_safety_signs_are_at_the_right(cx: &mut TestAppContext) {
+    let mut ui = Ui::open(PROD, cx);
+    ui.press("cmd-k");
+    ui.input("mark as production");
+    ui.press("enter");
+    in_orders(&mut ui);
+    let place = |ui: &mut Ui, id: &str| ui.find(id).unwrap().bounds();
+    let row = [
+        "path-database",
+        "palette",
+        "production-mark",
+        "editing",
+        "account",
+        "more",
+    ]
+    .map(|id| place(&mut ui, id));
+    assert!(row.windows(2).all(|p| p[0].right() <= p[1].left()), "{row:?}");
+    let window = ui.with(|w, _| w.viewport_size().width);
+    assert!(
+        place(&mut ui, "palette").left() > window / 2.,
+        "the search is at the right"
+    );
+    let lock = place(&mut ui, "editing");
+    assert!(lock.size.width <= lock.size.height * 1.5, "only the lock: {lock:?}");
+    assert_eq!(ui.find("editing").unwrap().label(), Some("Read-only"));
+}
+
+#[gpui_kit::test]
+fn a_path_too_long_for_the_bar_folds_its_middle_into_a_menu(cx: &mut TestAppContext) {
+    let mut s = settings_for(PROD);
+    s.set_production(PROD, true);
+    s.window = Some(cloud_core::settings::WindowPlace {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 700.,
+    });
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_text("Northwind Production");
+    in_orders(&mut ui);
+    for _ in 0..8 {
+        if ui.find("path-more").is_some() {
+            break;
+        }
+        ui.press("cmd-=");
+    }
+    assert!(ui.find("path-more").is_some(), "the middle never folded");
+    // The project and where one is stay.
+    assert!(ui.find("project").is_some() && ui.find("path-database").is_some());
+    assert!(ui.find("path-tool").is_none());
+    ui.click("path-more");
+    ui.until_label("Spanner");
+    ui.click_label("Spanner");
     ui.until_label("orders in Commerce main, open now");
-    assert!(ui.find("settings").is_none());
 }
 
 #[gpui_kit::test]
 fn after_switching_the_project_the_keyboard_is_on_its_button(cx: &mut TestAppContext) {
     let mut ui = Ui::open(PROD, cx);
     in_orders(&mut ui);
-    ui.click("switch-project");
+    ui.click("project");
     ui.input("staging");
     ui.press("enter");
     ui.settle();
     assert_ne!(ui.project().as_deref(), Some(PROD));
-    assert!(ui.has_keyboard("switch-project"));
+    assert!(ui.has_keyboard("project"));
 }
 
 #[gpui_kit::test]
@@ -1425,7 +1503,8 @@ fn with_little_room_the_path_is_cut_and_the_safety_signs_stay(cx: &mut TestAppCo
             let ids = [
                 "refreshing",
                 "project",
-                "switch-project",
+                "path-tool",
+                "path-more",
                 "production-mark",
                 "path-instance",
                 "switch-instance",
@@ -1439,7 +1518,6 @@ fn with_little_room_the_path_is_cut_and_the_safety_signs_stay(cx: &mut TestAppCo
             let there: Vec<_> = ids.iter().filter_map(|id| Some((*id, ui.find(id)?.bounds()))).collect();
             for must in [
                 "project",
-                "switch-project",
                 "production-mark",
                 "path-database",
                 "switch-database",
@@ -1699,4 +1777,21 @@ fn a_roomier_density_makes_rows_and_controls_higher_and_leaves_the_text(cx: &mut
     assert_eq!(spacious.3 - standard.3, px(4.), "a choice of a few values grows too");
     ui.with(|_, cx| AppState::save_now(cx));
     assert_eq!(gcloud_ui::store::load(ui.dir.path()).0.density, Density::Spacious);
+}
+
+#[gpui_kit::test]
+fn a_first_load_turns_in_the_middle_of_the_page(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.fault(Fault::new("spanner", FaultKind::Slow(60_000)));
+    let mut ui = Ui::start(settings_for(PROD), None, fake, cx);
+    ui.until_label("Loading instances");
+    let region = ui.find("Loading instances").unwrap().bounds();
+    let turning = ui.find("state-spinner").expect("a spinner").bounds().center();
+    let off = (turning.x - region.center().x, turning.y - region.center().y);
+    assert!(
+        off.0.abs() < gpui_kit::px(40.) && off.1.abs() < gpui_kit::px(40.),
+        "{off:?} in {region:?}"
+    );
+    // The region is the page, not a strip at its top.
+    assert!(region.size.height > gpui_kit::px(400.), "{region:?}");
 }

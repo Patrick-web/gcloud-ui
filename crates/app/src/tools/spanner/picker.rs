@@ -278,8 +278,14 @@ impl Render for Picker {
         if self.listed && self.focus.is_focused(window) {
             self.list.focus(window, cx);
         }
+        // While the instances load, the wait stands in the middle of all the room there is.
+        let waits = matches!(self.catalog.read(cx).instances.value, cloud_core::Remote::Loading);
         let content = self.render_content(window, cx);
-        div().w_full().track_focus(&self.focus).child(content)
+        div()
+            .w_full()
+            .when(waits, |d| d.h_full())
+            .track_focus(&self.focus)
+            .child(content)
     }
 }
 
@@ -298,22 +304,27 @@ impl Picker {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                return states::loading("Loading instances", 6, stop, window, cx).into_any_element();
+                return states::loading("Loading instances", stop, window, cx).into_any_element();
             }
             cloud_core::Remote::Failed(e, None) => {
                 return states::error("instances-error", e, retry, cx).into_any_element();
             }
             other if other.value().is_some_and(Vec::is_empty) => {
                 let url = console::spanner(&self.project, None, None, None);
-                return states::empty("No Spanner instances", "This project has none yet.", cx)
-                    .child(
-                        gpui_kit::component::button::Button::new("create-instance")
-                            .fitted()
-                            .label("Create one in the web console")
-                            .icon(IconName::ExternalLink)
-                            .on_click(move |_, _, cx| cx.open_url(&url)),
-                    )
-                    .into_any_element();
+                return states::empty(
+                    IconName::Database,
+                    "No Spanner instances",
+                    "This project has none yet.",
+                    cx,
+                )
+                .child(
+                    gpui_kit::component::button::Button::new("create-instance")
+                        .fitted()
+                        .label("Create one in the web console")
+                        .icon(IconName::ExternalLink)
+                        .on_click(move |_, _, cx| cx.open_url(&url)),
+                )
+                .into_any_element();
             }
             _ => {}
         }
@@ -372,7 +383,7 @@ impl Picker {
             .list
             .command(words, title, !self.in_dialog, cx)
             .max_h(crate::ui::list_height(26., false, window))
-            .empty(|_, _, cx| states::empty(nothing, "Try fewer letters.", cx))
+            .empty(|_, _, cx| states::empty(IconName::SearchX, nothing, "Try fewer letters.", cx))
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {
                 view.update(cx, |this, cx| this.choose(index, window, cx)).ok();

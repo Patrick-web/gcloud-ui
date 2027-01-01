@@ -119,7 +119,7 @@ impl Render for Size {
                 let (files, bytes) = (self.meter.files.load(Relaxed), self.meter.bytes.load(Relaxed));
                 let text = format!("{} so far", words::amount(files as usize, bytes));
                 frame.child(
-                    states::empty("Counting…", &text, cx)
+                    states::empty(IconName::Hourglass, "Counting…", &text, cx)
                         .child(button("stop-counting", "Stop").on_click(cx.listener(|this, _, _, cx| this.stop(cx)))),
                 )
             }
@@ -157,6 +157,7 @@ impl Render for Size {
                 }
                 None => frame.child(
                     states::empty(
+                        IconName::Ruler,
                         "How large is this?",
                         "Counting goes through every file below. Large folders take a while.",
                         cx,

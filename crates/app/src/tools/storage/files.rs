@@ -1116,13 +1116,13 @@ impl Files {
             let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                 this.cancel(cx);
             });
-            return Some(states::loading("Loading files", 12, stop, window, cx).into_any_element());
+            return Some(states::loading("Loading files", stop, window, cx).into_any_element());
         }
         if self.load.value.is_idle() {
             return Some(states::cancelled(retry, cx).into_any_element());
         }
         Some(match (self.spot.deleted, self.spot.is_search()) {
-            (true, _) => states::empty(
+            (true, _) => states::empty(IconName::FolderOpen,
                 "Nothing deleted here",
                 "Files that were deleted and can still come back are listed here. A file that was replaced is not: select the new one and open its Versions.",
                 cx,
@@ -1134,7 +1134,7 @@ impl Files {
                     false => "No name in this folder starts with this text. Upper and lower case count.",
                 };
                 let deep = self.spot.deep;
-                states::empty("Nothing found", text, cx)
+                states::empty(IconName::SearchX, "Nothing found", text, cx)
                     .child(
                         h_flex()
                             .gap(space::SM)
@@ -1157,7 +1157,7 @@ impl Files {
                     )
                     .into_any_element()
             }
-            _ => states::empty(
+            _ => states::empty(IconName::FolderOpen,
                 "This folder is empty",
                 cloud_core::platform::on_mac("Drop files here to upload them, or press Cmd+U.", "Drop files here to upload them, or press Ctrl+U."),
                 cx,

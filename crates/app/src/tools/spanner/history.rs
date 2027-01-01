@@ -243,11 +243,13 @@ impl Render for History {
             .is_some_and(|l| !l.is_empty());
         let nothing = self.lines.is_empty().then(|| match has_any {
             true => states::empty(
+                IconName::SearchX,
                 "No query matches",
                 "The search looks in the text, the name and the database.",
                 cx,
             ),
             false if off => states::empty(
+                IconName::ListClock,
                 "History is switched off",
                 cloud_core::platform::on_mac(
                     "Settings (Cmd+,) switches it on again.",
@@ -255,7 +257,12 @@ impl Render for History {
                 ),
                 cx,
             ),
-            false => states::empty("No queries yet", "Every query you run is listed here.", cx),
+            false => states::empty(
+                IconName::ListClock,
+                "No queries yet",
+                "Every query you run is listed here.",
+                cx,
+            ),
         });
         let empty = nothing.is_some();
         let list = uniform_list(

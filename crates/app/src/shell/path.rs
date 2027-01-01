@@ -8,12 +8,14 @@ use crate::ui::text::{TEXT, measure, middle};
 use crate::ui::tokens::{TextStyle as _, space};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Window, div};
+use std::rc::Rc;
 
 /// All in rems. What a part takes beside its name: the slash before it, its icon, its edges, the button with the arrows.
-const AROUND: f32 = 4.5;
+pub(super) const AROUND: f32 = 4.5;
 /// The last part without its name: only when nothing else is left to give.
 const ICON_ONLY: f32 = 4.;
 /// Shorter than this, a name says nothing.
@@ -67,6 +69,72 @@ pub(super) fn share(wants: &[f32], room: f32) -> Vec<f32> {
     out
 }
 
+/// The button that stands for the parts that are folded away, with the slash before it.
+pub(super) const MORE: f32 = 3.5;
+
+/// How many of the first parts go into a menu, so that the names that stay are whole. The project
+/// comes with its width, the parts with the widths of their names. The last part never goes.
+pub(super) fn folded(project: f32, names: &[f32], room: f32) -> usize {
+    let most = names.len().saturating_sub(1);
+    let taken = |n: usize| {
+        let more = if n > 0 { MORE } else { 0. };
+        project + more + names[n..].iter().map(|w| w + AROUND).sum::<f32>()
+    };
+    (0..most).find(|n| taken(*n) <= room + 0.01).unwrap_or(most)
+}
+
+/// The parts that are folded away: where each leads, and where there are others of its kind.
+pub(super) fn more(hidden: Vec<PathPart>, window: &mut Window, cx: &mut App) -> Div {
+    let focus = window
+        .use_keyed_state("path-more", cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    let hidden: Rc<[_]> = hidden
+        .into_iter()
+        .map(|p| (p.spoken, p.open, p.switch.map(|s| (s.spoken, s.open))))
+        .collect();
+    let button = Button::new("path-more")
+        .ghost()
+        .fitted()
+        .flex_none()
+        .icon(IconName::Ellipsis)
+        .track_focus(&focus)
+        .accessibility_label("More of the path")
+        .tooltip("More of the path")
+        .dropdown_menu(move |menu, _, _| {
+            hidden.iter().fold(menu, |menu, (name, open, switch)| {
+                let open = open.clone();
+                let menu = menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, window, cx| open(window, cx)));
+                let Some((spoken, switch)) = switch.clone() else {
+                    return menu;
+                };
+                let focus = focus.clone();
+                menu.item(PopupMenuItem::new(spoken).on_click(move |_, window, cx| {
+                    let (focus, switch) = (focus.clone(), switch.clone());
+                    // After the menu has gone, or it takes the keyboard back from the list.
+                    window.defer(cx, move |window, cx| switch(focus, window, cx));
+                }))
+            })
+        });
+    slashed(button, cx)
+}
+
+/// With the slash before it.
+fn slashed(what: impl IntoElement, cx: &App) -> Div {
+    h_flex()
+        .flex_none()
+        .gap(space::XS)
+        .child(
+            div()
+                .w(space::SM)
+                .text_center()
+                .text_body()
+                .text_color(roles(cx).quiet)
+                .child("/"),
+        )
+        .child(what)
+}
+
 /// How wide the name of a part is, in rems.
 pub(super) fn wide(text: &str, cx: &App) -> f32 {
     measure(&cx.theme().font_family, TEXT, cx)(text)
@@ -103,20 +171,8 @@ pub(super) fn part(p: PathPart, room: f32, is_last: bool, window: &mut Window, c
                 .children(p.mark.map(|(tone, text)| badge(tone, text, cx))),
         )
         .on_click(move |_, window, cx| open(window, cx));
-    Some(
-        h_flex()
-            .flex_none()
-            .gap(space::XS)
-            .child(
-                div()
-                    .w(space::SM)
-                    .text_center()
-                    .text_body()
-                    .text_color(quiet)
-                    .child("/"),
-            )
-            .child(pair(button, p.switch, window, cx)),
-    )
+    let pair = pair(button, p.switch, window, cx);
+    Some(slashed(pair, cx))
 }
 
 /// A name, which goes there, and the button beside it, which opens the list of the others.
@@ -166,6 +222,16 @@ mod tests {
         assert_eq!(least, [14. - ICON_ONLY, 0., 0.]);
         assert_eq!(share(&[20., 8., 6.], 1.)[0], LEAST_PROJECT);
         assert_eq!(share(&[6.], 1.), [6.], "a short name stays whole");
+    }
+
+    #[test]
+    fn the_first_parts_fold_until_the_rest_is_whole() {
+        let names = [8., 6., 10., 7.];
+        assert_eq!(folded(10., &names, 100.), 0);
+        assert_eq!(folded(10., &names, 10. + 31. + 4. * AROUND - 1.), 1);
+        assert_eq!(folded(10., &names, 10. + MORE + 17. + 2. * AROUND), 2);
+        assert_eq!(folded(10., &names, 1.), 3, "the last part stays");
+        assert_eq!(folded(10., &[], 1.), 0);
     }
 
     #[test]

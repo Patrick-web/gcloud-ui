@@ -294,7 +294,7 @@ impl Render for Switcher {
             .max_h(ui::list_height(26.25, note.is_some(), window))
             .empty(move |_, _, cx| {
                 if let Some(problem) = &problem {
-                    return states::empty("No project matches", problem, cx);
+                    return states::empty(IconName::SearchX, "No project matches", problem, cx);
                 }
                 let (title, text) = if loading {
                     ("Loading projects", "You can already type a project id.")
@@ -314,7 +314,7 @@ impl Render for Switcher {
                         "Check the spelling, or type a full project id. An id has no spaces or capitals.",
                     )
                 };
-                states::empty(title, text, cx)
+                states::empty(IconName::SearchX, title, text, cx)
             })
             .on_query(on_query)
             .on_confirm(move |index, window, cx| {

@@ -15,7 +15,7 @@ use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
 use crate::ui::header::Header;
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::note::Note;
 use crate::ui::tokens::space;
 use crate::ui::{self, export, states};
@@ -23,6 +23,7 @@ use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::{exact, table};
 use cloud_core::secrets::{Secret, Value, Verb, Version, latest, latest_note, newest_enabled};
 use cloud_core::{ErrorKind, Remote};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, v_flex};
 use gpui_kit::prelude::*;
@@ -546,7 +547,12 @@ impl desk::Page for SecretPage {
     }
 
     fn resting(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let hint = states::empty("No version chosen", "One click shows it here.", cx);
+        let hint = states::empty(
+            IconName::MousePointerClick,
+            "No version chosen",
+            "One click shows it here.",
+            cx,
+        );
         v_flex()
             .size_full()
             .child(self.render_facts())
@@ -563,20 +569,27 @@ impl desk::Page for SecretPage {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     desk::Page::cancel(this, cx);
                 });
-                return states::loading("Loading versions", 4, stop, window, cx).into_any_element();
+                return states::loading("Loading versions", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("secrets-error", e, retry, cx).into_any_element(),
             _ => {}
         }
         match self.desk.listing.read(cx).len(cx) {
             0 if self.versions.get().is_some_and(Vec::is_empty) => states::empty(
+                IconName::KeyRound,
                 "No versions",
                 "This secret holds no value yet, so programs that read it fail.",
                 cx,
             )
             .child(first)
             .into_any_element(),
-            0 => states::empty("No version matches", "A number or an alias finds it.", cx).into_any_element(),
+            0 => states::empty(
+                IconName::SearchX,
+                "No version matches",
+                "A number or an alias finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.desk.listing.clone().into_any_element(),
         }
     }
@@ -640,6 +653,10 @@ impl desk::Page for SecretPage {
         }
     }
 
+    fn counted(&self, cx: &App) -> Option<(&'static str, String)> {
+        self.words(cx).map(|words| ("version-count", words))
+    }
+
     fn left_out(&self) -> (&'static str, &'static str) {
         ("secrets-values", "No value is read until you ask")
     }
@@ -674,7 +691,7 @@ impl Focusable for SecretPage {
 impl Render for SecretPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         columns::show(&self.project, &self.desk.listing, columns::version, cx);
-        columns::show(&self.project, &self.secrets, columns::secret, cx);
+        columns::show(&self.project, &self.secrets, listing::names, cx);
         // The way that was taken is marked, unless a filter left it out.
         let name = self.secret.name.clone();
         self.secrets.update(cx, |l, cx| {
@@ -691,13 +708,11 @@ impl Render for SecretPage {
             access.update(cx, |a, _| a.alone(width < BESIDE_ACCESS));
             return div().size_full().child(access.clone());
         }
-        let count = ("version-count", self.words(cx));
         let field = search_field(&self.desk.search, FIND, cx).id("search-secrets");
         // Where the middle of the page offers to add, or nothing can be, the header does not.
         let none =
             self.versions.get().is_some_and(Vec::is_empty) || matches!(self.versions.value, Remote::Failed(_, None));
         let mut bar = Header::new("secrets-bar")
-            .title(self.secret.name.clone(), count)
             .search(field)
             .right(parts(&cx.entity(), Part::Versions))
             .right(columns::layout(&self.project, cx))

@@ -271,7 +271,7 @@ impl Pages {
                 let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
                     this.go(Place::default(), window, cx);
                 });
-                return states::loading("Loading the repository", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading the repository", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return repositories::failed(&self.project, e, retry, cx),
             _ => {}
@@ -285,6 +285,7 @@ impl Pages {
             return states::error("registry-error", &missed.error, retry, cx).into_any_element();
         }
         states::empty(
+            IconName::FileQuestionMark,
             "This repository could not be found",
             "It may have been deleted, or its location could not be read.",
             cx,

@@ -216,7 +216,7 @@ impl Render for Versions {
         if self.load.get().is_none() {
             return match &self.load.value {
                 Remote::Failed(e, _) => frame.child(states::error("versions-error", e, again, cx)),
-                _ => frame.child(states::loading_rows("Loading the versions", 4)),
+                _ => frame.child(states::turning("Loading the versions", cx)),
             };
         }
         let failed = match &self.load.value {

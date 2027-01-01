@@ -15,13 +15,13 @@ Sources: the live dashboard, tried out on 26 December 2026 (query editor, storag
 
 | Place | What is there |
 |---|---|
-| Top bar, left | Project / instance / database, or Project / Buckets / bucket. Every part is two buttons: its name goes there, and the arrows beside it open a searchable list of the others. The production mark stands beside the project |
-| Top bar, right | Read-only switch, search (Cmd+K), account |
+| Top bar, left | One path: Project / tool / page / item, such as Project / Cloud Storage / Buckets / bucket. The project opens the list of projects. Every later part is a button that goes there, with arrows that open a searchable list where there are others. A path too long for the bar folds its first steps into "…", which lists them; the project and the last part stay |
+| Top bar, right | Search (Cmd+K), "Prod" with a warning sign in a production project, the lock (words and red only while editing), work that runs elsewhere, account, ⋯. The close, minimise and zoom buttons are in the middle of the bar, above the rail |
 | Palette (Cmd+K) | One search over everything. A line that ends in "…" and names a kind of thing opens a page with only those: its name and a back arrow stand above the search. Escape goes back one step at a time |
 | Rail | One icon per tool. It widens over the page on hover, with names and shortcuts. Settings at the bottom |
 | Side column | What is inside the tool, in groups with a small heading. Spanner: Tables, Views, Queries, Manage. Storage has none |
 | Tabs | Open tables and queries together |
-| Page header | One strip, 56px. Left: folder tabs, or else the page's name with its count on a line below and nothing beside it. Middle: search. Right: actions, the main one last. It never takes a second line: in a small window the search gives way |
+| Page header | One strip, 56px. The colour of the page, with a line under it (the user's decision). Left: folder tabs, or nothing: the path in the bar above names the page (the user's decision). Middle: search. Right: actions, the main one last. It never takes a second line: in a small window the search gives way. How many things a list has, and facts about what it belongs to, are said in the line below the list |
 | Below a list | How much is loaded (on a page with tabs, the count too), how fresh it is |
 
 What this changed from the app before:
@@ -203,6 +203,13 @@ How every question is built, from top to bottom (`ui::dialog`, `ui::facts`, `ui:
 **The first launch** (`shell/welcome.rs`). Five short steps in place of the app, once: what is in it, the look, the Google Cloud login, four keys, ready. Skip is always there, and Enter, Right and Left move. A wash of the chosen theme falls from the top, so picking a theme is seen at once. Each step rises in, and the tiles of the tools follow each other. "Try with sample data" opens made-up projects inside the app, with a strip that says so for as long as it lasts.
 
 **About the app.** The last section of Settings says it is not made by Google, and holds "What's new", "Report a problem" and "Licences". After an update the notes open once in a dialog. After a crash a warning offers the report once. Both are also in Cmd+K.
+
+### Waiting and empty (the user's decision)
+
+- Loading is one piece, `states::turning` and `states::loading`: a spinner and the words, in the middle of the region that waits. No placeholder rows.
+- After 30 seconds it says that it takes long and offers to stop: Google Cloud is often slow.
+- Every empty state has an icon, without a tile, above its title.
+- The first column of a view in columns says only the names.
 
 ## 6. What we leave out
 

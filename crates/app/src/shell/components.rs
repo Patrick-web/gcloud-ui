@@ -714,38 +714,29 @@ impl Components {
         Section::new("Toolbar")
             .about("Something selected turns the bar into what can be done with it. Nothing below moves.")
             .child(
-                specimen("header::Header", cx)
-                    .child(
-                        Header::new("piece-header-tabs")
-                            .tabs(folder_tabs(
-                                "piece-tabs",
-                                ["Jobs", "Queues"].into_iter().enumerate(),
-                                self.tab,
-                                cx.listener(|this, tab: &usize, _, cx| {
-                                    this.tab = *tab;
-                                    this.say(format!("Tab {tab}"), cx);
-                                }),
-                            ))
-                            .search(div().id("piece-header-search").test_support().child(search_field(
-                                &self.finds[0],
-                                "Find a job",
-                                cx,
-                            )))
-                            .right(div().id("piece-header-export").test_support().child(act(
-                                "piece-export",
-                                "Export",
-                                cx,
-                            ))),
-                    )
-                    .child(
-                        Header::new("piece-header-title")
-                            .title("Repositories", ("piece-header-count", Some("7 repositories".into())))
-                            .search(div().id("piece-header-find").test_support().child(search_field(
-                                &self.finds[1],
-                                "Find a repository",
-                                cx,
-                            ))),
-                    ),
+                specimen("header::Header", cx).child(
+                    Header::new("piece-header-tabs")
+                        .tabs(folder_tabs(
+                            "piece-tabs",
+                            ["Jobs", "Queues"].into_iter().enumerate(),
+                            self.tab,
+                            cx.listener(|this, tab: &usize, _, cx| {
+                                this.tab = *tab;
+                                this.say(format!("Tab {tab}"), cx);
+                            }),
+                        ))
+                        .search(div().id("piece-header-search").test_support().child(search_field(
+                            &self.finds[0],
+                            "Find a job",
+                            cx,
+                        )))
+                        .right(
+                            div()
+                                .id("piece-header-export")
+                                .test_support()
+                                .child(act("piece-export", "Export", cx)),
+                        ),
+                ),
             )
             .child(
                 specimen("Toolbar", cx).child(
@@ -1004,6 +995,7 @@ impl Components {
                         .child(desk::tally("tally-none", desk::no_match("No lines", true).into(), cx)),
                 ),
             )
+            .child(specimen("foot", cx).child(desk::foot(cx).child("3 nodes · Ready")))
             .child(specimen("below", cx).child(desk::below(lacks, read, Some(desk::OPENS), None, cx)))
     }
 
@@ -1016,7 +1008,7 @@ impl Components {
             .child(specimen("Listing: as a column, the rest beside it", cx).child(
                 div().h(height::side_row() * 6.).child(listing::side_by_side(
                     std::slice::from_ref(&self.columns),
-                    states::empty("Nothing chosen", "One click shows it here.", cx),
+                    states::empty(IconName::MousePointerClick, "Nothing chosen", "One click shows it here.", cx),
                     cx,
                 )),
             ))
@@ -1283,13 +1275,14 @@ impl Components {
         let stage = |state: AnyElement| div().w_full().h(space::XXL * 8.).child(state);
         Section::new("States")
             .about("What a place shows when it has no data to show.")
-            .child(specimen("loading_rows", cx).child(states::loading_rows("Loading tables", 3)))
+            .child(specimen("turning", cx).child(states::turning("Loading tables", cx)))
             .child(specimen("loading_stoppable", cx).child(stage(
-                states::loading_stoppable("Loading queues", 2, again.clone(), window, cx).into_any_element(),
+                states::loading_stoppable("Loading queues", again.clone(), window, cx).into_any_element(),
             )))
             .child(
                 specimen("empty", cx).child(stage(
                     states::empty(
+                        IconName::Database,
                         "No tables yet",
                         cloud_core::platform::on_mac(
                             "Create one with a CREATE TABLE statement in a new query (Cmd+T).",

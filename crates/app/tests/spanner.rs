@@ -101,7 +101,7 @@ fn the_name_of_the_database_opens_its_page(cx: &mut TestAppContext) {
     ui.until("the page of the database", |w, _| w.try_find("parts").is_some());
     assert!(ui.shows("Database orders in Commerce main"));
     // A page takes the place of the list of all databases.
-    ui.click("project");
+    ui.click("path-tool");
     ui.until_label("orders in Commerce main, open now");
     assert!(ui.find("path-database").is_none());
     ui.press("enter");
@@ -111,7 +111,7 @@ fn the_name_of_the_database_opens_its_page(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_table_opened_from_the_palette_takes_the_place_of_the_list(cx: &mut TestAppContext) {
     let mut ui = orders(cx);
-    ui.click("project");
+    ui.click("path-tool");
     ui.until_label("orders in Commerce main, open now");
     ui.press("cmd-k");
     ui.input("Orders");
@@ -2147,7 +2147,7 @@ fn one_column_leads_to_tables_queries_and_pages(cx: &mut TestAppContext) {
 
     // A page is marked while it is in front.
     ui.click("manage-Backups");
-    ui.until("the page", |w, _| w.try_find("place").is_some());
+    ui.until("the page", |w, _| w.try_find("parts").is_some());
     assert_eq!(active_tab(&mut ui), "orders in orders");
     let marked = |ui: &mut Ui, id: &str| {
         let row = ui.find(id).unwrap();
@@ -2212,7 +2212,7 @@ fn what_is_there_to_manage_stays_in_sight_below_300_tables(cx: &mut TestAppConte
     ui.press("backspace");
     ui.press("up");
     ui.press("enter");
-    ui.until("the page", |w, _| w.try_find("place").is_some());
+    ui.until("the page", |w, _| w.try_find("parts").is_some());
 }
 
 #[gpui_kit::test]
@@ -2759,7 +2759,7 @@ fn a_ddl_that_could_not_be_read_says_why(cx: &mut TestAppContext) {
 /// Opens one from the side column, or the instance from the path at the top.
 fn page(ui: &mut Ui, item: &str) {
     ui.click_label(item);
-    ui.until("the page", |w, _| w.try_find("place").is_some());
+    ui.until("the page", |w, _| w.try_find("parts").is_some());
 }
 
 /// The line of a list that starts with this text.
@@ -3054,6 +3054,12 @@ fn an_instance_lists_its_databases_and_leads_to_them(cx: &mut TestAppContext) {
     assert_eq!((row[3].as_str(), row[5].as_str()), ("Kept for 3 days", "Protected"));
     let facts = ui.find("place").unwrap().label().unwrap().to_string();
     assert!(facts.contains("3 nodes"), "{facts}");
+    let parts = ui.find("parts").unwrap().bounds();
+    let foot = ui.find("place").unwrap().bounds();
+    assert!(
+        foot.top() > parts.bottom() + gpui_kit::px(100.),
+        "below the list: {foot:?}"
+    );
     ui.click_role(Role::Tab, "Backups");
     ui.until_label("nightly-2026-12-23");
     let backup = line(&mut ui, "nightly-2026-12-23", 6);
@@ -4442,7 +4448,7 @@ fn values_and_pages_fit_a_small_window_with_large_text(cx: &mut TestAppContext) 
         });
         assert!(right <= 1000., "{name} ends at {right}");
     }
-    assert!(place(&mut ui, "place")[2] <= 1000.);
+    assert!(place(&mut ui, "parts")[2] <= 1000.);
 }
 
 #[gpui_kit::test]
@@ -5140,4 +5146,13 @@ fn a_picture_keeps_its_choice_and_says_when_it_is_old(cx: &mut TestAppContext) {
     ui.until("the bar to go", |w, _| w.try_find("place-stale").is_none());
     assert_eq!(label(&mut ui, "picture-chosen"), "Orders");
     assert_eq!(node(&mut ui, "Orders"), before, "nothing has moved");
+}
+
+#[gpui_kit::test]
+fn the_page_of_a_database_starts_with_its_parts(cx: &mut TestAppContext) {
+    let mut ui = orders(cx);
+    ui.click("path-database");
+    ui.until("the page of the database", |w, _| w.try_find("parts").is_some());
+    // The path already names it: no strip with its name stands above the parts.
+    assert!(ui.find("place").is_none());
 }

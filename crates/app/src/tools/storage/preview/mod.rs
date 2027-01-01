@@ -596,7 +596,7 @@ impl Preview {
     fn render_nothing(&self, why: Why, cx: &mut Context<Self>) -> AnyElement {
         let (title, text) = why.words();
         let useful = !matches!(why, Why::Empty | Why::Deleted);
-        states::empty(&title, &text, cx)
+        states::empty(IconName::FileQuestionMark, &title, &text, cx)
             .when(useful, |col| {
                 col.child(
                     h_flex()

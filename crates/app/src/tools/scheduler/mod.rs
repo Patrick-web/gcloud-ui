@@ -191,7 +191,7 @@ impl Pages {
                 let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
                     this.go(Place::view(View::Queues), window, cx);
                 });
-                return states::loading_stoppable("Loading the queue", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading the queue", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = ("You can't list task queues", "the queues of Cloud Tasks");
@@ -208,6 +208,7 @@ impl Pages {
             return states::error("scheduler-error", &missed.error, retry, cx).into_any_element();
         }
         states::empty(
+            IconName::FileQuestionMark,
             "This queue could not be found",
             "It may have been deleted, or its location could not be read.",
             cx,

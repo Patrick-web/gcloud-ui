@@ -1002,6 +1002,7 @@ impl SpannerView {
 
     fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         states::empty(
+            IconName::MousePointerClick,
             "Nothing open",
             "Click a table to look at its rows, or write a query.",
             cx,

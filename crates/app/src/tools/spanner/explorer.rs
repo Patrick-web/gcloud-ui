@@ -463,7 +463,7 @@ impl Explorer {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.common.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                return Some(states::loading("Loading tables", 10, stop, window, cx).into_any_element());
+                return Some(states::loading("Loading tables", stop, window, cx).into_any_element());
             }
             Some(Remote::Failed(e, None)) => {
                 return Some(states::error("schema-error", e, retry, cx).into_any_element());
@@ -486,7 +486,7 @@ impl Explorer {
             ),
             _ => return None,
         };
-        Some(states::empty(title, text, cx).into_any_element())
+        Some(states::empty(IconName::Database, title, text, cx).into_any_element())
     }
 
     fn retry(&self, cx: &mut Context<Self>) -> ui::Handler {

@@ -147,11 +147,15 @@ impl Tasks {
         });
         match &self.tasks.value {
             Remote::Idle => states::cancelled(retry, cx).into_any_element(),
-            Remote::Loading => states::loading("Loading tasks", 8, stop, window, cx).into_any_element(),
+            Remote::Loading => states::loading("Loading tasks", stop, window, cx).into_any_element(),
             Remote::Failed(e, None) => states::error("run-tasks-error", e, retry, cx).into_any_element(),
-            _ if self.listing.read(cx).len(cx) == 0 => {
-                states::empty("No task matches", "A number, a status or a reason finds it.", cx).into_any_element()
-            }
+            _ if self.listing.read(cx).len(cx) == 0 => states::empty(
+                IconName::SearchX,
+                "No task matches",
+                "A number, a status or a reason finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.listing.clone().into_any_element(),
         }
     }

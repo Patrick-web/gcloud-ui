@@ -11,7 +11,7 @@ use crate::ui::controls::{Tone, search_field};
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::header::Header;
-use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::listing::{self, Item, Row, heads_led};
 use crate::ui::tokens::height;
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
@@ -157,15 +157,6 @@ impl Jobs {
     }
 }
 
-/// Under the name of a job in a column: that it failed, or when it runs next.
-fn note(row: &Row) -> Item {
-    let last = row.item(3);
-    match last.is_failure() {
-        true => last.clone(),
-        false => row.item(2).clone(),
-    }
-}
-
 impl desk::Page for Jobs {
     type Side = JobPanel;
     const KEYS: &'static str = "Scheduler";
@@ -225,7 +216,7 @@ impl desk::Page for Jobs {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     desk::Page::cancel(this, cx);
                 });
-                return states::loading_stoppable("Loading jobs", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading jobs", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = ("You can't list scheduled jobs", "the jobs of Cloud Scheduler");
@@ -246,7 +237,7 @@ impl desk::Page for Jobs {
                 let open = load.get().is_some_and(|j| !j.missed.is_empty());
                 let title = desk::no_match("No job matches", open);
                 let how = "Any part of a name, a description or a target finds it.";
-                states::empty(title, how, cx).into_any_element()
+                states::empty(IconName::SearchX, title, how, cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
         }
@@ -356,7 +347,7 @@ impl Render for Jobs {
             .search(field)
             .right(parts::layout(&self.project, cx))
             .right(export::button(self, cx));
-        parts::in_columns(&self.project, &self.desk.listing, note, cx);
+        parts::in_columns(&self.project, &self.desk.listing, listing::names, cx);
         desk::frame(self, "jobs", "Jobs", bar, window, cx)
     }
 }

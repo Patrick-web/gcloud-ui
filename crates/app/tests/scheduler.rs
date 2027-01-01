@@ -900,13 +900,11 @@ fn every_page_of_the_tool_has_the_same_header(cx: &mut TestAppContext) {
     headed(&mut ui, "scheduler-view");
     enter(&mut ui, "payment-capture");
     until_id(&mut ui, "task-count");
-    headed(&mut ui, "scheduler-bar-name");
-    let name = ui.find("scheduler-bar-name").unwrap().bounds();
+    // The path names the queue, so the header does not.
+    assert!(ui.find("scheduler-bar-name").is_none());
     let count = ui.find("task-count").unwrap().bounds();
-    assert!(
-        count.top() >= name.bottom() - gpui_kit::px(2.),
-        "the count is under the name"
-    );
+    let header = ui.find("scheduler-bar").unwrap().bounds();
+    assert!(count.top() > header.bottom(), "the count is below the list");
 }
 
 /// As the tool opens when nobody has chosen: columns.
@@ -1017,4 +1015,13 @@ fn a_small_window_keeps_one_header_line_and_room_for_the_reason(cx: &mut TestApp
         reasons.size.width >= gpui_kit::px(280.),
         "the reason is cut: {reasons:?}"
     );
+}
+
+#[gpui_kit::test]
+fn the_first_column_says_only_the_names(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    assert!(ui.find("under").is_none(), "jobs");
+    ui.click_label("Task queues");
+    until_id(&mut ui, "queue-count");
+    assert!(ui.find("under").is_none(), "queues");
 }

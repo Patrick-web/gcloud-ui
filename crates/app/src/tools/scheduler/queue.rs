@@ -13,7 +13,7 @@ use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::facts::Facts;
 use crate::ui::header::Header;
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{self, Item, Listing, Row, heads_led};
 use crate::ui::tokens::{height, width};
 use crate::ui::{self, export, states};
 use cloud_core::Remote;
@@ -306,7 +306,7 @@ impl desk::Page for QueuePage {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     desk::Page::cancel(this, cx);
                 });
-                return states::loading_stoppable("Loading tasks", 8, stop, window, cx).into_any_element();
+                return states::loading_stoppable("Loading tasks", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => {
                 let words = (
@@ -318,10 +318,20 @@ impl desk::Page for QueuePage {
             _ => {}
         }
         match self.desk.listing.read(cx).len(cx) {
-            0 if self.tasks.get().is_some_and(Vec::is_empty) => {
-                states::empty("No tasks", "Nothing waits in this queue now.", cx).into_any_element()
-            }
-            0 => states::empty("No task matches", "Any part of a name or a target finds it.", cx).into_any_element(),
+            0 if self.tasks.get().is_some_and(Vec::is_empty) => states::empty(
+                IconName::CalendarClock,
+                "No tasks",
+                "Nothing waits in this queue now.",
+                cx,
+            )
+            .into_any_element(),
+            0 => states::empty(
+                IconName::SearchX,
+                "No task matches",
+                "Any part of a name or a target finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.desk.listing.clone().into_any_element(),
         }
     }
@@ -374,6 +384,10 @@ impl desk::Page for QueuePage {
         }
     }
 
+    fn counted(&self, cx: &App) -> Option<(&'static str, String)> {
+        self.words(cx).map(|words| ("task-count", words))
+    }
+
     fn left_out(&self) -> (&'static str, &'static str) {
         ("scheduler-no-delete", "Tasks can't be deleted here")
     }
@@ -405,18 +419,16 @@ impl Focusable for QueuePage {
 impl Render for QueuePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         parts::in_columns(&self.project, &self.desk.listing, note, cx);
-        parts::in_columns(&self.project, &self.queues, super::queues::note, cx);
+        parts::in_columns(&self.project, &self.queues, listing::names, cx);
         let key = self.key.clone();
         self.queues.update(cx, |queues, cx| {
             queues.behind(true);
             queues.select_id(&key, cx);
         });
-        let count = ("task-count", self.words(cx));
         let (id, change) = act::of_queue(&self.queue);
         let change = act::button(id, change, &self.catalog, cx);
         let field = search_field(&self.desk.search, FIND, cx).id("search-scheduler");
         let bar = Header::new("scheduler-bar")
-            .title(self.queue.id.clone(), count)
             .search(field)
             .right(parts::layout(&self.project, cx))
             .right(self.details())

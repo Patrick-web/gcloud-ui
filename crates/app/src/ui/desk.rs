@@ -22,7 +22,7 @@ use gpui_kit::component::menu::{PopupMenu, ShowContextMenu};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, DismissEvent, Entity, FocusHandle, Focusable, Role, SharedString, Subscription,
+    AnyElement, App, Context, DismissEvent, Div, Entity, FocusHandle, Focusable, Role, SharedString, Subscription,
     TestSupportExt as _, Window, div,
 };
 use time::OffsetDateTime;
@@ -160,7 +160,7 @@ pub trait Page: Render + Focusable + Sized + 'static {
     /// The narrowest window that has room for the list beside the panel, in the size of the text.
     const BOTH: f32 = BOTH;
 
-    /// How much the list has, said below it, for a page whose header has tabs and no name.
+    /// How much the list has, said below it.
     fn counted(&self, _: &App) -> Option<(&'static str, String)> {
         None
     }
@@ -177,7 +177,13 @@ pub trait Page: Render + Focusable + Sized + 'static {
 
     /// The whole of the last column while nothing is picked.
     fn resting(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        states::empty(self.nothing_chosen(), "One click shows it here.", cx).into_any_element()
+        states::empty(
+            IconName::MousePointerClick,
+            self.nothing_chosen(),
+            "One click shows it here.",
+            cx,
+        )
+        .into_any_element()
     }
 
     fn desk(&self) -> &Desk<Self::Side>;
@@ -482,16 +488,8 @@ pub fn frame<P: Page, B: IntoElement>(
 /// Said below a list while a row is selected and its details are not shown.
 pub const OPENS: &str = "Enter or a double click shows the details";
 
-/// Said below a list, always: what is not in it, and how old it is. One that looks whole or new but
-/// is not would mislead.
-pub fn below(
-    (id, text): (&'static str, &'static str),
-    read: OffsetDateTime,
-    hint: Option<&'static str>,
-    counted: Option<(&'static str, String)>,
-    cx: &App,
-) -> impl IntoElement + use<> {
-    let age = format!("Read {}", ago(read, clock::now()));
+/// The line below a list.
+pub fn foot(cx: &App) -> Div {
     h_flex()
         .flex_none()
         .items_start()
@@ -502,6 +500,19 @@ pub fn below(
         .border_color(cx.theme().border)
         .text_body()
         .text_color(cx.theme().muted_foreground)
+}
+
+/// Said below a list, always: what is not in it, and how old it is. One that looks whole or new but
+/// is not would mislead.
+pub fn below(
+    (id, text): (&'static str, &'static str),
+    read: OffsetDateTime,
+    hint: Option<&'static str>,
+    counted: Option<(&'static str, String)>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let age = format!("Read {}", ago(read, clock::now()));
+    foot(cx)
         .children(counted.map(|(id, words)| tally(id, words, cx)))
         .child(
             div()

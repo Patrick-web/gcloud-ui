@@ -375,7 +375,7 @@ impl Copies {
             return Page::new("copies", "Copies")
                 .wide()
                 .closes(&self.focus)
-                .child(states::empty("No copies yet", &text, cx))
+                .child(states::empty(IconName::Copy, "No copies yet", &text, cx))
                 .into_any_element();
         }
         let words = self.find.read(cx).value().to_string();
@@ -424,7 +424,12 @@ impl Copies {
             .button(clear)
             .child(narrow)
             .when(nothing, |page| {
-                page.child(states::empty("No copy matches", "Try fewer letters.", cx))
+                page.child(states::empty(
+                    IconName::SearchX,
+                    "No copy matches",
+                    "Try fewer letters.",
+                    cx,
+                ))
             })
             .child(h_flex().flex_wrap().items_start().gap(space::LG).children(cards));
         div()

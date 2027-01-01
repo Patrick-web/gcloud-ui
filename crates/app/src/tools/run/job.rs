@@ -236,27 +236,34 @@ impl JobPage {
         let catalog = self.catalog.read(cx);
         match &catalog.jobs.value {
             Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
-            Remote::Loading => return states::loading("Loading the job", 8, stop, window, cx).into_any_element(),
+            Remote::Loading => return states::loading("Loading the job", stop, window, cx).into_any_element(),
             Remote::Failed(e, None) => return states::error("run-error", e, retry, cx).into_any_element(),
             _ => {}
         }
         if self.job(cx).is_none() {
             let title = "This job is not here";
-            return states::empty(title, "It was deleted, or its region could not be read.", cx).into_any_element();
+            return states::empty(
+                IconName::FileQuestionMark,
+                title,
+                "It was deleted, or its region could not be read.",
+                cx,
+            )
+            .into_any_element();
         }
         if self.part == Part::Settings {
             return self.settings.clone().into_any_element();
         }
         match &self.runs.value {
             Remote::Idle => states::cancelled(retry, cx).into_any_element(),
-            Remote::Loading => states::loading("Loading runs", 8, stop, window, cx).into_any_element(),
+            Remote::Loading => states::loading("Loading runs", stop, window, cx).into_any_element(),
             Remote::Failed(e, None) => states::error("run-runs-error", e, retry, cx).into_any_element(),
             _ if self.runs.get().is_some_and(Vec::is_empty) => {
                 let how = "Run it from the web console or with gcloud, and its runs are listed here.";
-                states::empty("This job never ran", how, cx).into_any_element()
+                states::empty(IconName::Rocket, "This job never ran", how, cx).into_any_element()
             }
             _ if self.listing.read(cx).len(cx) == 0 => {
-                states::empty("No run matches", "Any part of a name finds it.", cx).into_any_element()
+                states::empty(IconName::SearchX, "No run matches", "Any part of a name finds it.", cx)
+                    .into_any_element()
             }
             _ => self.listing.clone().into_any_element(),
         }

@@ -10,6 +10,7 @@ use crate::ui::{self, states};
 use cloud_core::format::{count, plural};
 use cloud_core::iam::Role as Allowed;
 use cloud_core::{CloudError, ErrorKind, Remote};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
@@ -111,9 +112,11 @@ impl Permissions {
         });
         match self.known(cx) {
             Some(Ok(role)) if role.permissions.is_empty() => {
-                states::empty("No permissions are named", NONE_NAMED, cx).into_any_element()
+                states::empty(IconName::ShieldQuestionMark, "No permissions are named", NONE_NAMED, cx)
+                    .into_any_element()
             }
             Some(Ok(_)) if self.listing.read(cx).len(cx) == 0 => states::empty(
+                IconName::SearchX,
                 no_match("No permission matches", false),
                 "Any part of a name finds it, such as “storage delete”.",
                 cx,
@@ -121,7 +124,7 @@ impl Permissions {
             .into_any_element(),
             Some(Ok(_)) => self.listing.clone().into_any_element(),
             Some(Err(e)) if e.kind == ErrorKind::NotFound => {
-                states::empty("The role was not found", GONE, cx).into_any_element()
+                states::empty(IconName::FileQuestionMark, "The role was not found", GONE, cx).into_any_element()
             }
             Some(Err(e)) => states::error("permissions-error", e, retry, cx).into_any_element(),
             None => match &self.catalog.read(cx).roles.value {
@@ -129,7 +132,7 @@ impl Permissions {
                     let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                         this.catalog.update(cx, |c, cx| c.cancel(cx));
                     });
-                    states::loading("Loading the permissions", 8, stop, window, cx).into_any_element()
+                    states::loading("Loading the permissions", stop, window, cx).into_any_element()
                 }
                 Remote::Failed(e, _) => states::error("permissions-error", e, retry, cx).into_any_element(),
                 _ => states::cancelled(retry, cx).into_any_element(),

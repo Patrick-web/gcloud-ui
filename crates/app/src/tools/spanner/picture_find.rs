@@ -80,7 +80,7 @@ impl Render for TableFinder {
             .list
             .command("Find a table or a column", "Find a table in the schema", false, cx)
             .max_h(ui::list_height(26., false, window))
-            .empty(|_, _, cx| states::empty("No table matches", "Try fewer letters.", cx))
+            .empty(|_, _, cx| states::empty(IconName::SearchX, "No table matches", "Try fewer letters.", cx))
             .on_query(move |query, _, cx| {
                 let change = |this: &mut Self, cx: &mut Context<Self>| {
                     this.query = query.to_string();

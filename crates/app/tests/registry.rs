@@ -745,14 +745,12 @@ fn the_list_is_one_click_away_and_stays(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_page_of_a_package_has_the_shared_header_with_the_count_below(cx: &mut TestAppContext) {
+fn the_page_of_a_package_says_the_count_below_and_does_not_repeat_its_name(cx: &mut TestAppContext) {
     let mut ui = open_package(PROD, "services", "checkout-api", FakeCloud::start(), cx);
     let at = |ui: &mut Ui, id: &str| ui.find(id).unwrap_or_else(|| panic!("no {id}")).bounds();
-    let (bar, name) = (at(&mut ui, "registry-bar"), at(&mut ui, "registry-bar-name"));
-    let count = at(&mut ui, "version-count");
-    assert!(count.top() >= name.bottom(), "below the name");
-    assert!(count.bottom() <= bar.bottom(), "inside the header");
-    assert_eq!(says(&mut ui, "registry-bar-name"), "checkout-api");
+    assert!(ui.find("registry-bar-name").is_none(), "the path already names it");
+    let (bar, count) = (at(&mut ui, "registry-bar"), at(&mut ui, "version-count"));
+    assert!(count.top() > bar.bottom(), "below the list");
 }
 
 #[gpui_kit::test]

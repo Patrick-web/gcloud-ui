@@ -17,6 +17,7 @@ use cloud_core::iam::{Condition, Kind, Level, LevelKind, Member, Policy};
 use cloud_core::{CloudError, Remote};
 use cloud_gcp::Cloud;
 use futures::future::BoxFuture;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window};
@@ -317,16 +318,22 @@ impl<S: Subject> WhoCan<S> {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading who has access", 6, stop, window, cx).into_any_element();
+                return states::loading("Loading who has access", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("access-error", e, retry, cx).into_any_element(),
             _ => {}
         }
         match self.listing.read(cx).len(cx) {
             0 if browse::query(self, cx).is_empty() => {
-                states::empty("Nobody was found", self.subject.nobody(), cx).into_any_element()
+                states::empty(IconName::SearchX, "Nobody was found", self.subject.nobody(), cx).into_any_element()
             }
-            0 => states::empty("No grant matches", "A name, a role or a level finds it.", cx).into_any_element(),
+            0 => states::empty(
+                IconName::SearchX,
+                "No grant matches",
+                "A name, a role or a level finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.listing.clone().into_any_element(),
         }
     }

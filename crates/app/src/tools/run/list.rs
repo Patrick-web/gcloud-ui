@@ -264,7 +264,7 @@ impl List {
                 this.cancel(cx);
             });
             let label = if self.jobs { "Loading jobs" } else { "Loading services" };
-            return states::loading(label, 8, stop, window, cx).into_any_element();
+            return states::loading(label, stop, window, cx).into_any_element();
         }
         if let Some(e) = failed_with {
             return failed(&self.project, many, &e, retry, cx);
@@ -283,7 +283,8 @@ impl List {
                     false => "No service matches",
                 };
                 let title = desk::no_match(title, open);
-                states::empty(title, "Any part of a name or a region finds it.", cx).into_any_element()
+                states::empty(IconName::SearchX, title, "Any part of a name or a region finds it.", cx)
+                    .into_any_element()
             }
             _ => self.listing.clone().into_any_element(),
         }
@@ -305,7 +306,7 @@ impl List {
                 format!("gcloud run deploy NAME --image=IMAGE --region=europe-west1 --project={project}"),
             ),
         };
-        states::empty(title, text, cx)
+        states::empty(IconName::Rocket, title, text, cx)
             .child(
                 Button::new("copy-create")
                     .fitted()

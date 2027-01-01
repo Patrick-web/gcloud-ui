@@ -609,3 +609,13 @@ None of them loses data:
 304. (Secret Manager) The stand-in cloud gives pages of 250. A button that can't be used for a version shows a crossed circle. A linked cell in a narrow column shows the end of the name.
 305. (Secret Manager) The shell's Tab test now allows more stops, for the new tool in the sidebar.
 306. (Cloud Run) The shell's Tab test allows one more stop again, for Cloud Run in the sidebar. "Never ran" is shown with a dash icon.
+307. (Header) One line, as picked on Bridge: project / tool / page / item, search and the safety signs at the right, the icon rail as before. An earlier design with a second path row was dropped before it was committed.
+308. (Header) The project has no arrows. A click on it opens the list of projects; before, it led to where the tool starts, which the tool's name does now.
+309. (Header) A path too long for the bar folds its first steps into "…" before a name is cut. A step in the menu has a second line, "Switch …", where it has others of its kind.
+310. (Header) The production mark in the bar reads "Prod" with a warning sign, and is still called "Production project". Lists and dialogs keep "PRODUCTION".
+311. (Header) The page header has no gray of its own in any tool: it has the colour of the page and the line under it.
+312. (All tools) Loading is a spinner in the middle, not placeholder rows; empty states have an icon. Both picked on mock-ups.
+313. (All tools) A load is said to take long after 30 seconds, not 10.
+314. (Columns) Only the first column lost its second line. A paused queue or a failed job is still marked in the list view and on its page.
+315. (Spanner) The page of a database lost its title strip (the user asked). Retention and drop protection still show in the list of databases on the instance page; the day it was made shows nowhere. The instance page keeps its strip.
+316. (All tools) No page repeats the name that the path already says. Buckets, secrets, queues, repositories and the other lists say their count below the list; the page of an instance says its region, size and state there. The shared named header is gone, with its component test.

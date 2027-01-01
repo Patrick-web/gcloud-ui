@@ -62,6 +62,11 @@ pub fn open_main_window(cx: &mut App) -> Task<Result<(AnyWindowHandle, Entity<Sh
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
+        titlebar: Some(gpui_kit::TitlebarOptions {
+            // In the middle of the bar, which is higher than the toolkit's, and above the rail.
+            traffic_light_position: Some(point(px(17.), px(17.))),
+            ..TitleBar::title_bar_options()
+        }),
         ..TitleBar::window_options()
     };
     gpui_kit::open_window(options, cx, |window, cx| {

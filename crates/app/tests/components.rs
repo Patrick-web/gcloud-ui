@@ -328,26 +328,6 @@ fn a_page_header_has_its_tabs_left_its_search_in_the_middle_and_its_actions_righ
 }
 
 #[gpui_kit::test]
-fn a_page_header_without_tabs_names_the_page_with_the_count_below(cx: &mut TestAppContext) {
-    let mut ui = components(cx);
-    for large in [false, true] {
-        if large {
-            for _ in 0..8 {
-                ui.press("cmd-=");
-            }
-        }
-        let title = place(&mut ui, "piece-header-title-name");
-        let count = place(&mut ui, "piece-header-count");
-        assert!(count.top() >= title.bottom(), "{count:?} is not below {title:?}");
-        assert_eq!(count.left(), title.left());
-        let search = place(&mut ui, "piece-header-find");
-        assert!(title.right() <= search.left(), "{title:?} {search:?}");
-        holds(&mut ui, "piece-header-title", "piece-header-title-name");
-        holds(&mut ui, "piece-header-title", "piece-header-find");
-    }
-}
-
-#[gpui_kit::test]
 fn a_field_tells_nothing_from_no_letters_and_what_is_open(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     let label = |ui: &mut Ui, id| ui.find(id).unwrap().label().map(str::to_string);
@@ -647,7 +627,7 @@ fn every_shared_piece_is_on_the_screen() {
         "Later",         // part of `Confirm`, needs work that runs
         "takes_long",    // no drawing
         "told",          // no drawing: whether the shell says it already
-        "loading",       // `loading_rows` with a Cancel button
+        "loading",       // `turning` with a Cancel button
         "error_with",    // `error` with other words
         "remedy_button", // the button of `error` and `stale_bar`
         "fold_icon",     // the arrow of `Row` and `Field`

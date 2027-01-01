@@ -2,22 +2,8 @@
 
 use super::state::Memory;
 use crate::ui::columns;
-use crate::ui::controls::Tone;
 use crate::ui::listing::{self, Item, Listing, Note, Row};
 use gpui_kit::{AnyElement, App, Context, Entity};
-
-/// Under the name of a secret: when it runs out or rotates, or else where it is stored.
-pub fn secret(row: &Row) -> Item {
-    let due = row.item(3);
-    let stored = row.item(1).words();
-    // The column is narrow: several places are counted, and the list beside names them.
-    let said = match stored.split(", ").count() {
-        _ if !due.words().is_empty() => due.clone(),
-        1 => row.item(1).clone(),
-        places => Item::text(format!("{places} locations")),
-    };
-    said.tone(Tone::Quiet)
-}
 
 /// Under the number of a version: its state.
 pub fn version(row: &Row) -> Item {

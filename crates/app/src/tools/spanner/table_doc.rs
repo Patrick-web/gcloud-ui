@@ -660,9 +660,10 @@ impl TableDoc {
                 let stop = handler(cx, |this: &mut Self, _, cx| {
                     this.common.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                states::loading("Loading the DDL", 10, stop, window, cx).into_any_element()
+                states::loading("Loading the DDL", stop, window, cx).into_any_element()
             }
             Some(_) if self.ddl.read(cx).is_empty() => states::empty(
+                IconName::Database,
                 &format!("{} has no DDL", self.name),
                 "Tables that Spanner makes itself are not part of the database's statements.",
                 cx,
@@ -901,6 +902,7 @@ impl TableDoc {
                 Some(Remote::Failed(e, None)) => states::error("schema-error", e, again, cx).into_any_element(),
                 Some(Remote::Idle) => states::cancelled(again, cx).into_any_element(),
                 Some(Remote::Ready(_) | Remote::Failed(_, Some(_))) => states::empty(
+                    IconName::FileQuestionMark,
                     &format!("There is no table {} here", self.name),
                     "It may have been dropped or renamed. Refresh the table list to look again.",
                     cx,
@@ -910,7 +912,7 @@ impl TableDoc {
                     let stop = handler(cx, |this: &mut Self, _, cx| {
                         this.common.catalog.update(cx, |c, cx| c.cancel(cx));
                     });
-                    states::loading("Loading the table", 10, stop, window, cx).into_any_element()
+                    states::loading("Loading the table", stop, window, cx).into_any_element()
                 }
             };
         }
@@ -919,20 +921,24 @@ impl TableDoc {
             Remote::Idle => states::cancelled(retry, cx).into_any_element(),
             Remote::Loading => {
                 let stop = handler(cx, |this: &mut Self, _, cx| this.cancel(cx));
-                states::loading("Loading rows", 10, stop, window, cx).into_any_element()
+                states::loading("Loading rows", stop, window, cx).into_any_element()
             }
             Remote::Failed(e, None) => states::error("rows-error", e, retry, cx).into_any_element(),
-            _ if held == 0 && self.filters.iter().any(|f| f.on) => {
-                states::empty("No rows fit the filters", "The table may have others.", cx)
-                    .child(
-                        Button::new("show-all")
-                            .fitted()
-                            .label("Clear the filters")
-                            .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
-                    )
-                    .into_any_element()
-            }
+            _ if held == 0 && self.filters.iter().any(|f| f.on) => states::empty(
+                IconName::Table,
+                "No rows fit the filters",
+                "The table may have others.",
+                cx,
+            )
+            .child(
+                Button::new("show-all")
+                    .fitted()
+                    .label("Clear the filters")
+                    .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
+            )
+            .into_any_element(),
             _ if held == 0 => states::empty(
+                IconName::Table,
                 &format!("No rows in {}", self.name),
                 "Rows that are added later appear after a refresh.",
                 cx,

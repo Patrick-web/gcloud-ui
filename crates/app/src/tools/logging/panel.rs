@@ -526,7 +526,7 @@ impl Panel {
                         .on_click(cx.listener(|this, _, window, cx| this.choose(Tab::Around, window, cx))),
                 )
                 .into_any_element(),
-            _ => states::loading_rows("Reading the lines of this request", 4).into_any_element(),
+            _ => states::turning("Reading the lines of this request", cx).into_any_element(),
         }
     }
 
@@ -555,7 +555,7 @@ impl Panel {
                 .p(space::MD)
                 .child(entry::NONE_AROUND)
                 .into_any_element(),
-            _ => states::loading_rows("Reading the lines around this one", 6).into_any_element(),
+            _ => states::turning("Reading the lines around this one", cx).into_any_element(),
         };
         v_flex()
             .size_full()

@@ -24,6 +24,10 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("building-2", include_bytes!("../../assets/phosphor/building-2.svg")),
     ("calendar", include_bytes!("../../assets/phosphor/calendar.svg")),
     (
+        "calendar-clock",
+        include_bytes!("../../assets/phosphor/calendar-clock.svg"),
+    ),
+    (
         "case-sensitive",
         include_bytes!("../../assets/phosphor/case-sensitive.svg"),
     ),
@@ -46,6 +50,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/phosphor/circle-question-mark.svg"),
     ),
     ("circle-slash", include_bytes!("../../assets/phosphor/circle-slash.svg")),
+    ("circle-stop", include_bytes!("../../assets/phosphor/circle-stop.svg")),
     ("circle-user", include_bytes!("../../assets/phosphor/circle-user.svg")),
     ("circle-x", include_bytes!("../../assets/phosphor/circle-x.svg")),
     ("clock", include_bytes!("../../assets/phosphor/clock.svg")),
@@ -53,6 +58,10 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("columns-3", include_bytes!("../../assets/phosphor/columns-3.svg")),
     ("copy", include_bytes!("../../assets/phosphor/copy.svg")),
     ("copy-plus", include_bytes!("../../assets/phosphor/copy-plus.svg")),
+    (
+        "corner-down-left",
+        include_bytes!("../../assets/phosphor/corner-down-left.svg"),
+    ),
     (
         "corner-down-right",
         include_bytes!("../../assets/phosphor/corner-down-right.svg"),
@@ -74,6 +83,10 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("file-code", include_bytes!("../../assets/phosphor/file-code.svg")),
     ("file-music", include_bytes!("../../assets/phosphor/file-music.svg")),
     ("file-pen", include_bytes!("../../assets/phosphor/file-pen.svg")),
+    (
+        "file-question-mark",
+        include_bytes!("../../assets/phosphor/file-question-mark.svg"),
+    ),
     (
         "file-spreadsheet",
         include_bytes!("../../assets/phosphor/file-spreadsheet.svg"),
@@ -115,6 +128,10 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("minus", include_bytes!("../../assets/phosphor/minus.svg")),
     ("monitor", include_bytes!("../../assets/phosphor/monitor.svg")),
     ("moon", include_bytes!("../../assets/phosphor/moon.svg")),
+    (
+        "mouse-pointer-click",
+        include_bytes!("../../assets/phosphor/mouse-pointer-click.svg"),
+    ),
     ("network", include_bytes!("../../assets/phosphor/network.svg")),
     ("package", include_bytes!("../../assets/phosphor/package.svg")),
     ("palette", include_bytes!("../../assets/phosphor/palette.svg")),
@@ -130,9 +147,12 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("power-off", include_bytes!("../../assets/phosphor/power-off.svg")),
     ("refresh-cw", include_bytes!("../../assets/phosphor/refresh-cw.svg")),
     ("replace", include_bytes!("../../assets/phosphor/replace.svg")),
+    ("rocket", include_bytes!("../../assets/phosphor/rocket.svg")),
     ("rotate-ccw", include_bytes!("../../assets/phosphor/rotate-ccw.svg")),
     ("rotate-cw", include_bytes!("../../assets/phosphor/rotate-cw.svg")),
+    ("ruler", include_bytes!("../../assets/phosphor/ruler.svg")),
     ("save", include_bytes!("../../assets/phosphor/save.svg")),
+    ("scroll-text", include_bytes!("../../assets/phosphor/scroll-text.svg")),
     ("search", include_bytes!("../../assets/phosphor/search.svg")),
     ("search-x", include_bytes!("../../assets/phosphor/search-x.svg")),
     ("server", include_bytes!("../../assets/phosphor/server.svg")),
@@ -140,6 +160,10 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ("settings-2", include_bytes!("../../assets/phosphor/settings-2.svg")),
     ("shield-alert", include_bytes!("../../assets/phosphor/shield-alert.svg")),
     ("shield-check", include_bytes!("../../assets/phosphor/shield-check.svg")),
+    (
+        "shield-question-mark",
+        include_bytes!("../../assets/phosphor/shield-question-mark.svg"),
+    ),
     ("sigma", include_bytes!("../../assets/phosphor/sigma.svg")),
     ("square", include_bytes!("../../assets/phosphor/square.svg")),
     (
@@ -148,6 +172,7 @@ pub const ICONS: &[(&str, &[u8])] = &[
     ),
     ("star", include_bytes!("../../assets/phosphor/star.svg")),
     ("sun", include_bytes!("../../assets/phosphor/sun.svg")),
+    ("table", include_bytes!("../../assets/phosphor/table.svg")),
     ("table-2", include_bytes!("../../assets/phosphor/table-2.svg")),
     ("terminal", include_bytes!("../../assets/phosphor/terminal.svg")),
     ("trash", include_bytes!("../../assets/phosphor/trash.svg")),

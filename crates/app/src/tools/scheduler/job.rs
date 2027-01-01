@@ -202,7 +202,13 @@ impl Render for JobPanel {
             );
         let body = match &self.shown {
             Some(job) => self.render_job(job, cx),
-            None => states::empty("No job chosen", "Choose one in the list.", cx).into_any_element(),
+            None => states::empty(
+                IconName::MousePointerClick,
+                "No job chosen",
+                "Choose one in the list.",
+                cx,
+            )
+            .into_any_element(),
         };
         v_flex()
             .id("job-panel")

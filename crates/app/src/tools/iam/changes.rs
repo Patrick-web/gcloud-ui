@@ -189,7 +189,9 @@ impl Changes {
                     this.timeline.update(cx, |t, cx| t.look_back(back, cx));
                 }))
         });
-        states::empty(&title, &text, cx).children(longer).into_any_element()
+        states::empty(IconName::ShieldQuestionMark, &title, &text, cx)
+            .children(longer)
+            .into_any_element()
     }
 
     fn again(&self, cx: &Context<Self>) -> ui::Handler {
@@ -216,7 +218,7 @@ impl Changes {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                states::loading("Searching the log of changes", 12, stop, window, cx).into_any_element()
+                states::loading("Searching the log of changes", stop, window, cx).into_any_element()
             }
             (true, false) => self.render_empty(cx),
         };

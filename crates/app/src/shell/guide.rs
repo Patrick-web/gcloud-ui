@@ -7,6 +7,7 @@ use crate::ui::page::Page;
 use crate::ui::states;
 use crate::ui::tokens::{space, width};
 use cloud_core::explain::{CARDS, Card};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
@@ -88,7 +89,12 @@ impl Render for Guide {
             .closes(&self.focus)
             .child(field)
             .when(nothing, |page| {
-                page.child(states::empty("Nothing matches", "Try fewer letters.", cx))
+                page.child(states::empty(
+                    IconName::SearchX,
+                    "Nothing matches",
+                    "Try fewer letters.",
+                    cx,
+                ))
             })
             .child(h_flex().flex_wrap().items_start().gap(space::LG).children(found))
     }

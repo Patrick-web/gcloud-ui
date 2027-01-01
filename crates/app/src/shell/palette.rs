@@ -11,6 +11,7 @@ use crate::ui::search_list::{SearchList, page_head};
 use crate::ui::tokens::{TextStyle as _, space, width};
 use crate::ui::{self, states};
 use cloud_core::fuzzy;
+use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::command::{CommandGroup, CommandItem};
 use gpui_kit::component::input::Backspace;
@@ -324,10 +325,13 @@ impl Render for Palette {
             .command(words, name, false, cx)
             .max_h(ui::list_height(27.5, incomplete || page.is_some(), window))
             .empty(move |_, _, cx| match (incomplete, page) {
-                (true, _) => states::empty("Nothing matches yet", not_yet, cx),
-                (false, None) => states::empty("Nothing matches", try_this, cx),
-                (false, Some(p)) if nothing_typed => states::empty(p.none, "Press Backspace to look everywhere.", cx),
+                (true, _) => states::empty(IconName::SearchX, "Nothing matches yet", not_yet, cx),
+                (false, None) => states::empty(IconName::SearchX, "Nothing matches", try_this, cx),
+                (false, Some(p)) if nothing_typed => {
+                    states::empty(IconName::SearchX, p.none, "Press Backspace to look everywhere.", cx)
+                }
                 (false, Some(p)) => states::empty(
+                    IconName::SearchX,
                     p.no_match,
                     "Try fewer letters, or press Escape twice to look everywhere.",
                     cx,

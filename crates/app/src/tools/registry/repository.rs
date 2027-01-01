@@ -172,7 +172,7 @@ impl Packages {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading packages", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading packages", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("registry-error", e, retry, cx).into_any_element(),
             _ => {}
@@ -182,12 +182,19 @@ impl Packages {
             self.listing.read(cx).len(cx),
         ) {
             (true, _) => states::empty(
+                IconName::Package,
                 "Nothing was pushed here yet",
                 "Packages appear after the first push.",
                 cx,
             )
             .into_any_element(),
-            (_, 0) => states::empty("No package matches", "Any part of a name finds it.", cx).into_any_element(),
+            (_, 0) => states::empty(
+                IconName::SearchX,
+                "No package matches",
+                "Any part of a name finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.listing.clone().into_any_element(),
         }
     }
@@ -353,7 +360,7 @@ impl Render for Packages {
         let in_columns = self.listing.read(cx).is_column();
         if in_columns {
             let key = self.repository.key();
-            columns::way(&self.project, &self.repositories, columns::repository, &key, cx);
+            columns::way(&self.project, &self.repositories, listing::names, &key, cx);
         }
         let mut body = match self.part {
             Part::Packages => self.render_list(window, cx),
@@ -369,7 +376,13 @@ impl Render for Packages {
                 0 => body,
                 _ => {
                     lists.push(self.listing.clone());
-                    states::empty("No package chosen", "One click shows its versions.", cx).into_any_element()
+                    states::empty(
+                        IconName::MousePointerClick,
+                        "No package chosen",
+                        "One click shows its versions.",
+                        cx,
+                    )
+                    .into_any_element()
                 }
             };
             body = listing::side_by_side(&lists, last, cx);

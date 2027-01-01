@@ -427,6 +427,7 @@ impl Render for RowPanel {
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 if nothing {
                     return area.child(crate::ui::states::empty(
+                        IconName::SearchX,
                         "Nothing found in this row",
                         "The search looks at names and at values.",
                         cx,

@@ -105,13 +105,14 @@ impl List {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading secrets", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading secrets", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return failed(&self.project, e, retry, cx),
             _ => {}
         }
         if load.get().is_some_and(Vec::is_empty) {
             return states::empty(
+                IconName::KeyRound,
                 "No secrets",
                 "Secret Manager keeps keys, passwords and certificates. This project has none yet.",
                 cx,
@@ -120,17 +121,22 @@ impl List {
             .into_any_element();
         }
         match self.listing.read(cx).len(cx) {
-            0 => states::empty("No secret matches", "Any part of a name or of a label finds it.", cx)
-                .child(
-                    Button::new("clear-filter")
-                        .fitted()
-                        .label("Clear the filter")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.search.update(cx, |s, cx| s.set_value("", window, cx));
-                            this.arrange(cx);
-                        })),
-                )
-                .into_any_element(),
+            0 => states::empty(
+                IconName::SearchX,
+                "No secret matches",
+                "Any part of a name or of a label finds it.",
+                cx,
+            )
+            .child(
+                Button::new("clear-filter")
+                    .fitted()
+                    .label("Clear the filter")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.search.update(cx, |s, cx| s.set_value("", window, cx));
+                        this.arrange(cx);
+                    })),
+            )
+            .into_any_element(),
             _ => self.listing.clone().into_any_element(),
         }
     }
@@ -237,11 +243,16 @@ impl Focusable for List {
 
 impl Render for List {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        columns::show(&self.project, &self.listing, columns::secret, cx);
+        columns::show(&self.project, &self.listing, listing::names, cx);
         self.listing.update(cx, |l, _| l.behind(false));
         let mut body = self.render_body(window, cx);
         if self.listing.read(cx).is_column() && self.listing.read(cx).len(cx) > 0 {
-            let hint = states::empty("No secret chosen", "One click shows its versions here.", cx);
+            let hint = states::empty(
+                IconName::MousePointerClick,
+                "No secret chosen",
+                "One click shows its versions here.",
+                cx,
+            );
             body = listing::side_by_side(std::slice::from_ref(&self.listing), hint, cx);
         }
         let main = create_button("create-secret", cx).into_any_element();

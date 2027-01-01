@@ -8,9 +8,9 @@ use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, search_field};
 use crate::ui::listing::{Act, Item, Listing, ListingEvent, Row, heads};
 use crate::ui::note::Note;
-use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::tokens::{space, width};
 use crate::ui::toolbar::Toolbar;
-use crate::ui::{self, states};
+use crate::ui::{self, desk, states};
 use cloud_core::Remote;
 use cloud_core::console;
 use cloud_core::format::{count, plural};
@@ -18,7 +18,7 @@ use cloud_core::storage::words;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, TestSupportExt as _,
@@ -148,7 +148,7 @@ impl Buckets {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.catalog.update(cx, |c, cx| c.cancel(cx));
                 });
-                return states::loading("Loading buckets", 10, stop, window, cx).into_any_element();
+                return states::loading("Loading buckets", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return self.render_failed(e, retry, cx),
             _ => {}
@@ -156,11 +156,21 @@ impl Buckets {
         let stale = load.value.error().cloned().zip(Some(load.at));
         let stale = stale.and_then(|(e, at)| states::stale_bar("buckets-stale", &e, at, retry, cx));
         let body = match (load.get().is_some_and(Vec::is_empty), self.listing.read(cx).len(cx)) {
-            _ if go_to(&self.query(cx)).is_some() => {
-                states::empty("Press Enter to go there", "This is an address in Cloud Storage.", cx).into_any_element()
-            }
+            _ if go_to(&self.query(cx)).is_some() => states::empty(
+                IconName::CornerDownLeft,
+                "Press Enter to go there",
+                "This is an address in Cloud Storage.",
+                cx,
+            )
+            .into_any_element(),
             (true, _) => self.render_none(cx),
-            (_, 0) => states::empty("No bucket matches", "Any part of a name finds it.", cx).into_any_element(),
+            (_, 0) => states::empty(
+                IconName::SearchX,
+                "No bucket matches",
+                "Any part of a name finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.listing.clone().into_any_element(),
         };
         v_flex()
@@ -174,8 +184,13 @@ impl Buckets {
     fn render_failed(&self, e: &cloud_core::CloudError, retry: ui::Handler, cx: &App) -> AnyElement {
         let text = "One you know can still be opened: type its gs:// address above.";
         if go_to(&self.query(cx)).is_some() {
-            return states::empty("Press Enter to go there", "This is an address in Cloud Storage.", cx)
-                .into_any_element();
+            return states::empty(
+                IconName::CornerDownLeft,
+                "Press Enter to go there",
+                "This is an address in Cloud Storage.",
+                cx,
+            )
+            .into_any_element();
         }
         v_flex()
             .size_full()
@@ -192,6 +207,7 @@ impl Buckets {
     fn render_none(&self, cx: &App) -> AnyElement {
         let url = console::storage_buckets(&self.project);
         states::empty(
+            IconName::FolderOpen,
             "This project has no buckets",
             "Buckets are created in the web console, where you also choose where the files are kept.",
             cx,
@@ -217,7 +233,6 @@ impl Focusable for Buckets {
 impl Render for Buckets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.render_list(window, cx);
-        let muted = cx.theme().muted_foreground;
         let all = self.catalog.read(cx).buckets.get().map(Vec::len);
         let shown = self.listing.read(cx).len(cx);
         let words = all.map(|all| match shown == all {
@@ -247,24 +262,6 @@ impl Render for Buckets {
                 }
             }))
             .child(
-                h_flex()
-                    .flex_none()
-                    .px(space::MD)
-                    .pt(space::MD)
-                    .gap(space::MD)
-                    .child(div().text_section().child("Buckets"))
-                    .children(words.map(|words| {
-                        div()
-                            .id("bucket-count")
-                            .test_support()
-                            .role(Role::Status)
-                            .aria_label(words.clone())
-                            .text_body()
-                            .text_color(muted)
-                            .child(words)
-                    })),
-            )
-            .child(
                 Toolbar::new("buckets-toolbar").left(div().w(width::TEXT).max_w_full().child(search_field(
                     &self.search,
                     "Find a bucket",
@@ -272,5 +269,6 @@ impl Render for Buckets {
                 ))),
             )
             .child(div().flex_1().min_h_0().child(list))
+            .children(words.map(|words| desk::foot(cx).child(desk::tally("bucket-count", words, cx))))
     }
 }

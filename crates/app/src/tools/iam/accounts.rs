@@ -119,7 +119,7 @@ impl Accounts {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.cancel(cx);
                 });
-                return states::loading("Loading the service accounts", 12, stop, window, cx).into_any_element();
+                return states::loading("Loading the service accounts", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("accounts-error", e, retry, cx).into_any_element(),
             _ => {}
@@ -148,7 +148,7 @@ impl Accounts {
                 );
                 let text = [Some(hint.to_string()), still, keys_gap, unsure];
                 let text: Vec<String> = text.into_iter().flatten().collect();
-                states::empty(title, &text.join(" "), cx).into_any_element()
+                states::empty(IconName::ShieldQuestionMark, title, &text.join(" "), cx).into_any_element()
             }
             _ => self.desk.listing.clone().into_any_element(),
         }

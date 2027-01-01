@@ -67,7 +67,7 @@ pub fn failed(
 
 /// A project that has none of them, with the command that makes one.
 pub fn none(title: &str, text: &str, command: String, cx: &App) -> AnyElement {
-    states::empty(title, text, cx)
+    states::empty(IconName::CalendarClock, title, text, cx)
         .child(
             Button::new("copy-create")
                 .fitted()

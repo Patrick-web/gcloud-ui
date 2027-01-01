@@ -449,14 +449,20 @@ impl ServicePage {
         match &catalog.services.value {
             Remote::Idle => return states::cancelled(retry, cx).into_any_element(),
             Remote::Loading => {
-                return states::loading("Loading the service", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading the service", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return states::error("run-error", e, retry, cx).into_any_element(),
             _ => {}
         }
         let Some(service) = self.service(cx) else {
             let title = "This service is not here";
-            return states::empty(title, "It was deleted, or its region could not be read.", cx).into_any_element();
+            return states::empty(
+                IconName::FileQuestionMark,
+                title,
+                "It was deleted, or its region could not be read.",
+                cx,
+            )
+            .into_any_element();
         };
         match self.part {
             Part::Overview => return self.overview(service),
@@ -470,11 +476,15 @@ impl ServicePage {
         }
         match &self.revisions.value {
             Remote::Idle => states::cancelled(retry, cx).into_any_element(),
-            Remote::Loading => states::loading("Loading revisions", 8, stop, window, cx).into_any_element(),
+            Remote::Loading => states::loading("Loading revisions", stop, window, cx).into_any_element(),
             Remote::Failed(e, None) => states::error("run-revisions-error", e, retry, cx).into_any_element(),
-            _ if self.listing.read(cx).len(cx) == 0 => {
-                states::empty("No revision matches", "Any part of a name or an image finds it.", cx).into_any_element()
-            }
+            _ if self.listing.read(cx).len(cx) == 0 => states::empty(
+                IconName::SearchX,
+                "No revision matches",
+                "Any part of a name or an image finds it.",
+                cx,
+            )
+            .into_any_element(),
             _ => self.listing.clone().into_any_element(),
         }
     }

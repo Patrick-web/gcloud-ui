@@ -241,7 +241,7 @@ impl Pages {
                 let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
                     this.go(Place::default(), window, cx);
                 });
-                return states::loading("Loading the secret", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading the secret", stop, window, cx).into_any_element();
             }
             Remote::Failed(e, None) => return list::failed(&self.project, e, retry, cx),
             // It may be in the answer that is on its way.
@@ -249,11 +249,12 @@ impl Pages {
                 let stop = crate::ui::handler(cx, |this: &mut Self, window, cx| {
                     this.go(Place::default(), window, cx);
                 });
-                return states::loading("Loading the secret", 8, stop, window, cx).into_any_element();
+                return states::loading("Loading the secret", stop, window, cx).into_any_element();
             }
             _ => {}
         }
         states::empty(
+            IconName::FileQuestionMark,
             "This secret could not be found",
             "It may have been deleted since it was last open.",
             cx,

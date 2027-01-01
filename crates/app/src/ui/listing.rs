@@ -806,6 +806,11 @@ impl TableDelegate for Things {
 /// What an entry of a column says under its name.
 pub type Note = fn(&Row) -> Item;
 
+/// For the first column, which says the names and nothing under them.
+pub fn names(_: &Row) -> Item {
+    Item::text("")
+}
+
 impl Row {
     pub fn item(&self, column: usize) -> &Item {
         &self.items[column]
@@ -1129,11 +1134,12 @@ impl Listing {
         };
         let main = &line.items[0];
         let under = note(line);
-        let under = Under {
+        let said = !under.words().is_empty();
+        let under = said.then_some(Under {
             text: under.text,
             tone: under.tone,
             icon: under.icon,
-        };
+        });
         let mark = match (t.selected_row() == Some(row), self.behind) {
             (false, _) => Mark::None,
             (true, false) => Mark::Chosen,
@@ -1145,7 +1151,7 @@ impl Listing {
             name: main.named.clone().unwrap_or_else(|| main.text.clone()),
             shown: main.named.as_ref().unwrap_or(&main.text).to_string(),
             opens: main.opens,
-            under: Some(under),
+            under,
         };
         columns::item(id, entry, mark, cx)
             .role(Role::Row)

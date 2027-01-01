@@ -13,10 +13,10 @@ use cloud_core::format::ago;
 use cloud_core::{CloudError, ErrorKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, relative};
+use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div};
 use time::OffsetDateTime;
 
 /// Looks old, but stays readable: what was here before, while the new is on its way.
@@ -27,24 +27,30 @@ pub fn dimmed<E: Styled>(place: E, old: bool) -> E {
     }
 }
 
-/// Placeholder rows in the shape of what is coming.
-pub fn loading_rows(label: &'static str, rows: usize) -> impl IntoElement {
-    v_flex()
-        .id(label)
-        .test_support()
-        .role(Role::Status)
-        .aria_label(label)
-        .w_full()
-        .p(space::MD)
-        .gap(space::MD)
-        .children((0..rows).map(|i| {
-            let width = [0.62, 0.45, 0.7, 0.38, 0.55][i % 5];
-            h_flex()
-                .gap(space::SM)
-                .child(Skeleton::new().size_4())
-                .child(Skeleton::new().h_3().w(relative(width)))
-        }))
+/// What is being waited for, in the middle of the region that waits.
+pub fn turning(label: &'static str, cx: &App) -> impl IntoElement + use<> {
+    block(label, label)
+        .child(spinner(cx))
+        .child(waiting_words(format!("{label}…").into(), cx))
 }
+
+fn spinner(cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id("state-spinner")
+        .test_support()
+        .child(Spinner::new().large().color(cx.theme().primary))
+}
+
+fn waiting_words(text: SharedString, cx: &App) -> gpui_kit::Div {
+    div()
+        .max_w_96()
+        .text_body()
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+/// How long a load runs before it is said to take long. Google Cloud is often slow to answer.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
 
 struct Patience {
     over: bool,
@@ -56,7 +62,7 @@ pub fn takes_long(key: impl Into<SharedString>, window: &mut Window, cx: &mut Ap
     let patience = window.use_keyed_state(key.into(), cx, |_, cx| Patience {
         over: false,
         _task: cx.spawn(async move |this: gpui_kit::WeakEntity<Patience>, cx| {
-            cx.background_executor().timer(std::time::Duration::from_secs(10)).await;
+            cx.background_executor().timer(PATIENCE).await;
             this.update(cx, |p, cx| {
                 p.over = true;
                 cx.notify();
@@ -67,72 +73,56 @@ pub fn takes_long(key: impl Into<SharedString>, window: &mut Window, cx: &mut Ap
     patience.read(cx).over
 }
 
-/// Placeholder rows. After a few seconds they say that it takes long, and offer to stop.
-pub fn loading(
-    label: &'static str,
-    rows: usize,
-    cancel: Handler,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
+/// The spinner. After a while it says that it takes long, and offers to stop.
+pub fn loading(label: &'static str, cancel: Handler, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let over = takes_long(label, window, cx);
-    let text = over.then_some(SharedString::from("This is taking longer than usual."));
-    waiting(label, rows, text, over.then_some(cancel), cx)
+    waiting(label, over, over.then_some(cancel), cx)
 }
 
-/// The same, with what is being loaded in words and a button to stop from the start.
+/// The same, with a button to stop from the start.
 pub fn loading_stoppable(
     label: &'static str,
-    rows: usize,
     cancel: Handler,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
-    let text = match takes_long(label, window, cx) {
-        true => "This is taking longer than usual.".into(),
-        false => SharedString::from(format!("{label}…")),
-    };
-    waiting(label, rows, Some(text), Some(cancel), cx)
+    waiting(label, takes_long(label, window, cx), Some(cancel), cx)
 }
 
-fn waiting(
-    label: &'static str,
-    rows: usize,
-    text: Option<SharedString>,
-    cancel: Option<Handler>,
-    cx: &App,
-) -> impl IntoElement + use<> {
-    v_flex()
-        .size_full()
-        .when_some(text.zip(cancel), |col, (text, cancel)| {
-            col.child(
-                h_flex()
+fn waiting(label: &'static str, over: bool, cancel: Option<Handler>, cx: &App) -> impl IntoElement + use<> {
+    let text = SharedString::from(match over {
+        true => "This is taking longer than usual.".to_string(),
+        false => format!("{label}…"),
+    });
+    block(label, label).child(spinner(cx)).map(|b| match cancel {
+        Some(cancel) => b
+            .child(
+                waiting_words(text.clone(), cx)
                     .id("slow")
                     .test_support()
                     .role(Role::Status)
-                    .aria_label(text.clone())
-                    .px(space::MD)
-                    .pt(space::MD)
-                    .gap(space::MD)
-                    .flex_wrap()
-                    .text_body()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(div().min_w_0().child(text))
-                    .child(
-                        Button::new("cancel-loading")
-                            .fitted()
-                            .outline()
-                            .label("Cancel")
-                            .on_click(on_click(&cancel)),
-                    ),
+                    .aria_label(text),
             )
-        })
-        .child(loading_rows(label, rows))
+            .child(
+                Button::new("cancel-loading")
+                    .fitted()
+                    .outline()
+                    .label("Cancel")
+                    .on_click(on_click(&cancel)),
+            ),
+        None => b.child(waiting_words(text, cx)),
+    })
 }
 
 /// Nothing here because the user stopped it.
 pub fn cancelled(again: Handler, cx: &App) -> impl IntoElement + use<> {
-    empty("Loading was cancelled", "Nothing was changed.", cx).child(
+    empty(
+        IconName::CircleStop,
+        "Loading was cancelled",
+        "Nothing was changed.",
+        cx,
+    )
+    .child(
         Button::new("load-again")
             .fitted()
             .label("Load again")
@@ -158,9 +148,23 @@ pub(crate) fn block(
         .text_center()
 }
 
+/// The icon above the words of a state.
+fn picture(icon: IconName, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id("state-icon")
+        .test_support()
+        .child(Icon::new(icon).size_6().text_color(cx.theme().muted_foreground))
+}
+
 /// Nothing here, and that is fine. Says what would be here.
-pub fn empty(title: &str, text: &str, cx: &App) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
+pub fn empty(
+    icon: IconName,
+    title: &str,
+    text: &str,
+    cx: &App,
+) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
     block(title.to_string(), title)
+        .child(picture(icon, cx))
         .child(div().text_heading().child(title.to_string()))
         .child(
             div()
@@ -226,11 +230,7 @@ pub fn error_with(
 ) -> impl IntoElement + use<> {
     let enable = matches!(error.remedy(), Remedy::EnableApi(_));
     block(id, &error.title())
-        .child(
-            Icon::new(icon(&error.kind))
-                .size_6()
-                .text_color(cx.theme().muted_foreground),
-        )
+        .child(picture(icon(&error.kind), cx))
         .child(div().text_heading().child(error.title()))
         .child(
             div()

@@ -24,7 +24,7 @@ wait 300
 
 # The page of the database
 click id:manage-DDL
-!until 10 id:place
+!until 10 id:parts
 wait 300
 !photo spanner/database-ddl
 click label:"Protobuf types"
@@ -43,7 +43,7 @@ click label:"Schema change" nth=0
 wait 200
 !photo spanner/operations
 # The page of the instance
-click id:go-instance
+click id:path-instance
 !until 10 label:"legacy-billing"
 wait 300
 !photo spanner/instance

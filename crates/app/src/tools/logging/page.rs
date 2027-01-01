@@ -1171,7 +1171,7 @@ impl Logs {
                 let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                     this.stop(cx);
                 });
-                states::loading("Reading the log", 12, stop, window, cx).into_any_element()
+                states::loading("Reading the log", stop, window, cx).into_any_element()
             }
             Nothing::Failed => match self.reading.failure() {
                 Some(e) => states::error("logs-error", e, self.again(cx), cx).into_any_element(),
@@ -1180,11 +1180,11 @@ impl Logs {
             Nothing::Stopped => states::cancelled(self.again(cx), cx).into_any_element(),
             Nothing::NoMatch => {
                 let text = "Only the lines that were read before were searched.";
-                states::empty("No match in what was read", text, cx).into_any_element()
+                states::empty(IconName::SearchX, "No match in what was read", text, cx).into_any_element()
             }
             Nothing::Mistake => {
                 let text = "Correct the search above, then press Enter.";
-                states::empty("This search can't be read", text, cx).into_any_element()
+                states::empty(IconName::SearchX, "This search can't be read", text, cx).into_any_element()
             }
             Nothing::NoLines => self.render_no_lines(cx),
         }
@@ -1221,7 +1221,7 @@ impl Logs {
             .children(as_text)
             .children(longer)
             .children(clear);
-        states::empty(&self.reading.no_lines(), &text, cx)
+        states::empty(IconName::ScrollText, &self.reading.no_lines(), &text, cx)
             .child(ways)
             .into_any_element()
     }

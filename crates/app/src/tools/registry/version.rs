@@ -258,7 +258,13 @@ impl Render for VersionPanel {
                     .child(facts)
                     .into_any_element()
             }
-            None => states::empty("No version chosen", "Choose one in the list.", cx).into_any_element(),
+            None => states::empty(
+                IconName::MousePointerClick,
+                "No version chosen",
+                "Choose one in the list.",
+                cx,
+            )
+            .into_any_element(),
         };
         v_flex()
             .id("version-panel")

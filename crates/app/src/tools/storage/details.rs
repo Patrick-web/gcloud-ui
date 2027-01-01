@@ -471,7 +471,7 @@ impl Render for Details {
                 if !one {
                     if self.picked.deleted {
                         let text = "Select one file to see what is known about it.";
-                        return col.child(states::empty("Nothing to show", text, cx));
+                        return col.child(states::empty(IconName::FolderOpen, "Nothing to show", text, cx));
                     }
                     return col.child(self.size.clone());
                 }

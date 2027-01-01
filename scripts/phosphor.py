@@ -35,6 +35,9 @@ shield-alert shield-warning | shield-check shield-check | sigma sigma:regular | 
 sun sun | table-2 table | terminal terminal:regular | trash trash | triangle-alert warning | undo-2 arrow-u-up-left:regular
 upload upload-simple:regular | user user | user-x user-minus | users users | wand-sparkles magic-wand | whole-word text-t:regular | wifi-off wifi-slash
 workflow flow-arrow | x x:bold | zoom-in magnifying-glass-plus | zoom-out magnifying-glass-minus
+calendar-clock calendar-dots | circle-stop stop-circle | corner-down-left arrow-elbow-down-left:regular
+file-question-mark file-magnifying-glass | mouse-pointer-click cursor-click | rocket rocket-launch | ruler ruler
+scroll-text scroll | shield-question-mark shield-warning | table table
 """
 
 root = Path(__file__).resolve().parent.parent

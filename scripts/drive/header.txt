@@ -12,6 +12,11 @@ key escape
 wait 300
 !photo foundation/path
 click id:project
+wait 500
+!photo foundation/project-list
+key escape
+wait 300
+click id:path-tool
 !until 10 label:"orders in Commerce main, open now"
 wait 300
 !photo foundation/project-home

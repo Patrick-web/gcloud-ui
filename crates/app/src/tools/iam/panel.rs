@@ -277,7 +277,7 @@ impl Render for Panel {
         let nothing = self.nothing.as_ref().filter(|_| self.over.is_none());
         let bar = self.role_bar(cx).filter(|_| nothing.is_none());
         let body = match (nothing, &self.permissions) {
-            (Some((title, text)), _) => states::empty(title, text, cx).into_any_element(),
+            (Some((title, text)), _) => states::empty(IconName::FileQuestionMark, title, text, cx).into_any_element(),
             (None, Some(permissions)) => permissions.clone().into_any_element(),
             (None, None) => self.facts.clone().into_any_element(),
         };

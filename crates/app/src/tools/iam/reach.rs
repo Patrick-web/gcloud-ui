@@ -18,6 +18,7 @@ use crate::ui::{self, states};
 use cloud_core::format::{count, plural};
 use cloud_core::iam::Member;
 use cloud_core::iam::reach::{Way, Who};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::*;
@@ -210,7 +211,7 @@ impl Reach {
             let stop = ui::handler(cx, |this: &mut Self, _, cx| {
                 this.cancel(cx);
             });
-            return states::loading("Reading the roles in every project", 12, stop, window, cx).into_any_element();
+            return states::loading("Reading the roles in every project", stop, window, cx).into_any_element();
         }
         let whole = survey.whole() && AppState::projects(cx).is_some();
         let of = plural(survey.projects().len() as i128, "project", "projects");
@@ -228,7 +229,7 @@ impl Reach {
                 "It can have roles in the projects that were not read, or through a group.".to_string(),
             ),
         };
-        states::empty(&title, &text, cx).into_any_element()
+        states::empty(IconName::ShieldQuestionMark, &title, &text, cx).into_any_element()
     }
 }
 

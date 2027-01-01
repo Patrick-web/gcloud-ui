@@ -94,14 +94,10 @@ pub struct Around {
 
 pub fn frame<V: Browse>(page: &mut V, around: Around, cx: &mut Context<V>) -> impl IntoElement + use<V> {
     let selected = V::OPENS && !page.listing().read(cx).is_column() && page.listing().read(cx).selected(cx).is_some();
-    // With tabs on the left the count has no name to stand under, and goes below the list.
-    let (bar, counted) = match around.parts {
-        Some(parts) => {
-            let (id, words) = around.count;
-            (Header::new(around.bar).tabs(parts), words.map(|words| (id, words)))
-        }
-        None => (Header::new(around.bar).title(around.title.clone(), around.count), None),
-    };
+    let (id, words) = around.count;
+    let counted = words.map(|words| (id, words));
+    let bar = Header::new(around.bar);
+    let bar = around.parts.into_iter().fold(bar, Header::tabs);
     let below = around.read_at.map(|at| {
         desk::below(
             around.left_out,
