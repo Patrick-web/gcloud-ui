@@ -133,6 +133,11 @@ impl FakeCloud {
         self.state.written.asked.lock().unwrap().last().cloned()
     }
 
+    /// The filter of every request for lines so far.
+    pub fn asked_filters(&self) -> Vec<String> {
+        self.state.written.asked.lock().unwrap().clone()
+    }
+
     pub fn clear_faults(&self) {
         self.state.faults.clear();
     }

@@ -105,6 +105,8 @@ pub struct Logs {
     offers: Vec<Offer>,
     /// The offer that the arrow keys are on.
     offer: Option<usize>,
+    /// Something was asked: the search of a new page is not needed after that.
+    started: bool,
     offers_scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -206,9 +208,16 @@ impl Logs {
             offers: vec![],
             offer: None,
             offers_scroll: ScrollHandle::new(),
+            started: false,
             _subscriptions: subscriptions,
         };
-        this.go(cx);
+        // Who opens the page with a search of its own asks at once: then the usual one is not sent.
+        this.list(cx);
+        cx.defer_in(window, |this, _, cx| {
+            if !this.started {
+                this.go(cx);
+            }
+        });
         this.look_for_hidden(cx);
         this
     }
@@ -280,6 +289,7 @@ impl Logs {
 
     /// Sends the next question, when there is one.
     fn go(&mut self, cx: &mut Context<Self>) {
+        self.started = true;
         (self.slow, self.later) = (false, None);
         self.list(cx);
         let Some(step) = self.reading.step() else {

@@ -562,6 +562,11 @@ fn the_logs_of_the_chosen_service_open_from_the_list(cx: &mut TestAppContext) {
     ui.click_role(Role::Row, "checkout-api");
     ui.press("cmd-l");
     logs_name(&mut ui, &["cloud_run_revision", "checkout-api", "europe-west1"]);
+    // Google counts every read: the Logs page asks nothing else on the way.
+    std::thread::sleep(Duration::from_millis(300));
+    ui.settle();
+    let asked = ui.fake.asked_filters();
+    assert!(asked.iter().all(|f| f.contains("cloud_run_revision")), "{asked:#?}");
 }
 
 #[gpui_kit::test]
