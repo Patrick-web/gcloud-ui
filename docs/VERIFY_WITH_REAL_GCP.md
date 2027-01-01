@@ -86,3 +86,12 @@ Use one throwaway secret that holds a made-up value. Never test with a real secr
 - `invokerIamDisabled` is taken to mean that anybody who can reach the service can call it.
 - Listing jobs and services with `locations/-`, and what is said when one region does not answer.
 - The logs filters for a service, a revision, a job and one run find the lines that are meant.
+
+## Pub/Sub
+
+Only on a throwaway topic: looking at messages counts as a delivery, and replay removes messages.
+
+- The names of the dead-letter attributes, and that none names the first topic.
+- The backlog metrics when grouped by `resource.labels.subscription_id`.
+- What `modifyAckDeadline` with 0 answers with exactly-once delivery, and with an id that has expired.
+- A push, BigQuery or Cloud Storage subscription is told apart by its configuration.

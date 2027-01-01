@@ -674,8 +674,61 @@ struct Point {
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct Series {
+struct Resource {
+    labels: BTreeMap<String, String>,
+}
+
+/// One line of numbers that Monitoring answers with.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct Series {
+    resource: Resource,
     points: Vec<Point>,
+}
+
+impl Series {
+    pub(crate) fn label(&self, name: &str) -> Option<&str> {
+        self.resource.labels.get(name).map(String::as_str)
+    }
+
+    /// The points as seconds since 1970 and value, in the order they came.
+    pub(crate) fn points(self) -> Vec<(i64, f64)> {
+        let point = |p: Point| {
+            let at = OffsetDateTime::parse(&p.interval.end_time, &Rfc3339).ok()?;
+            let whole = p.value.int64_value.and_then(|n| n.parse::<f64>().ok());
+            Some((at.unix_timestamp(), p.value.double_value.or(whole)?))
+        };
+        self.points.into_iter().filter_map(point).collect()
+    }
+}
+
+/// The numbers of the last so many minutes, about sixty points to a line. `how` is the way the
+/// points of one stretch are made one and the way lines are added up, `by` what a line stays apart by.
+pub(crate) async fn time_series(
+    transport: &Transport,
+    project: &str,
+    filter: String,
+    how: (&str, &str),
+    by: Option<&str>,
+    minutes: u32,
+) -> Result<Vec<Series>, CloudError> {
+    let now = OffsetDateTime::now_utc();
+    let at = |t: OffsetDateTime| t.format(&Rfc3339).unwrap_or_default();
+    // Never finer than Monitoring keeps them.
+    let period = minutes.max(60);
+    let path = format!("/v3/projects/{}/timeSeries", encode(project));
+    let mut request = Request::get(MONITORING, path)
+        .project(project)
+        .query("filter", filter)
+        .query("interval.startTime", at(now - time::Duration::minutes(minutes.into())))
+        .query("interval.endTime", at(now))
+        .query("aggregation.alignmentPeriod", format!("{period}s"))
+        .query("aggregation.perSeriesAligner", how.0)
+        .query("aggregation.crossSeriesReducer", how.1);
+    if let Some(by) = by {
+        request = request.query("aggregation.groupByFields", by);
+    }
+    transport.list::<Series>(request, "timeSeries").await
 }
 
 #[async_trait]
@@ -688,34 +741,13 @@ impl MetricsApi for RestRun {
         measure: Measure,
         minutes: u32,
     ) -> Result<Vec<(i64, f64)>, CloudError> {
-        let now = OffsetDateTime::now_utc();
-        let at = |t: OffsetDateTime| t.format(&Rfc3339).unwrap_or_default();
-        // About sixty points, and never finer than Monitoring keeps them.
-        let period = minutes.max(60);
         let (align, reduce) = measure.reduce();
         let filter = format!(
             "{} AND resource.labels.service_name=\"{service}\" AND resource.labels.location=\"{location}\"",
             measure.filter()
         );
-        let path = format!("/v3/projects/{}/timeSeries", encode(project));
-        let request = Request::get(MONITORING, path)
-            .project(project)
-            .query("filter", filter)
-            .query("interval.startTime", at(now - time::Duration::minutes(minutes.into())))
-            .query("interval.endTime", at(now))
-            .query("aggregation.alignmentPeriod", format!("{period}s"))
-            .query("aggregation.perSeriesAligner", align)
-            .query("aggregation.crossSeriesReducer", reduce);
-        let found = self.0.list::<Series>(request, "timeSeries").await?;
-        let mut points: Vec<(i64, f64)> = found
-            .into_iter()
-            .flat_map(|s| s.points)
-            .filter_map(|p| {
-                let time = OffsetDateTime::parse(&p.interval.end_time, &Rfc3339).ok()?;
-                let whole = p.value.int64_value.and_then(|n| n.parse().ok());
-                Some((time.unix_timestamp(), p.value.double_value.or(whole)?))
-            })
-            .collect();
+        let found = time_series(&self.0, project, filter, (align, reduce), None, minutes).await?;
+        let mut points: Vec<(i64, f64)> = found.into_iter().flat_map(Series::points).collect();
         points.sort_by_key(|p| p.0);
         Ok(points)
     }

@@ -83,6 +83,7 @@
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
 | registry | built, every behaviour proven, passed review 4 |
+| pubsub | stage 1 of `docs/build-bigquery-pubsub.md`: design, behaviours, core, client and stand-in; no screens yet |
 | scheduler | built, every behaviour proven, passed review 3, its two medium findings fixed since |
 
 ## Artifact Registry (2026-12-30)
@@ -573,6 +574,13 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 321. A low window shows less of a secret value, so the message after copying leaves Disable and Destroy free.
 322. Left open from the third review: choosing several versions at once, a stated order and sorting for the column of secrets, icons on access warnings.
 323. (Secret Manager) Passed review 4, every score 4. Also left open: the Disable and Destroy questions do not say that programs reading `latest` will fail; no focus ring on Cancel shows in the question photos; a small window shows the project id during a refresh; the Cmd+K placeholder does not name secrets; offline was never photographed (the script answers "unavailable", which is a server error).
+324. (Pub/Sub) ⌘9 opens the tool; Cloud Run has ⌘8.
+325. (Pub/Sub) Topics and subscriptions open as tables, not as columns like Storage.
+326. (Pub/Sub) The 54 behaviours keep the number ranges of the plan, so the numbers have gaps.
+327. (Pub/Sub) Google's dead-letter attributes do not name the first topic. Replay finds it through the subscription they name, only when that subscription's rule sends failed messages to the topic being replayed (anyone who can publish can write those attributes), and refuses when it cannot tell.
+328. (Pub/Sub) A message sent again loses the `goog…` and dead-letter attributes.
+329. (Pub/Sub) Replay receives the messages again, keeps the picked ones for 10 minutes, and acknowledges each only after Google accepted its copy.
+330. (Pub/Sub) The question before a look at messages is asked once in a session, but every time where a look can move messages to dead letters or hold up ordered ones. Replay is off while editing is off.
 
 ## Review of the release additions
 

@@ -1,6 +1,7 @@
 use crate::faults::FaultKind;
 use crate::{
-    DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, registry, run, scheduling, secrets, spanner, storage,
+    DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, pubsub, registry, run, scheduling, secrets, spanner,
+    storage,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -167,6 +168,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                     Some("run") => run_list(call),
                     Some("monitoring") => "monitoring.timeSeries.list",
                     Some("secretmanager") => secrets::permission(call),
+                    Some("pubsub") => pubsub::permission(call),
                     Some("cloudscheduler") => match call.verb() {
                         "run" => "cloudscheduler.jobs.run",
                         "pause" => "cloudscheduler.jobs.pause",
@@ -262,6 +264,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                     "run.googleapis.com" => run_list(call),
                     "monitoring.googleapis.com" => "monitoring.timeSeries.list",
                     "secretmanager.googleapis.com" => secrets::permission(call),
+                    "pubsub.googleapis.com" => pubsub::permission(call),
                     "cloudtasks.googleapis.com" => "cloudtasks.queues.list",
                     _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     _ => "spanner.instances.list",
@@ -283,7 +286,11 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         "logging.googleapis.com" => logging::handle(state, call),
         "artifactregistry.googleapis.com" => registry::handle(call),
         "run.googleapis.com" => run::handle(call),
+        "monitoring.googleapis.com" if call.param("filter").contains("pubsub.googleapis.com/") => {
+            pubsub::monitoring(&state.pubsub, call)
+        }
         "monitoring.googleapis.com" => run::monitoring(call),
+        "pubsub.googleapis.com" => pubsub::handle(&state.pubsub, call),
         "cloudscheduler.googleapis.com" => scheduling::scheduler(&state.scheduling, call),
         "cloudtasks.googleapis.com" => scheduling::cloud_tasks(&state.scheduling, call),
         "secretmanager.googleapis.com" => secrets::handle(&state.secrets, call),
@@ -383,12 +390,21 @@ fn api_disabled(call: &Call) -> Response {
 
 /// One page of a list, honouring `pageSize` and `pageToken`.
 pub(crate) fn page(call: &Call, key: &str, items: Vec<Value>, default_size: usize) -> Response {
-    let size = call
+    let size: usize = call
         .param("pageSize")
         .parse()
         .or_else(|_| call.param("maxResults").parse())
         .unwrap_or(default_size)
         .clamp(1, 1000);
+    chunked(call, key, items, size)
+}
+
+/// Pages for a service that may answer with fewer than were asked for.
+pub(crate) fn page_of_at_most(call: &Call, key: &str, items: Vec<Value>, most: usize) -> Response {
+    chunked(call, key, items, most)
+}
+
+fn chunked(call: &Call, key: &str, items: Vec<Value>, size: usize) -> Response {
     let start: usize = call.param("pageToken").trim_start_matches("page-").parse().unwrap_or(0);
     let total = items.len();
     let chunk: Vec<_> = items.into_iter().skip(start).take(size).collect();

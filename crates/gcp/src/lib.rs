@@ -5,6 +5,7 @@ pub mod iam;
 mod locations;
 pub mod logging;
 mod projects;
+pub mod pubsub;
 pub mod registry;
 pub mod run;
 mod runtime;
@@ -19,6 +20,7 @@ pub use auth::{Account, FixedToken, Gcloud, GivenToken, Token, TokenSource, find
 pub use iam::{IamApi, RestIam};
 pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
+pub use pubsub::{Peek, PubSubApi, Replay, RestPubSub};
 pub use registry::{Missed, RegistryApi, Repositories, RestRegistry};
 pub use run::{Measure, MetricsApi, RestRun, RunApi, RunJobs, Services};
 pub use runtime::{Call, Runtime, pause};
@@ -49,6 +51,7 @@ pub struct Cloud {
     pub secrets: Arc<dyn SecretsApi>,
     pub run: Arc<dyn RunApi>,
     pub metrics: Arc<dyn MetricsApi>,
+    pub pubsub: Arc<dyn PubSubApi>,
 }
 
 impl Cloud {
@@ -65,6 +68,7 @@ impl Cloud {
             spanner: Arc::new(RestSpanner::new(transport.clone())),
             storage: Arc::new(RestStorage::new(transport.clone())),
             iam: Arc::new(RestIam::new(transport.clone())),
+            pubsub: Arc::new(RestPubSub::new(transport.clone())),
             logging: Arc::new(RestLogging::new(transport.clone())),
             registry: Arc::new(RestRegistry::new(transport.clone())),
             scheduler: Arc::new(RestScheduler::new(transport.clone())),

@@ -6,6 +6,7 @@ mod http;
 pub mod iam;
 pub mod logging;
 mod projects;
+mod pubsub;
 pub mod registry;
 mod run;
 mod scheduling;
@@ -42,6 +43,7 @@ pub(crate) struct State {
     pub written: logging::Written,
     pub scheduling: scheduling::Changes,
     pub secrets: secrets::Vault,
+    pub pubsub: pubsub::Broker,
     /// When set, a request without it gets nothing at all.
     pub secret: Option<String>,
 }
@@ -95,6 +97,7 @@ impl FakeCloud {
             written: logging::Written::default(),
             scheduling: scheduling::Changes::default(),
             secrets: secrets::Vault::default(),
+            pubsub: pubsub::Broker::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))
