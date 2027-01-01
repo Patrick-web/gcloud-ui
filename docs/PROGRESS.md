@@ -193,6 +193,8 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 
 ## Decisions for the user to check
 
+- **Logs filter panel now follows Supabase** (your picture, 1 January 2027): plain group names with the arrow at the end, bordered lists, square tick boxes, and one time button. The six quick times moved into the card that button opens. A count that is not known stays blank rather than 0.
+
 - Logs (2027-01-01): the panel of filters is open at first, and hiding it is remembered for each project.
 - Logs: the source menu and its "Only this" are gone. Ticking one source does the same; several ticks mean any of them.
 - Logs: the severity buttons became four tick boxes. "Warnings and worse" is now ticking "Error and worse" and "Warning".

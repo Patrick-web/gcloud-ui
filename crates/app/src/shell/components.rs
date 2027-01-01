@@ -30,7 +30,7 @@ use crate::ui::outline::{self, Node};
 use crate::ui::page::{Page, Section, Setting};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::roles::roles;
-use crate::ui::row::{Row, group_heading, group_name};
+use crate::ui::row::{Row, boxed_list, group_heading, group_name, tick_box};
 use crate::ui::search_list::page_head;
 use crate::ui::split::{Span, Split};
 use crate::ui::time_card::{Chose, TimeCard};
@@ -598,6 +598,20 @@ impl Components {
                 )
         });
         let ticks: Vec<_> = ticks.collect();
+        let boxed = [("Error", true), ("Warning", false)].map(|(name, on)| {
+            let spoken = format!("{name}, {}", if on { "ticked" } else { "not ticked" });
+            let line = Row::new(ui::id(format!("piece-boxed-{name}")), name, spoken)
+                .role(Role::CheckBox)
+                .icon(tick_box(on, cx))
+                .boxed()
+                .chosen(on);
+            line.draw(cx).into_any_element()
+        });
+        let folds = [("Time range", true), ("Source", false)].map(|(name, open)| {
+            Row::new(ui::id(format!("piece-fold-{name}")), name, name)
+                .fold_last(open)
+                .draw(cx)
+        });
         Section::new("Rows")
             .about("Click one: it is chosen, and the ring shows where the keyboard is.")
             .child(
@@ -611,6 +625,16 @@ impl Components {
                 ),
             )
             .child(specimen("Tick", cx).child(h_flex().gap(space::LG).children(ticks)))
+            .child(
+                specimen("boxed_list with tick_box, and a group that folds", cx).child(
+                    v_flex()
+                        .w_full()
+                        .max_w(width::TEXT)
+                        .gap(space::SM)
+                        .children(folds)
+                        .child(boxed_list(boxed, cx)),
+                ),
+            )
     }
 
     fn details(&self, cx: &mut Context<Self>) -> Section {

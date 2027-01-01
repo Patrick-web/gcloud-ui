@@ -100,7 +100,7 @@ pub struct Logs {
     pub(super) drag: Option<(usize, usize)>,
     /// Where another time is chosen, and whether it is open.
     time_card: Entity<TimeCard>,
-    typing_time: bool,
+    pub(super) typing_time: bool,
     /// The user wants the search as text, not as chips.
     as_text: bool,
     /// What the search field offers to write now. Empty while it offers nothing.
@@ -833,19 +833,17 @@ impl Logs {
     /// The time card. Its button names the time when it is none of the six.
     pub(super) fn render_other_time(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let time = self.reading.ask().time;
-        let label = match time.span() {
-            Some(_) => "Other time".to_string(),
-            None => time.label(self.zones(cx).clock()),
-        };
+        let label = time.label(self.zones(cx).clock());
         let card = self.time_card.clone();
         let focus = card.focus_handle(cx);
         let button = Button::new("logs-other-time")
             .fitted()
             .outline()
-            .selected(time.span().is_none())
-            .label(label)
-            .dropdown_caret(true);
+            .w_full()
+            .icon(IconName::Clock)
+            .label(label);
         let page = cx.weak_entity();
+        let owner = cx.weak_entity();
         Popover::new("other-time-menu")
             .open(self.typing_time)
             .on_open_change(move |open, window, cx| {
@@ -867,7 +865,12 @@ impl Logs {
             .content(move |_, _, cx| {
                 // Tab goes round inside the card, as in a dialog: Escape and Cancel leave it.
                 let held = card.read(cx).held.clone();
-                div().child(card.clone()).focus_trap("other-time-card", &held)
+                let spans = owner.update(cx, |this, cx| this.render_spans(cx)).ok();
+                v_flex()
+                    .gap(space::MD)
+                    .children(spans)
+                    .child(card.clone())
+                    .focus_trap("other-time-card", &held)
             })
     }
 

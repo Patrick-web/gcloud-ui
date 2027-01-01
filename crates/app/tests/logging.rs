@@ -364,11 +364,11 @@ fn fails_after_reading(case: &Case, cx: &mut TestAppContext) {
     holds(&mut ui, case, "the search was removed");
     assert_eq!(top(&mut ui), before);
 
-    ui.click_role(Role::Tab, "6 hours");
+    span(&mut ui, "6 hours");
     ui.settle();
     holds(&mut ui, case, "a longer time");
     assert_eq!(top(&mut ui), before);
-    ui.click_role(Role::Tab, "1 hour");
+    span(&mut ui, "1 hour");
     ui.settle();
 
     // A click into the empty field offers what to write. Escape puts that away, and Down goes to the lines.
@@ -443,10 +443,10 @@ fn fails_from_the_start(case: &Case, cx: &mut TestAppContext) {
     search(&mut ui, ONLY_ERRORS);
     alone(&mut ui, "another search");
     search(&mut ui, "");
-    ui.click_role(Role::Tab, "6 hours");
+    span(&mut ui, "6 hours");
     ui.settle();
     alone(&mut ui, "a longer time");
-    ui.click_role(Role::Tab, "1 hour");
+    span(&mut ui, "1 hour");
     switch(&mut ui, STAGING);
     switch(&mut ui, PROD);
     alone(&mut ui, "another project and back");
@@ -1610,7 +1610,7 @@ fn counted(bars: &[String]) -> (usize, usize) {
 #[gpui_kit::test]
 fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
-    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    assert_eq!(says(&mut ui, "logs-other-time"), "Last hour");
     assert!(ui.find("time-back").is_none(), "there is no time before the first");
     let pressed = |ui: &mut Ui| {
         let spans = ["5 min", "15 min", "1 hour", "6 hours", "1 day", "7 days"];
@@ -1623,9 +1623,9 @@ fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &m
             on.filter(|l| spans.contains(l)).map(str::to_string).collect::<Vec<_>>()
         })
     };
-    assert_eq!(pressed(&mut ui), ["1 hour"], "the start is the last hour");
     ui.click("logs-other-time");
     ui.settle();
+    assert_eq!(pressed(&mut ui), ["1 hour"], "the start is the last hour");
     assert!(
         ui.has_keyboard("time-type"),
         "one can write at once: {:?}",
@@ -1636,7 +1636,7 @@ fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &m
     ui.press("escape");
     ui.settle();
     assert!(ui.find("time-type").is_none());
-    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    assert_eq!(says(&mut ui, "logs-other-time"), "Last hour");
     ui.click("logs-other-time");
     ui.settle();
 
@@ -1647,7 +1647,7 @@ fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &m
     ui.settle();
     assert_eq!(says(&mut ui, "time-wrong"), when::NOT_UNDERSTOOD);
     assert_eq!(ui.fake.count(LOG), asked);
-    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    assert_eq!(says(&mut ui, "logs-other-time"), "Last hour");
 
     // What is understood is shown before it is taken.
     type_time(&mut ui, "90 min");
@@ -1659,11 +1659,15 @@ fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &m
     until_foot(&mut ui, FIRST);
     assert_eq!(says(&mut ui, "logs-other-time"), "Last 90 minutes");
     assert_eq!(says(&mut ui, "chart-said"), "Lines read for each 1 min 30 s");
-    assert!(pressed(&mut ui).is_empty(), "none of the six is pressed in");
     assert!(
         ui.find("time-type").is_none(),
         "the card closes when the time is chosen"
     );
+    ui.click("logs-other-time");
+    ui.settle();
+    assert!(pressed(&mut ui).is_empty(), "none of the six is pressed in");
+    ui.press("escape");
+    ui.settle();
 
     // A from and a to, written in UTC so that the zone of this machine doesn't matter.
     assert!(!view_entry(&mut ui, "UTC"));
@@ -1719,12 +1723,16 @@ fn another_time_is_a_typed_span_or_a_from_and_a_to_and_one_step_goes_back(cx: &m
     until_foot(&mut ui, FIRST);
     assert_eq!(says(&mut ui, "time-back"), "Back to the time before: Last hour");
     ui.click("time-back");
-    ui.until_label("Other time");
+    ui.until_label("Last hour");
     until_foot(&mut ui, FIRST);
     assert_eq!(says(&mut ui, "chart-said"), "Lines read for each 1 min");
+    ui.click("logs-other-time");
+    ui.settle();
     assert_eq!(pressed(&mut ui), ["1 hour"]);
+    ui.press("escape");
+    ui.settle();
     assert!(ui.find("time-back").is_none());
-    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    assert_eq!(says(&mut ui, "logs-other-time"), "Last hour");
 }
 
 #[gpui_kit::test]
@@ -1798,7 +1806,7 @@ fn dragging_over_the_chart_chooses_that_time(cx: &mut TestAppContext) {
 
     ui.click("time-back");
     until_foot(&mut ui, FIRST);
-    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    assert_eq!(says(&mut ui, "logs-other-time"), "Last hour");
 }
 
 #[gpui_kit::test]
@@ -2447,7 +2455,7 @@ fn when_the_stream_is_refused_the_log_is_read_again_every_few_seconds_and_that_i
 #[gpui_kit::test]
 fn stopping_live_keeps_what_is_on_screen_and_names_the_time_it_covers(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
-    assert_eq!(says(&mut ui, "logs-other-time"), "Other time");
+    assert_eq!(says(&mut ui, "logs-other-time"), "Last hour");
     // The key, from the list.
     let first = rows(&mut ui)[0].clone();
     ui.click_role(Role::Row, &first);
@@ -2573,7 +2581,7 @@ fn a_link_holds_the_view_with_its_time_or_one_line_and_opening_it_shows_them(cx:
 
     // Another view, and then the link: the search and the time are those of the link.
     search(&mut ui, "");
-    ui.click_role(Role::Tab, "6 hours");
+    span(&mut ui, "6 hours");
     until_foot(&mut ui, " read back to ");
     search(&mut ui, &hour);
     until_foot(&mut ui, &format!("{ERRORS} lines in the last hour"));
@@ -2581,7 +2589,7 @@ fn a_link_holds_the_view_with_its_time_or_one_line_and_opening_it_shows_them(cx:
     assert!(ui.find("logs-panel").is_none());
 
     // A fixed time stays what it was. Once it is chosen, there is one link only.
-    ui.click_role(Role::Tab, "6 hours");
+    span(&mut ui, "6 hours");
     until_foot(&mut ui, " lines in the last 6 hours");
     search(&mut ui, &fixed);
     until_foot(&mut ui, &format!("{ERRORS} lines in the chosen time"));
@@ -3303,6 +3311,14 @@ fn enter_moves_to_the_list_and_slash_goes_back(cx: &mut TestAppContext) {
     assert!(written(&mut ui).ends_with("more"), "{}", written(&mut ui));
 }
 
+/// Picks one of the six times, which stand in the card of the time button.
+fn span(ui: &mut Ui, label: &str) {
+    ui.click("logs-other-time");
+    ui.settle();
+    ui.click_role(Role::Tab, label);
+    ui.settle();
+}
+
 /// Runs what the palette finds first for these words.
 fn from_palette(ui: &mut Ui, words: &str) {
     ui.press("cmd-k");
@@ -3619,7 +3635,7 @@ fn a_pasted_message_read_as_fields_can_be_searched_as_text(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn the_keys_of_the_list_work_after_a_button_of_the_bar(cx: &mut TestAppContext) {
     let mut ui = logs(PROD, FakeCloud::start(), cx);
-    ui.click_role(Role::Tab, "15 min");
+    span(&mut ui, "15 min");
     until_foot(&mut ui, " in the last ");
     ui.press("down");
     ui.press("enter");

@@ -47,6 +47,12 @@ pub struct Row {
     chosen: bool,
     cursor: Option<bool>,
     keyboard: bool,
+    /// The arrow of what can be folded stands at the end, not at the start.
+    fold_last: bool,
+    /// A line of a bordered list: as tall as a line of a table, with square corners.
+    boxed: bool,
+    /// Tab goes through the buttons also while they are out of sight.
+    tab_through: bool,
 }
 
 /// Deeper lines stop moving to the right, or nothing of their name is left.
@@ -69,6 +75,9 @@ impl Row {
             chosen: false,
             cursor: None,
             keyboard: false,
+            fold_last: false,
+            boxed: false,
+            tab_through: false,
         }
     }
 
@@ -127,6 +136,24 @@ impl Row {
         self
     }
 
+    /// For the name of a group: the arrow stands at the end and points up while it is open.
+    pub fn fold_last(mut self, open: bool) -> Self {
+        (self.open, self.fold_last) = (Some(open), true);
+        self
+    }
+
+    /// For a line that Tab reaches, with more to reach after it.
+    pub fn tab_through(mut self) -> Self {
+        self.tab_through = true;
+        self
+    }
+
+    /// A line of `boxed_list`.
+    pub fn boxed(mut self) -> Self {
+        self.boxed = true;
+        self
+    }
+
     pub fn draw(self, cx: &App) -> ObservedElement<Stateful<Div>> {
         let quiet = roles(cx).quiet;
         let tall = self.below.is_some();
@@ -141,15 +168,28 @@ impl Row {
             .aria_selected(self.cursor.unwrap_or(self.chosen))
             .when(self.chosen && self.cursor.is_some(), |row| row.aria_description("Open"))
             .when_some(self.open, |row, open| row.aria_expanded(open))
-            .h(if tall { height::tall_row() } else { height::side_row() })
+            .h(match (tall, self.boxed) {
+                (true, _) => height::tall_row(),
+                (false, true) => height::row(),
+                (false, false) => height::side_row(),
+            })
             .w_full()
             .flex_none()
             .pl(indent)
             .pr(space::SM)
             .gap(space::SM)
             .text_body()
-            .row_states(self.chosen, self.keyboard, cx.theme().radius, cx)
-            .children(self.open.map(|open| fold_icon(open).text_color(quiet)))
+            .row_states(
+                self.chosen && !self.boxed,
+                self.keyboard,
+                if self.boxed { SQUARE } else { cx.theme().radius },
+                cx,
+            )
+            .children(
+                self.open
+                    .filter(|_| !self.fold_last)
+                    .map(|open| fold_icon(open).text_color(quiet)),
+            )
             .children(self.icon.map(|i| div().flex_none().text_color(quiet).child(i)))
             .child(
                 v_flex()
@@ -169,24 +209,67 @@ impl Row {
                     .text_color(quiet)
                     .child(e)
             }))
+            .children(self.open.filter(|_| self.fold_last).map(|open| {
+                let way = if open {
+                    IconName::ChevronUp
+                } else {
+                    IconName::ChevronDown
+                };
+                Icon::new(way).small().flex_none().text_color(quiet)
+            }))
             .when(!self.buttons.is_empty(), |row| {
                 row.child(Buttons {
                     id: ElementId::Name(crate::ui::id(format!("buttons-{group}"))),
                     group,
                     hidden,
+                    painted: self.tab_through,
                     buttons: self.buttons,
                 })
             })
     }
 }
 
-/// The buttons of a row. Out of sight they are still painted: one that is not painted loses its
-/// place in the order of Tab, and Tab then starts again at the top of the window.
+/// Lines in one frame, with a thin line between them.
+pub fn boxed_list(lines: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
+    let between = cx.theme().border;
+    v_flex()
+        .w_full()
+        .flex_none()
+        .border_1()
+        .border_color(between)
+        .rounded(cx.theme().radius)
+        .overflow_hidden()
+        .children(lines.into_iter().enumerate().map(move |(at, line)| {
+            div()
+                .w_full()
+                .when(at > 0, |d| d.border_t_1().border_color(between))
+                .child(line)
+        }))
+}
+
+/// A box to tick, drawn only: the line it stands on is what is pressed.
+pub fn tick_box(on: bool, cx: &App) -> Div {
+    let (filled, edge) = (cx.theme().foreground, cx.theme().input);
+    let tick = on.then(|| Icon::new(IconName::Check).xsmall().text_color(cx.theme().background));
+    h_flex()
+        .flex_none()
+        .size(height::MARK)
+        .justify_center()
+        .rounded(space::XS)
+        .border_1()
+        .border_color(if on { filled } else { edge })
+        .when(on, |b| b.bg(filled))
+        .children(tick)
+}
+
+/// The buttons of a row. Where Tab goes through them they are still painted when out of sight: one
+/// that is not painted loses its place in the order of Tab, and Tab then starts again at the top.
 #[derive(IntoElement)]
 struct Buttons {
     id: ElementId,
     group: SharedString,
     hidden: bool,
+    painted: bool,
     buttons: Vec<AnyElement>,
 }
 
@@ -199,7 +282,10 @@ impl RenderOnce for Buttons {
             .flex_none()
             .gap(space::XXS)
             .track_focus(&held)
-            .when(hidden, |b| b.opacity(0.).group_hover(self.group, |s| s.opacity(1.)))
+            .when(hidden, |b| match self.painted {
+                true => b.opacity(0.).group_hover(self.group, |s| s.opacity(1.)),
+                false => b.invisible().group_hover(self.group, |s| s.visible()),
+            })
             .children(self.buttons)
     }
 }
@@ -220,6 +306,13 @@ pub struct RowIcon(AnyElement);
 impl From<IconName> for RowIcon {
     fn from(name: IconName) -> Self {
         Icon::new(name).small().into()
+    }
+}
+
+/// A mark that is drawn, such as `tick_box`.
+impl From<Div> for RowIcon {
+    fn from(mark: Div) -> Self {
+        Self(mark.into_any_element())
     }
 }
 

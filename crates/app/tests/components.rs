@@ -11,7 +11,7 @@ use support::{Edge, Ui};
 /// The screen, in a window so high that nothing has to be scrolled to.
 fn components(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(19000.)));
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(20000.)));
     ui.press("cmd-k");
     ui.input("components");
     ui.press("enter");

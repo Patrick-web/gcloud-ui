@@ -6,11 +6,11 @@ use crate::ui;
 use crate::ui::controls::{Tone, icon_button, search_field, segments};
 use crate::ui::desk;
 use crate::ui::roles::roles;
-use crate::ui::row::{Row, group_name};
-use crate::ui::tokens::{TextStyle as _, space, width};
+use crate::ui::row::{Row, boxed_list, tick_box};
+use crate::ui::tokens::{STRONG, TextStyle as _, space, width};
 use cloud_core::logging::read::{Span, Time};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, FocusHandle, Hsla, Role, SharedString, TestSupportExt as _, Window, div};
 use std::rc::Rc;
@@ -41,12 +41,17 @@ impl Logs {
     fn fold(&self, name: &'static str, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let id = ui::id(format!("fold-{name}"));
         let (keys, on) = reached(&id, window, cx);
-        let heading = Row::new(id, group_name(name, cx), name)
+        let mut heading = Row::new(id, div().font_weight(STRONG).child(name), name)
             .role(Role::Button)
             .keyboard(on)
-            .open(self.unfolded(name));
+            .fold_last(self.unfolded(name));
+        if name == SAVED {
+            heading = heading.icon(IconName::Layers);
+        }
         heading
             .draw(cx)
+            // Air between one group and the next.
+            .mt(space::SM)
             .track_focus(&keys)
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -67,16 +72,15 @@ impl Logs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let box_of = match row.on {
-            true => IconName::SquareCheck,
-            false => IconName::Square,
+        let icon = tick_box(row.on, cx);
+        // The colour of a severity stands in a column of its own, as a key to the lines.
+        let name = match mark {
+            Some(colour) => h_flex()
+                .gap(space::SM)
+                .child(div().w(width::CELL).child(row.label.clone()))
+                .child(div().size(space::MD).rounded(space::XXS).bg(colour)),
+            None => div().truncate().child(row.label.clone()),
         };
-        let icon = Icon::new(box_of).small();
-        let icon = match mark {
-            Some(colour) => icon.text_color(colour),
-            None => icon,
-        };
-        let name = div().truncate().child(row.label.clone());
         let id = ui::id(format!("filter-{group}-{}", row.label));
         // No line of a source under a search is not the same as zero lines.
         let found = row.counted.then(|| cloud_core::format::count(row.found as i128));
@@ -84,6 +88,8 @@ impl Logs {
         let mut line = Row::new(id, name, row.said)
             .keyboard(on)
             .icon(icon)
+            .boxed()
+            .tab_through()
             .role(Role::CheckBox)
             .chosen(row.on)
             .end(div().children(found));
@@ -162,19 +168,37 @@ impl Logs {
         saved.into_iter().map(row).collect()
     }
 
-    /// The six times, the time card, and the way back.
+    /// The time that is shown, which opens the others, and the way back.
     fn render_times(&self, cx: &mut Context<Self>) -> Div {
+        let clock = self.zones(cx).clock();
+        let back = self.back.last().map(|before| {
+            let says = format!("Back to the time before: {}", before.label(clock));
+            icon_button("time-back", IconName::Undo2, says).on_click(cx.listener(|this, _, window, cx| {
+                this.to_list(window, cx);
+                this.look_back(cx);
+            }))
+        });
+        h_flex()
+            .w_full()
+            .gap(space::XS)
+            .child(div().flex_1().min_w_0().child(self.render_other_time(cx)))
+            .children(back)
+    }
+
+    /// The six times, two to a row.
+    pub(super) fn render_spans(&self, cx: &mut Context<Self>) -> Div {
         let time = self.reading.ask().time;
         let page = cx.weak_entity();
         let look = move |span: &Option<Span>, window: &mut Window, cx: &mut gpui_kit::App| {
             let Some(span) = *span else { return };
             page.update(cx, |this, cx| {
+                this.typing_time = false;
                 this.to_list(window, cx);
                 this.look(Time::Span(span), cx);
             })
             .ok();
         };
-        // Two to a row: three are wider than the panel.
+        // Two to a row: three are wider than the card needs.
         let rows = ["logs-time", "logs-time-hours", "logs-time-days"]
             .into_iter()
             .enumerate();
@@ -185,22 +209,7 @@ impl Logs {
                 segments(id, choices, time.span(), look.clone())
             })
             .collect();
-        let clock = self.zones(cx).clock();
-        let back = self.back.last().map(|before| {
-            let says = format!("Back to the time before: {}", before.label(clock));
-            icon_button("time-back", IconName::Undo2, says).on_click(cx.listener(|this, _, window, cx| {
-                this.to_list(window, cx);
-                this.look_back(cx);
-            }))
-        });
-        let other = h_flex().gap(space::XS).child(self.render_other_time(cx)).children(back);
-        v_flex()
-            .items_start()
-            .px(space::SM)
-            .py(space::XS)
-            .gap(space::XS)
-            .child(other)
-            .children(rows)
+        v_flex().items_start().gap(space::XS).children(rows)
     }
 
     /// The sources, with a search of their names.
@@ -212,10 +221,13 @@ impl Logs {
             .map(Source::label)
             .collect();
         let field = search_field(&find, "Search the sources", cx).id("find-source");
-        let field = div().px(space::XS).py(space::XS).child(field);
+        let field = div().pb(space::SM).child(field);
         let mut all = vec![field.into_any_element()];
         let rows = group.rows.iter().filter(|r| shown.contains(&r.label)).cloned();
-        all.extend(rows.map(|row| self.tick(SOURCE, row, None, window, cx)));
+        let rows: Vec<_> = rows.map(|row| self.tick(SOURCE, row, None, window, cx)).collect();
+        if !rows.is_empty() {
+            all.push(boxed_list(rows, cx).into_any_element());
+        }
         if shown.is_empty() {
             let none = "No source has this in its name.";
             let said = div().id("no-source").test_support().aria_label(none);
@@ -246,11 +258,16 @@ impl Logs {
             at.filter(|_| group.name == SEVERITY).map(|at| marks[at])
         };
         let rows = group.rows.iter().cloned();
-        rows.map(|row| {
-            let mark = mark(&row.label);
-            self.tick(group.name, row, mark, window, cx)
-        })
-        .collect()
+        let rows: Vec<_> = rows
+            .map(|row| {
+                let mark = mark(&row.label);
+                self.tick(group.name, row, mark, window, cx)
+            })
+            .collect();
+        match rows.is_empty() {
+            true => vec![],
+            false => vec![boxed_list(rows, cx).into_any_element()],
+        }
     }
 
     /// The panel of filters, unless it is hidden or an open line has its place.
@@ -270,12 +287,12 @@ impl Logs {
             .flex_none()
             .w(width::FIELD)
             .h_full()
-            .p(space::XS)
+            .p(space::MD)
             .border_r_1()
             .border_color(cx.theme().border)
             .text_body()
+            .gap(space::XS)
             .overflow_y_scroll()
-            .child(div().px(space::SM).py(space::XS).child(group_name("Filters", cx)))
             .child(self.fold(SAVED, window, cx));
         if self.unfolded(SAVED) {
             column = column.children(self.render_saved(window, cx));
