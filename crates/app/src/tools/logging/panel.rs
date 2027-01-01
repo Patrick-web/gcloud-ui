@@ -5,6 +5,7 @@ use super::entry::{self, ACTS, AROUND, Act, Leaf};
 use super::state::{self, GONE};
 use crate::load::{self, Load};
 use crate::state::AppState;
+use crate::ui::actions::{CopyCell, CursorDown, CursorUp, OpenCursor};
 use crate::ui::cards;
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{Tone, icon_button, segments, tight_views};
@@ -13,6 +14,7 @@ use crate::ui::details::Head;
 use crate::ui::fact_list::{FactList, Followed, Picked};
 use crate::ui::roles::roles;
 use crate::ui::row::Row;
+use crate::ui::row::{RowStates as _, SQUARE};
 use crate::ui::tokens::{TextStyle as _, height, space};
 use crate::ui::{self, states};
 use cloud_core::format::{plural, shorten_middle};
@@ -68,8 +70,16 @@ impl Tab {
 
 /// An answer is followed over so many pages. Google can answer with nothing and "go on" for long.
 const PAGES: usize = 20;
-/// So many letters of a value stand in a line of the JSON. All of it is among the fields.
-const LONGEST: usize = 96;
+/// So many letters fit in one line of the JSON, with its indent and name. A longer value is
+/// shortened in the middle and shows all of itself when pressed.
+const ACROSS: usize = 50;
+/// However deep it stands, so many letters of a value are shown.
+const SHORTEST: usize = 24;
+
+fn room(line: &entry::JsonLine) -> usize {
+    let taken = line.depth * 2 + line.key.as_ref().map_or(0, |k| k.len() + 2);
+    ACROSS.saturating_sub(taken).max(SHORTEST)
+}
 
 pub struct Panel {
     project: String,
@@ -87,6 +97,9 @@ pub struct Panel {
     turned: BTreeSet<String>,
     json: Vec<entry::JsonLine>,
     json_scroll: UniformListScrollHandle,
+    /// The line of the JSON that the keys act on.
+    json_at: usize,
+    json_keys: FocusHandle,
     /// The lines with the same request id, the oldest first.
     request: Load<Vec<Line>>,
     /// The lines before and after, the oldest first.
@@ -150,6 +163,8 @@ impl Panel {
             turned: BTreeSet::new(),
             json: vec![],
             json_scroll: UniformListScrollHandle::new(),
+            json_at: 0,
+            json_keys: cx.focus_handle(),
             request: Load::default(),
             around: Load::default(),
             all_sources: false,
@@ -173,6 +188,7 @@ impl Panel {
             self.turned.clear();
             self.json = entry::json(&line.raw, &self.turned);
             self.json_scroll = UniformListScrollHandle::new();
+            self.json_at = 0;
             (self.request, self.around) = (Load::default(), Load::default());
             if self.tab == Tab::Request && entry::request_id(line).is_none() {
                 self.tab = Tab::Fields;
@@ -276,8 +292,54 @@ impl Panel {
         self.json = entry::json(&line.raw, &self.turned);
         self.choose(Tab::Json, window, cx);
         if let Some(at) = at {
+            self.json_at = at;
             self.json_scroll.scroll_to_item_strict(at, ScrollStrategy::Top);
         }
+    }
+
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let last = self.json.len().saturating_sub(1);
+        self.json_at = self.json_at.saturating_add_signed(by).min(last);
+        self.json_scroll.scroll_to_item(self.json_at, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    /// Enter on a line of the JSON: folds a part, or shows a value with what can be done with it.
+    fn open_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(line) = self.json.get(self.json_at) else {
+            return;
+        };
+        if line.open.is_some() {
+            let at = line.at.clone();
+            return self.turn(&at, cx);
+        }
+        if let Some(leaf) = line.leaf.clone() {
+            Self::show_whole(line, leaf, window, cx);
+        }
+    }
+
+    fn show_whole(line: &entry::JsonLine, leaf: Leaf, window: &mut Window, cx: &mut Context<Self>) {
+        let name = line.key.clone().unwrap_or_else(|| leaf.path.clone());
+        let (whole, inside) = (leaf.value.clone(), line.inside);
+        // What was read out of a text has no way that a search could ask for.
+        let acts = ACTS.iter().filter(|(act, _)| !inside && *act != Act::Copy);
+        let panel = cx.weak_entity();
+        let acts: Vec<(&str, ui::Handler)> = acts
+            .map(|&(act, name)| {
+                let (panel, leaf) = (panel.clone(), leaf.clone());
+                let run: ui::Handler = Rc::new(move |window: &mut Window, cx: &mut App| {
+                    // Copying leaves the value in view; the others change what is behind it.
+                    if act != Act::Path {
+                        window.close_dialog(cx);
+                    }
+                    panel
+                        .update(cx, |_, cx| cx.emit(PanelEvent::Act(act, leaf.clone())))
+                        .ok();
+                });
+                (name, run)
+            })
+            .collect();
+        ui::whole::show(name, whole, acts, window, cx);
     }
 
     fn copy(&self, json: bool, window: &mut Window, cx: &mut App) {
@@ -298,7 +360,7 @@ impl Panel {
         self.request.value.value().map(Vec::len)
     }
 
-    fn render_json_line(&self, i: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn render_json_line(&self, i: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         let Some(line) = self.json.get(i) else {
             return div().into_any_element();
         };
@@ -315,7 +377,7 @@ impl Panel {
                 .tab_stop(false)
                 .on_click(cx.listener(move |this, _, _, cx| this.turn(&at, cx)))
         });
-        let cut = line.text.chars().count() > LONGEST;
+        let cut = line.text.chars().count() > room(line);
         let value = match &line.leaf {
             // What was read out of a text has no way that a search could ask for.
             Some(_) if line.inside && !cut => div()
@@ -323,39 +385,21 @@ impl Panel {
                 .text_code(cx)
                 .child(line.text.clone())
                 .into_any_element(),
-            Some(leaf) if cut => {
-                let (name, whole) = (
-                    line.key.clone().unwrap_or_else(|| leaf.path.clone()),
-                    leaf.value.clone(),
-                );
-                // What was read out of a text has no way that a search could ask for.
-                let acts = ACTS.iter().filter(|(act, _)| !line.inside && *act != Act::Copy);
-                let acts: Vec<(&str, ui::Handler)> = acts
-                    .map(|&(act, name)| {
-                        let (panel, leaf) = (cx.weak_entity(), leaf.clone());
-                        let run: ui::Handler = Rc::new(move |window: &mut Window, cx: &mut App| {
-                            // Copying leaves the value in view; the others change what is behind it.
-                            if act != Act::Path {
-                                window.close_dialog(cx);
-                            }
-                            panel
-                                .update(cx, |_, cx| cx.emit(PanelEvent::Act(act, leaf.clone())))
-                                .ok();
-                        });
-                        (name, run)
-                    })
-                    .collect();
-                Button::new(ui::id(format!("json-value-{i}")))
-                    .ghost()
-                    .xsmall()
-                    .tab_stop(false)
-                    .child(div().text_code(cx).child(shorten_middle(&line.text, LONGEST)))
-                    .accessibility_label(format!("All of: {}", line.said()))
-                    .on_click(move |_, window, cx| {
-                        ui::whole::show(name.clone(), whole.clone(), acts.clone(), window, cx)
-                    })
-                    .into_any_element()
-            }
+            Some(leaf) if cut => Button::new(ui::id(format!("json-value-{i}")))
+                .ghost()
+                .xsmall()
+                .tab_stop(false)
+                .child(div().text_code(cx).child(shorten_middle(&line.text, room(line))))
+                .accessibility_label(format!("All of: {}", line.said()))
+                .on_click(cx.listener({
+                    let leaf = leaf.clone();
+                    move |this, _, window, cx| {
+                        if let Some(line) = this.json.get(i) {
+                            Self::show_whole(line, leaf.clone(), window, cx)
+                        }
+                    }
+                }))
+                .into_any_element(),
             Some(leaf) => {
                 let (panel, leaf) = (cx.weak_entity(), leaf.clone());
                 Button::new(ui::id(format!("json-value-{i}")))
@@ -363,7 +407,7 @@ impl Panel {
                     .xsmall()
                     .tab_stop(false)
                     // The font of code is on the text alone: the menu has the font of the interface.
-                    .child(div().text_code(cx).child(shorten_middle(&line.text, LONGEST)))
+                    .child(div().text_code(cx).child(shorten_middle(&line.text, room(line))))
                     .accessibility_label(format!("More for: {}", line.said()))
                     .dropdown_menu(move |menu, _, _| {
                         ACTS.iter().fold(menu, |menu, (act, name)| {
@@ -401,7 +445,14 @@ impl Panel {
         });
         h_flex()
             .id(ui::id(format!("json-{i}")))
+            .row_states(i == self.json_at, i == self.json_at && focused, SQUARE, cx)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.json_at = i;
+                this.json_keys.focus(window, cx);
+                cx.notify();
+            }))
             .test_support()
+            .aria_selected(i == self.json_at)
             .role(Role::ListItem)
             .aria_label(line.said())
             .when_some(line.open, |row, open| row.aria_expanded(open))
@@ -427,13 +478,14 @@ impl Panel {
         let longest = (0..self.json.len()).max_by_key(|&i| {
             let line = &self.json[i];
             let key = line.key.as_ref().map_or(0, |k| k.len());
-            line.depth * 2 + key + line.text.len().min(LONGEST)
+            line.depth * 2 + key + line.text.len().min(room(line))
         });
         let list = uniform_list(
             "entry-json",
             self.json.len(),
-            cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                range.map(|i| this.render_json_line(i, cx)).collect::<Vec<_>>()
+            cx.processor(|this, range: std::ops::Range<usize>, window, cx| {
+                let focused = this.json_keys.is_focused(window);
+                range.map(|i| this.render_json_line(i, focused, cx)).collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.json_scroll)
@@ -446,6 +498,25 @@ impl Panel {
             .test_support()
             .role(Role::List)
             .aria_label("The line as JSON")
+            .key_context("Facts")
+            .track_focus(&self.json_keys.clone().tab_stop(true))
+            .on_action(cx.listener(|this, _: &CursorUp, _, cx| this.step(-1, cx)))
+            .on_action(cx.listener(|this, _: &CursorDown, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &OpenCursor, window, cx| {
+                // Enter on a button of a line presses that button.
+                match this.json_keys.is_focused(window) {
+                    true => this.open_line(window, cx),
+                    false => cx.propagate(),
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CopyCell, window, cx| {
+                let line = this.json.get(this.json_at);
+                if let Some(leaf) = line.and_then(|l| l.leaf.as_ref()) {
+                    cx.emit(PanelEvent::Act(Act::Copy, leaf.clone()));
+                } else {
+                    this.copy(true, window, cx);
+                }
+            }))
             .relative()
             .size_full()
             .py(space::SM)
@@ -631,6 +702,7 @@ impl Focusable for Panel {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match self.tab {
             Tab::Fields => self.facts.focus_handle(cx),
+            Tab::Json => self.json_keys.clone(),
             _ => self.focus.clone(),
         }
     }

@@ -3407,6 +3407,10 @@ fn a_long_value_in_the_json_is_reached_by_scrolling_sideways(cx: &mut TestAppCon
     let mut ui = logs(PROD, FakeCloud::start(), cx);
     open_first(&mut ui, ONLY_ERRORS);
     tab(&mut ui, "JSON");
+    // In a narrow window not even a shortened line fits.
+    let narrow = gpui_kit::size(gpui_kit::px(420.), gpui_kit::px(700.));
+    ui.cx.simulate_window_resize(ui.window, narrow);
+    ui.settle();
     // The first line that can be pressed, and where it stands.
     let at = |ui: &mut Ui| {
         let value = "More for: service_name: \"checkout-api\"";
@@ -3427,7 +3431,7 @@ fn a_cut_value_in_the_json_opens_with_all_of_its_text(cx: &mut TestAppContext) {
     let all = ui.labels_of(Role::Button);
     let long = all
         .iter()
-        .find(|l| l.starts_with("All of: "))
+        .find(|l| l.starts_with("All of: textPayload"))
         .expect("a cut value")
         .clone();
     // Its middle is beyond the edge of the window.
@@ -3791,4 +3795,29 @@ fn after_the_time_picker_a_key_is_not_typed_into_the_search(cx: &mut TestAppCont
     ui.settle();
     // The key acted as the shortcut for errors, on the list.
     assert_eq!(written(&mut ui), "severity>=ERROR");
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_field_is_reached_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, ONLY_ERRORS);
+    tab(&mut ui, "Fields");
+    ui.press("down");
+    ui.press("enter");
+    ui.press("enter");
+    ui.settle();
+    assert!(ui.shows("Show only"), "{:?}", ui.labels_of(Role::MenuItem));
+}
+
+#[gpui_kit::test]
+fn a_value_in_the_json_is_chosen_and_opened_by_keyboard(cx: &mut TestAppContext) {
+    let mut ui = logs(PROD, FakeCloud::start(), cx);
+    open_first(&mut ui, ONLY_ERRORS);
+    tab(&mut ui, "JSON");
+    ui.press("down");
+    ui.press("enter");
+    ui.settle();
+    let whole = ui.find("whole-text").expect("the box").label().unwrap().to_string();
+    assert!(!whole.is_empty());
+    assert!(ui.labels_of(Role::Button).iter().any(|l| l == "Show only"));
 }
