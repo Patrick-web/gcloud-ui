@@ -169,6 +169,8 @@ pub mod width {
     pub const CELL: Rems = pixels(64.);
     /// The names of the facts in a question.
     pub const FACT: Rems = pixels(88.);
+    /// The names of settings on a page, which are longer than those in a question.
+    pub const FACT_WIDE: Rems = pixels(192.);
     /// The small map of a large drawing.
     pub const MAP: Rems = pixels(176.);
     /// A search field in a bar, or a small list to choose from.
@@ -192,9 +194,10 @@ pub mod width {
     /// A page with a list.
     pub const LIST: Rems = pixels(1240.);
 
-    pub const ALL: [(&str, Rems); 13] = [
+    pub const ALL: [(&str, Rems); 14] = [
         ("CELL", CELL),
         ("FACT", FACT),
+        ("FACT_WIDE", FACT_WIDE),
         ("MAP", MAP),
         ("FIELD", FIELD),
         ("PANEL", PANEL),

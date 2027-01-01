@@ -518,7 +518,7 @@ pub fn roles(owner: &str) -> Vec<Value> {
     if !owner.is_empty() {
         return vec![];
     }
-    const GOOGLES: [(&str, &str, &str, &[&str]); 19] = [
+    const GOOGLES: [(&str, &str, &str, &[&str]); 21] = [
         (
             "owner",
             "Owner",
@@ -663,6 +663,18 @@ pub fn roles(owner: &str) -> Vec<Value> {
             "Secret Manager Secret Accessor",
             "Allows accessing the payload of secrets.",
             &["secretmanager.versions.access"],
+        ),
+        (
+            "pubsub.publisher",
+            "Pub/Sub Publisher",
+            "Publish messages to a topic.",
+            &["pubsub.topics.publish"],
+        ),
+        (
+            "pubsub.subscriber",
+            "Pub/Sub Subscriber",
+            "Consume messages from subscriptions, and attach subscriptions to topics.",
+            &["pubsub.subscriptions.consume", "pubsub.topics.attachSubscription"],
         ),
         (
             "run.invoker",

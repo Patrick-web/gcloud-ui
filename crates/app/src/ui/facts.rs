@@ -46,29 +46,39 @@ impl<T: Into<SharedString>> From<T> for Fact {
 
 /// The names stand in one column and the facts in another.
 #[derive(IntoElement, Default, Clone)]
-pub struct Facts(Vec<(SharedString, Fact)>);
+pub struct Facts {
+    lines: Vec<(SharedString, Fact)>,
+    wide: bool,
+}
 
 impl Facts {
     pub fn fact(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
-        self.0.push((name.into(), fact.into()));
+        self.lines.push((name.into(), fact.into()));
         self
     }
 
     /// Above those that are there already.
     pub fn first(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
-        self.0.insert(0, (name.into(), fact.into()));
+        self.lines.insert(0, (name.into(), fact.into()));
+        self
+    }
+
+    /// For the settings on a page, whose names are long.
+    pub fn wide(mut self) -> Self {
+        self.wide = true;
         self
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.lines.is_empty()
     }
 }
 
 impl RenderOnce for Facts {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = roles(cx).quiet;
-        let rows = self.0.into_iter().map(|(name, fact)| {
+        let names = if self.wide { width::FACT_WIDE } else { width::FACT };
+        let rows = self.lines.into_iter().map(|(name, fact)| {
             let id = ui::id(format!("fact-{}", name.to_lowercase().replace(' ', "-")));
             let (said, shown) = match fact {
                 Fact::Text(text) => (text.clone(), div().child(text).into_any_element()),
@@ -108,7 +118,7 @@ impl RenderOnce for Facts {
                 .w_full()
                 .items_start()
                 .gap(space::MD)
-                .child(div().flex_none().w(width::FACT).text_color(quiet).child(name))
+                .child(div().flex_none().w(names).text_color(quiet).child(name))
                 .child(
                     div()
                         .id(ui::id(format!("{id}-value")))

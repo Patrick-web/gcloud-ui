@@ -1261,6 +1261,9 @@ impl Components {
                     ),
                 ),
             )
+            .child(specimen("Facts: wide, for the settings of a page", cx).child(
+                Facts::default().wide().fact("Keeps unread", "7 days"),
+            ))
             .child(self.files(cx))
     }
 
@@ -1330,6 +1333,13 @@ impl Components {
                     .into_any_element(),
                 )),
             )
+            .child(specimen("nothing_yet", cx).child(stage(states::nothing_yet(
+                IconName::Radio,
+                "No topics in this project",
+                "A topic carries messages to whoever subscribes to it.",
+                "gcloud pubsub topics create orders".to_string(),
+                cx,
+            ))))
             .child(specimen("cancelled", cx).child(stage(states::cancelled(again.clone(), cx).into_any_element())))
             .child(specimen("error", cx).child(stage(
                 states::error("piece-error", &refused, again.clone(), cx).into_any_element(),

@@ -430,7 +430,16 @@ pub(crate) fn handle(broker: &Broker, call: &Call) -> Response {
             let items = held.subs.iter().map(|s| subscription(&project, s)).collect();
             page_of_at_most(call, "subscriptions", items, PAGE)
         }
-        (&Method::GET, "topics" | "subscriptions", Some(_), "getIamPolicy") => ok(policy(&project)),
+        (&Method::GET, "topics" | "subscriptions", Some(id), "getIamPolicy") => {
+            let there = match kind {
+                "topics" => held.topics.iter().any(|t| t.id == id),
+                _ => held.subs.iter().any(|s| s.id == id),
+            };
+            match there {
+                true => ok(policy(&project)),
+                false => not_found("Resource not found."),
+            }
+        }
         (&Method::GET, "topics", Some(topic), _) if call.parts.get(5).is_some() => {
             let of = held.subs.iter().filter(|s| s.topic == topic);
             let items = of

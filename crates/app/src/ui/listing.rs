@@ -78,6 +78,15 @@ impl Item {
         }
     }
 
+    /// A value that nobody knows: a dash, which sorts last either way. It is not a zero.
+    pub fn unknown() -> Self {
+        Self {
+            order: Order::Nothing,
+            tone: Some(Tone::Quiet),
+            ..Self::text("—")
+        }
+    }
+
     /// A few quiet words after the text, which stay when the text is cut.
     pub fn tail(mut self, tail: impl Into<SharedString>) -> Self {
         self.tail = Some(tail.into());

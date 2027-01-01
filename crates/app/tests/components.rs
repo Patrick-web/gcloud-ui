@@ -556,6 +556,17 @@ fn the_facts_stand_in_one_column_and_a_long_place_folds(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn facts_with_long_names_have_a_wider_column_for_them(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let (row, value) = (place(&mut ui, "fact-near"), place(&mut ui, "fact-near-value"));
+    let (wide, wide_value) = (
+        place(&mut ui, "fact-keeps-unread"),
+        place(&mut ui, "fact-keeps-unread-value"),
+    );
+    assert!(wide_value.left() - wide.left() > value.left() - row.left());
+}
+
+#[gpui_kit::test]
 fn small_pictures_stand_three_in_a_row_and_the_others_are_counted(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     let tiles: Vec<_> = (0..9).map(|i| place(&mut ui, &format!("piece-grid-{i}"))).collect();

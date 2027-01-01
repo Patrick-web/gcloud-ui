@@ -4,17 +4,15 @@
 use super::state::{Memory, Place, View};
 use crate::ui::browse::Go;
 use crate::ui::columns;
-use crate::ui::controls::{Fitted as _, Tone, folder_tabs};
+use crate::ui::controls::{Tone, folder_tabs};
 use crate::ui::listing::Item;
 use crate::ui::listing::{self, Listing, Note};
 use crate::ui::{self, access, states};
 use cloud_core::CloudError;
-use cloud_core::denied::{Sort, Unread};
 use cloud_core::format::{ago, parse_time, plural};
 use cloud_core::scheduling::{Outcome, State};
 use cloud_gcp::Missed;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter};
 use time::OffsetDateTime;
@@ -44,38 +42,17 @@ pub fn missed(what: &str, missed: &[Missed]) -> Option<String> {
 /// Why a list of the project can't be read.
 pub fn failed(
     project: &str,
-    (title, what): (&'static str, &'static str),
+    words: (&'static str, &'static str),
     e: &CloudError,
     retry: ui::Handler,
     cx: &App,
 ) -> AnyElement {
-    let Some(permission) = access::permission(e) else {
-        return states::error("scheduler-error", e, retry, cx).into_any_element();
-    };
-    let report = access::Report {
-        what,
-        places: vec![Unread {
-            sort: Sort::Project,
-            name: project.to_string(),
-            id: format!("projects/{project}"),
-            permission: Some(permission.to_string()),
-            why: e.explanation(),
-        }],
-    };
-    access::barred("scheduler-barred", title, &report, &retry, cx)
+    access::cant_list(("scheduler-barred", "scheduler-error"), project, words, e, &retry, cx)
 }
 
 /// A project that has none of them, with the command that makes one.
 pub fn none(title: &str, text: &str, command: String, cx: &App) -> AnyElement {
-    states::empty(IconName::CalendarClock, title, text, cx)
-        .child(
-            Button::new("copy-create")
-                .fitted()
-                .icon(IconName::Copy)
-                .label("Copy the command that creates one")
-                .on_click(move |_, _, cx| ui::copy("Command", command.clone(), cx)),
-        )
-        .into_any_element()
+    states::nothing_yet(IconName::CalendarClock, title, text, command, cx)
 }
 
 pub fn state(state: State) -> Item {

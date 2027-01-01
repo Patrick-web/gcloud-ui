@@ -16,7 +16,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::{AnyElement, App, Role, SharedString, TestSupportExt as _, Window, div};
 use time::OffsetDateTime;
 
 /// Looks old, but stays readable: what was here before, while the new is on its way.
@@ -213,6 +213,19 @@ fn remedy(id: impl Into<SharedString>, error: &CloudError, retry: &Handler, labe
             .on_click(move |_, _, cx| cx.open_url(&url)),
         Remedy::None => return None,
     })
+}
+
+/// A project that has none of them, with the command that makes one.
+pub fn nothing_yet(icon: IconName, title: &str, text: &str, command: String, cx: &App) -> AnyElement {
+    empty(icon, title, text, cx)
+        .child(
+            Button::new("copy-create")
+                .fitted()
+                .icon(IconName::Copy)
+                .label("Copy the command that creates one")
+                .on_click(move |_, _, cx| crate::ui::copy("Command", command.clone(), cx)),
+        )
+        .into_any_element()
 }
 
 /// A failure that leaves the region with nothing else to show.

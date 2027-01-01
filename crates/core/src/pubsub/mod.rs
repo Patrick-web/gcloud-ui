@@ -245,3 +245,45 @@ pub fn by_backlog(a: &Backlog, b: &Backlog, which: Number, descending: bool) -> 
         (a, b) => b.is_some().cmp(&a.is_some()),
     }
 }
+
+const OWNERS: [&str; 3] = [
+    // Who can change the access above can give themselves anything.
+    "resourcemanager.projects.setIamPolicy",
+    "resourcemanager.folders.setIamPolicy",
+    "resourcemanager.organizations.setIamPolicy",
+];
+
+fn let_do(permissions: &[String], each: &[(&'static str, &[&str])]) -> Vec<&'static str> {
+    let holds = |permission: &&str| permissions.iter().any(|p| p == permission);
+    let owner = OWNERS.iter().any(holds);
+    let found = each
+        .iter()
+        .filter(|(word, any)| any.iter().any(holds) || (*word == "Change" && owner));
+    found.map(|(word, _)| *word).collect()
+}
+
+/// What a role lets somebody do with a topic. Reading about it is not counted.
+pub fn may_topic(permissions: &[String]) -> Vec<&'static str> {
+    let change: &[&str] = &[
+        "pubsub.topics.setIamPolicy",
+        "pubsub.topics.update",
+        "pubsub.topics.delete",
+    ];
+    let each: [(&str, &[&str]); 3] = [
+        ("Publish", &["pubsub.topics.publish"]),
+        ("Subscribe", &["pubsub.topics.attachSubscription"]),
+        ("Change", change),
+    ];
+    let_do(permissions, &each)
+}
+
+/// What a role lets somebody do with a subscription. Reading about it is not counted.
+pub fn may_subscription(permissions: &[String]) -> Vec<&'static str> {
+    let change: &[&str] = &[
+        "pubsub.subscriptions.setIamPolicy",
+        "pubsub.subscriptions.update",
+        "pubsub.subscriptions.delete",
+    ];
+    let each: [(&str, &[&str]); 2] = [("Read messages", &["pubsub.subscriptions.consume"]), ("Change", change)];
+    let_do(permissions, &each)
+}

@@ -44,6 +44,15 @@ pub fn project_home(project: &str) -> String {
     format!("{BASE}/home/dashboard?project={}", encode(project))
 }
 
+/// A list of Pub/Sub, or one topic or subscription of it. `kind` is "topic" or "subscription".
+pub fn pubsub(project: &str, kind: &str, id: Option<&str>) -> String {
+    let page = match id {
+        Some(id) => format!("detail/{}", encode(id)),
+        None => "list".to_string(),
+    };
+    format!("{BASE}/cloudpubsub/{kind}/{page}?project={}", encode(project))
+}
+
 pub fn spanner(project: &str, instance: Option<&str>, database: Option<&str>, table: Option<&str>) -> String {
     let mut path = String::from("/spanner/instances");
     if let Some(i) = instance {

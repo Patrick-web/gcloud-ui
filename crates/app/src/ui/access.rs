@@ -12,7 +12,8 @@ use crate::ui::note::Note;
 use crate::ui::roles::roles;
 use crate::ui::states;
 use crate::ui::tokens::{TextStyle as _, space, width};
-use cloud_core::denied::{self, Unread};
+use cloud_core::CloudError;
+use cloud_core::denied::{self, Sort, Unread};
 use cloud_core::error::ErrorKind;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -157,6 +158,32 @@ pub fn mark(id: &'static str, words: &'static str, cx: &App) -> AnyElement {
         .aria_label(words)
         .child(line)
         .into_any_element()
+}
+
+/// Why a list of a whole project can't be read: what to ask an admin for, or else the failure
+/// itself. `ids` names the block for a missing permission and the block for any other failure.
+pub fn cant_list(
+    ids: (&'static str, &'static str),
+    project: &str,
+    (title, what): (&'static str, &'static str),
+    e: &CloudError,
+    retry: &crate::ui::Handler,
+    cx: &App,
+) -> AnyElement {
+    let Some(permission) = permission(e) else {
+        return crate::ui::states::error(ids.1, e, retry.clone(), cx).into_any_element();
+    };
+    let report = Report {
+        what,
+        places: vec![Unread {
+            sort: Sort::Project,
+            name: project.to_string(),
+            id: format!("projects/{project}"),
+            permission: Some(permission.to_string()),
+            why: e.explanation(),
+        }],
+    };
+    barred(ids.0, title, &report, retry, cx)
 }
 
 /// Stands where a list would, when nothing of it could be read for lack of a permission.
