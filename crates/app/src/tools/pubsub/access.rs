@@ -1,5 +1,6 @@
 //! Who can do what with one topic or subscription.
 
+use super::publish::Publisher;
 use crate::ui::who_can::{Subject, WhoCan};
 use cloud_core::CloudError;
 use cloud_core::iam::Policy;
@@ -7,7 +8,7 @@ use cloud_core::pubsub::{may_subscription, may_topic};
 use cloud_gcp::Cloud;
 use futures::future::BoxFuture;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Empty};
+use gpui_kit::{AnyElement, Empty, Entity};
 
 pub type TopicWhoCan = WhoCan<Resource<true>>;
 pub type SubscriptionWhoCan = WhoCan<Resource<false>>;
@@ -16,6 +17,8 @@ pub type SubscriptionWhoCan = WhoCan<Resource<false>>;
 pub struct Resource<const TOPIC: bool> {
     pub project: String,
     pub name: String,
+    /// The publish button of a topic.
+    pub publish: Option<Entity<Publisher>>,
 }
 
 impl<const TOPIC: bool> Subject for Resource<TOPIC> {
@@ -55,8 +58,10 @@ impl<const TOPIC: bool> Subject for Resource<TOPIC> {
         }
     }
 
-    /// The page has no main action here.
     fn main(&self) -> AnyElement {
-        Empty.into_any_element()
+        match &self.publish {
+            Some(publish) => publish.clone().into_any_element(),
+            None => Empty.into_any_element(),
+        }
     }
 }

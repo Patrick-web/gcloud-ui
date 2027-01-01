@@ -3,6 +3,7 @@
 use super::access::{Resource, TopicWhoCan};
 use super::catalog::Catalog;
 use super::parts::{self, Part};
+use super::publish::Publisher;
 use super::state::{Place, View, project_of};
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -47,6 +48,7 @@ pub struct TopicPage {
     listing: Entity<Listing>,
     saving: Load<()>,
     access: Option<(Entity<TopicWhoCan>, Subscription)>,
+    publish: Entity<Publisher>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -67,7 +69,12 @@ impl TopicPage {
         let (search, listing, wired) = browse::wire("Find a subscription", "Listeners", heads, window, cx);
         let mut subscriptions = Vec::from(wired);
         subscriptions.push(cx.observe(&catalog, |this, _, cx| this.arrange(cx)));
+        let publish = {
+            let (project, id, catalog) = (project.clone(), id.clone(), catalog.clone());
+            cx.new(|cx| Publisher::new(project, id, catalog, window, cx))
+        };
         let mut this = Self {
+            publish,
             project,
             id,
             catalog,
@@ -117,9 +124,10 @@ impl TopicPage {
             let of = Resource {
                 project: self.project.clone(),
                 name: self.id.clone(),
+                publish: Some(self.publish.clone()),
             };
             let page = cx.entity().downgrade();
-            let switch = move || parts::part_tabs(&page, Part::Access, Self::show);
+            let switch = move || parts::part_tabs(&page, parts::TOPIC, Part::Access, Self::show);
             let access = cx.new(|cx| TopicWhoCan::new(of, Box::new(switch), window, cx));
             let read = cx.observe(&access, |_, _, cx| cx.notify());
             self.access = Some((access, read));
@@ -335,7 +343,7 @@ impl Render for TopicPage {
                 plural(all as i128, "subscription", "subscriptions")
             ),
         });
-        let tabs = parts::part_tabs(&cx.entity().downgrade(), self.part, Self::show);
+        let tabs = parts::part_tabs(&cx.entity().downgrade(), parts::TOPIC, self.part, Self::show);
         let around = Around {
             id: "topic-list",
             bar: "pubsub-bar",
@@ -349,7 +357,7 @@ impl Render for TopicPage {
             parts: Some(tabs),
             layout: None,
             find: Some("Find a subscription"),
-            main: None,
+            main: Some(self.publish.clone().into_any_element()),
             strips,
             body,
             read_at,

@@ -51,7 +51,7 @@ Lists open as tables, not columns: the numbers are the point.
 | ⌘9 | Opens Pub/Sub |
 | ⌘F | Filter |
 | Return | Open |
-| ⌘P | Peek |
+| ⌘Enter | Peek (⌘P switches the project everywhere) |
 | ⌘R | Reads the numbers and lists again |
 | Esc | Closes the panel, then goes back |
 | ⌘K | Every topic and subscription |

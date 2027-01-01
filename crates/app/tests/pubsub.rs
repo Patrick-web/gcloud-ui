@@ -4,6 +4,7 @@ use crate::support;
 
 use cloud_core::settings::Settings;
 use fakecloud::{FakeCloud, Fault, FaultKind, PROD};
+use gcloud_ui::state::AppState;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Role, TestAppContext};
 use support::{Ui, settings_for};
@@ -349,4 +350,453 @@ fn a_project_with_none_says_what_pubsub_is_for_and_how_to_make_a_topic(cx: &mut 
     ui.click_label("Copy the command that creates one");
     let copied = ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap();
     assert!(copied.starts_with("gcloud pubsub topics create "), "{copied}");
+}
+
+const ONCE: &str = "The real reader gets these messages again.";
+
+/// The Messages tab of one subscription.
+fn messages<'a>(id: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = subscription(id, cx);
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
+    ui
+}
+
+/// Presses Peek and answers the question, if there is one.
+fn peek(ui: &mut Ui) {
+    let before = ui.fake.count(":pull");
+    ui.press("cmd-enter");
+    ui.until_faded();
+    if ui.find("confirm-ok").is_some() {
+        ui.click("confirm-ok");
+    }
+    ui.until("received", |w, _| {
+        w.try_find("peek-count").is_some() && w.try_find("peek-loading").is_none()
+    });
+    assert!(ui.fake.count(":pull") > before, "nothing was pulled");
+    ui.until_faded();
+}
+
+/// Opens the first message of the list in the panel.
+fn first_message(ui: &mut Ui) {
+    ui.press("down");
+    ui.press("enter");
+    until_id(ui, "message-panel");
+}
+
+/// What the question says, and the keyboard on Cancel. Then it is closed.
+fn question(ui: &mut Ui) -> String {
+    ui.press("cmd-enter");
+    ui.until_faded();
+    assert!(ui.has_keyboard("confirm-cancel"), "Cancel has the keyboard");
+    let said = ui.labels().join("\n");
+    ui.press("enter");
+    ui.until_faded();
+    assert!(ui.find("confirm-ok").is_none(), "Return cancels");
+    said
+}
+
+#[gpui_kit::test]
+fn peek_shows_the_messages_with_what_is_known_about_them(cx: &mut TestAppContext) {
+    let mut ui = messages("shipment-tracker", cx);
+    assert_eq!(ui.fake.count(":pull"), 0, "opening the tab receives nothing");
+    peek(&mut ui);
+    assert_eq!(says(&mut ui, "peek-count"), "Showing 4 received");
+    let shown = cells(&mut ui);
+    assert!(shown.iter().any(|c| c == "parcel-900"), "{shown:?}");
+    for head in ["Published", "Ordering key", "Size", "Deliveries", "Start of the text"] {
+        assert!(ui.labels_of(Role::ColumnHeader).iter().any(|h| h == head), "{head}");
+    }
+    first_message(&mut ui);
+    assert!(says(&mut ui, "fact-published").contains(':'));
+    assert!(says(&mut ui, "fact-ordering-key").contains("parcel-900"));
+    says(&mut ui, "fact-size");
+    says(&mut ui, "fact-deliveries");
+    says(&mut ui, "message-no-attributes");
+}
+
+#[gpui_kit::test]
+fn the_attributes_of_a_message_are_shown(cx: &mut TestAppContext) {
+    let mut ui = messages("orders-failed", cx);
+    peek(&mut ui);
+    first_message(&mut ui);
+    let said = says(&mut ui, "message-attributes");
+    assert!(said.contains("kind: paid"), "{said}");
+}
+
+#[gpui_kit::test]
+fn peek_takes_at_most_ten(cx: &mut TestAppContext) {
+    let mut ui = messages("click-archive", cx);
+    peek(&mut ui);
+    assert!(ui.fake.count(":pull") == 1);
+    let shown = says(&mut ui, "peek-count");
+    let n: usize = shown.split(' ').nth(1).unwrap().parse().unwrap();
+    assert!((1..=10).contains(&n), "{shown}");
+}
+
+#[gpui_kit::test]
+fn peek_hands_everything_back_and_acknowledges_nothing(cx: &mut TestAppContext) {
+    let mut ui = messages("billing-orders", cx);
+    for _ in 0..2 {
+        peek(&mut ui);
+        // The same three are there again, so they were handed back.
+        assert_eq!(says(&mut ui, "peek-count"), "Showing 3 received");
+    }
+    assert_eq!(ui.fake.count(":modifyAckDeadline"), 2);
+    assert_eq!(ui.fake.count(":acknowledge"), 0);
+}
+
+#[gpui_kit::test]
+fn a_peek_that_is_stopped_still_hands_back(cx: &mut TestAppContext) {
+    let mut ui = messages("mail-signups", cx);
+    ui.fake.fault(Fault::new(":pull", FaultKind::Slow(800)));
+    ui.press("cmd-enter");
+    ui.until_faded();
+    ui.click("confirm-ok");
+    ui.until_asked(":pull");
+    ui.press("escape");
+    assert!(ui.find("peek-count").is_none());
+    ui.until_asked(":modifyAckDeadline");
+    assert_eq!(ui.fake.count(":acknowledge"), 0);
+}
+
+#[gpui_kit::test]
+fn a_peek_that_is_left_still_hands_back(cx: &mut TestAppContext) {
+    let mut ui = messages("mail-signups", cx);
+    ui.fake.fault(Fault::new(":pull", FaultKind::Slow(800)));
+    ui.press("cmd-enter");
+    ui.until_faded();
+    ui.click("confirm-ok");
+    ui.until_asked(":pull");
+    ui.press("cmd-k");
+    ui.input("idle-reader");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.until_asked(":modifyAckDeadline");
+}
+
+#[gpui_kit::test]
+fn the_first_peek_of_a_session_says_that_the_reader_gets_them_again(cx: &mut TestAppContext) {
+    let mut ui = messages("mail-signups", cx);
+    assert!(question(&mut ui).contains(ONCE));
+    assert_eq!(ui.fake.count(":pull"), 0);
+    peek(&mut ui);
+    ui.press("cmd-enter");
+    ui.until_faded();
+    assert!(ui.find("confirm-ok").is_none(), "it was said once");
+    ui.until_asked(":pull");
+}
+
+#[gpui_kit::test]
+fn with_a_dead_letter_rule_every_peek_asks_and_gives_the_limit(cx: &mut TestAppContext) {
+    let mut ui = messages("billing-orders", cx);
+    peek(&mut ui);
+    let said = question(&mut ui);
+    assert!(said.contains("After about 5 deliveries"), "{said}");
+    assert!(said.contains("orders-dead-letters"), "{said}");
+    assert_eq!(ui.fake.count(":pull"), 1);
+}
+
+#[gpui_kit::test]
+fn with_ordering_every_peek_asks_and_says_what_is_delivered_again(cx: &mut TestAppContext) {
+    let mut ui = messages("shipment-tracker", cx);
+    peek(&mut ui);
+    let said = question(&mut ui);
+    assert!(said.contains("same ordering key are delivered again"), "{said}");
+}
+
+#[gpui_kit::test]
+fn a_refused_hand_back_says_which_messages_are_still_held(cx: &mut TestAppContext) {
+    let mut ui = messages("payments-ledger", cx);
+    // All together, and then the first one alone.
+    let mut fault = Fault::new(":modifyAckDeadline", FaultKind::Aborted);
+    fault.times = Some(2);
+    ui.fake.fault(fault);
+    peek(&mut ui);
+    let said = says(&mut ui, "peek-held");
+    assert!(said.contains("1 message is still held"), "{said}");
+    assert!(said.contains("seconds"), "{said}");
+    // Which one: its id is in the words, and it is one of the list.
+    let id = said
+        .split(": ")
+        .nth(1)
+        .and_then(|s| s.split('.').next())
+        .unwrap()
+        .to_string();
+    find(&mut ui, &id);
+    assert_eq!(rows(&mut ui).len(), 1, "{said}");
+}
+
+#[gpui_kit::test]
+fn a_failed_hand_back_says_how_long_the_messages_stay_hidden(cx: &mut TestAppContext) {
+    let mut ui = messages("mail-signups", cx);
+    ui.fake.fault(Fault::new(":modifyAckDeadline", FaultKind::Forbidden));
+    peek(&mut ui);
+    let said = says(&mut ui, "peek-held");
+    assert!(said.contains("stays hidden from the reader for up to"), "{said}");
+    assert!(said.contains("seconds"), "{said}");
+}
+
+#[gpui_kit::test]
+fn a_push_subscription_can_not_be_peeked(cx: &mut TestAppContext) {
+    let mut ui = messages("crm-signups", cx);
+    assert!(says(&mut ui, "peek-off").contains("Push delivery"));
+    ui.press("cmd-enter");
+    ui.click("peek");
+    ui.until_faded();
+    assert!(ui.find("confirm-ok").is_none());
+    assert_eq!(ui.fake.count(":pull"), 0);
+}
+
+#[gpui_kit::test]
+fn an_export_subscription_can_not_be_peeked(cx: &mut TestAppContext) {
+    let mut ui = messages("audit-to-bigquery", cx);
+    assert!(says(&mut ui, "peek-off").contains("BigQuery delivery"));
+}
+
+#[gpui_kit::test]
+fn json_is_formatted_and_other_text_stays_as_it_is(cx: &mut TestAppContext) {
+    let mut ui = messages("billing-orders", cx);
+    peek(&mut ui);
+    first_message(&mut ui);
+    let body = says(&mut ui, "message-body");
+    assert!(body.starts_with("{\n  \""), "{body}");
+
+    ui.press("cmd-k");
+    ui.input("mail-signups");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
+    peek(&mut ui);
+    first_message(&mut ui);
+    assert_eq!(says(&mut ui, "message-body"), "welcome: ada@northwind.example");
+}
+
+#[gpui_kit::test]
+fn what_is_not_text_shows_its_size_and_can_be_saved(cx: &mut TestAppContext) {
+    let mut ui = messages("thumbnail-worker", cx);
+    peek(&mut ui);
+    first_message(&mut ui);
+    assert!(says(&mut ui, "message-binary").contains("4.0 KB"));
+    assert!(ui.find("message-body").is_none());
+    let folder = tempfile::tempdir().unwrap();
+    let target = folder.path().join("picture.bin");
+    ui.click("save-message");
+    let to = target.clone();
+    ui.cx.simulate_new_path_selection(move |_| Some(to));
+    ui.until("the file", |_, _| {
+        std::fs::metadata(&target).is_ok_and(|m| m.len() == 4096)
+    });
+}
+
+#[gpui_kit::test]
+fn a_very_large_body_is_cut_and_says_how_much_is_left_out(cx: &mut TestAppContext) {
+    let mut ui = messages("report-builder", cx);
+    peek(&mut ui);
+    first_message(&mut ui);
+    let said = says(&mut ui, "message-cut");
+    assert!(said.contains("is not shown"), "{said}");
+    assert!(says(&mut ui, "message-body").len() < 30_000);
+    says(&mut ui, "save-message");
+}
+
+#[gpui_kit::test]
+fn receiving_none_while_messages_wait_is_explained(cx: &mut TestAppContext) {
+    let mut ui = messages("mail-signups", cx);
+    ui.fake.fault(Fault::new(":pull", FaultKind::Empty));
+    peek(&mut ui);
+    assert_eq!(says(&mut ui, "peek-count"), "Showing 0 received");
+    ui.until_text("That is normal");
+    ui.fake.clear_faults();
+    ui.click("peek-again");
+    ui.until_text("Showing 1 received");
+}
+
+#[gpui_kit::test]
+fn without_the_permission_to_pull_it_is_named(cx: &mut TestAppContext) {
+    let mut ui = messages("mail-signups", cx);
+    assert!(!ui.can_edit(PROD), "peek needs no editing");
+    ui.fake.fault(Fault::new(":pull", FaultKind::Forbidden));
+    ui.press("cmd-enter");
+    ui.until_faded();
+    ui.click("confirm-ok");
+    ui.until_text("pubsub.subscriptions.consume");
+    assert!(ui.shows("Pub/Sub Subscriber"));
+    assert_eq!(ui.fake.count(":modifyAckDeadline"), 0);
+    ui.click_label("Overview");
+    ui.until_text("Waiting");
+}
+
+// Publishing.
+
+fn editing(ui: &mut Ui, on: bool) {
+    ui.with(move |_, cx| AppState::set_editing(cx, PROD, on));
+}
+
+/// A topic's page in a project where editing is on.
+fn publishing<'a>(id: &str, production: bool, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(PROD);
+    s.set_production(PROD, production);
+    let mut ui = Ui::start(s, None, fake, cx);
+    until_id(&mut ui, "subscription-count");
+    editing(&mut ui, true);
+    ui.press("cmd-k");
+    ui.input(id);
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "topic-page");
+    ui
+}
+
+fn write(ui: &mut Ui, field: &str, text: &str) {
+    ui.click(field);
+    ui.input(text);
+}
+
+/// The publish form with this data in it.
+fn filled(ui: &mut Ui, data: &str) {
+    ui.click("publish");
+    ui.until_faded();
+    write(ui, "publish-data", data);
+}
+
+/// From the form to the question, and what the question says.
+fn ask_to_publish(ui: &mut Ui) -> String {
+    ui.click("publish-send");
+    ui.until_faded();
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    ui.labels().join("\n")
+}
+
+fn published(ui: &mut Ui) {
+    ui.click("confirm-ok");
+    ui.until_faded();
+    ui.until("an answer", |w, _| w.try_find("publish-said").is_some());
+}
+
+#[gpui_kit::test]
+fn publish_is_off_while_editing_is_off_and_says_why(cx: &mut TestAppContext) {
+    let mut ui = topic("signups", cx);
+    assert!(says(&mut ui, "publish-off").contains("editing"));
+    ui.click("publish");
+    ui.until_faded();
+    assert!(ui.find("publish-data").is_none());
+    editing(&mut ui, true);
+    ui.settle();
+    assert!(ui.find("publish-off").is_none());
+}
+
+#[gpui_kit::test]
+fn publish_sends_data_attributes_and_an_ordering_key_and_shows_the_id(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.add_pull_subscription(PROD, "signups", "checker");
+    let mut ui = publishing("signups", false, fake, cx);
+    filled(&mut ui, "hello from a test");
+    write(&mut ui, "publish-attributes", "kind=welcome");
+    write(&mut ui, "publish-key", "user-7");
+    ask_to_publish(&mut ui);
+    assert_eq!(ui.fake.count(":publish"), 0, "nothing goes before the answer");
+    published(&mut ui);
+    assert!(says(&mut ui, "publish-said").contains("Message ID: "));
+    assert_eq!(ui.fake.count(":publish"), 1);
+    ui.press("escape");
+    ui.until_faded();
+    ui.press("cmd-k");
+    ui.input("checker");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
+    peek(&mut ui);
+    first_message(&mut ui);
+    assert_eq!(says(&mut ui, "message-body"), "hello from a test");
+    assert!(says(&mut ui, "message-attributes").contains("kind: welcome"));
+    assert!(says(&mut ui, "fact-ordering-key").contains("user-7"));
+}
+
+#[gpui_kit::test]
+fn the_question_names_the_topic_and_who_listens(cx: &mut TestAppContext) {
+    let mut ui = publishing("signups", false, FakeCloud::start(), cx);
+    filled(&mut ui, "x");
+    let said = ask_to_publish(&mut ui);
+    for part in ["signups", "mail-signups", "crm-signups"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(ui.has_keyboard("confirm-cancel"));
+    ui.press("enter");
+    ui.until_faded();
+    assert_eq!(ui.fake.count(":publish"), 0);
+}
+
+#[gpui_kit::test]
+fn in_production_the_topic_name_is_typed_to_publish(cx: &mut TestAppContext) {
+    let mut ui = publishing("signups", true, FakeCloud::start(), cx);
+    filled(&mut ui, "x");
+    ask_to_publish(&mut ui);
+    ui.click("confirm-ok");
+    ui.settle();
+    assert_eq!(ui.fake.count(":publish"), 0, "not before the name is typed");
+    ui.input("signups");
+    published(&mut ui);
+    assert_eq!(ui.fake.count(":publish"), 1);
+}
+
+#[gpui_kit::test]
+fn a_message_over_a_limit_is_refused_before_sending_with_the_limit(cx: &mut TestAppContext) {
+    let mut ui = publishing("signups", false, FakeCloud::start(), cx);
+    filled(&mut ui, "x");
+    write(&mut ui, "publish-key", &"k".repeat(1025));
+    ui.click("publish-send");
+    ui.settle();
+    assert!(
+        says(&mut ui, "publish-said").contains("1,024"),
+        "{}",
+        says(&mut ui, "publish-said")
+    );
+    assert!(ui.find("confirm-ok").is_none());
+    assert_eq!(ui.fake.count(":publish"), 0);
+}
+
+#[gpui_kit::test]
+fn what_was_typed_stays_after_a_failure(cx: &mut TestAppContext) {
+    let mut ui = publishing("signups", false, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(":publish", FaultKind::Aborted));
+    filled(&mut ui, "keep me");
+    ask_to_publish(&mut ui);
+    published(&mut ui);
+    assert!(says(&mut ui, "publish-said").starts_with("Not published."));
+    // Asked again without typing anything: it is still there.
+    ui.fake.clear_faults();
+    ask_to_publish(&mut ui);
+    published(&mut ui);
+    assert!(says(&mut ui, "publish-said").contains("Message ID: "));
+}
+
+#[gpui_kit::test]
+fn a_lost_answer_is_not_sent_again_and_is_said_to_be_possibly_sent(cx: &mut TestAppContext) {
+    let mut ui = publishing("signups", false, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(":publish", FaultKind::DropAfter));
+    filled(&mut ui, "x");
+    ask_to_publish(&mut ui);
+    published(&mut ui);
+    let said = says(&mut ui, "publish-said");
+    assert!(said.contains("may or may not have been published"), "{said}");
+    ui.settle();
+    assert_eq!(ui.fake.count(":publish"), 1);
+}
+
+#[gpui_kit::test]
+fn without_the_permission_to_publish_it_is_named(cx: &mut TestAppContext) {
+    let mut ui = publishing("signups", false, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new(":publish", FaultKind::Forbidden));
+    filled(&mut ui, "x");
+    ask_to_publish(&mut ui);
+    published(&mut ui);
+    let said = says(&mut ui, "publish-said");
+    assert!(said.contains("pubsub.topics.publish"), "{said}");
+    assert!(said.contains("Pub/Sub Publisher"), "{said}");
 }

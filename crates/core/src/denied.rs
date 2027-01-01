@@ -99,6 +99,15 @@ pub fn role(permissions: &[&str]) -> Option<(&'static str, &'static str)> {
         Some(("roles/cloudtasks.viewer", "Cloud Tasks Viewer"))
     } else if permissions.iter().all(|p| p.starts_with("secretmanager.")) {
         Some(secret_manager(permissions))
+    } else if permissions.iter().all(|p| *p == "pubsub.subscriptions.consume") {
+        Some(("roles/pubsub.subscriber", "Pub/Sub Subscriber"))
+    } else if permissions.iter().all(|p| *p == "pubsub.topics.publish") {
+        Some(("roles/pubsub.publisher", "Pub/Sub Publisher"))
+    } else if permissions
+        .iter()
+        .all(|p| p.starts_with("pubsub.") && (p.ends_with(".list") || p.ends_with(".get")))
+    {
+        Some(("roles/pubsub.viewer", "Pub/Sub Viewer"))
     } else if permissions.iter().all(|p| *p == "logging.logEntries.list") {
         Some(("roles/logging.viewer", "Logs Viewer"))
     } else {

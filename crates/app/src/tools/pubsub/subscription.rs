@@ -2,6 +2,7 @@
 
 use super::access::{Resource, SubscriptionWhoCan};
 use super::catalog::Catalog;
+use super::messages::MessagesPage;
 use super::parts::{self, Part};
 use crate::clock;
 use crate::load::{self, Load};
@@ -45,6 +46,7 @@ pub struct SubscriptionPage {
     catalog: Entity<Catalog>,
     part: Part,
     history: [Load<Vec<Option<f64>>>; 2],
+    messages: Option<(Entity<MessagesPage>, Subscription)>,
     access: Option<(Entity<SubscriptionWhoCan>, Subscription)>,
     /// Holds the keyboard where there is nothing to type into.
     keyboard: FocusHandle,
@@ -61,6 +63,7 @@ impl SubscriptionPage {
             catalog,
             part: Part::Overview,
             history: Default::default(),
+            messages: None,
             access: None,
             keyboard: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -86,11 +89,17 @@ impl SubscriptionPage {
 
     pub fn busy(&self, cx: &App) -> bool {
         let access = self.access.as_ref().is_some_and(|(a, _)| a.read(cx).busy());
-        access || self.history.iter().any(|h| h.value.is_busy())
+        let messages = self.messages.as_ref().is_some_and(|(m, _)| m.read(cx).busy());
+        access || messages || self.history.iter().any(|h| h.value.is_busy())
     }
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
         self.history.iter_mut().for_each(Load::cancel);
+        if let Some((messages, _)) = &self.messages {
+            messages.update(cx, |m, cx| {
+                crate::ui::desk::Page::cancel(m, cx);
+            });
+        }
         cx.notify();
     }
 
@@ -100,12 +109,21 @@ impl SubscriptionPage {
             let of = Resource {
                 project: self.project.clone(),
                 name: self.id.clone(),
+                publish: None,
             };
             let page = cx.entity().downgrade();
-            let switch = move || parts::part_tabs(&page, Part::Access, Self::show);
+            let switch = move || parts::part_tabs(&page, parts::SUBSCRIPTION, Part::Access, Self::show);
             let access = cx.new(|cx| SubscriptionWhoCan::new(of, Box::new(switch), window, cx));
             let read = cx.observe(&access, |_, _, cx| cx.notify());
             self.access = Some((access, read));
+        }
+        if part == Part::Messages && self.messages.is_none() {
+            let (project, id, catalog) = (self.project.clone(), self.id.clone(), self.catalog.clone());
+            let page = cx.entity().downgrade();
+            let switch = move || parts::part_tabs(&page, parts::SUBSCRIPTION, Part::Messages, Self::show);
+            let messages = cx.new(|cx| MessagesPage::new(project, id, catalog, Box::new(switch), window, cx));
+            let read = cx.observe(&messages, |_, _, cx| cx.notify());
+            self.messages = Some((messages, read));
         }
         // The tab that was clicked goes away with the part it stood in.
         let next = self.focus_handle(cx);
@@ -240,9 +258,10 @@ impl SubscriptionPage {
 
 impl Focusable for SubscriptionPage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match self.access.as_ref().filter(|_| self.part == Part::Access) {
-            Some((access, _)) => access.focus_handle(cx),
-            None => self.keyboard.clone(),
+        match (self.part, &self.access, &self.messages) {
+            (Part::Access, Some((access, _)), _) => access.focus_handle(cx),
+            (Part::Messages, _, Some((messages, _))) => messages.focus_handle(cx),
+            _ => self.keyboard.clone(),
         }
     }
 }
@@ -252,7 +271,10 @@ impl Render for SubscriptionPage {
         if let Some((access, _)) = self.access.as_ref().filter(|_| self.part == Part::Access) {
             return access.clone().into_any_element();
         }
-        let tabs = parts::part_tabs(&cx.entity().downgrade(), self.part, Self::show);
+        if let Some((messages, _)) = self.messages.as_ref().filter(|_| self.part == Part::Messages) {
+            return messages.clone().into_any_element();
+        }
+        let tabs = parts::part_tabs(&cx.entity().downgrade(), parts::SUBSCRIPTION, self.part, Self::show);
         let body = self.body(window, cx);
         v_flex()
             .id("subscription-page")

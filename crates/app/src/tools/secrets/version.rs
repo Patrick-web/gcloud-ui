@@ -22,9 +22,6 @@ use gpui_kit::{
     AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, Rems, Role, Task, TestSupportExt as _, Window, div,
     rems,
 };
-use std::io::Write as _;
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
-use std::path::Path;
 use time::OffsetDateTime;
 
 /// As high as a value grows before it scrolls.
@@ -191,7 +188,7 @@ impl VersionPanel {
             let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
             let work = cx
                 .background_executor()
-                .spawn(async move { write(&path, value.bytes()) });
+                .spawn(async move { crate::ui::disk::write_private(&path, value.bytes()) });
             let written = work.await;
             cx.update(|window, cx| match written {
                 Ok(()) => notice::done(format!("Saved the value to “{name}”."), window, cx),
@@ -296,18 +293,6 @@ fn take(value: &Value, what: &str, window: &mut Window, cx: &mut App) {
         Some(text) => ui::copy_secret(text.to_string(), what, cx),
         None => notice::warn("This value is not text. Reveal it to save it to a file.", window, cx),
     }
-}
-
-/// Writes a file that only its owner can read.
-fn write(path: &Path, value: &[u8]) -> std::io::Result<()> {
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    file.write_all(value)
 }
 
 impl Side for VersionPanel {

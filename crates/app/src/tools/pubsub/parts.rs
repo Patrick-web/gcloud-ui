@@ -65,17 +65,27 @@ pub fn gone(title: &'static str, cx: &App) -> AnyElement {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Part {
     Overview,
+    Messages,
     Access,
 }
 
+/// The tabs of a page, in their order.
+pub type Parts = &'static [(Part, &'static str)];
+pub const SUBSCRIPTION: Parts = &[
+    (Part::Overview, "Overview"),
+    (Part::Messages, "Messages"),
+    (Part::Access, "Access"),
+];
+pub const TOPIC: Parts = &[(Part::Overview, "Overview"), (Part::Access, "Access")];
+
 pub fn part_tabs<V: 'static>(
     page: &WeakEntity<V>,
+    parts: Parts,
     shown: Part,
     show: impl Fn(&mut V, Part, &mut Window, &mut Context<V>) + 'static,
 ) -> AnyElement {
     let page = page.clone();
-    let parts = [(Part::Overview, "Overview"), (Part::Access, "Access")];
-    views("pubsub-part", parts, shown, move |part, window, cx| {
+    views("pubsub-part", parts.iter().copied(), shown, move |part, window, cx| {
         let part = *part;
         page.update(cx, |p, cx| show(p, part, window, cx)).ok();
     })
