@@ -13,6 +13,7 @@ pub mod learn;
 pub mod logging;
 pub mod platform;
 pub mod projects;
+pub mod pubsub;
 pub mod registry;
 pub mod remote;
 pub mod run;
