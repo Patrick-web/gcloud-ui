@@ -29,6 +29,34 @@ pub struct RunJobs {
     pub missed: Vec<Missed>,
 }
 
+impl Services {
+    /// With what was read before of the locations that could not be read this time.
+    pub fn keeping(mut self, old: &Services) -> Self {
+        let lost = old.list.iter().filter(|s| unread(&self.missed, &s.location));
+        let lost: Vec<_> = lost.cloned().collect();
+        self.list.extend(lost);
+        self.list
+            .sort_by(|a, b| (&a.id, &a.location).cmp(&(&b.id, &b.location)));
+        self
+    }
+}
+
+impl RunJobs {
+    /// As `Services::keeping`.
+    pub fn keeping(mut self, old: &RunJobs) -> Self {
+        let lost = old.list.iter().filter(|j| unread(&self.missed, &j.location));
+        let lost: Vec<_> = lost.cloned().collect();
+        self.list.extend(lost);
+        self.list
+            .sort_by(|a, b| (&a.id, &a.location).cmp(&(&b.id, &b.location)));
+        self
+    }
+}
+
+fn unread(missed: &[Missed], location: &str) -> bool {
+    missed.iter().any(|m| m.location == location)
+}
+
 /// A number of a service that Monitoring keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Measure {

@@ -90,3 +90,15 @@ find = '''settings.retain(|s| s.group != "Scaling" && !s.name.starts_with("Port"
 replace = '''settings.retain(|_| true);'''
 tests = ["a_job_lists_only"]
 package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/run/catalog.rs"
+find = '''cloud.run.services(&project).await.map(|new| new.keeping(&old))'''
+replace = '''cloud.run.services(&project).await.inspect(|_| drop(old))'''
+tests = ["a_region_that_stops_answering_keeps_what_was_read"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/catalog.rs"
+find = '''cloud.run.jobs(&project).await.map(|new| new.keeping(&old))'''
+replace = '''cloud.run.jobs(&project).await.inspect(|_| drop(old))'''
+tests = ["a_region_that_stops_answering_keeps_its_jobs"]

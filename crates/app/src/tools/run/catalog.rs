@@ -24,10 +24,14 @@ impl Catalog {
 
     pub fn load(&mut self, cx: &mut Context<Self>) {
         let (cloud, project) = (AppState::cloud(cx), self.project.clone());
-        let work = async move { cloud.run.services(&project).await };
+        // A location that stops answering keeps what was read of it.
+        let old = self.services.value.value().cloned().unwrap_or_default();
+        let work = async move { cloud.run.services(&project).await.map(|new| new.keeping(&old)) };
         load::start(self, cx, load::place(|c: &mut Self| &mut c.services), work);
         let (cloud, project) = (AppState::cloud(cx), self.project.clone());
-        let work = async move { cloud.run.jobs(&project).await };
+        // A location that stops answering keeps what was read of it.
+        let old = self.jobs.value.value().cloned().unwrap_or_default();
+        let work = async move { cloud.run.jobs(&project).await.map(|new| new.keeping(&old)) };
         load::start(self, cx, load::place(|c: &mut Self| &mut c.jobs), work);
     }
 

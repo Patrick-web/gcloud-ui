@@ -406,6 +406,10 @@ impl Render for JobPage {
                     this.load(cx);
                 });
                 let mut strips = self.strips();
+                let jobs = self.catalog.read(cx).jobs.get();
+                let missed = jobs.zip(self.job(cx));
+                let missed = missed.and_then(|(all, j)| parts::kept(&all.missed, &j.location, retry.clone()));
+                strips.extend(missed);
                 strips.extend(match runs {
                     true => parts::stale(&self.runs, retry, cx),
                     false => parts::stale(&self.catalog.read(cx).jobs, retry, cx),

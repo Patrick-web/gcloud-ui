@@ -3,10 +3,12 @@
 use crate::load::Load;
 use crate::shell::actions::Visit;
 use crate::ui::controls::Tone;
+use crate::ui::desk;
 use crate::ui::listing::Item;
 use crate::ui::{self, states};
 use cloud_core::run::{Health, RunState};
 use cloud_core::run::{Logs, log_link};
+use cloud_gcp::registry::Missed;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window, div};
 
@@ -66,4 +68,26 @@ pub fn heading(group: &'static str) -> &'static str {
 pub fn copy_address(uri: String, window: &mut Window, cx: &mut App) {
     ui::copy("Address", uri, cx);
     ui::notice::done("Copied the address", window, cx);
+}
+
+/// "Orders of europe-west1 could not be read", as one line.
+pub fn unread(what: &str, missed: &[Missed]) -> Option<String> {
+    let first = missed.first()?;
+    let places: Vec<&str> = missed.iter().map(|m| m.location.as_str()).collect();
+    Some(format!(
+        "The {what} of {} could not be read. {}",
+        places.join(", "),
+        first.error.explanation()
+    ))
+}
+
+/// Says above an open page that what it shows is old, because its location could not be read.
+pub fn kept(missed: &[Missed], location: &str, retry: ui::Handler) -> Option<AnyElement> {
+    let missed = missed.iter().find(|m| m.location == location)?;
+    let text = format!(
+        "{location} could not be read. What is shown was read earlier. {}",
+        missed.error.explanation()
+    );
+    let bar = desk::missing("run-missed", text, ("run-again", &retry), []);
+    Some(div().child(bar).into_any_element())
 }

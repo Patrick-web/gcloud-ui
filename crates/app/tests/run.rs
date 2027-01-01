@@ -942,3 +942,36 @@ fn the_logs_of_a_failed_run_say_which_task_failed(cx: &mut TestAppContext) {
     ui.settle();
     assert!(ui.shows("failed"), "the failed task's own lines");
 }
+
+#[gpui_kit::test]
+fn a_region_that_stops_answering_keeps_what_was_read_of_it(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.fake
+        .fault(Fault::new("europe-west1/services", FaultKind::Unavailable));
+    ui.press("cmd-r");
+    until_id(&mut ui, "run-missed");
+    assert!(ui.find("run-service").is_some());
+    assert!(ui.shows("europe-west1.run.app"), "the address is still there");
+    assert!(ui.shows("read earlier"));
+    ui.press("escape");
+    ui.settle();
+    assert!(rows(&mut ui).contains(&"checkout-api".to_string()));
+    assert!(
+        says(&mut ui, "service-count").contains("120 services"),
+        "none are dropped"
+    );
+    assert!(ui.shows("read earlier"));
+}
+
+#[gpui_kit::test]
+fn a_region_that_stops_answering_keeps_its_jobs(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    ui.fake.fault(Fault::new("europe-west1/jobs", FaultKind::Unavailable));
+    ui.press("cmd-r");
+    until_id(&mut ui, "run-missed");
+    assert!(ui.find("run-job").is_some());
+    assert!(ui.shows("read earlier"));
+    ui.press("escape");
+    ui.settle();
+    assert!(rows(&mut ui).contains(&"invoice-run".to_string()));
+}

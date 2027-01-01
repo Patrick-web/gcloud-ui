@@ -674,6 +674,10 @@ impl Render for ServicePage {
             this.catalog.update(cx, |c, cx| c.load(cx));
             this.load(cx);
         });
+        let services = self.catalog.read(cx).services.get();
+        let missed = services.zip(self.service(cx));
+        let missed = missed.and_then(|(all, s)| parts::kept(&all.missed, &s.location, retry.clone()));
+        strips.extend(missed);
         let stale = match revisions {
             true => parts::stale(&self.revisions, retry, cx),
             false => parts::stale(&self.catalog.read(cx).services, retry, cx),

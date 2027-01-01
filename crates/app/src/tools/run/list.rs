@@ -52,17 +52,6 @@ struct Read<'a> {
     missed: &'a [Missed],
 }
 
-/// "Orders of europe-west1 could not be read", as one line.
-fn unread(what: &str, missed: &[Missed]) -> Option<String> {
-    let first = missed.first()?;
-    let places: Vec<&str> = missed.iter().map(|m| m.location.as_str()).collect();
-    Some(format!(
-        "The {what} of {} could not be read. {}",
-        places.join(", "),
-        first.error.explanation()
-    ))
-}
-
 impl List {
     pub fn new(
         project: String,
@@ -201,6 +190,23 @@ impl List {
             false => catalog.services.get().map(|s| Read {
                 all: s.list.len(),
                 missed: &s.missed,
+            }),
+        }
+    }
+
+    /// Whether the list shows something of a location that could not be read this time.
+    fn kept(&self, cx: &App) -> bool {
+        let catalog = self.catalog.read(cx);
+        match self.jobs {
+            true => catalog.jobs.get().is_some_and(|j| {
+                j.list
+                    .iter()
+                    .any(|one| j.missed.iter().any(|m| m.location == one.location))
+            }),
+            false => catalog.services.get().is_some_and(|s| {
+                s.list
+                    .iter()
+                    .any(|one| s.missed.iter().any(|m| m.location == one.location))
             }),
         }
     }
@@ -471,7 +477,7 @@ impl Exports for List {
             ),
         };
         let (one, many) = self.noun();
-        let missed = self.read(cx).and_then(|r| unread(many, r.missed));
+        let missed = self.read(cx).and_then(|r| parts::unread(many, r.missed));
         Sheet {
             name: format!("Cloud Run {many} of {}", self.project),
             count: plural(self.listing.read(cx).len(cx) as i128, one, many),
@@ -499,8 +505,12 @@ impl Render for List {
         // A failed refresh says more than the location that was missing before it.
         let missed = match &error {
             Some(_) => None,
-            None => self.read(cx).and_then(|r| unread(self.noun().1, r.missed)),
+            None => self.read(cx).and_then(|r| parts::unread(self.noun().1, r.missed)),
         };
+        let missed = missed.map(|text| match self.kept(cx) {
+            true => format!("{text} What is shown of it was read earlier."),
+            false => text,
+        });
         let stale = error.zip(read_at);
         let stale = stale.and_then(|(e, at)| states::stale_bar("run-stale", &e, at, retry.clone(), cx));
         let missed = missed.map(|text| desk::missing("run-missed", text, ("run-again", &retry), []));
