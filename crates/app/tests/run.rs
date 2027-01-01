@@ -469,3 +469,124 @@ fn a_service_with_no_requests_says_so_instead_of_drawing_nothing(cx: &mut TestAp
     let mut ui = open_service("search-api", cx);
     assert!(graph(&mut ui, "run-graph-requests").ends_with("Nothing in this time"));
 }
+
+#[gpui_kit::test]
+fn the_settings_of_a_second_container_are_told_apart_and_covered(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    assert!(ui.find("setting-variable-export_token-of-metrics-agent").is_some());
+    assert!(ui.shows("EXPORT_TOKEN of metrics-agent"));
+    assert!(!ui.shows("not-a-real-agent-token-4481"));
+}
+
+#[gpui_kit::test]
+fn cmd_8_opens_cloud_run_on_the_page_that_was_left(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.press("cmd-7");
+    ui.until("the secrets", |w, _| w.try_find("run-service").is_none());
+    ui.press("cmd-8");
+    until_id(&mut ui, "run-service");
+    assert!(ui.shows("Serves 70%"));
+}
+
+#[gpui_kit::test]
+fn the_list_is_written_to_a_file(cx: &mut TestAppContext) {
+    let settings = settings(PROD);
+    let folder = std::path::PathBuf::from(settings.download_folder.clone().unwrap());
+    let mut ui = Ui::start(settings, None, FakeCloud::start(), cx);
+    until_id(&mut ui, "service-count");
+    ui.press("cmd-e");
+    let written = || std::fs::read_dir(&folder).ok()?.flatten().next().map(|f| f.path());
+    ui.until("the file", |_, _| written().is_some());
+    let text = std::fs::read_to_string(written().unwrap()).unwrap();
+    assert!(text.contains("orders-api") && text.contains("us-central1"), "{text}");
+    assert_eq!(text.lines().count(), 121);
+}
+
+#[gpui_kit::test]
+fn an_empty_project_offers_the_command_that_creates_the_first_service(cx: &mut TestAppContext) {
+    let mut ui = start(EMPTY, FakeCloud::start(), cx);
+    ui.until("empty", |w, _| w.try_find("copy-create").is_some());
+    ui.click("copy-create");
+    let command = clipboard(&mut ui);
+    assert!(command.starts_with("gcloud run deploy"), "{command}");
+    assert!(command.contains(EMPTY), "{command}");
+}
+
+fn logs_name(ui: &mut Ui, what: &[&str]) {
+    ui.until("the logs", |w, _| w.try_find("logs").is_some());
+    for _ in 0..200 {
+        if ui
+            .fake
+            .asked_filter()
+            .is_some_and(|f| what.iter().all(|part| f.contains(part)))
+        {
+            break;
+        }
+        ui.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(ui.settings().last_tool.as_deref(), Some("logging"));
+    let filter = ui.fake.asked_filter().unwrap_or_default();
+    for part in what {
+        assert!(filter.contains(part), "{part} is not in {filter}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_logs_of_the_chosen_service_open_from_the_list(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "checkout");
+    ui.click_role(Role::Row, "checkout-api");
+    ui.press("cmd-l");
+    logs_name(&mut ui, &["cloud_run_revision", "checkout-api", "europe-west1"]);
+}
+
+#[gpui_kit::test]
+fn the_logs_of_a_revision_open_with_its_name(cx: &mut TestAppContext) {
+    let mut ui = revisions_of("checkout-api", cx);
+    let newest = rows(&mut ui)[0].clone();
+    ui.click_role(Role::Row, &newest);
+    ui.press("cmd-l");
+    logs_name(&mut ui, &["checkout-api-00009", "europe-west1"]);
+}
+
+#[gpui_kit::test]
+fn the_logs_of_a_job_open_with_its_name(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    ui.press("cmd-l");
+    logs_name(&mut ui, &["cloud_run_job", "invoice-run", "europe-west1"]);
+}
+
+fn asked(ui: &Ui, part: &str) -> usize {
+    ui.fake.requests().iter().filter(|r| r.contains(part)).count()
+}
+
+#[gpui_kit::test]
+fn the_graphs_are_read_only_while_the_overview_is_open(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    graph(&mut ui, "run-graph-requests");
+    let read = asked(&ui, "timeSeries");
+    assert_eq!(read, 4, "{:?}", ui.fake.requests());
+    ui.click_role(Role::Tab, "Revisions");
+    until_id(&mut ui, "revision-count");
+    ui.press("cmd-r");
+    wait(&mut ui, 600);
+    until_id(&mut ui, "revision-count");
+    assert_eq!(asked(&ui, "timeSeries"), read);
+}
+
+#[gpui_kit::test]
+fn a_secret_that_a_setting_points_at_is_never_read(cx: &mut TestAppContext) {
+    let ui = settings_of("checkout-api", cx);
+    assert_eq!(asked(&ui, ":access"), 0);
+}
+
+#[gpui_kit::test]
+fn a_service_with_the_sign_in_check_off_is_said_to_be_open(cx: &mut TestAppContext) {
+    let mut ui = open_service("ledger-sync", cx);
+    assert!(ui.shows("Not needed: anybody who can reach it can call it"));
+    ui.click_role(Role::Tab, "Access");
+    until_id(&mut ui, "access-count");
+    assert!(says(&mut ui, "access-public").contains("anybody who can reach"));
+    assert!(!ui.shows("Public"), "no role is given to everybody here");
+}

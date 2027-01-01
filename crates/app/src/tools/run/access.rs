@@ -21,6 +21,7 @@ pub struct ServiceAccess {
     pub full: String,
     pub name: String,
     pub location: String,
+    pub sign_in_off: bool,
 }
 
 impl Subject for ServiceAccess {
@@ -33,6 +34,17 @@ impl Subject for ServiceAccess {
     const LEFT_OUT: &'static str = "Group members, deny rules and network limits are not shown";
     const NOBODY: &'static str = "No role that was read lets anybody call or change this service.";
     const PUBLIC: Option<&'static str> = Some("No sign-in is needed: anybody who can reach this service can call it.");
+
+    fn open_to_all(&self) -> bool {
+        self.sign_in_off
+    }
+
+    fn nobody(&self) -> &'static str {
+        match self.sign_in_off {
+            true => "Anybody who can reach this service can call it. No role that was read lets anybody change it.",
+            false => Self::NOBODY,
+        }
+    }
 
     fn project(&self) -> &str {
         &self.project

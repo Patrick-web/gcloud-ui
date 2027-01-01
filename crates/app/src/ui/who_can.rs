@@ -43,6 +43,15 @@ pub trait Subject: Sized + 'static {
     /// Said when anybody on the internet has a role here.
     const PUBLIC: Option<&'static str> = None;
 
+    /// Anybody can use it, whatever the roles say.
+    fn open_to_all(&self) -> bool {
+        false
+    }
+    /// Said when no grant was found.
+    fn nobody(&self) -> &'static str {
+        Self::NOBODY
+    }
+
     fn project(&self) -> &str;
     fn name(&self) -> &str;
     /// What is given on the thing itself.
@@ -154,6 +163,11 @@ pub struct WhoCan<S: Subject> {
 impl<S: Subject> EventEmitter<Go<()>> for WhoCan<S> {}
 
 impl<S: Subject> WhoCan<S> {
+    /// For what can change while the page is open.
+    pub fn subject_mut(&mut self) -> &mut S {
+        &mut self.subject
+    }
+
     pub fn new(subject: S, parts: Box<dyn Fn() -> AnyElement>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut heads = heads_led(&HEADS);
         heads[2].rest = true;
@@ -310,7 +324,7 @@ impl<S: Subject> WhoCan<S> {
         }
         match self.listing.read(cx).len(cx) {
             0 if browse::query(self, cx).is_empty() => {
-                states::empty("Nobody was found", S::NOBODY, cx).into_any_element()
+                states::empty("Nobody was found", self.subject.nobody(), cx).into_any_element()
             }
             0 => states::empty("No grant matches", "A name, a role or a level finds it.", cx).into_any_element(),
             _ => self.listing.clone().into_any_element(),
@@ -428,7 +442,7 @@ impl<S: Subject> Render for WhoCan<S> {
         }
         // Of every grant: the sentence does not come and go with the search.
         let grants = self.answer.get().map(|a| a.grants(S::may)).unwrap_or_default();
-        let public = grants.iter().any(|g| g.member.kind == Kind::Public);
+        let public = self.subject.open_to_all() || grants.iter().any(|g| g.member.kind == Kind::Public);
         if let Some(words) = S::PUBLIC.filter(|_| public) {
             strips.push(
                 Note::new("access-public", Tone::Warning, words)

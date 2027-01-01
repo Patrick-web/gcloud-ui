@@ -102,14 +102,23 @@ fn template(project: &str, id: &str, number: u32) -> Value {
     if number < 8 {
         env.push(plain("LEGACY_MODE", "true"));
     }
+    let mut containers = vec![json!({
+        "name": id,
+        "image": image,
+        "env": env,
+        "resources": {"limits": {"cpu": "1", "memory": if number >= 7 { "1Gi" } else { "512Mi" }}},
+        "ports": [{"containerPort": 8080}],
+    })];
+    // One service has a helper that runs beside it.
+    if id == "checkout-api" {
+        containers.push(json!({
+            "name": "metrics-agent",
+            "image": format!("europe-west1-docker.pkg.dev/{project}/services/metrics-agent:v2"),
+            "env": [plain("EXPORT_TOKEN", "not-a-real-agent-token-4481")],
+        }));
+    }
     json!({
-        "containers": [{
-            "name": id,
-            "image": image,
-            "env": env,
-            "resources": {"limits": {"cpu": "1", "memory": if number >= 7 { "1Gi" } else { "512Mi" }}},
-            "ports": [{"containerPort": 8080}],
-        }],
+        "containers": containers,
         "scaling": {"minInstanceCount": 1, "maxInstanceCount": if number >= 9 { 40 } else { 20 }},
         "maxInstanceRequestConcurrency": 80,
         "timeout": "300s",
@@ -166,6 +175,8 @@ fn service(project: &str, at: usize, s: &Run) -> Value {
         "name": service_name(project, s),
         "description": if s.id == "storefront-web" { "The public shop" } else { "" },
         "uri": format!("https://{}-{}.{}.run.app", s.id, crate::projects::number(project), s.region),
+        // One service lets anybody in without a role for everybody.
+        "invokerIamDisabled": s.id == "ledger-sync",
         "ingress": if at % 5 == 3 { "INGRESS_TRAFFIC_INTERNAL_ONLY" } else { "INGRESS_TRAFFIC_ALL" },
         "lastModifier": if at.is_multiple_of(3) { account(project, "deployer") } else { "priya@northwind.example".into() },
         "updateTime": ago(days),

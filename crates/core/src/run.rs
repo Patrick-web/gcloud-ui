@@ -171,6 +171,8 @@ pub struct Service {
     pub uri: String,
     /// Who can reach it from the network, in words.
     pub ingress: String,
+    /// The check of who calls is switched off: whoever reaches the service can call it.
+    pub sign_in_off: bool,
     pub modifier: String,
     /// RFC 3339.
     pub updated: String,

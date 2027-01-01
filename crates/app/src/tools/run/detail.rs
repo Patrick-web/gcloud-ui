@@ -195,6 +195,7 @@ impl ServicePage {
             full: service.name.clone(),
             name: service.id.clone(),
             location: service.location.clone(),
+            sign_in_off: service.sign_in_off,
         };
         let page = cx.entity().downgrade();
         let switch = move || tabs(&page, Part::Access);
@@ -315,6 +316,9 @@ impl ServicePage {
             .fact("Address", service.uri.clone())
             .fact("Region", service.location.clone())
             .fact("Network", service.ingress.clone());
+        if service.sign_in_off {
+            facts = facts.fact("Sign-in", "Not needed: anybody who can reach it can call it");
+        }
         if !service.description.is_empty() {
             facts = facts.fact("Description", service.description.clone());
         }
@@ -591,6 +595,11 @@ fn tabs(page: &WeakEntity<ServicePage>, selected: Part) -> AnyElement {
 impl Render for ServicePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body(window, cx);
+        // The switch can be turned while the page is open.
+        let open = self.service(cx).map(|s| s.sign_in_off);
+        if let Some(((access, _), open)) = self.access.as_ref().zip(open) {
+            access.update(cx, |a, _| a.subject_mut().sign_in_off = open);
+        }
         let service = self.service(cx);
         let mut strips = service.map(Self::strips).unwrap_or_default();
         let title = service.map_or_else(|| self.key.clone(), |s| s.id.clone());
