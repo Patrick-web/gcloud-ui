@@ -2,6 +2,7 @@
 
 mod auth;
 pub mod iam;
+mod locations;
 pub mod logging;
 mod projects;
 pub mod registry;

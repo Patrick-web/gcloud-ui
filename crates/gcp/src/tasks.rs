@@ -1,8 +1,9 @@
 //! Cloud Tasks over REST. What waits in a queue is told only by the beta of the API, so queues are
 //! read from there, and from the stable one when the beta does not answer.
 
+use crate::locations::{everywhere, last};
 use crate::registry::Missed;
-use crate::scheduler::{RawStatus, everywhere, last, send};
+use crate::scheduler::{RawStatus, send};
 use crate::transport::{Request, Transport};
 use async_trait::async_trait;
 use base64::Engine;

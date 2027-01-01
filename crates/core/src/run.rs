@@ -1,0 +1,511 @@
+//! Cloud Run: what services, revisions, jobs and runs are, the words for their state, what
+//! differs between two sets of settings, and the searches that find their logs.
+
+use crate::copies::is_secret_name;
+use crate::logging::read::{Span, Time};
+use crate::logging::share::View;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Health {
+    Ready,
+    Failed,
+    Deploying,
+    #[default]
+    Unknown,
+}
+
+impl Health {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Ready => "Ready",
+            Self::Failed => "Failed",
+            Self::Deploying => "Deploying",
+            Self::Unknown => "Unknown",
+        }
+    }
+}
+
+/// A share of the visitors, or a test address, that a revision has.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Target {
+    /// The short name of the revision. For the share that follows the newest one, the newest
+    /// that is ready.
+    pub revision: String,
+    /// The share moves on to each new revision.
+    pub latest: bool,
+    pub percent: u32,
+    pub tag: String,
+    /// The test address of the tag.
+    pub uri: String,
+}
+
+/// One value of the settings. A secret is only pointed at, and its value is never read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Value {
+    Plain(String),
+    Secret { name: String, version: String },
+}
+
+impl Value {
+    pub fn words(&self) -> String {
+        match self {
+            Self::Plain(text) => text.clone(),
+            Self::Secret { name, version } => format!("Secret {name}, version {version}"),
+        }
+    }
+}
+
+/// One thing a person can set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting {
+    /// "Container", "Variable", "Scaling" and the like.
+    pub group: &'static str,
+    pub name: String,
+    pub value: Value,
+}
+
+impl Setting {
+    pub fn new(group: &'static str, name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            group,
+            name: name.into(),
+            value: Value::Plain(value.into()),
+        }
+    }
+
+    /// A plain value that its name says is secret, which stays covered until asked for.
+    pub fn covered(&self) -> bool {
+        matches!(&self.value, Value::Plain(v) if !v.is_empty()) && is_secret_name(&self.name)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Service {
+    /// The whole name, `projects/…/locations/…/services/…`.
+    pub name: String,
+    pub id: String,
+    pub location: String,
+    pub description: String,
+    pub uri: String,
+    /// Who can reach it from the network, in words.
+    pub ingress: String,
+    pub modifier: String,
+    /// RFC 3339.
+    pub updated: String,
+    pub health: Health,
+    /// Why it is not ready. Empty when it is.
+    pub reason: String,
+    pub latest_ready: String,
+    pub latest_created: String,
+    pub traffic: Vec<Target>,
+    pub settings: Vec<Setting>,
+}
+
+impl Service {
+    /// A newer revision than the one that is ready did not make it.
+    pub fn newest_is_not_ready(&self) -> bool {
+        !self.latest_created.is_empty() && self.latest_created != self.latest_ready
+    }
+
+    /// The share of the visitors that a revision has.
+    pub fn percent(&self, revision: &str) -> u32 {
+        let of = self.traffic.iter().filter(|t| t.revision == revision);
+        of.map(|t| t.percent).sum()
+    }
+
+    pub fn tags(&self, revision: &str) -> Vec<&str> {
+        let of = self.traffic.iter().filter(|t| t.revision == revision);
+        of.map(|t| t.tag.as_str()).filter(|t| !t.is_empty()).collect()
+    }
+
+    /// Who gets the visitors, as one line: "api-00042 90%, api-00041 10%".
+    pub fn split(&self) -> String {
+        let mut shares: Vec<(&str, u32)> = vec![];
+        for t in self.traffic.iter().filter(|t| t.percent > 0) {
+            match shares.iter_mut().find(|(r, _)| *r == t.revision) {
+                Some((_, p)) => *p += t.percent,
+                None => shares.push((&t.revision, t.percent)),
+            }
+        }
+        shares.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(a.0)));
+        match &shares[..] {
+            [] => String::new(),
+            [(revision, 100)] => (*revision).to_string(),
+            all => all
+                .iter()
+                .map(|(r, p)| format!("{r} {p}%"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Revision {
+    pub id: String,
+    /// RFC 3339.
+    pub created: String,
+    pub health: Health,
+    pub reason: String,
+    pub settings: Vec<Setting>,
+}
+
+impl Revision {
+    pub fn image(&self) -> String {
+        image(&self.settings)
+    }
+}
+
+/// The image of the first container, without where it is kept.
+pub fn image(settings: &[Setting]) -> String {
+    let found = settings.iter().find(|s| s.name == "Image");
+    let Some(Value::Plain(whole)) = found.map(|s| &s.value) else {
+        return String::new();
+    };
+    whole.rsplit('/').next().unwrap_or(whole).to_string()
+}
+
+/// What became of one setting between two revisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Same,
+    Changed,
+    Added,
+    Removed,
+}
+
+impl Change {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Same => "Same",
+            Self::Changed => "Changed",
+            Self::Added => "Added",
+            Self::Removed => "Removed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Difference {
+    pub change: Change,
+    pub group: &'static str,
+    pub name: String,
+    pub before: Option<Value>,
+    pub after: Option<Value>,
+}
+
+/// Every setting of the two, in the order of the newer one, with what only the older one had
+/// at the end of its group.
+pub fn compare(before: &[Setting], after: &[Setting]) -> Vec<Difference> {
+    let find = |all: &[Setting], s: &Setting| {
+        all.iter()
+            .find(|o| o.group == s.group && o.name == s.name)
+            .map(|o| o.value.clone())
+    };
+    let mut all: Vec<Difference> = after
+        .iter()
+        .map(|s| {
+            let old = find(before, s);
+            Difference {
+                change: match &old {
+                    None => Change::Added,
+                    Some(v) if *v == s.value => Change::Same,
+                    Some(_) => Change::Changed,
+                },
+                group: s.group,
+                name: s.name.clone(),
+                before: old,
+                after: Some(s.value.clone()),
+            }
+        })
+        .collect();
+    for s in before.iter().filter(|s| find(after, s).is_none()) {
+        let removed = Difference {
+            change: Change::Removed,
+            group: s.group,
+            name: s.name.clone(),
+            before: Some(s.value.clone()),
+            after: None,
+        };
+        let at = all.iter().rposition(|d| d.group == s.group);
+        all.insert(at.map_or(all.len(), |i| i + 1), removed);
+    }
+    all
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RunState {
+    #[default]
+    Pending,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+impl RunState {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Pending => "Waiting",
+            Self::Running => "Running",
+            Self::Succeeded => "Succeeded",
+            Self::Failed => "Failed",
+            Self::Cancelled => "Cancelled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Job {
+    pub name: String,
+    pub id: String,
+    pub location: String,
+    pub modifier: String,
+    pub updated: String,
+    pub health: Health,
+    pub reason: String,
+    /// How many runs there were.
+    pub runs: u64,
+    /// The newest run, with when it started, if there was one.
+    pub last: Option<(String, RunState, String)>,
+    pub settings: Vec<Setting>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Execution {
+    pub name: String,
+    pub id: String,
+    pub created: String,
+    pub started: String,
+    pub completed: String,
+    pub state: RunState,
+    pub reason: String,
+    pub tasks: u64,
+    pub running: u64,
+    pub succeeded: u64,
+    pub failed: u64,
+    pub cancelled: u64,
+    pub retried: u64,
+}
+
+impl Execution {
+    /// "7 of 10 succeeded, 3 failed".
+    pub fn counts(&self) -> String {
+        let mut words = format!("{} of {} succeeded", self.succeeded, self.tasks);
+        for (n, what) in [
+            (self.failed, "failed"),
+            (self.running, "running"),
+            (self.cancelled, "cancelled"),
+        ] {
+            if n > 0 {
+                words.push_str(&format!(", {n} {what}"));
+            }
+        }
+        words
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Task {
+    pub index: u64,
+    pub name: String,
+    pub started: String,
+    pub completed: String,
+    pub state: RunState,
+    /// The code the program ended with, when it ended by itself.
+    pub exit: Option<i64>,
+    pub reason: String,
+    pub retried: u64,
+}
+
+/// Failed tasks first, then the running ones, each in the order of their number.
+pub fn order_tasks(tasks: &mut [Task]) {
+    let rank = |s: RunState| match s {
+        RunState::Failed => 0,
+        RunState::Running => 1,
+        RunState::Cancelled => 2,
+        RunState::Pending => 3,
+        RunState::Succeeded => 4,
+    };
+    tasks.sort_by_key(|t| (rank(t.state), t.index));
+}
+
+/// "4.2 s", "3 min 5 s", "2 h 4 min". Empty when one of the two times is not there.
+pub fn duration(started: &str, completed: &str) -> String {
+    let read = |t: &str| time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok();
+    let Some((a, b)) = read(started).zip(read(completed)) else {
+        return String::new();
+    };
+    let seconds = (b - a).whole_seconds().max(0);
+    match seconds {
+        0..60 => format!("{seconds} s"),
+        60..3600 => format!("{} min {} s", seconds / 60, seconds % 60),
+        _ => format!("{} h {} min", seconds / 3600, seconds % 3600 / 60),
+    }
+}
+
+/// What of a service or a job to read the log of.
+#[derive(Debug, Clone, Copy)]
+pub enum Logs<'a> {
+    Service(&'a str),
+    Revision { service: &'a str, revision: &'a str },
+    Job(&'a str),
+    Run { job: &'a str, execution: &'a str },
+}
+
+/// The search that finds the log of it.
+pub fn log_query(of: Logs, location: &str) -> String {
+    let (kind, mut lines) = match of {
+        Logs::Service(s) => ("cloud_run_revision", vec![("resource.labels.service_name", s)]),
+        Logs::Revision { service, revision } => (
+            "cloud_run_revision",
+            vec![
+                ("resource.labels.service_name", service),
+                ("resource.labels.revision_name", revision),
+            ],
+        ),
+        Logs::Job(j) => ("cloud_run_job", vec![("resource.labels.job_name", j)]),
+        Logs::Run { job, execution } => (
+            "cloud_run_job",
+            vec![
+                ("resource.labels.job_name", job),
+                ("labels.\"run.googleapis.com/execution_name\"", execution),
+            ],
+        ),
+    };
+    lines.push(("resource.labels.location", location));
+    let lines = lines.iter().map(|(key, value)| format!("\n{key}=\"{value}\""));
+    format!("resource.type=\"{kind}\"{}", lines.collect::<String>())
+}
+
+/// Where the Logs tool goes to show it: the last day for a service, the last week for a job.
+pub fn log_link(project: &str, of: Logs, location: &str) -> String {
+    let span = match of {
+        Logs::Service(_) | Logs::Revision { .. } => Span::Day1,
+        Logs::Job(_) | Logs::Run { .. } => Span::Day7,
+    };
+    View {
+        project: project.to_string(),
+        query: log_query(of, location),
+        time: Time::Span(span),
+        line: None,
+    }
+    .link()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn target(revision: &str, percent: u32, tag: &str) -> Target {
+        Target {
+            revision: revision.into(),
+            percent,
+            tag: tag.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_split_names_the_largest_share_first_and_one_alone_without_a_number() {
+        let mut s = Service {
+            traffic: vec![target("api-2", 100, "")],
+            ..Default::default()
+        };
+        assert_eq!(s.split(), "api-2");
+        s.traffic = vec![
+            target("api-1", 10, ""),
+            target("api-2", 60, ""),
+            target("api-3", 0, "canary"),
+            target("api-2", 30, "stable"),
+        ];
+        assert_eq!(s.split(), "api-2 90%, api-1 10%");
+        assert_eq!(s.percent("api-2"), 90);
+        assert_eq!(s.tags("api-3"), ["canary"]);
+    }
+
+    #[test]
+    fn only_a_plain_value_with_a_secret_name_is_covered() {
+        assert!(Setting::new("Variable", "DB_PASSWORD", "x").covered());
+        assert!(!Setting::new("Variable", "DB_PASSWORD", "").covered());
+        assert!(!Setting::new("Variable", "REGION", "x").covered());
+        let pointer = Setting {
+            group: "Variable",
+            name: "DB_PASSWORD".into(),
+            value: Value::Secret {
+                name: "db".into(),
+                version: "latest".into(),
+            },
+        };
+        assert!(!pointer.covered());
+    }
+
+    #[test]
+    fn two_revisions_are_compared_by_group_and_name() {
+        let before = [
+            Setting::new("Container", "Image", "a:1"),
+            Setting::new("Variable", "OLD", "1"),
+            Setting::new("Scaling", "Most instances", "10"),
+        ];
+        let after = [
+            Setting::new("Container", "Image", "a:2"),
+            Setting::new("Variable", "NEW", "2"),
+            Setting::new("Scaling", "Most instances", "10"),
+        ];
+        let found: Vec<_> = compare(&before, &after)
+            .into_iter()
+            .map(|d| (d.name, d.change.word()))
+            .collect();
+        let want = [
+            ("Image", "Changed"),
+            ("NEW", "Added"),
+            ("OLD", "Removed"),
+            ("Most instances", "Same"),
+        ];
+        assert_eq!(found, want.map(|(n, c)| (n.to_string(), c)));
+    }
+
+    #[test]
+    fn failed_tasks_stand_first() {
+        let task = |index, state| Task {
+            index,
+            state,
+            ..Default::default()
+        };
+        let mut all = vec![
+            task(0, RunState::Succeeded),
+            task(2, RunState::Failed),
+            task(1, RunState::Failed),
+            task(3, RunState::Running),
+        ];
+        order_tasks(&mut all);
+        assert_eq!(all.iter().map(|t| t.index).collect::<Vec<_>>(), [1, 2, 3, 0]);
+    }
+
+    #[test]
+    fn a_duration_reads_in_the_largest_unit() {
+        let at = |s: &str| format!("2026-12-31T{s}Z");
+        assert_eq!(duration(&at("10:00:00"), &at("10:00:04")), "4 s");
+        assert_eq!(duration(&at("10:00:00"), &at("10:03:05")), "3 min 5 s");
+        assert_eq!(duration(&at("10:00:00"), &at("12:04:00")), "2 h 4 min");
+        assert_eq!(duration(&at("10:00:00"), ""), "");
+    }
+
+    #[test]
+    fn the_log_of_a_run_is_found_by_job_run_and_region() {
+        let query = log_query(
+            Logs::Run {
+                job: "nightly",
+                execution: "nightly-x7k2",
+            },
+            "europe-west1",
+        );
+        assert_eq!(
+            query,
+            "resource.type=\"cloud_run_job\"\nresource.labels.job_name=\"nightly\"\n\
+             labels.\"run.googleapis.com/execution_name\"=\"nightly-x7k2\"\n\
+             resource.labels.location=\"europe-west1\""
+        );
+        assert!(log_query(Logs::Service("api"), "us-central1").contains("service_name=\"api\""));
+    }
+}

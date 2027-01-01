@@ -15,6 +15,7 @@ pub mod platform;
 pub mod projects;
 pub mod registry;
 pub mod remote;
+pub mod run;
 pub mod scheduling;
 pub mod secrets;
 pub mod settings;

@@ -145,6 +145,28 @@ pub fn registry_repository(project: &str, kind: &str, location: &str, repository
     )
 }
 
+pub fn run(project: &str) -> String {
+    format!("{BASE}/run?project={}", encode(project))
+}
+
+pub fn run_service(project: &str, location: &str, service: &str) -> String {
+    format!(
+        "{BASE}/run/detail/{}/{}?project={}",
+        encode(location),
+        encode(service),
+        encode(project)
+    )
+}
+
+pub fn run_job(project: &str, location: &str, job: &str) -> String {
+    format!(
+        "{BASE}/run/jobs/details/{}/{}?project={}",
+        encode(location),
+        encode(job),
+        encode(project)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
