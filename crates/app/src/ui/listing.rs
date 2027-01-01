@@ -11,6 +11,7 @@ use crate::ui::tokens::{TextStyle as _, height, space, width};
 use cloud_core::format::{ago, at_time, parse_time};
 use cloud_core::iam::file::table;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -22,7 +23,7 @@ use gpui_kit::{
 };
 use std::cell::Cell;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use time::{OffsetDateTime, UtcOffset};
@@ -264,6 +265,10 @@ pub enum ListingEvent {
         row: String,
         act: &'static str,
     },
+    /// The box of a line was clicked, in a list whose lines can be ticked.
+    Tick {
+        row: String,
+    },
     /// These lines are looked at: they are on screen, or the order depends on all of them.
     Seen {
         rows: Vec<String>,
@@ -300,6 +305,8 @@ struct Things {
     wrap: bool,
     /// Words that are marked wherever they stand.
     marks: Vec<SharedString>,
+    /// The ticked lines, where lines have boxes.
+    ticks: Option<HashSet<String>>,
     /// The column under the last right click.
     pointed: Option<usize>,
     out: Out,
@@ -655,7 +662,21 @@ impl TableDelegate for Things {
                 let (out, row) = (self.out.clone(), id.clone());
                 move |_, _, cx| out(ListingEvent::Clicked { row: row.clone() }, cx)
             })
-            .children(i.icon.map(|icon| {
+            // The box stands where the icon of the line is, so that nothing else moves.
+            .children(self.ticks.as_ref().filter(|_| col == 0).map(|ticked| {
+                let (out, row_id) = (self.out.clone(), id.clone());
+                let tick = Checkbox::new(ui::id(format!("pick-{row}")))
+                    .small()
+                    .checked(ticked.contains(&row_id))
+                    .accessibility_label(format!("Tick {}", i.text))
+                    .tab_stop(false)
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        out(ListingEvent::Tick { row: row_id.clone() }, cx)
+                    });
+                div().flex_none().child(tick)
+            }))
+            .children(i.icon.filter(|_| col > 0 || self.ticks.is_none()).map(|icon| {
                 let icon = Icon::new(icon).xsmall().flex_none().text_color(colour);
                 match self.wrap {
                     // In the middle of the first line, not at the top of the row.
@@ -890,6 +911,7 @@ impl Listing {
             line: height::ROW,
             wrap: false,
             marks: vec![],
+            ticks: None,
             pointed: None,
             out,
             bare: vec![],
@@ -1131,6 +1153,17 @@ impl Listing {
     }
 
     /// The words to mark wherever they stand in a row, such as those of a search.
+    /// Gives every line a box, ticked where its id is in `ticked`, or takes the boxes away.
+    pub fn set_ticks(&mut self, ticked: Option<HashSet<String>>, cx: &mut Context<Self>) {
+        self.table.update(cx, |t, cx| {
+            if t.delegate().ticks != ticked {
+                t.delegate_mut().ticks = ticked;
+                t.refresh(cx);
+            }
+        });
+        cx.notify();
+    }
+
     pub fn set_marks(&mut self, words: Vec<SharedString>, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
             if t.delegate().marks != words {
@@ -1420,6 +1453,7 @@ mod tests {
             line: height::ROW,
             wrap: false,
             marks: vec![],
+            ticks: None,
             pointed: None,
             out: Rc::new(|_, _| {}),
             bare: vec![],

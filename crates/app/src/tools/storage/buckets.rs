@@ -115,7 +115,7 @@ impl Buckets {
             ListingEvent::Act { row, act } if *act == COPY => ui::copy("Address", format!("gs://{row}/"), cx),
             ListingEvent::Act { row, .. } => cx.open_url(&console::storage_folder(&self.project, row, "")),
             ListingEvent::Seen { rows } => self.catalog.update(cx, |c, cx| c.check(rows, cx)),
-            ListingEvent::Moved { .. } | ListingEvent::Clicked { .. } => {}
+            ListingEvent::Moved { .. } | ListingEvent::Clicked { .. } | ListingEvent::Tick { .. } => {}
         }
     }
 

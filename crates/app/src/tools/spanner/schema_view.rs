@@ -323,7 +323,10 @@ impl SchemaView {
                 self.scroll.set_offset(point(at.x, (at.y + by).min(px(0.))));
                 cx.notify();
             }
-            ListingEvent::Act { .. } | ListingEvent::Seen { .. } | ListingEvent::Clicked { .. } => {}
+            ListingEvent::Act { .. }
+            | ListingEvent::Seen { .. }
+            | ListingEvent::Clicked { .. }
+            | ListingEvent::Tick { .. } => {}
         }
     }
 

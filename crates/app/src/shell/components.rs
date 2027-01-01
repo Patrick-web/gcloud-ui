@@ -219,8 +219,16 @@ impl Components {
             let mut listing = Listing::new("Nightly jobs", heads, window, cx).whole();
             listing.set_lines(height::TWO_LINE_ROW, false, cx);
             listing.set_rows(described(), cx);
+            listing.set_ticks(Some(Default::default()), cx);
             listing
         });
+        cx.subscribe(&two_lines, |this, listing, event, cx| {
+            if let ListingEvent::Tick { row } = event {
+                this.say(format!("Ticked {row}"), cx);
+                listing.update(cx, |l, cx| l.set_ticks(Some([row.clone()].into()), cx));
+            }
+        })
+        .detach();
         let known = cx.new(some_facts);
         cx.subscribe(&known, |this, _, Followed(target), cx| {
             this.say(format!("Followed {target}"), cx)

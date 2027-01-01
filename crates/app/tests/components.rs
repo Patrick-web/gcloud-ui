@@ -1137,3 +1137,11 @@ fn segments_over_the_whole_width_are_equal(cx: &mut TestAppContext) {
         "{tabs:?} {bar:?}"
     );
 }
+
+#[gpui_kit::test]
+fn the_box_of_a_line_in_a_list_can_be_ticked(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("pick-0");
+    ui.settle();
+    assert!(said(&mut ui).starts_with("Ticked "), "{}", said(&mut ui));
+}

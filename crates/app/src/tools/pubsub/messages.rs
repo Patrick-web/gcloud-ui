@@ -1,25 +1,29 @@
 //! What waits in a subscription: at most ten messages, received and handed back. Their contents
 //! come from anyone who can publish, so they are only shown: never saved or logged unasked.
 
-use super::actions::Peek as Receive;
+use super::actions::{Peek as Receive, Tick};
 use super::catalog::Catalog;
 use super::message::{Asked, MessagePanel};
 use super::parts;
+use super::replay;
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::controls::{Fitted as _, Tone, search_field};
 use crate::ui::desk::{self, Desk, Width};
 use crate::ui::export::Sheet;
 use crate::ui::header::Header;
-use crate::ui::listing::{Item, Row, heads_led};
+use crate::ui::listing::{Item, ListingEvent, Row, heads_led};
 use crate::ui::note::Note;
 use crate::ui::prompt::Confirm;
+use crate::ui::roles::roles;
+use crate::ui::tokens::TextStyle as _;
+use crate::ui::toolbar::Selection;
 use crate::ui::{self, states};
-use cloud_core::Remote;
 use cloud_core::format::{bytes, count, plural};
 use cloud_core::iam::file::table;
-use cloud_core::pubsub::{Ask, Body, Message, PeekPlan, Subscription as Sub, cut};
-use cloud_gcp::pubsub::Peek;
+use cloud_core::pubsub::{Ask, Body, Message, PeekPlan, Pick, Subscription as Sub, cut};
+use cloud_core::{CloudError, Remote};
+use cloud_gcp::pubsub::{Peek, Replay};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, v_flex};
@@ -54,6 +58,11 @@ pub struct MessagesPage {
     /// Something was received or asked for on this page.
     asked: bool,
     open: Option<String>,
+    /// The messages that are picked to be sent again, by id.
+    ticked: HashSet<String>,
+    replaying: bool,
+    /// How the last "Send again" ended, or why it did not start.
+    said: Option<(Tone, String)>,
     desk: Desk<MessagePanel>,
     _subscriptions: Vec<Subscription>,
 }
@@ -90,7 +99,14 @@ impl MessagesPage {
                 Asked::Close => desk::close(page, window, cx),
             },
         ));
-        subscriptions.push(cx.observe(&catalog, |_, _, cx| cx.notify()));
+        subscriptions.push(cx.observe(&catalog, |page: &mut Self, _, cx| {
+            desk::Page::arrange(page, cx);
+        }));
+        subscriptions.push(cx.subscribe(&desk.listing, |page: &mut Self, _, event, cx| {
+            if let ListingEvent::Tick { row } = event {
+                page.tick(row.clone(), cx);
+            }
+        }));
         subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| {
             desk::Page::arrange(this, cx)
         }));
@@ -102,13 +118,16 @@ impl MessagesPage {
             peek: Load::default(),
             asked: false,
             open: None,
+            ticked: HashSet::new(),
+            replaying: false,
+            said: None,
             desk,
             _subscriptions: subscriptions,
         }
     }
 
     pub fn busy(&self) -> bool {
-        self.peek.value.is_busy()
+        self.peek.value.is_busy() || self.replaying
     }
 
     fn sub<'a>(&self, cx: &'a App) -> Option<&'a Sub> {
@@ -149,6 +168,8 @@ impl MessagesPage {
             return;
         };
         self.asked = true;
+        self.ticked.clear();
+        self.said = None;
         let (cloud, project) = (AppState::cloud(cx), self.project.clone());
         let work = async move { cloud.pubsub.peek(&project, &sub, MOST).await };
         let keep = |_: &mut Self, found: Peek, cx: &mut Context<Self>| {
@@ -159,6 +180,116 @@ impl MessagesPage {
         };
         load::start_with(self, cx, load::place(|p: &mut Self| &mut p.peek), work, keep);
         cx.notify();
+    }
+
+    fn all<'a>(&self, cx: &'a App) -> &'a [Sub] {
+        self.catalog.read(cx).subscriptions.get().map_or(&[], |all| all)
+    }
+
+    fn offers_replay(&self, cx: &App) -> bool {
+        self.sub(cx).is_some_and(|sub| replay::offered(sub, self.all(cx)))
+    }
+
+    fn tick(&mut self, row: String, cx: &mut Context<Self>) {
+        if !self.offers_replay(cx) || self.replaying {
+            return;
+        }
+        if !self.ticked.remove(&row) {
+            self.ticked.insert(row);
+        }
+        desk::Page::arrange(self, cx);
+    }
+
+    fn untick(&mut self, cx: &mut Context<Self>) {
+        self.ticked.clear();
+        desk::Page::arrange(self, cx);
+    }
+
+    fn send_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !AppState::can_edit(cx, &self.project) || self.busy() {
+            return;
+        }
+        let Some(sub) = self.sub(cx).cloned() else {
+            return;
+        };
+        let picked = self.messages().filter(|m| self.ticked.contains(&m.id));
+        let plan = match replay::plan(picked, &sub, self.all(cx)) {
+            Ok(plan) => plan,
+            Err(why) => {
+                self.said = Some((Tone::Danger, why));
+                cx.notify();
+                return;
+            }
+        };
+        self.said = None;
+        let (page, project, picks) = (cx.entity().downgrade(), self.project.clone(), plan.picks.clone());
+        let done = move |window: &mut Window, cx: &mut App| {
+            page.update(cx, |p, cx| p.replay(sub.clone(), picks.clone(), window, cx))
+                .ok();
+        };
+        replay::ask(&project, &plan, done, window, cx);
+    }
+
+    fn replay(&mut self, sub: Sub, picks: Vec<Pick>, window: &mut Window, cx: &mut Context<Self>) {
+        if !AppState::can_edit(cx, &self.project) || self.busy() {
+            return;
+        }
+        self.replaying = true;
+        cx.notify();
+        let (cloud, project) = (AppState::cloud(cx), self.project.clone());
+        let call = cloud
+            .runtime
+            .clone()
+            .run(async move { cloud.pubsub.replay(&project, &sub, &picks).await });
+        // It goes on when the page is left: a message half sent helps nobody.
+        cx.spawn_in(window, async move |page, cx| {
+            let result = call.await;
+            page.update(cx, |p, cx| p.replayed(result, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn replayed(&mut self, result: Result<Replay, CloudError>, cx: &mut Context<Self>) {
+        self.replaying = false;
+        self.said = Some(replay::outcome(result));
+        // What was received is old now: some of it is gone.
+        self.peek = Load::default();
+        (self.asked, self.open) = (false, None);
+        self.ticked.clear();
+        desk::Page::arrange(self, cx);
+    }
+
+    /// The bar over the list while messages are picked.
+    fn selection(&self, cx: &mut Context<Self>) -> Option<Selection> {
+        if self.ticked.is_empty() {
+            return None;
+        }
+        let words = plural(self.ticked.len() as i128, "message picked", "messages picked");
+        let clear = ui::handler(cx, |this: &mut Self, _, cx| this.untick(cx));
+        let off = !AppState::can_edit(cx, &self.project);
+        let why = "Sending again needs editing on";
+        let label = if self.replaying { "Sending…" } else { "Send again…" };
+        let button = Button::new("replay")
+            .fitted()
+            .primary()
+            .icon(IconName::Send)
+            .label(label)
+            .disabled(off || self.replaying)
+            .when(off, |b| b.tooltip(why))
+            .on_click(cx.listener(|this, _, window, cx| this.send_again(window, cx)));
+        let said = off.then(|| {
+            div()
+                .id("replay-off")
+                .test_support()
+                .role(Role::Label)
+                .aria_label(why)
+                .text_label()
+                .text_color(roles(cx).quiet)
+                .child(why)
+                .into_any_element()
+        });
+        let actions = said.into_iter().chain([button.into_any_element()]);
+        Some(Selection::new(words, clear).actions(actions))
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -247,7 +378,11 @@ impl desk::Page for MessagesPage {
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let now = OffsetDateTime::now_utc();
         let rows = self.wanted(cx).into_iter().map(|m| Self::row(m, now)).collect();
-        self.desk.listing.update(cx, |l, cx| l.set_rows(rows, cx));
+        let ticked = self.offers_replay(cx).then(|| self.ticked.clone());
+        self.desk.listing.update(cx, |l, cx| {
+            l.set_rows(rows, cx);
+            l.set_ticks(ticked, cx);
+        });
         desk::keep_to_list(self, cx);
         if let Some(open) = self.open.clone() {
             self.open(&open, cx);
@@ -257,6 +392,13 @@ impl desk::Page for MessagesPage {
 
     fn render_head(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut notes = vec![];
+        if self.replaying {
+            let note = Note::new("replay-sending", Tone::Busy, "Sending the messages again…");
+            notes.push(note.strip().into_any_element());
+        }
+        if let Some((tone, text)) = self.said.clone() {
+            notes.push(Note::new("replay-said", tone, text).strip().into_any_element());
+        }
         if let Some(text) = self.held() {
             notes.push(Note::new("peek-held", Tone::Warning, text).strip().into_any_element());
         }
@@ -382,12 +524,17 @@ impl desk::Page for MessagesPage {
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
-        let loading = self.busy();
-        if loading {
+        if self.peek.value.is_busy() {
             self.peek.cancel();
             cx.notify();
+            return true;
         }
-        loading
+        // Escape drops the picks before it does anything else.
+        let picked = !self.ticked.is_empty();
+        if picked {
+            self.untick(cx);
+        }
+        picked
     }
 }
 
@@ -408,8 +555,14 @@ impl Render for MessagesPage {
             .disabled(off || self.busy())
             .on_click(cx.listener(|this, _, window, cx| this.ask(window, cx)));
         let field = search_field(&self.desk.search, FIND, cx).id("search-pubsub");
-        let bar = v_flex().child(Header::new("pubsub-bar").tabs((self.tabs)()).search(field).right(peek));
+        let header = Header::new("pubsub-bar").tabs((self.tabs)()).search(field).right(peek);
+        let bar = v_flex().child(header.selection(self.selection(cx)));
         desk::frame(self, "messages-page", "Messages", bar, window, cx)
             .on_action(cx.listener(|this, _: &Receive, window, cx| this.ask(window, cx)))
+            .on_action(cx.listener(|this, _: &Tick, _, cx| {
+                if let Some(row) = this.desk.listing.read(cx).selected(cx) {
+                    this.tick(row, cx);
+                }
+            }))
     }
 }

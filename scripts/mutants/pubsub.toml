@@ -67,3 +67,84 @@ file = "crates/app/src/ui/listing.rs"
 find = '''true => ui::copy_private(text, cx),'''
 replace = '''true => ui::copy_field(what, field, text, cx),'''
 tests = ["nothing_copied_out_of_a_message_is_saved"]
+
+# Sending dead letters again.
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''let ticked = self.offers_replay(cx).then(|| self.ticked.clone());'''
+replace = '''let ticked = Some(self.ticked.clone());'''
+tests = ["an_ordinary_subscription_has_no_boxes"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''page.tick(row.clone(), cx);'''
+replace = '''let _ = row;'''
+tests = ["replay_is_offered_on_a_subscription"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''this.tick(row, cx);'''
+replace = '''let _ = row;'''
+tests = ["a_message_is_picked_with_the_space_key"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/replay.rs"
+find = '''.fact("Topic", name.clone())'''
+replace = '''.fact("Topic", "a topic")'''
+tests = ["the_replay_question_names"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/replay.rs"
+find = '''question = question.typed(name);'''
+replace = '''let _ = name;'''
+tests = ["in_production_the_topic_name_is_typed_to_replay"]
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''done.stopped = Some(error);
+                    break;'''
+replace = '''done.stopped = Some(error);
+                    done.counts.sent += 1;'''
+tests = ["replay_stops_at_the_first_failure_and_says"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''if let Err(error) = self.publish(project, &pick.topic, &message).await {'''
+replace = '''if let Err(error) = { let _ = self.0.json::<Value>(&Request::post(HOST, named(sub, ":acknowledge"), json!({"ackIds": [r.ack_id]})).project(project).repeatable()).await; self.publish(project, &pick.topic, &message).await } {'''
+tests = ["a_dead_letter_is_acknowledged_only_after"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/core/src/pubsub/replay.rs"
+find = '''attributes.retain(|key, _| !key.starts_with(DEAD) && !key.starts_with("goog"));'''
+replace = '''attributes.retain(|key, _| !key.starts_with("goog"));'''
+tests = ["a_replayed_message_arrives_without"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''let _ = self.hide(project, sub, &rest, 0).await;'''
+replace = '''let _ = rest;'''
+tests = ["replay_hands_back_what_was_not_picked"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''done.counts.not_found = wanted.len() - found.len();'''
+replace = '''done.counts.not_found = 0;'''
+tests = ["a_picked_message_that_is_gone"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/replay.rs"
+find = '''Err(reason) => why.push(reason),'''
+replace = '''Err(reason) => { let shown: String = reason.to_string(); why.push(shown); picks.push(Pick { id: message.id.clone(), topic: sub.topic.clone().into() }) }'''
+tests = ["a_message_of_an_unknown_topic"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''let off = !AppState::can_edit(cx, &self.project);'''
+replace = '''let off = false;'''
+tests = ["replay_is_off_while_editing_is_off"]

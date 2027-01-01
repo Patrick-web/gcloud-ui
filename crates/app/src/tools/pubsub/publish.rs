@@ -241,7 +241,7 @@ impl Render for Publisher {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let off = !AppState::can_edit(cx, &self.project);
         let why = "Publishing needs editing on";
-        let label = if self.sending { "Publishing…" } else { "Publish" };
+        let label = if self.sending { "Publishing…" } else { "Publish…" };
         let button = Button::new("publish")
             .fitted()
             .primary()

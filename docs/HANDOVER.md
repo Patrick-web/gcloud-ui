@@ -51,7 +51,7 @@ Secret Manager is built (1 January 2027), in columns, with its design in `docs/t
 
 Cloud Run is built (1 January 2027) from `docs/tools/cloudrun-plan.md`, read only, with behaviours R001 to R085 recorded. **Not reviewed:** the user wants to see it first; then a fresh agent reviews it, as `docs/reviews/run-1.md`.
 
-Pub/Sub has a plan, `docs/tools/pubsub-plan.md`, on the same condition.
+Pub/Sub is built (2 January 2027) from `docs/tools/pubsub-plan.md`, with its design in `docs/tools/pubsub.md` and behaviours P001 to P070. **Not reviewed:** a fresh agent reviews it next, as `docs/reviews/pubsub-1.md`.
 
 Finish Logs (stage 2 in `docs/BRIEF.md`). The design is `docs/tools/logging.md`, the behaviours are L001 to L075.
 

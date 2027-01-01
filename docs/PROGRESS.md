@@ -83,7 +83,7 @@
 | spanner | new look finished, findings of round 6 fixed, no further review |
 | storage | new look finished, passed round 5, its findings fixed but one part |
 | registry | built, every behaviour proven, passed review 4 |
-| pubsub | stage 2 of `docs/build-bigquery-pubsub.md`: lists, topic and subscription pages and Access built and proven (P001-P028); Messages, Publish and Replay are stage 3 |
+| pubsub | built (stages 2 and 3 of `docs/build-bigquery-pubsub.md`): lists, pages, Access, Peek, Publish and sending dead letters again; not reviewed |
 | scheduler | built, every behaviour proven, passed review 3, its two medium findings fixed since |
 
 ## Artifact Registry (2026-12-30)
@@ -191,6 +191,10 @@ The first version is built from `docs/tools/cloudrun-plan.md`, read only: servic
 ## Filters side panel (1 January 2027)
 
 The log filters now stand in a panel at the left. Done and photographed. Next: independent reviews of Logs and Cloud Run.
+
+## Pub/Sub, messages (2 January 2027)
+
+The Messages tab (peek), Publish on a topic and "Send again" for dead letters are built, with tests and breaks in `scripts/mutants/pubsub.toml`. Copying anything out of a message no longer saves it: a list column can be private, and that holds for a cell, a whole row, the keyboard and the menu. **Not reviewed yet:** a fresh agent reviews the whole tool, as `docs/reviews/pubsub-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
 
 ## Decisions for the user to check
 
@@ -656,3 +660,12 @@ None of them loses data:
 314. (Columns) Only the first column lost its second line. A paused queue or a failed job is still marked in the list view and on its page.
 315. (Spanner) The page of a database lost its title strip (the user asked). Retention and drop protection still show in the list of databases on the instance page; the day it was made shows nowhere. The instance page keeps its strip.
 316. (All tools) No page repeats the name that the path already says. Buckets, secrets, queues, repositories and the other lists say their count below the list; the page of an instance says its region, size and state there. The shared named header is gone, with its component test.
+337. (Pub/Sub) Peek is ⌘Enter: ⌘P already has another use.
+338. (Pub/Sub) What is copied out of a message (ordering key, text, a whole line, the Copy button) is never kept in Copies.
+339. (Pub/Sub) Exporting the messages writes the ID, the time, the size and the delivery count, never what they hold.
+340. (Pub/Sub) Cancel closes the publish form and keeps what was typed; a published message empties it.
+341. (Pub/Sub) The width of the message panel is not remembered.
+342. (Pub/Sub) Dead letters are ticked with a box or the space key. One send goes to one topic; a message whose topic can't be told is left out and the reason is said.
+343. (Pub/Sub) After "Send again" the received messages are cleared, because some of them are gone. Peek shows what is left.
+344. (Pub/Sub) "Send again" names the subscriptions of every project, asked when the question opens. The publish question names only those of this project.
+345. (Pub/Sub) The limit of 100 messages for one send is proven by a test of the client: a look receives at most 10, so the screen can't reach it.

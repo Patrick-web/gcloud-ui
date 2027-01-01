@@ -865,3 +865,239 @@ fn nothing_copied_out_of_a_message_is_saved(cx: &mut TestAppContext) {
     ui.click("copy-message");
     copied_and_not_kept(&mut ui, "the panel", "packed");
 }
+
+/// The messages of the dead-letter subscription, received, with editing on or off.
+fn dead_letters<'a>(production: bool, fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings(PROD);
+    s.set_production(PROD, production);
+    let mut ui = Ui::start(s, None, fake, cx);
+    until_id(&mut ui, "subscription-count");
+    editing(&mut ui, true);
+    find(&mut ui, "orders-failed");
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
+    peek(&mut ui);
+    ui
+}
+
+/// Presses "Send again" and answers with what the question says, once it is whole.
+fn ask_to_replay(ui: &mut Ui) -> String {
+    ui.click("replay");
+    ui.until_faded();
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+    for _ in 0..100 {
+        if !ui.labels().iter().any(|l| l.contains("Finding the subscriptions")) {
+            break;
+        }
+        ui.settle();
+    }
+    ui.labels().join("\n")
+}
+
+fn replayed(ui: &mut Ui) -> String {
+    ui.click("confirm-ok");
+    ui.until_faded();
+    ui.until("the counts", |w, _| w.try_find("replay-said").is_some());
+    says(ui, "replay-said")
+}
+
+#[gpui_kit::test]
+fn replay_is_offered_on_a_subscription_of_a_dead_letter_topic(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    assert!(ui.find("replay").is_none(), "nothing is picked yet");
+    ui.click("pick-0");
+    ui.settle();
+    assert!(ui.find("replay").is_some());
+    assert!(
+        ui.labels().iter().any(|l| l.ends_with(" 1 message picked")),
+        "{:?}",
+        ui.labels()
+    );
+    ui.click("clear-selection");
+    ui.settle();
+    assert!(ui.find("replay").is_none());
+}
+
+#[gpui_kit::test]
+fn an_ordinary_subscription_has_no_boxes_to_tick(cx: &mut TestAppContext) {
+    let mut ui = messages("billing-orders", cx);
+    peek(&mut ui);
+    assert!(ui.find("pick-0").is_none());
+}
+
+#[gpui_kit::test]
+fn a_message_is_picked_with_the_space_key(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    // A click on a line gives the list the keyboard. The click opens the first message.
+    ui.with(|w, cx| {
+        let cells = w.find_all_by_role(Role::Cell);
+        let cell = cells.iter().find(|c| c.label().is_some_and(|l| l.contains("NW-48301")));
+        let at = cell.expect("a line with its text").bounds().center();
+        w.pointer_down(at, gpui_kit::MouseButton::Left, cx);
+        w.pointer_up(at, gpui_kit::MouseButton::Left, cx);
+    });
+    ui.settle();
+    ui.press("space");
+    ui.settle();
+    assert!(
+        ui.labels().iter().any(|l| l.ends_with(" 1 message picked")),
+        "{:?}",
+        ui.labels()
+    );
+    ui.press("down");
+    ui.press("space");
+    ui.settle();
+    assert!(
+        ui.labels().iter().any(|l| l.ends_with(" 2 messages picked")),
+        "{:?}",
+        ui.labels()
+    );
+    ui.press("escape");
+    ui.settle();
+    assert!(ui.find("replay").is_none(), "Escape drops the picks");
+}
+
+#[gpui_kit::test]
+fn the_replay_question_names_the_topic_its_subscriptions_and_the_number(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    ui.click("pick-0");
+    ui.click("pick-1");
+    let said = ask_to_replay(&mut ui);
+    assert!(said.contains("Send 2 messages again?"), "{said}");
+    assert!(says(&mut ui, "fact-topic").ends_with("orders"), "{said}");
+    let reaches = says(&mut ui, "fact-reaches");
+    assert!(
+        reaches.contains("billing-orders") && reaches.contains("warehouse-orders"),
+        "{reaches}"
+    );
+    assert!(ui.has_keyboard("confirm-cancel"));
+    assert_eq!(ui.fake.count(":publish"), 0);
+}
+
+#[gpui_kit::test]
+fn in_production_the_topic_name_is_typed_to_replay(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(true, FakeCloud::start(), cx);
+    ui.click("pick-0");
+    ask_to_replay(&mut ui);
+    ui.click("confirm-ok");
+    ui.settle();
+    assert_eq!(ui.fake.count(":publish"), 0, "the name was not typed");
+    ui.input("orders");
+    assert!(replayed(&mut ui).starts_with("1 message sent again."));
+}
+
+#[gpui_kit::test]
+fn a_dead_letter_is_acknowledged_only_after_the_publish_was_accepted(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    ui.click("pick-0");
+    ask_to_replay(&mut ui);
+    ui.fake.fault(Fault::new(":publish", FaultKind::Forbidden));
+    let said = replayed(&mut ui);
+    assert!(said.starts_with("0 messages sent again. 1 remain."), "{said}");
+    assert_eq!(ui.fake.count(":acknowledge"), 0);
+}
+
+#[gpui_kit::test]
+fn a_replayed_message_arrives_without_the_dead_letter_attributes(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fake.add_pull_subscription(PROD, "orders", "checker");
+    let mut ui = dead_letters(false, fake, cx);
+    ui.click("pick-0");
+    ask_to_replay(&mut ui);
+    replayed(&mut ui);
+    ui.press("cmd-k");
+    ui.input("checker");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
+    peek(&mut ui);
+    first_message(&mut ui);
+    let shown = ui.labels().join("\n");
+    assert!(shown.contains("web-shop") || shown.contains("paid"), "{shown}");
+    assert!(!shown.contains("CloudPubSubDeadLetter"), "{shown}");
+}
+
+#[gpui_kit::test]
+fn replay_stops_at_the_first_failure_and_says_how_far_it_came(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    for row in ["pick-0", "pick-1", "pick-2"] {
+        ui.click(row);
+        ui.settle();
+    }
+    ask_to_replay(&mut ui);
+    ui.fake.fault(Fault {
+        skip: 1,
+        ..Fault::new(":publish", FaultKind::Forbidden)
+    });
+    let said = replayed(&mut ui);
+    assert!(said.starts_with("1 message sent again. 2 remain."), "{said}");
+    assert_eq!(ui.fake.count(":publish"), 2);
+}
+
+#[gpui_kit::test]
+fn replay_hands_back_what_was_not_picked(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    assert_eq!(says(&mut ui, "peek-count"), "Showing 6 received");
+    ui.click("pick-0");
+    ui.click("pick-1");
+    ask_to_replay(&mut ui);
+    assert!(replayed(&mut ui).starts_with("2 messages sent again."));
+    peek(&mut ui);
+    assert_eq!(says(&mut ui, "peek-count"), "Showing 4 received");
+}
+
+#[gpui_kit::test]
+fn a_picked_message_that_is_gone_is_counted_and_not_sent(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    ui.click("pick-0");
+    ask_to_replay(&mut ui);
+    ui.fake.fault(Fault::new(":pull", FaultKind::Empty));
+    let said = replayed(&mut ui);
+    assert!(said.contains("1 could not be received again."), "{said}");
+    assert_eq!(ui.fake.count(":publish"), 0);
+}
+
+#[gpui_kit::test]
+fn a_message_of_an_unknown_topic_is_not_replayed_and_the_reason_is_said(cx: &mut TestAppContext) {
+    let mut ui = publishing("orders-dead-letters", false, FakeCloud::start(), cx);
+    filled(&mut ui, "from elsewhere");
+    let claims = format!(
+        "CloudPubSubDeadLetterSourceSubscription=click-archive\nCloudPubSubDeadLetterSourceSubscriptionProject={PROD}"
+    );
+    write(&mut ui, "publish-attributes", &claims);
+    ask_to_publish(&mut ui);
+    published(&mut ui);
+    ui.press("escape");
+    ui.until_faded();
+    ui.press("cmd-k");
+    ui.input("orders-failed");
+    ui.settle();
+    ui.press("enter");
+    until_id(&mut ui, "subscription-page");
+    ui.click_label("Messages");
+    until_id(&mut ui, "messages-page");
+    peek(&mut ui);
+    ui.click("pick-6");
+    ui.click("replay");
+    ui.until_faded();
+    assert!(ui.find("confirm-ok").is_none());
+    let said = says(&mut ui, "replay-said");
+    assert!(said.contains("does not send its failed messages here"), "{said}");
+    assert_eq!(ui.fake.count(":publish"), 1, "only the one from the form");
+}
+
+#[gpui_kit::test]
+fn replay_is_off_while_editing_is_off(cx: &mut TestAppContext) {
+    let mut ui = dead_letters(false, FakeCloud::start(), cx);
+    editing(&mut ui, false);
+    ui.click("pick-0");
+    ui.settle();
+    assert!(says(&mut ui, "replay-off").contains("editing"));
+    ui.click("replay");
+    ui.until_faded();
+    assert!(ui.find("confirm-ok").is_none());
+}

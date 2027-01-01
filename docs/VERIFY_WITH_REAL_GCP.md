@@ -95,3 +95,7 @@ Only on a throwaway topic: looking at messages counts as a delivery, and replay 
 - The backlog metrics when grouped by `resource.labels.subscription_id`.
 - What `modifyAckDeadline` with 0 answers with exactly-once delivery, and with an id that has expired.
 - A push, BigQuery or Cloud Storage subscription is told apart by its configuration.
+- **Peek.** Publish three made-up messages to the throwaway topic and peek at its pull subscription: they show, and all three come again at once on the next peek. With a dead-letter rule, the delivery count goes up by one for each peek.
+- **A stopped peek.** Press Stop while receiving: the messages are not hidden from the next peek.
+- **Publish.** Data, attributes and ordering key arrive as typed, and the ID shown is the one the reader gets. An ordering key works without a regional endpoint, or the error says what to do.
+- **Send again.** Give the throwaway subscription a dead-letter topic with five attempts, let the messages move, then send one back. It arrives on the first topic without the dead-letter attributes and is gone from the dead-letter subscription.

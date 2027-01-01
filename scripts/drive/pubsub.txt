@@ -79,3 +79,105 @@ key cmd-k
 type click-arch
 wait 600
 !photo pubsub/palette
+
+# Messages: a look, one message, and who can't be looked at.
+key escape
+wait 300
+key cmd-k
+wait 400
+type shipment-tracker
+wait 600
+key enter
+!until 10 id:subscription-page
+click label:"Messages"
+!until 10 id:messages-page
+wait 500
+!photo pubsub/messages-before
+key cmd-enter
+!until 10 id:confirm-ok
+wait 600
+!photo pubsub/peek-question
+click id:confirm-ok
+!until 10 id:peek-count
+wait 800
+!photo pubsub/messages
+key down
+key enter
+!until 10 id:message-panel
+wait 800
+!photo pubsub/message
+key cmd-k
+wait 400
+type crm-signups
+wait 600
+key enter
+!until 10 id:subscription-page
+click label:"Messages"
+!until 10 id:peek-off
+wait 500
+!photo pubsub/messages-push
+
+# Send dead letters again.
+key cmd-k
+wait 400
+type orders-failed
+wait 600
+key enter
+!until 10 id:subscription-page
+click label:"Messages"
+!until 10 id:messages-page
+key cmd-enter
+!until 10 id:confirm-ok
+wait 400
+click id:confirm-ok
+!until 10 id:peek-count
+wait 600
+click id:pick-0
+click id:pick-1
+wait 500
+!photo pubsub/picked-editing-off
+click id:editing
+wait 700
+!photo pubsub/editing-question
+type northwind-prod-4481
+click id:confirm-ok
+wait 700
+!photo pubsub/picked
+click id:replay
+!until 10 id:confirm-ok
+wait 1200
+!photo pubsub/replay-question
+type orders
+click id:confirm-ok
+!until 10 id:replay-said
+wait 800
+!photo pubsub/replayed
+
+# Publish.
+key cmd-k
+wait 400
+type signups
+wait 600
+key enter
+!until 10 id:topic-page
+wait 800
+!photo pubsub/publish-button
+click id:publish
+wait 700
+click id:publish-data
+type {"plan":"pro","email":"new.reader@example.com"}
+click id:publish-attributes
+type kind=welcome
+click id:publish-key
+type user-7
+wait 400
+!photo pubsub/publish-form
+click id:publish-send
+!until 10 id:confirm-ok
+wait 900
+!photo pubsub/publish-question
+type signups
+click id:confirm-ok
+!until 10 id:publish-said
+wait 900
+!photo pubsub/published
