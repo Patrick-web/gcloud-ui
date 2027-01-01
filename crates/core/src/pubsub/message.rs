@@ -109,3 +109,22 @@ pub fn cut(text: &str, most: usize) -> (&str, usize) {
     let end = (0..=most).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
     (&text[..end], text.len() - end)
 }
+
+#[cfg(test)]
+mod limits {
+    use super::*;
+
+    #[test]
+    fn too_much_data_or_too_many_attributes_are_refused_with_the_limit() {
+        let big = Outgoing {
+            data: vec![b'x'; MAX_BYTES + 1],
+            ..Outgoing::default()
+        };
+        assert_eq!(big.check().unwrap_err(), "A message can be at most 10 MB.");
+        let many = Outgoing {
+            attributes: (0..101).map(|n| (format!("a{n}"), String::new())).collect(),
+            ..Outgoing::default()
+        };
+        assert_eq!(many.check().unwrap_err(), "A message can have at most 100 attributes.");
+    }
+}

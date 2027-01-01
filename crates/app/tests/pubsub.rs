@@ -736,8 +736,12 @@ fn the_question_names_the_topic_and_who_listens(cx: &mut TestAppContext) {
     let said = ask_to_publish(&mut ui);
     let size = says(&mut ui, "fact-message");
     assert!(size.ends_with("1 attribute"), "{size}");
-    for part in ["signups", "mail-signups", "crm-signups"] {
-        assert!(said.contains(part), "{part}: {said}");
+    assert!(said.contains("Publish a message to signups?"), "{said}");
+    assert!(says(&mut ui, "fact-topic").ends_with("signups"));
+    // The page behind lists them too, so only the question's own line counts.
+    let reaches = says(&mut ui, "fact-reaches");
+    for part in ["mail-signups", "crm-signups"] {
+        assert!(reaches.contains(part), "{part}: {reaches}");
     }
     assert!(ui.has_keyboard("confirm-cancel"));
     ui.press("enter");

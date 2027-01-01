@@ -173,7 +173,7 @@ package = "gcloud-ui"
 file = "crates/gcp/src/pubsub.rs"
 find = '''to_the_end(async move { client.look(&project, &sub, most).await }).await'''
 replace = '''client.look(&project, &sub, most).await'''
-tests = ["a_peek_that_is_stopped"]
+tests = ["a_peek_that_is_stopped", "a_peek_that_is_left"]
 package = "gcloud-ui"
 
 [[mutant]]
@@ -193,14 +193,14 @@ package = "gcloud-ui"
 file = "crates/core/src/pubsub/mod.rs"
 find = '''if self.delivery != Delivery::Pull {'''
 replace = '''if false {'''
-tests = ["a_push_subscription_can_not"]
+tests = ["a_push_subscription_can_not", "an_export_subscription_can_not"]
 package = "gcloud-ui"
 
 [[mutant]]
 file = "crates/app/src/tools/pubsub/messages.rs"
 find = '''if peek.held.is_empty() {'''
 replace = '''if true {'''
-tests = ["a_refused_hand_back"]
+tests = ["a_refused_hand_back", "a_failed_hand_back"]
 
 [[mutant]]
 file = "crates/core/src/pubsub/message.rs"
@@ -235,3 +235,88 @@ replace = '''Err(e) => {
                 failure(&e)
             }'''
 tests = ["what_was_typed_stays"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''false => format!("Showing {received} received"),'''
+replace = '''false => "Showing what was received".to_string(),'''
+tests = ["peek_shows_the_messages"]
+
+[[mutant]]
+file = "crates/core/src/pubsub/mod.rs"
+find = '''warnings.push("Later messages with the same ordering key are delivered again.".into());'''
+replace = '''warnings.push(String::new());'''
+tests = ["with_ordering_every_peek_asks"]
+package = "gcloud-ui"
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/message.rs"
+find = '''"message-binary"'''
+replace = '''"message-other"'''
+tests = ["what_is_not_text"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/message.rs"
+find = '''(left > 0).then('''
+replace = '''(left > usize::MAX - 1).then('''
+tests = ["a_very_large_body"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''That is normal'''
+replace = '''So it is'''
+tests = ["receiving_none_while"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/messages.rs"
+find = '''if ask == Ask::OncePerSession && agreed {'''
+replace = '''if !AppState::can_edit(cx, &self.project) {
+            return;
+        }
+        if ask == Ask::OncePerSession && agreed {'''
+tests = ["without_the_permission_to_pull"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''.disabled(off || self.sending)'''
+replace = '''.disabled(self.sending)'''
+tests = ["publish_is_off_while_editing"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''cloud.pubsub.publish(&project, &full, &message).await'''
+replace = '''cloud
+            .pubsub
+            .publish(&project, &full, &Outgoing { ordering_key: String::new(), ..message })
+            .await'''
+tests = ["publish_sends_data_attributes"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''all => all.into_iter().map(short_name)'''
+replace = '''all => all.into_iter().take(1).map(short_name)'''
+tests = ["the_question_names_the_topic_and_who"]
+
+[[mutant]]
+file = "crates/app/src/tools/pubsub/publish.rs"
+find = '''Err(e) => failure(&e),'''
+replace = '''Err(_) => (Tone::Danger, "It failed.".to_string()),'''
+tests = ["without_the_permission_to_publish"]
+
+[[mutant]]
+file = "crates/gcp/src/pubsub.rs"
+find = '''if picks.len() > REPLAY_LIMIT {'''
+replace = '''if picks.len() > REPLAY_LIMIT * 100 {'''
+tests = ["more_than_a_hundred_picks"]
+
+[[mutant]]
+file = "crates/core/src/pubsub/message.rs"
+find = '''if self.attributes.len() > MAX_ATTRIBUTES {'''
+replace = '''if self.attributes.len() > MAX_ATTRIBUTES * 100 {'''
+tests = ["too_much_data_or_too_many_attributes"]
+
+[[mutant]]
+file = "crates/core/src/pubsub/replay.rs"
+find = '''ordering_key: self.ordering_key.clone(),'''
+replace = '''ordering_key: String::new(),'''
+tests = ["a_message_sent_again_keeps_its_ordering_key"]

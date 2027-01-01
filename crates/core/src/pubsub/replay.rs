@@ -99,3 +99,17 @@ impl Replayed {
         said
     }
 }
+
+#[cfg(test)]
+mod again {
+    use super::*;
+
+    #[test]
+    fn a_message_sent_again_keeps_its_ordering_key() {
+        let message = Message {
+            ordering_key: "parcel-900".into(),
+            ..Message::default()
+        };
+        assert_eq!(message.outgoing().ordering_key, "parcel-900");
+    }
+}
