@@ -34,7 +34,7 @@ use time::OffsetDateTime;
 const FIND: &str = "Find a version or alias";
 
 /// The widths, in the size of the text, below which the secrets no longer stand beside.
-const BESIDE_VERSIONS: f32 = 55.;
+const BESIDE_VERSIONS: f32 = 60.;
 const BESIDE_ACCESS: f32 = 72.;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -149,8 +149,7 @@ impl SecretPage {
 
     pub(super) fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         // A value does not stay behind another view.
-        self.conceal(cx);
-        desk::close(self, window, cx);
+        self.unchoose(window, cx);
         let back = self.part == Part::Access;
         self.part = part;
         if part == Part::Access && self.access.is_none() {

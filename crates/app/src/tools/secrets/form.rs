@@ -194,7 +194,7 @@ pub fn add(project: String, secret: String, send: SendValue, window: &mut Window
         let _keep = on_enter.clone();
         let go = go.clone();
         let next = Button::new("prompt-ok").primary().label("Continue");
-        let next = next.children(keys::shown("cmd-enter"));
+        let next = next.children(keys::shown_on_primary("cmd-enter"));
         let answers = dialog::buttons(
             dialog::cancel("prompt-cancel"),
             [next.on_click(move |_, window, cx| go(window, cx))],

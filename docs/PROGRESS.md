@@ -537,6 +537,7 @@ The click-through player is replaced by one scrolling page per lesson, read from
 316. (Secret Manager) Picking the open secret again in the column of secrets closes the open version.
 317. (Secret Manager) Where the middle of an empty page offers to create or add, or nothing could be listed, the button in the header is left out. ⌘N still works.
 318. (Secret Manager) Not built: disabling several versions at once, which the second review asked for. It is a new feature, not a fix. A message at the bottom right can still cover the buttons of a version for a few seconds in a small window.
+319. (Secret Manager) The column of secrets says "2 locations" instead of cutting the names, and is dropped whole below 60 text widths. The Who column of Access gets more of the room. Still open: after three zoom steps in a small window the secret's name in the header is cut, and at 1000 wide the Access table is tight.
 
 ## Review of the release additions
 

@@ -126,7 +126,7 @@ impl Access {
         let mut heads = heads_led(&HEADS);
         heads[2].rest = true;
         // Beside the secrets column there is less room, and the note has to stay in sight.
-        heads[0].share = 1.6;
+        heads[0].share = 2.;
         let (search, listing, wired) = browse::wire("Find who, or a role", "Secrets", heads, window, cx);
         let mut subscriptions = Vec::from(wired);
         // Who counts as outside follows the projects and the own domains.

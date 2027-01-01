@@ -32,6 +32,11 @@ pub fn shown(keys: &'static str) -> Option<Kbd> {
     Keystroke::parse(native(keys)).ok().map(Kbd::new)
 }
 
+/// The same mark on a primary button: in the words' own colour, as its grey can't be read there.
+pub fn shown_on_primary(keys: &'static str) -> Option<Kbd> {
+    shown(keys).map(|k| k.appearance(false))
+}
+
 pub fn bind<A: Action>(keys: &'static str, action: A, context: Option<&str>) -> KeyBinding {
     KeyBinding::new(native(keys), action, context)
 }

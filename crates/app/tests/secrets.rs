@@ -1653,3 +1653,22 @@ fn an_unread_project_and_what_is_above_it_are_said_in_one_sentence(cx: &mut Test
     ui.click_role(Role::Tab, "Access");
     ui.until_text("Not read: this project, and the folders and organisation above it.");
 }
+
+#[gpui_kit::test]
+fn one_step_larger_text_in_a_small_window_drops_the_whole_secrets_column(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    small(&mut ui);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    ui.press("cmd-=");
+    ui.settle();
+    assert!(ui.find("column-1").is_none(), "no column is shown in part");
+}
+
+#[gpui_kit::test]
+fn the_column_of_secrets_counts_several_locations(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    ui.click_role(Role::Row, "payments-api-key");
+    until_id(&mut ui, "version-count");
+    assert!(ui.shows("2 locations"), "{:?}", ui.labels());
+}
