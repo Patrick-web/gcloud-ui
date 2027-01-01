@@ -4,8 +4,10 @@
 use crate::load::{self, Load};
 use crate::state::AppState;
 use crate::ui::controls::segments;
+use crate::ui::desk::missing;
 use crate::ui::graph::{Graph, Hue};
 use crate::ui::tokens::space;
+use crate::ui::{self, states};
 use cloud_core::CloudError;
 use cloud_core::run::stretches;
 use cloud_gcp::run::Measure;
@@ -91,17 +93,21 @@ impl Vitals {
         self.load(cx);
     }
 
+    /// Why a graph is missing or old, when one is.
+    fn failure(&self) -> Option<CloudError> {
+        let refused = || self.read.get()?.iter().find_map(|r| r.as_ref().err().cloned());
+        self.read.value.error().cloned().or_else(refused)
+    }
+
     fn graph(&self, place: usize) -> Graph {
         let (measure, id, title) = GRAPHS[place];
         let found = self.read.get().and_then(|all| all.get(place));
         let values = match found {
             Some(Ok(values)) => values,
-            Some(Err(e)) => return Graph::new(id, title, format!("Not read: {e}")),
+            // Why is said once, above the graphs.
+            Some(Err(_)) => return Graph::new(id, title, "Not read"),
             None if self.busy() => return Graph::new(id, title, "Reading"),
-            None => {
-                let why = self.read.value.error().map(ToString::to_string);
-                return Graph::new(id, title, why.map_or("Not read".into(), |e| format!("Not read: {e}")));
-            }
+            None => return Graph::new(id, title, "Not read"),
         };
         let (latest, most) = (
             values.iter().rev().flatten().next(),
@@ -139,11 +145,21 @@ impl Render for Vitals {
                 page.update(cx, |h, cx| h.look(minutes, cx)).ok();
             },
         );
-        let graphs = (0..GRAPHS.len()).map(|i| self.graph(i));
-        v_flex()
-            .pt(space::LG)
-            .gap(space::MD)
-            .child(h_flex().child(range))
-            .child(div().grid().grid_cols(2).gap(space::XL).children(graphs))
+        let again = ui::handler(cx, |this: &mut Self, _, cx| this.load(cx));
+        let column = v_flex().pt(space::LG).gap(space::MD).child(h_flex().child(range));
+        match self.failure().filter(|_| !self.busy()) {
+            // Nothing was read at all: one message in the place of four empty graphs.
+            Some(e) if self.read.get().is_none() => column.child(states::error("run-graphs-error", &e, again, cx)),
+            failed => {
+                let graphs = (0..GRAPHS.len()).map(|i| self.graph(i));
+                let note = failed.map(|e| {
+                    let text = format!("Not every graph was read. {e}");
+                    missing("run-graphs-missing", text, ("run-graphs-again", &again), [])
+                });
+                column
+                    .children(note)
+                    .child(div().grid().grid_cols(2).gap(space::XL).children(graphs))
+            }
+        }
     }
 }

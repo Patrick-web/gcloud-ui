@@ -590,6 +590,22 @@ fn asked(ui: &Ui, part: &str) -> usize {
 }
 
 #[gpui_kit::test]
+fn graphs_that_can_not_be_read_say_so_once_with_one_way_to_try_again(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.fake
+        .fault(Fault::new("monitoring.googleapis.com", FaultKind::Unavailable));
+    search(&mut ui, "checkout-api");
+    ui.click_role(Role::Row, "checkout-api");
+    ui.press("enter");
+    until_id(&mut ui, "run-graphs-error");
+    assert!(ui.find("run-graph-errors").is_none(), "one message, not one a graph");
+    ui.fake.clear_faults();
+    ui.click_role(Role::Button, "Try again");
+    assert!(graph(&mut ui, "run-graph-requests").contains("a second"));
+    assert!(ui.find("run-graphs-error").is_none());
+}
+
+#[gpui_kit::test]
 fn the_graphs_are_read_only_while_the_overview_is_open(cx: &mut TestAppContext) {
     let mut ui = open_service("checkout-api", cx);
     graph(&mut ui, "run-graph-requests");
