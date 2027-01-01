@@ -47,8 +47,8 @@ tests = ["a_secret_looking_value_is_covered"]
 
 [[mutant]]
 file = "crates/app/src/tools/run/settings.rs"
-find = '''true => passing::copy_secret(words.clone(), &name, cx),'''
-replace = '''true => ui::copy("Value", words.clone(), cx),'''
+find = '''true => passing::copy_secret(s.value.words(), &s.name, cx),'''
+replace = '''true => ui::copy("Value", s.value.words(), cx),'''
 tests = ["a_covered_value_is_copied"]
 
 [[mutant]]
@@ -71,3 +71,22 @@ find = '''self.minutes = minutes;
 replace = '''let _ = minutes;
 '''
 tests = ["the_overview_shows_how"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/list.rs"
+find = '''if !self.holds(row, cx) {'''
+replace = '''if self.holds(row, cx) {'''
+tests = ["going_back_keeps"]
+
+[[mutant]]
+file = "crates/app/src/tools/run/mod.rs"
+find = '''page.cover(cx);'''
+replace = '''let _ = page;'''
+tests = ["a_revealed_value_is_covered_after"]
+
+[[mutant]]
+file = "crates/gcp/src/run.rs"
+find = '''settings.retain(|s| s.group != "Scaling" && !s.name.starts_with("Port"));'''
+replace = '''settings.retain(|_| true);'''
+tests = ["a_job_lists_only"]
+package = "gcloud-ui"

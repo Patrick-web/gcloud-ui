@@ -7,6 +7,7 @@ use crate::ui::tokens::height;
 use cloud_core::format::{Upto, clock};
 use cloud_core::format::{ago, count, exact_time, plural};
 use cloud_core::iam::file::table;
+use cloud_core::logging::entry::log_id;
 use cloud_core::logging::entry::{self, Line, Severity};
 use cloud_core::logging::query::{self, Keep, Left, Op, Tree, Want};
 use cloud_core::logging::read::{Clock, Phase, Reading, Time};
@@ -14,6 +15,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{App, Rems};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -152,10 +154,10 @@ impl Source {
     }
 
     /// As the list shows it. A log is named with its project before it.
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> Cow<'_, str> {
         match self.field == "logName" {
-            true => self.value.rsplit('/').next().unwrap_or_default(),
-            false => &self.value,
+            true => log_id(&self.value).into(),
+            false => self.value.as_str().into(),
         }
     }
 
@@ -221,7 +223,7 @@ pub fn sources(seen: &[(String, String)], lines: &[Line], search: &str) -> Vec<S
             .any(|(j, other)| i != j && other.name() == all[i].name());
         all[i].twin = twin;
     }
-    all.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.name().cmp(b.name())));
+    all.sort_by(|a, b| b.found.cmp(&a.found).then_with(|| a.name().cmp(&b.name())));
     all
 }
 
@@ -348,7 +350,7 @@ impl Facet {
 
     fn label(self, value: &str) -> String {
         match self {
-            Self::Log => value.rsplit('/').next().unwrap_or_default().to_string(),
+            Self::Log => log_id(value),
             Self::Status => format!("{value}xx"),
             _ => value.to_string(),
         }
@@ -1416,7 +1418,7 @@ mod tests {
         );
         let all = sources(&seen, &lines[..2], &only);
         assert_eq!(
-            (all[0].name(), all[0].kept, all[1].found),
+            (&*all[0].name(), all[0].kept, all[1].found),
             ("checkout-api", Some(Only), 0)
         );
         let other = keep_source(&only, &all, &all[1], Only).unwrap();

@@ -23,6 +23,11 @@ pub enum Fact {
     Text(SharedString),
     /// A gs:// address, to be read in parts and copied whole.
     Place(SharedString),
+    /// A web address with what it stands for, and a button that copies the address alone.
+    Address {
+        of: SharedString,
+        address: SharedString,
+    },
     /// A status: icon, word and colour together.
     Status(IconName, Tone, SharedString),
     /// A folder on this Mac.
@@ -89,6 +94,11 @@ impl RenderOnce for Facts {
                 }
                 Fact::Folder(folder) => (folder.clone(), on_this_mac(folder, cx).into_any_element()),
                 Fact::Place(address) => (address.clone(), place(&id, address, window, cx).into_any_element()),
+                Fact::Address { of, address } => {
+                    let said: SharedString = format!("{of} · {address}").into();
+                    let shown = with_address(&id, &name, said.clone(), address);
+                    (said, shown.into_any_element())
+                }
             };
             h_flex()
                 .id(id.clone())
@@ -110,6 +120,18 @@ impl RenderOnce for Facts {
         });
         v_flex().w_full().gap(space::SM).text_body().children(rows)
     }
+}
+
+fn with_address(id: &SharedString, name: &str, said: SharedString, address: SharedString) -> impl IntoElement {
+    let copy = icon_button(ui::id(format!("{id}-copy")), IconName::Copy, format!("Copy: {name}"));
+    h_flex()
+        .items_start()
+        .gap(space::SM)
+        .child(div().min_w_0().child(said))
+        .child(copy.xsmall().on_click(move |_, window, cx| {
+            ui::copy("Address", address.to_string(), cx);
+            ui::notice::done("Copied the address", window, cx);
+        }))
 }
 
 fn on_this_mac(folder: SharedString, cx: &App) -> impl IntoElement {

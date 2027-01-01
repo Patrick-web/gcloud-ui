@@ -8,7 +8,7 @@ use crate::ui::{self, states};
 use cloud_core::run::{Health, RunState};
 use cloud_core::run::{Logs, log_link};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window, div};
 
 /// A refresh that failed, above what was read before it.
 pub fn stale<T>(load: &Load<T>, retry: ui::Handler, cx: &App) -> Option<AnyElement> {
@@ -60,4 +60,10 @@ pub fn heading(group: &'static str) -> &'static str {
         "Variable" => "Variables",
         other => other,
     }
+}
+
+/// Copies the address of a service and says so: nothing else on the screen changes.
+pub fn copy_address(uri: String, window: &mut Window, cx: &mut App) {
+    ui::copy("Address", uri, cx);
+    ui::notice::done("Copied the address", window, cx);
 }

@@ -73,8 +73,16 @@ fn page_entries(pages: &Entity<Pages>, cx: &App) -> Vec<PaletteEntry> {
                 format!("Copy address of {id}"),
                 IconName::Copy,
                 Some("cmd-c"),
-                Rc::new(move |_, cx| to.update(cx, |p, cx| p.copy_address(cx))),
+                Rc::new(move |window, cx| to.update(cx, |p, cx| p.copy_address(window, cx))),
             );
+            for (tag, uri) in page.read(cx).tags(cx) {
+                add(
+                    format!("Copy address of tag {tag}"),
+                    IconName::Copy,
+                    None,
+                    Rc::new(move |window, cx| super::parts::copy_address(uri.clone(), window, cx)),
+                );
+            }
             let to = page.clone();
             add(
                 format!("Compare revisions of {id}"),

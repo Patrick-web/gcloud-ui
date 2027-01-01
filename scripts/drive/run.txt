@@ -81,3 +81,26 @@ key enter
 !until 20 id:run-graph-requests
 wait 1500
 !photo run/health
+# The menu of a row, and the lines of a failed run.
+key cmd-k
+type invoice-run
+wait 600
+key enter
+!until 20 id:run-count
+click role:Row label:"invoice-run-b3hzc"
+key enter
+!until 20 id:task-count
+key cmd-l
+!until 20 id:logs
+wait 1500
+!photo run/run-logs
+key cmd-8
+!until 20 id:task-count
+key escape
+key escape
+key escape
+!until 20 id:job-count
+click role:Row label:"invoice-run"
+key shift-f10
+wait 600
+!photo run/menu

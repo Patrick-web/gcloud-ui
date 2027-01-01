@@ -215,6 +215,21 @@ impl ServicePage {
         self.revisions.value.is_busy() || access || health
     }
 
+    /// The tags of the open service, each with its address.
+    pub(super) fn tags(&self, cx: &App) -> Vec<(String, String)> {
+        let traffic = self.service(cx).into_iter().flat_map(|s| &s.traffic);
+        let tagged = traffic.filter(|t| !t.tag.is_empty());
+        tagged.map(|t| (t.tag.clone(), t.uri.clone())).collect()
+    }
+
+    /// Covers a revealed value, when what showed it is left.
+    pub fn cover(&mut self, cx: &mut Context<Self>) {
+        self.settings.update(cx, |s, cx| {
+            s.hide();
+            cx.notify();
+        });
+    }
+
     fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         self.part = part;
         self.comparing = None;
@@ -296,9 +311,9 @@ impl ServicePage {
         self.focus_handle(cx).focus(window, cx);
     }
 
-    pub(super) fn copy_address(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(uri) = self.service(cx).map(|s| s.uri.clone()) {
-            ui::copy("Address", uri, cx);
+            parts::copy_address(uri, window, cx);
         }
     }
 
@@ -344,7 +359,11 @@ impl ServicePage {
             facts = facts.fact(format!("Serves {}%", t.percent), t.revision.clone());
         }
         for t in service.traffic.iter().filter(|t| !t.tag.is_empty()) {
-            facts = facts.fact(format!("Tag {}", t.tag), format!("{} · {}", t.revision, t.uri));
+            let address = Fact::Address {
+                of: t.revision.clone().into(),
+                address: t.uri.clone().into(),
+            };
+            facts = facts.fact(format!("Tag {}", t.tag), address);
         }
         div()
             .id("run-overview")
@@ -693,7 +712,7 @@ impl Render for ServicePage {
                     .fitted()
                     .icon(IconName::Copy)
                     .label("Copy address")
-                    .on_click(cx.listener(|this, _, _, cx| this.copy_address(cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.copy_address(window, cx))),
             );
         }
         let buttons = buttons.child(
@@ -738,7 +757,7 @@ impl Render for ServicePage {
                 }
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &CopyAddress, _, cx| this.copy_address(cx)))
+            .on_action(cx.listener(|this, _: &CopyAddress, window, cx| this.copy_address(window, cx)))
             .on_action(cx.listener(|this, _: &OpenLogs, window, cx| this.logs(window, cx)))
             // The comparison has no search box, so Escape does not pass the list's own answer.
             .on_action(cx.listener(|this, _: &Stop, window, cx| {

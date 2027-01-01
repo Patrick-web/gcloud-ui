@@ -154,10 +154,15 @@ fn origin(raw: &Value) -> Option<(String, &str)> {
     named.or_else(kind).or_else(log)
 }
 
+/// The name of a log without its project. Cloud Logging writes a "/" inside it as "%2F".
+pub fn log_id(name: &str) -> String {
+    name.rsplit('/').next().unwrap_or_default().replace("%2F", "/")
+}
+
 fn source(raw: &Value) -> String {
     match origin(raw) {
         // A log is named with its project before it.
-        Some((field, value)) if field == "logName" => value.rsplit('/').next().unwrap_or_default().to_string(),
+        Some((field, value)) if field == "logName" => log_id(value),
         Some((_, value)) => value.to_string(),
         None => String::new(),
     }

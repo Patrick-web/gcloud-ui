@@ -844,3 +844,101 @@ fn the_search_everywhere_offers_what_the_open_service_can_do(cx: &mut TestAppCon
     ui.press("enter");
     logs_name(&mut ui, &["cloud_run_revision", "checkout-api"]);
 }
+
+#[gpui_kit::test]
+fn a_tag_address_is_copied_from_the_overview_and_from_the_search(cx: &mut TestAppContext) {
+    let mut ui = open_service("checkout-api", cx);
+    ui.click_label("Copy: Tag canary");
+    let copied = clipboard(&mut ui);
+    assert!(copied.starts_with("https://canary---checkout-api-"), "{copied}");
+    assert!(ui.shows("Copied the address"));
+    ui.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string(String::new()));
+    ui.press("cmd-k");
+    ui.input("address of tag canary");
+    ui.press("enter");
+    assert_eq!(clipboard(&mut ui), copied);
+}
+
+#[gpui_kit::test]
+fn copying_an_address_says_so(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "checkout");
+    ui.click_role(Role::Row, "checkout-api");
+    ui.press("cmd-c");
+    assert!(ui.shows("Copied the address"));
+}
+
+#[gpui_kit::test]
+fn going_back_keeps_the_search_and_the_open_row_chosen(cx: &mut TestAppContext) {
+    let mut ui = open_service("reports-web", cx);
+    ui.press("escape");
+    ui.settle();
+    let left = rows(&mut ui);
+    assert!(
+        left.iter().all(|r| r == "reports-web"),
+        "the search is as it was left: {left:?}"
+    );
+    ui.press("enter");
+    until_id(&mut ui, "run-service");
+}
+
+#[gpui_kit::test]
+fn a_revealed_value_is_covered_after_a_look_at_another_tool(cx: &mut TestAppContext) {
+    let mut ui = settings_of("checkout-api", cx);
+    ui.click("reveal-payments_api_token");
+    assert!(ui.labels_of(Role::Button).iter().any(|l| l.starts_with("Hide")));
+    ui.press("cmd-4");
+    ui.settle();
+    ui.press("cmd-8");
+    until_id(&mut ui, "run-settings");
+    assert!(!ui.labels_of(Role::Button).iter().any(|l| l.starts_with("Hide")));
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_service_row_opens_its_logs_and_copies_its_address(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    search(&mut ui, "checkout");
+    ui.click_role(Role::Row, "checkout-api");
+    ui.press("shift-f10");
+    ui.click_label("Copy address");
+    assert!(clipboard(&mut ui).starts_with("https://checkout-api-"));
+    ui.press("shift-f10");
+    ui.click_label("Open logs");
+    ui.settle();
+    logs_name(&mut ui, &["checkout-api"]);
+}
+
+#[gpui_kit::test]
+fn a_job_lists_only_what_a_job_has(cx: &mut TestAppContext) {
+    let mut ui = open_job("nightly-export", cx);
+    ui.click_label("Settings");
+    ui.until("the settings", |w, _| w.try_find("run-settings").is_some());
+    assert!(ui.shows("Time limit"));
+    for not in ["Port", "Fewest instances", "Most instances", "Requests at once"] {
+        assert!(!ui.shows(not), "{not}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_logs_of_a_failed_run_say_which_task_failed(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    ui.click_label("Runs");
+    until_id(&mut ui, "run-count");
+    open_first(&mut ui);
+    until_id(&mut ui, "task-count");
+    ui.press("cmd-l");
+    logs_name(&mut ui, &["invoice-run-b3hzc"]);
+    ui.until("the lines of the run", |w, _| w.try_find("refreshing").is_none());
+    ui.settle();
+    assert!(ui.shows("Task 9 failed"));
+    ui.press("cmd-8");
+    until_id(&mut ui, "task-count");
+    let failed = rows(&mut ui)[0].clone();
+    ui.click_role(Role::Row, &failed);
+    ui.press("cmd-l");
+    logs_name(&mut ui, &["invoice-run-b3hzc", "task_index"]);
+    ui.until("the lines of the task", |w, _| w.try_find("refreshing").is_none());
+    ui.settle();
+    assert!(ui.shows("failed"), "the failed task's own lines");
+}

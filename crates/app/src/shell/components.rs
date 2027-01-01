@@ -1234,12 +1234,16 @@ impl Components {
                 ),
             )
             .child(
-                specimen("Facts: Text, Place, Folder, Busy, Later and Status", cx).child(
+                specimen("Facts: Text, Place, Address, Folder, Busy, Later and Status", cx).child(
                     div().w_full().max_w(width::PROMPT).child(
                         Facts::default()
                             .fact("Copied to", Fact::Place(DEEP.into()))
                             .fact("Near", Fact::Place("gs://northwind-media-assets/photos/".into()))
                             .fact("Long", Fact::Place(format!("gs://{LONG}/{LONG}/").into()))
+                            .fact("Tag beta", Fact::Address {
+                                of: "checkout-api-00007".into(),
+                                address: "https://beta---checkout-api.example.run.app".into(),
+                            })
                             .fact(cloud_core::platform::on_mac("On this Mac", "On this computer"), Fact::Folder("~/Downloads/northwind".into()))
                             .fact("Reaches", Fact::Later(self.later.clone()))
                             .fact("Counting", Fact::Busy("1,204 files so far".into()))

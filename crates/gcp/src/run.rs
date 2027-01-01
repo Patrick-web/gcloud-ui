@@ -430,6 +430,8 @@ fn job(location: String, raw: RawJob) -> Job {
         all.push(Setting::new("Running", "Tasks at once", at_once));
     }
     let mut settings = settings(&raw.template.template);
+    // A job answers no requests, so it has no port and nothing that scales with them.
+    settings.retain(|s| s.group != "Scaling" && !s.name.starts_with("Port"));
     settings.append(&mut all);
     let health = match raw.terminal_condition.health() {
         _ if raw.reconciling => Health::Deploying,

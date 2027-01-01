@@ -263,6 +263,38 @@ fn run_id(w: &Work, index: usize) -> String {
     format!("{}-{}", w.id, ["x7k2p", "m4nqd", "t9wfa", "b3hzc"][number % 4])
 }
 
+/// What one task of a run of a job wrote.
+pub(crate) struct Wrote {
+    pub days: f64,
+    pub job: &'static str,
+    pub region: &'static str,
+    pub run: String,
+    pub task: usize,
+    pub failed: bool,
+}
+
+/// The tasks worth a line: the first of every run, and every one that failed.
+pub(crate) fn wrote(project: &str) -> Vec<Wrote> {
+    let tasks = jobs(project).iter().flat_map(|w| {
+        w.runs.iter().enumerate().flat_map(move |(at, run)| {
+            let (days, tasks, failed, running) = *run;
+            // The tasks that fail are the last ones.
+            let failing = (tasks - running - failed) as usize..(tasks - running) as usize;
+            let told = (0..tasks as usize).filter(move |i| *i == 0 || failing.contains(i));
+            let failing = (tasks - running - failed) as usize..(tasks - running) as usize;
+            told.map(move |task| Wrote {
+                days,
+                job: w.id,
+                region: w.region,
+                run: run_id(w, at),
+                task,
+                failed: failing.contains(&task),
+            })
+        })
+    });
+    tasks.collect()
+}
+
 /// How long after its start a run ended, as a part of a day.
 const TOOK: f64 = 0.0025;
 

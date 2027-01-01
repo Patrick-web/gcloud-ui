@@ -1383,14 +1383,18 @@ fn the_panel_of_filters_stands_open_and_its_boxes_write_the_search(cx: &mut Test
     fold(&mut ui, "Resource type");
     let kinds = filter_rows(&mut ui, "Resource type");
     let most_first = [
-        "Resource type http_load_balancer: 726 lines read",
+        "Resource type http_load_balancer: 725 lines read",
         "Resource type cloud_run_revision: 181 lines read",
         "Resource type k8s_container: 91 lines read",
-        "Resource type cloud_run_job: 2 lines read",
+        "Resource type cloud_run_job: 3 lines read",
     ];
     assert_eq!(kinds, most_first);
     fold(&mut ui, "Log name");
-    let logs_of = ["Log name requests: 726 lines read", "Log name stdout: 274 lines read"];
+    let logs_of = [
+        "Log name requests: 725 lines read",
+        "Log name stdout: 274 lines read",
+        "Log name run.googleapis.com/stderr: 1 line read",
+    ];
     assert_eq!(
         filter_rows(&mut ui, "Log name"),
         logs_of,

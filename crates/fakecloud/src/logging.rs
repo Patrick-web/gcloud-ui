@@ -5,6 +5,7 @@ use crate::State;
 use crate::faults::FaultKind;
 use crate::http::{Call, error, ok};
 use crate::iam::seed;
+use crate::run;
 use crate::{EMPTY, FLOOD, PROD};
 use axum::body::Body;
 use axum::response::Response;
@@ -176,7 +177,39 @@ pub fn lines(project: &str) -> Vec<Value> {
         at: now - age,
         down: project == PROD && (Duration::minutes(12)..Duration::minutes(18)).contains(&age),
     });
-    ticks.flat_map(|t| t.lines()).collect()
+    let mut all: Vec<Value> = ticks.flat_map(|t| t.lines()).collect();
+    all.extend(
+        run::wrote(project)
+            .iter()
+            .enumerate()
+            .map(|(n, w)| task_line(project, now, n, w)),
+    );
+    all
+}
+
+/// The line a task of a job wrote, named as Cloud Run names it: by its run and its number.
+fn task_line(project: &str, now: OffsetDateTime, n: usize, w: &run::Wrote) -> Value {
+    let started = now - Duration::seconds((w.days * 86_400.0) as i64);
+    let at = started + Duration::seconds(20 + w.task as i64);
+    let (severity, text) = match w.failed {
+        true => (
+            "ERROR",
+            format!("Task {} failed: the order service did not answer", w.task),
+        ),
+        false => ("INFO", format!("Task {} started", w.task)),
+    };
+    json!({
+        "insertId": format!("{n:x}t"),
+        "timestamp": stamp(at),
+        "receiveTimestamp": stamp(at + Duration::milliseconds(310)),
+        "severity": severity,
+        "logName": format!("projects/{project}/logs/run.googleapis.com%2Fstderr"),
+        "resource": {"type": "cloud_run_job",
+            "labels": {"job_name": w.job, "location": w.region, "project_id": project}},
+        "labels": {"run.googleapis.com/execution_name": w.run,
+            "run.googleapis.com/task_index": w.task.to_string()},
+        "textPayload": text,
+    })
 }
 
 /// So many lines the busy project wrote in the last hour.

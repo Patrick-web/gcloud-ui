@@ -515,6 +515,7 @@ fn the_facts_stand_in_one_column_and_a_long_place_folds(cx: &mut TestAppContext)
         "copied-to",
         "near",
         "long",
+        "tag-beta",
         "on-this-mac",
         "reaches",
         "counting",
@@ -541,6 +542,11 @@ fn the_facts_stand_in_one_column_and_a_long_place_folds(cx: &mut TestAppContext)
     ui.click("fact-copied-to-more");
     ui.settle();
     assert!(ui.find("fact-copied-to-more").is_none(), "every folder is shown");
+    // A web address is copied alone, without what it stands for.
+    ui.click("fact-tag-beta-copy");
+    let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
+    assert_eq!(copied.as_deref(), Some("https://beta---checkout-api.example.run.app"));
+    assert!(ui.shows("Copied the address"));
     ui.click("fact-copied-to-copy");
     let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
     assert_eq!(

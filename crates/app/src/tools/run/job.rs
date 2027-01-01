@@ -150,6 +150,14 @@ impl JobPage {
         self.cancel(cx);
     }
 
+    /// Covers a revealed value, when what showed it is left.
+    pub fn cover(&mut self, cx: &mut Context<Self>) {
+        self.settings.update(cx, |s, cx| {
+            s.hide();
+            cx.notify();
+        });
+    }
+
     fn show(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         self.part = part;
         self.settings.update(cx, |s, _| s.hide());

@@ -128,9 +128,13 @@ impl Pages {
     }
 
     fn go(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
+        let left = (place.jobs == self.place.jobs)
+            .then(|| self.place.open.clone())
+            .flatten();
         self.place = place.clone();
         Memory::edit(&self.project, cx, |m| m.place = place);
-        if let Some(row) = self.place.open.clone() {
+        // Back on the list, what was open is still the chosen row, and in view.
+        if let Some(row) = self.place.open.clone().or(left) {
             self.list().update(cx, |l, cx| l.reveal(&row, window, cx));
         }
         self.arrive(window, cx);
@@ -172,6 +176,13 @@ impl Detail {
         match self {
             Self::Service(p) => p.clone().into_any_element(),
             Self::Job(p) => p.clone().into_any_element(),
+        }
+    }
+
+    fn cover(&self, cx: &mut App) {
+        match self {
+            Self::Service(p) => p.update(cx, |p, cx| p.cover(cx)),
+            Self::Job(p) => p.update(cx, |p, cx| p.cover(cx)),
         }
     }
 
@@ -259,6 +270,12 @@ impl Tool for CloudRun {
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {
+        // A value revealed before another tool was looked at is covered again.
+        self.0.update(cx, |p, cx| {
+            if let Some((page, _)) = &p.detail {
+                page.cover(cx);
+            }
+        });
         self.0.read(cx).page_focus(cx).focus(window, cx);
     }
 

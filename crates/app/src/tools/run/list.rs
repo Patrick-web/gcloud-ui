@@ -11,7 +11,7 @@ use crate::ui::browse::{self, Around, Browse, Go};
 use crate::ui::controls::{Fitted as _, views};
 use crate::ui::desk;
 use crate::ui::export::{Exports, Sheet};
-use crate::ui::listing::{Item, Listing, Row, heads_led};
+use crate::ui::listing::{Act, Item, Listing, ListingEvent, Row, heads_led};
 use crate::ui::{self, access, states};
 use cloud_core::denied::{Sort, Unread};
 use cloud_core::format::{count, plural};
@@ -41,6 +41,10 @@ pub struct List {
 }
 
 impl EventEmitter<Go<Place>> for List {}
+
+/// What the menu of a row can do besides opening it.
+const LOGS: &str = "logs";
+const ADDRESS: &str = "address";
 
 /// What was read of the list, whichever it is.
 struct Read<'a> {
@@ -78,6 +82,7 @@ impl List {
         }
         let (search, listing, wired) = browse::wire(find, name, heads, window, cx);
         let mut subscriptions = Vec::from(wired);
+        subscriptions.push(cx.subscribe_in(&listing, window, Self::on_act));
         subscriptions.push(cx.observe(&catalog, |this, _, cx| this.arrange(cx)));
         subscriptions.push(AppState::on_clock_change(cx, |this: &mut Self, cx| this.arrange(cx)));
         let mut this = Self {
@@ -101,10 +106,21 @@ impl List {
         }
     }
 
+    /// Whether the search lets this row through.
+    fn holds(&self, row: &str, cx: &App) -> bool {
+        match self.jobs {
+            true => self.jobs_wanted(cx).iter().any(|j| key(&j.location, &j.id) == row),
+            false => self.services(cx).iter().any(|s| key(&s.location, &s.id) == row),
+        }
+    }
+
     /// Chooses a row, whatever the search hid.
     pub fn reveal(&mut self, row: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.search.update(cx, |s, cx| s.set_value("", window, cx));
-        self.arrange(cx);
+        // The search stays as it was left, unless it hides the row.
+        if !self.holds(row, cx) {
+            self.search.update(cx, |s, cx| s.set_value("", window, cx));
+            self.arrange(cx);
+        }
         self.listing.update(cx, |l, cx| l.select_id(row, cx));
     }
 
@@ -135,10 +151,13 @@ impl List {
 
     fn rows(&self, cx: &App) -> Vec<Row> {
         let (now, zone) = (OffsetDateTime::now_utc(), ui::local_offset());
-        let row = |location: &str, id: &str, items| Row {
+        let act = |id, label, icon| Act { id, label, icon };
+        let logs = act(LOGS, "Open logs", IconName::FileText);
+        let address = act(ADDRESS, "Copy address", IconName::Copy);
+        let row = |location: &str, id: &str, items, acts| Row {
             id: key(location, id),
             items,
-            acts: vec![],
+            acts,
         };
         if self.jobs {
             let rows = self.jobs_wanted(cx).into_iter().map(|j| {
@@ -153,7 +172,7 @@ impl List {
                     Item::text(j.location.clone()),
                     Item::number(j.runs as f64, count(i128::from(j.runs))),
                 ];
-                row(&j.location, &j.id, items)
+                row(&j.location, &j.id, items, vec![logs.clone()])
             });
             return rows.collect();
         }
@@ -167,7 +186,7 @@ impl List {
                 Item::text(split),
                 Item::moment(&s.updated, now, zone),
             ];
-            row(&s.location, &s.id, items)
+            row(&s.location, &s.id, items, vec![logs.clone(), address.clone()])
         });
         rows.collect()
     }
@@ -219,14 +238,26 @@ impl List {
         Some(words)
     }
 
+    /// What was chosen in the menu of a row.
+    fn on_act(&mut self, _: &Entity<Listing>, event: &ListingEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let ListingEvent::Act { row, act } = event else {
+            return;
+        };
+        self.listing.update(cx, |l, cx| l.select_id(row, cx));
+        match *act {
+            LOGS => self.logs(window, cx),
+            _ => self.copy_address(window, cx),
+        }
+    }
+
     /// The address of the chosen service.
-    fn copy_address(&mut self, cx: &mut Context<Self>) {
+    fn copy_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.listing.read(cx).selected(cx) else {
             return;
         };
         let found = self.services(cx).into_iter().find(|s| key(&s.location, &s.id) == row);
         if let Some(s) = found.filter(|_| !self.jobs) {
-            ui::copy("Address", s.uri.clone(), cx);
+            parts::copy_address(s.uri.clone(), window, cx);
         }
     }
 
@@ -508,7 +539,7 @@ impl Render for List {
         };
         div()
             .size_full()
-            .on_action(cx.listener(|this, _: &CopyAddress, _, cx| this.copy_address(cx)))
+            .on_action(cx.listener(|this, _: &CopyAddress, window, cx| this.copy_address(window, cx)))
             .on_action(cx.listener(|this, _: &OpenLogs, window, cx| this.logs(window, cx)))
             .child(browse::frame(self, around, cx))
     }
