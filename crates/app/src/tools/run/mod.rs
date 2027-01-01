@@ -3,11 +3,13 @@
 pub mod actions;
 mod catalog;
 mod detail;
+mod job;
 mod list;
 mod offers;
 mod parts;
 mod settings;
 mod state;
+mod tasks;
 
 use super::{PathPart, Tool, ToolInfo};
 use crate::state::PaletteEntry;
@@ -19,7 +21,8 @@ use detail::ServicePage;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window};
+use gpui_kit::{AnyElement, AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window};
+use job::JobPage;
 use list::List;
 use state::{Memory, Place};
 use std::rc::Rc;
@@ -51,7 +54,7 @@ struct Pages {
     services: Entity<List>,
     jobs: Entity<List>,
     /// The page of one service, over the list.
-    service: Option<(Entity<ServicePage>, Subscription)>,
+    detail: Option<(Detail, Subscription)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -76,7 +79,7 @@ impl Pages {
             catalog,
             services,
             jobs,
-            service: None,
+            detail: None,
             _subscriptions: subscriptions,
         };
         this.arrive(window, cx);
@@ -85,22 +88,32 @@ impl Pages {
 
     /// Makes the page that the place asks for.
     fn arrive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted = self.place.open.clone().filter(|_| !self.place.jobs);
-        if self.service.as_ref().map(|(p, _)| p.read(cx).key().to_string()) == wanted {
+        let wanted = self.place.open.clone().map(|key| (self.place.jobs, key));
+        if self.detail.as_ref().map(|(d, _)| d.of(cx)) == wanted {
             return;
         }
-        self.service = wanted.map(|key| {
+        self.detail = wanted.map(|(jobs, key)| {
             let (project, catalog) = (self.project.clone(), self.catalog.clone());
-            let page = cx.new(|cx| ServicePage::new(project, catalog, key, window, cx));
             // It draws from the catalog, and the shell asks the tool what it is doing.
-            let told = cx.observe(&page, |_, _, cx| cx.notify());
-            (page, told)
+            match jobs {
+                true => {
+                    let page = cx.new(|cx| JobPage::new(project, catalog, key, window, cx));
+                    let told = cx.observe(&page, |_, _, cx| cx.notify());
+                    (Detail::Job(page), told)
+                }
+                false => {
+                    let page = cx.new(|cx| ServicePage::new(project, catalog, key, window, cx));
+                    let told = cx.observe(&page, |_, _, cx| cx.notify());
+                    (Detail::Service(page), told)
+                }
+            }
         });
     }
 
     fn page_focus(&self, cx: &App) -> FocusHandle {
-        match &self.service {
-            Some((page, _)) => page.focus_handle(cx),
+        match &self.detail {
+            Some((Detail::Service(page), _)) => page.focus_handle(cx),
+            Some((Detail::Job(page), _)) => page.focus_handle(cx),
             None => self.list().focus_handle(cx),
         }
     }
@@ -124,10 +137,54 @@ impl Pages {
     }
 }
 
+/// The page of the one thing that is open.
+enum Detail {
+    Service(Entity<ServicePage>),
+    Job(Entity<JobPage>),
+}
+
+impl Detail {
+    /// Whether it is a job, and which.
+    fn of(&self, cx: &App) -> (bool, String) {
+        match self {
+            Self::Service(p) => (false, p.read(cx).key().to_string()),
+            Self::Job(p) => (true, p.read(cx).key().to_string()),
+        }
+    }
+
+    fn view(&self) -> AnyElement {
+        match self {
+            Self::Service(p) => p.clone().into_any_element(),
+            Self::Job(p) => p.clone().into_any_element(),
+        }
+    }
+
+    fn load(&self, cx: &mut App) {
+        match self {
+            Self::Service(p) => p.update(cx, |p, cx| p.load(cx)),
+            Self::Job(p) => p.update(cx, |p, cx| p.load(cx)),
+        }
+    }
+
+    fn busy(&self, cx: &App) -> bool {
+        match self {
+            Self::Service(p) => p.read(cx).busy(),
+            Self::Job(p) => p.read(cx).busy(cx),
+        }
+    }
+
+    fn stop(&self, cx: &mut App) {
+        match self {
+            Self::Service(p) => p.update(cx, |p, cx| p.stop(cx)),
+            Self::Job(p) => p.update(cx, |p, cx| p.stop(cx)),
+        }
+    }
+}
+
 impl Render for Pages {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = match &self.service {
-            Some((page, _)) => page.clone().into_any_element(),
+        let page = match &self.detail {
+            Some((page, _)) => page.view(),
             None => self.list().clone().into_any_element(),
         };
         v_flex()
@@ -148,16 +205,19 @@ impl Tool for CloudRun {
 
     fn path(&self, cx: &App) -> Vec<PathPart> {
         let pages = self.0.read(cx);
-        let open = pages.place.open.as_ref().filter(|_| !pages.place.jobs);
-        let Some((_, name)) = open.and_then(|k| k.split_once('/')) else {
+        let Some((_, name)) = pages.place.open.as_ref().and_then(|k| k.split_once('/')) else {
             return vec![];
         };
         let (to, place) = (self.0.downgrade(), pages.place.clone());
+        let (id, kind, icon) = match place.jobs {
+            true => ("path-job", "Job", IconName::SquareTerminal),
+            false => ("path-service", "Service", IconName::Server),
+        };
         vec![PathPart {
-            id: "path-service",
-            spoken: format!("Service {name}").into(),
+            id,
+            spoken: format!("{kind} {name}").into(),
             name: name.to_string().into(),
-            icon: IconName::Server,
+            icon,
             mark: None,
             open: Rc::new(move |window, cx| {
                 let place = place.clone();
@@ -178,14 +238,15 @@ impl Tool for CloudRun {
     fn refresh(&self, _: &mut Window, cx: &mut App) {
         self.0.update(cx, |p, cx| {
             p.catalog.update(cx, |c, cx| c.load(cx));
-            if let Some((page, _)) = &p.service {
-                page.update(cx, |page, cx| page.load(cx));
+            if let Some((page, _)) = &p.detail {
+                page.load(cx);
             }
         });
     }
 
     fn busy(&self, cx: &App) -> bool {
-        self.0.read(cx).catalog.read(cx).busy()
+        let pages = self.0.read(cx);
+        pages.catalog.read(cx).busy() || pages.detail.as_ref().is_some_and(|(d, _)| d.busy(cx))
     }
 
     fn has_data(&self, cx: &App) -> bool {
@@ -200,6 +261,11 @@ impl Tool for CloudRun {
     fn cancel(&self, _: &mut Window, cx: &mut App) {
         let catalog = self.0.read(cx).catalog.clone();
         catalog.update(cx, |c, cx| c.cancel(cx));
+        self.0.update(cx, |p, cx| {
+            if let Some((page, _)) = &p.detail {
+                page.stop(cx);
+            }
+        });
     }
 
     fn unsaved(&self, _: &App) -> Vec<String> {

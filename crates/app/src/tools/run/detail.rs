@@ -6,7 +6,6 @@ use super::parts;
 use super::settings::Settings;
 use super::state::key;
 use crate::load::{self, Load};
-use crate::shell::actions::Visit;
 use crate::state::AppState;
 use crate::ui::actions::Stop;
 use crate::ui::browse::{self, Around, Browse, Go};
@@ -22,7 +21,7 @@ use cloud_core::Remote;
 use cloud_core::format::parse_time;
 use cloud_core::format::{ago, count, plural};
 use cloud_core::iam::file::table;
-use cloud_core::run::{Change, Health, Logs, Revision, Service, compare, log_link};
+use cloud_core::run::{Change, Health, Logs, Revision, Service, compare};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::h_flex;
@@ -145,6 +144,10 @@ impl ServicePage {
         );
     }
 
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        self.cancel(cx);
+    }
+
     pub fn busy(&self) -> bool {
         self.revisions.value.is_busy()
     }
@@ -235,11 +238,8 @@ impl ServicePage {
             },
             None => Logs::Service(&service.id),
         };
-        let visit = Visit {
-            tool: "logging".into(),
-            place: log_link(&self.project, of, &service.location),
-        };
-        window.dispatch_action(Box::new(visit), cx);
+        let visit = parts::logs_visit(&self.project, of, &service.location);
+        window.dispatch_action(visit, cx);
     }
 
     fn overview(&self, service: &Service) -> AnyElement {

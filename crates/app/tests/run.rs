@@ -329,3 +329,78 @@ fn two_chosen_revisions_are_compared(cx: &mut TestAppContext) {
     }
     assert!(!ui.shows(TOKEN));
 }
+
+fn open_job<'a>(name: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.press("cmd-k");
+    ui.input(name);
+    ui.press("enter");
+    until_id(&mut ui, "run-count");
+    ui
+}
+
+fn open_first(ui: &mut Ui) {
+    let first = rows(ui)[0].clone();
+    ui.click_role(Role::Row, &first);
+    ui.press("enter");
+}
+
+#[gpui_kit::test]
+fn a_job_lists_its_runs_newest_first_with_what_came_of_them(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    assert!(says(&mut ui, "run-count").starts_with("3 runs, newest first"));
+    let all = rows(&mut ui);
+    assert_eq!(all[0], "invoice-run-b3hzc");
+    for counts in ["7 of 10 succeeded, 3 failed", "10 of 10 succeeded"] {
+        assert!(ui.shows(counts), "{counts}");
+    }
+    assert!(ui.shows("3 of 10 tasks failed"));
+    ui.press("escape");
+    until_id(&mut ui, "job-count");
+}
+
+#[gpui_kit::test]
+fn a_run_shows_its_failed_tasks_first_with_the_exit_code_and_why(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    open_first(&mut ui);
+    until_id(&mut ui, "task-count");
+    assert!(says(&mut ui, "task-count").starts_with("10 tasks, failed first"));
+    assert_eq!(rows(&mut ui)[0], "Task 7");
+    for part in ["Failed", "could not reach the accounting system"] {
+        assert!(ui.shows(part), "{part}");
+    }
+    ui.press("escape");
+    until_id(&mut ui, "run-count");
+}
+
+#[gpui_kit::test]
+fn a_job_that_never_ran_says_so(cx: &mut TestAppContext) {
+    let mut ui = open_job("cleanup-temp", cx);
+    assert!(ui.shows("This job never ran"));
+}
+
+#[gpui_kit::test]
+fn the_logs_of_a_run_open_in_the_logs_tool(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    let first = rows(&mut ui)[0].clone();
+    ui.click_role(Role::Row, &first);
+    ui.click("run-logs");
+    ui.until("the logs", |w, _| w.try_find("logs").is_some());
+    assert!(ui.shows("invoice-run-b3hzc"));
+}
+
+#[gpui_kit::test]
+fn a_job_has_its_settings(cx: &mut TestAppContext) {
+    let mut ui = open_job("invoice-run", cx);
+    ui.click_label("Settings");
+    until_id(&mut ui, "run-settings");
+    // The list is longer than the window.
+    for id in [
+        "setting-running-tasks-at-once",
+        "setting-running-retries",
+        "setting-variable-payments_api_token",
+    ] {
+        assert!(ui.find(id).is_some(), "{id}");
+    }
+    assert!(!ui.shows(TOKEN));
+}

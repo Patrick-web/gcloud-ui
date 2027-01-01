@@ -1,8 +1,10 @@
 //! How a state is shown, wherever it is shown: icon, word and colour together.
 
+use crate::shell::actions::Visit;
 use crate::ui::controls::Tone;
 use crate::ui::listing::Item;
 use cloud_core::run::{Health, RunState};
+use cloud_core::run::{Logs, log_link};
 use gpui_kit::assets::IconName;
 
 pub fn health(health: Health) -> Item {
@@ -32,4 +34,12 @@ pub fn run_state(state: Option<RunState>) -> Item {
         RunState::Cancelled => (IconName::CircleSlash, Tone::Quiet),
     };
     Item::text(state.word()).icon(icon).tone(tone)
+}
+
+/// The way to the Logs tool with the search for it filled in.
+pub fn logs_visit(project: &str, of: Logs, location: &str) -> Box<Visit> {
+    Box::new(Visit {
+        tool: "logging".into(),
+        place: log_link(project, of, location),
+    })
 }

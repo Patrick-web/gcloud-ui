@@ -50,3 +50,16 @@ key enter
 !until 20 id:run-compare
 wait 800
 !photo run/compare
+# One job: its runs, and the tasks of the one that failed.
+key cmd-k
+type invoice-run
+wait 600
+key enter
+!until 20 id:run-count
+wait 800
+!photo run/job
+click role:Row label:"invoice-run-b3hzc"
+key enter
+!until 20 id:task-count
+wait 800
+!photo run/tasks
