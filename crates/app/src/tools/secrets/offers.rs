@@ -64,7 +64,7 @@ type Run = Box<dyn Fn(&mut SecretPage, &mut Window, &mut Context<SecretPage>)>;
 fn of_secret(pages: &Entity<Pages>, page: &Entity<SecretPage>, all: &mut Vec<PaletteEntry>, cx: &App) {
     let shown = page.read(cx);
     let (other, label, icon) = match shown.part() {
-        Part::Versions => (Part::Access, "Who has access to this secret", IconName::Users),
+        Part::Versions => (Part::Access, "Access to this secret", IconName::Users),
         Part::Access => (Part::Versions, "Versions of this secret", IconName::KeyRound),
     };
     let mut add = |what, keys, run: Run| {
@@ -75,18 +75,24 @@ fn of_secret(pages: &Entity<Pages>, page: &Entity<SecretPage>, all: &mut Vec<Pal
     };
     let go = Box::new(move |p: &mut SecretPage, w: &mut Window, cx: &mut Context<SecretPage>| p.show(other, w, cx));
     add((label.into(), "This secret", icon), None, go);
-    let Some((version, revealed)) = shown.chosen(cx).filter(|_| shown.part() == Part::Versions) else {
+    // What acts on a version is offered only while that version is on screen.
+    let seen = !pages.read(cx).unseen;
+    let Some((version, revealed)) = shown.chosen(cx).filter(|_| seen && shown.part() == Part::Versions) else {
         return;
     };
     let number = version.number;
+    let name = shown.name().to_string();
     let detail = "The chosen version";
     if version.can_reveal() {
         let (label, icon) = match revealed {
-            true => (format!("Hide the value of version {number}"), IconName::EyeOff),
-            false => (format!("Reveal the value of version {number}"), IconName::Eye),
+            true => (
+                format!("Hide the value of version {number} of {name}"),
+                IconName::EyeOff,
+            ),
+            false => (format!("Reveal the value of version {number} of {name}"), IconName::Eye),
         };
         add((label.into(), detail, icon), Some("r"), Box::new(SecretPage::reveal));
-        let label = format!("Copy the value of version {number}");
+        let label = format!("Copy the value of version {number} of {name}");
         add(
             (label.into(), detail, IconName::Copy),
             Some("cmd-c"),
@@ -99,7 +105,7 @@ fn of_secret(pages: &Entity<Pages>, page: &Entity<SecretPage>, all: &mut Vec<Pal
         (Verb::Destroy, "Destroy", IconName::CircleX),
     ];
     for (verb, word, icon) in verbs.into_iter().filter(|(v, ..)| version.allows(*v)) {
-        let label = format!("{word} version {number}");
+        let label = format!("{word} version {number} of {name}");
         add(
             (label.into(), detail, icon),
             None,

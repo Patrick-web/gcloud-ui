@@ -252,6 +252,8 @@ impl Render for List {
         let (read_at, all) = (load.read_at(), load.get().map(Vec::len));
         let stale = load.value.error().cloned().zip(read_at);
         let stale = stale.and_then(|(e, at)| states::stale_bar("secrets-stale", &e, at, retry, cx));
+        // Where the middle of the page offers to create, or nothing can be, the header does not.
+        let none = load.get().is_some_and(Vec::is_empty) || matches!(load.value, Remote::Failed(_, None));
         let shown = self.listing.read(cx).len(cx);
         let words = all.map(|all| {
             let whole = plural(all as i128, "secret", "secrets");
@@ -270,7 +272,7 @@ impl Render for List {
             parts: None,
             layout: Some(columns::layout(&self.project, cx)),
             find: Some("Find by name or label"),
-            main: Some(main),
+            main: (!none).then_some(main),
             strips: stale.into_iter().map(|n| div().child(n).into_any_element()).collect(),
             body,
             read_at,

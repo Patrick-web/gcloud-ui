@@ -532,6 +532,11 @@ The click-through player is replaced by one scrolling page per lesson, read from
 311. (Secret Manager) The review asked for a plainer word than "Outside" on a grant. It stays, because the IAM tool uses the same rule and word, and a second word would read as a second rule.
 312. (Secret Manager) Not changed: the column of secrets keeps its set width, so long names are cut there. The whole name shows when pointed at.
 313. (All tools) A column that holds the keyboard has a thin ring around it. Without it the Tab key passed through two places that showed nothing.
+314. (Secret Manager) Coming back from Access, or from another tool, the keyboard goes to the versions or the open version, not to the search. ⌘Return goes on from the value of a new version. A newly created, empty secret still gets the search, as every page with nothing chosen does.
+315. (Secret Manager) The search everywhere names the secret in every action on a version, and offers those only while Secret Manager is on screen. "Who has access to this secret" is now "Access to this secret", so typing "access" finds it before the IAM tool's pages.
+316. (Secret Manager) Picking the open secret again in the column of secrets closes the open version.
+317. (Secret Manager) Where the middle of an empty page offers to create or add, or nothing could be listed, the button in the header is left out. ⌘N still works.
+318. (Secret Manager) Not built: disabling several versions at once, which the second review asked for. It is a new feature, not a fix. A message at the bottom right can still cover the buttons of a version for a few seconds in a small window.
 
 ## Review of the release additions
 

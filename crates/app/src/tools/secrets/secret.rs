@@ -73,6 +73,8 @@ pub struct SecretPage {
     narrow: bool,
     /// A version to choose once it is listed: the one just added.
     pick: Option<u64>,
+    /// It was just chosen, and the keyboard is to follow it.
+    follow: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -120,6 +122,7 @@ impl SecretPage {
             secrets,
             narrow: false,
             pick: None,
+            follow: false,
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -148,6 +151,7 @@ impl SecretPage {
         // A value does not stay behind another view.
         self.conceal(cx);
         desk::close(self, window, cx);
+        let back = self.part == Part::Access;
         self.part = part;
         if part == Part::Access && self.access.is_none() {
             let page = cx.entity();
@@ -158,9 +162,14 @@ impl SecretPage {
             let changed = cx.observe(&access, |_, _, cx| cx.notify());
             self.access = Some((access, changed));
         }
-        // After the click, which would give the keyboard to the tab.
-        let field = self.focus_handle(cx);
-        window.defer(cx, move |window, cx| field.focus(window, cx));
+        // After the click, which would give the keyboard to the tab. Coming back it goes to the
+        // versions and not to the search, where the next letter would hide them.
+        let listed = self.desk.listing.read(cx).len(cx) > 0;
+        let next = match part {
+            Part::Versions if back && listed => self.desk.listing.focus_handle(cx),
+            _ => self.focus_handle(cx),
+        };
+        window.defer(cx, move |window, cx| next.focus(window, cx));
         cx.notify();
     }
 
@@ -219,6 +228,20 @@ impl SecretPage {
     /// Days that a destroyed version waits.
     pub fn delay(&self) -> Option<u64> {
         self.secret.destroy_delay
+    }
+
+    pub(super) fn unchoose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.conceal(cx);
+        desk::close(self, window, cx);
+    }
+
+    /// Where the keyboard goes when someone comes to this page: to the open version, whose keys
+    /// then work, and else to the search.
+    pub(super) fn here(&self, cx: &App) -> FocusHandle {
+        match self.access().is_none() && self.open.is_some() {
+            true => self.desk.panel.focus_handle(cx),
+            false => self.focus_handle(cx),
+        }
     }
 
     pub(super) fn part(&self) -> Part {
@@ -481,6 +504,7 @@ impl desk::Page for SecretPage {
         let listed = |n: &u64| self.versions().iter().any(|v| v.number == *n);
         if let Some(number) = self.pick.filter(listed) {
             self.pick = None;
+            self.follow = true;
             self.open = Some(number);
             let id = number.to_string();
             self.desk.listing.update(cx, |l, cx| l.select_id(&id, cx));
@@ -653,6 +677,9 @@ impl Render for SecretPage {
         });
         let width = window.viewport_size().width / window.rem_size();
         self.narrow = width < BESIDE_VERSIONS;
+        if std::mem::take(&mut self.follow) {
+            desk::Page::entered(self, window, cx);
+        }
         // What is bound for a version does nothing here.
         if let Some(access) = self.access() {
             access.update(cx, |a, _| a.alone(width < BESIDE_ACCESS));
@@ -660,13 +687,18 @@ impl Render for SecretPage {
         }
         let count = ("version-count", self.words(cx));
         let field = search_field(&self.desk.search, FIND, cx).id("search-secrets");
-        let bar = Header::new("secrets-bar")
+        // Where the middle of the page offers to add, or nothing can be, the header does not.
+        let none =
+            self.versions.get().is_some_and(Vec::is_empty) || matches!(self.versions.value, Remote::Failed(_, None));
+        let mut bar = Header::new("secrets-bar")
             .title(self.secret.name.clone(), count)
             .search(field)
             .right(parts(&cx.entity(), Part::Versions))
             .right(columns::layout(&self.project, cx))
-            .right(export::button(self, cx))
-            .right(self.add_button("add-version", cx));
+            .right(export::button(self, cx));
+        if !none {
+            bar = bar.right(self.add_button("add-version", cx));
+        }
         let page = desk::frame(self, "secret-versions", "Versions", bar, window, cx);
         div()
             .size_full()

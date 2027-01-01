@@ -86,6 +86,16 @@ fn given_on(on: &Option<Level>) -> String {
     format!("{kind} {}", level.name.as_ref().unwrap_or(&level.id))
 }
 
+/// What of the project and above it could not be read, as the rest of a sentence.
+fn unread(project: bool, above: bool) -> Option<&'static str> {
+    match (project, above) {
+        (true, true) => Some("this project, and the folders and organisation above it"),
+        (true, false) => Some("this project"),
+        (false, true) => Some("the folders and the organisation above the project"),
+        (false, false) => None,
+    }
+}
+
 pub struct Access {
     project: String,
     secret: String,
@@ -161,17 +171,21 @@ impl Access {
                 level,
                 policy: of_project,
             }];
+            let mut unread_above = false;
             match above {
                 Ok(above) => readings.extend(above),
-                Err(_) => missing.push("the folders and the organisation above the project".to_string()),
+                Err(_) => unread_above = true,
             }
+            let unread_project = readings.first().is_some_and(|r| r.policy.is_err());
             let above = readings.iter().map(|r| r.level.clone()).collect();
             for reading in readings {
                 match reading.policy {
                     Ok(policy) => policies.push((Some(reading.level), policy)),
+                    Err(_) if reading.level.kind == LevelKind::Project => {}
                     Err(_) => missing.push(given_on(&Some(reading.level))),
                 }
             }
+            missing.extend(unread(unread_project, unread_above).map(str::to_string));
             let named: Vec<Reading> = policies
                 .iter()
                 .map(|(on, policy)| Reading {

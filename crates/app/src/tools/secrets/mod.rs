@@ -61,6 +61,8 @@ struct Pages {
     keyboard: FocusHandle,
     /// A new secret is on its way.
     creating: bool,
+    /// The tool is not on screen.
+    unseen: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -86,6 +88,7 @@ impl Pages {
             secret: None,
             keyboard: cx.focus_handle(),
             creating: false,
+            unseen: false,
             _subscriptions: subscriptions,
         }
     }
@@ -96,6 +99,12 @@ impl Pages {
         Memory::edit(&self.project, cx, |m| m.place = place);
         if self.place.secret.is_none() {
             self.secret = None;
+        }
+        // Picking the secret that is open chooses it, and no longer one of its versions.
+        if let Some((page, _)) = &self.secret
+            && self.place.secret.as_deref() == Some(page.read(cx).name())
+        {
+            page.update(cx, |p, cx| p.unchoose(window, cx));
         }
         self.arrive(window, cx);
         self.focus_inside(window, cx);
@@ -183,7 +192,7 @@ impl Pages {
     fn page_focus(&self, cx: &App) -> FocusHandle {
         match (&self.place.secret, &self.secret) {
             (None, _) => self.list.focus_handle(cx),
-            (_, Some((page, _))) => page.focus_handle(cx),
+            (_, Some((page, _))) => page.read(cx).here(cx),
             _ => self.keyboard.clone(),
         }
     }
@@ -261,6 +270,7 @@ impl Pages {
 
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.unseen = false;
         let page = match (&self.place.secret, &self.secret) {
             (None, _) => self.list.clone().into_any_element(),
             (_, Some((page, _))) => page.clone().into_any_element(),
@@ -293,6 +303,7 @@ impl Render for Pages {
 impl Tool for Secrets {
     fn conceal(&self, cx: &mut App) {
         self.0.update(cx, |pages, cx| {
+            pages.unseen = true;
             if let Some((page, _)) = &pages.secret {
                 page.update(cx, |p, cx| p.conceal(cx));
             }

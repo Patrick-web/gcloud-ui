@@ -6,6 +6,7 @@ use crate::state::AppState;
 use crate::ui::controls::{Fitted as _, Tone};
 use crate::ui::dialog::{self, Frame as _};
 use crate::ui::disk;
+use crate::ui::keys;
 use crate::ui::passing;
 use crate::ui::prompt::Confirm;
 use crate::ui::tokens::width;
@@ -179,9 +180,21 @@ pub fn add(project: String, secret: String, send: SendValue, window: &mut Window
             });
         }
     };
+    let go = Rc::new(go);
+    // A plain Return is a new line of the value.
+    let on_enter = Rc::new({
+        let go = go.clone();
+        window.subscribe(&text, cx, move |_, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: true, .. }) {
+                go(window, cx);
+            }
+        })
+    });
     window.open_dialog(cx, move |dialog, window, cx| {
+        let _keep = on_enter.clone();
         let go = go.clone();
         let next = Button::new("prompt-ok").primary().label("Continue");
+        let next = next.children(keys::shown("cmd-enter"));
         let answers = dialog::buttons(
             dialog::cancel("prompt-cancel"),
             [next.on_click(move |_, window, cx| go(window, cx))],

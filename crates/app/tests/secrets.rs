@@ -1439,7 +1439,7 @@ fn the_search_everywhere_goes_to_who_has_access_and_back(cx: &mut TestAppContext
     let mut ui = open(PROD, FakeCloud::start(), cx);
     open_secret(&mut ui, "database-url");
     ui.press("cmd-k");
-    ui.input("Who has access to this secret");
+    ui.input("Access to this secret");
     ui.settle();
     ui.press("enter");
     until_id(&mut ui, "access-count");
@@ -1537,4 +1537,119 @@ fn a_version_opened_by_a_click_takes_the_copy_key(cx: &mut TestAppContext) {
     ui.settle();
     ui.press("cmd-c");
     ui.until_text("Copied version 3 of payments-api-key");
+}
+
+#[gpui_kit::test]
+fn the_reveal_key_works_after_adding_a_version(cx: &mut TestAppContext) {
+    let mut ui = filling(PROD, "database-url", cx);
+    form(&mut ui, "add-version");
+    ui.input("example-new-value");
+    go_on(&mut ui);
+    yes(&mut ui, None);
+    ui.until_text("Added version 3 to database-url");
+    until_id(&mut ui, "secret-version-panel");
+    ui.settle();
+    ui.press("r");
+    until_id(&mut ui, "secret-value");
+}
+
+#[gpui_kit::test]
+fn the_reveal_key_works_after_a_look_at_another_tool(cx: &mut TestAppContext) {
+    let mut ui = by_keyboard(cx);
+    ui.press("cmd-3");
+    ui.settle();
+    ui.press("cmd-7");
+    until_id(&mut ui, "secret-version-panel");
+    ui.settle();
+    ui.press("r");
+    until_id(&mut ui, "secret-value");
+}
+
+#[gpui_kit::test]
+fn coming_back_from_access_leaves_the_keyboard_on_the_versions(cx: &mut TestAppContext) {
+    let mut ui = in_columns(cx);
+    pick(&mut ui, "payments-api-key", "Version 3, latest");
+    ui.click_role(Role::Tab, "Access");
+    ui.settle();
+    ui.click_role(Role::Tab, "Versions");
+    ui.settle();
+    // A letter typed now would search, and hide the versions.
+    ui.press("r");
+    ui.settle();
+    assert!(ui.shows("3 versions, newest first"));
+    // The keyboard is on the versions: the arrows and Return choose one.
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "secret-version-panel");
+}
+
+#[gpui_kit::test]
+fn command_return_goes_on_from_the_value_of_a_new_version(cx: &mut TestAppContext) {
+    let mut ui = filling(PROD, "database-url", cx);
+    form(&mut ui, "add-version");
+    ui.input("example-new-value");
+    ui.press("cmd-enter");
+    ui.until("the question", |w, _| w.try_find("confirm-ok").is_some());
+}
+
+#[gpui_kit::test]
+fn the_search_everywhere_names_the_secret_it_acts_on(cx: &mut TestAppContext) {
+    let mut ui = changing(PROD, "database-url", "2", cx);
+    ui.press("cmd-k");
+    ui.input("version 2");
+    for words in [
+        "Reveal the value of version 2 of database-url",
+        "Copy the value of version 2 of database-url",
+        "Disable version 2 of database-url",
+    ] {
+        assert!(ui.shows(words), "{words}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_version_is_not_acted_on_from_another_tool(cx: &mut TestAppContext) {
+    let mut ui = by_keyboard(cx);
+    ui.press("cmd-3");
+    ui.settle();
+    ui.press("cmd-k");
+    ui.input("value of version");
+    ui.settle();
+    assert!(!ui.shows("Reveal the value of version"));
+}
+
+#[gpui_kit::test]
+fn the_word_access_leads_to_who_has_access_to_the_open_secret(cx: &mut TestAppContext) {
+    let mut ui = by_keyboard(cx);
+    // Another tool is opened once, so that it offers its own pages.
+    ui.press("cmd-3");
+    ui.settle();
+    ui.press("cmd-7");
+    ui.settle();
+    ui.press("cmd-k");
+    ui.input("access");
+    ui.press("enter");
+    until_id(&mut ui, "access-count");
+}
+
+#[gpui_kit::test]
+fn an_empty_page_has_one_button_that_adds(cx: &mut TestAppContext) {
+    let mut ui = filling(PROD, "not-yet-filled", cx);
+    until_id(&mut ui, "add-first-version");
+    assert!(ui.find("add-version").is_none());
+}
+
+#[gpui_kit::test]
+fn an_empty_project_has_one_button_that_creates(cx: &mut TestAppContext) {
+    let mut ui = start(EMPTY, FakeCloud::start(), cx);
+    ui.until("the empty list", |w, _| w.try_find("create-first-secret").is_some());
+    assert!(ui.find("create-secret").is_none());
+}
+
+#[gpui_kit::test]
+fn an_unread_project_and_what_is_above_it_are_said_in_one_sentence(cx: &mut TestAppContext) {
+    let mut ui = open(PROD, FakeCloud::start(), cx);
+    ui.fake.fault(Fault::new("cloudresourcemanager", FaultKind::Forbidden));
+    open_secret(&mut ui, "payments-api-key");
+    ui.click_role(Role::Tab, "Access");
+    ui.until_text("Not read: this project, and the folders and organisation above it.");
 }
