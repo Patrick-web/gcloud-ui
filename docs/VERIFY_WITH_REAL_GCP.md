@@ -99,3 +99,16 @@ Only on a throwaway topic: looking at messages counts as a delivery, and replay 
 - **A stopped peek.** Press Stop while receiving: the messages are not hidden from the next peek.
 - **Publish.** Data, attributes and ordering key arrive as typed, and the ID shown is the one the reader gets. An ordering key works without a regional endpoint, or the error says what to do.
 - **Send again.** Give the throwaway subscription a dead-letter topic with five attempts, let the messages move, then send one back. It arrives on the first topic without the dead-letter attributes and is gone from the dead-letter subscription.
+
+## BigQuery
+
+Use a project that is not production. A query on a public dataset's small table costs the 10 MB minimum.
+
+1. **Estimate and bill.** Type a query: the estimate shows. Run it: the billed bytes are at most that, rounded up to the MB with at least 10 MB per table.
+2. **A dry run above the limit.** The app sends the largest possible limit with a dry run. The estimate must still show for a query bigger than the limit setting.
+3. **Preview.** Open a large table: rows show, and no new job appears in the history. A view offers no preview.
+4. **Nested rows.** Preview a table with nested and repeated columns, a TIMESTAMP, a NUMERIC and a NULL record, and compare a row with the console.
+5. **Stop.** Stop a long query: the job history shows it as cancelled. In a region outside `us` and `eu` too.
+6. **The same job twice.** Needs a broken connection after Run: the job is found again and the history shows one job. The stand-in answers 409 for a known job id.
+7. **History without rights to all jobs.** With only BigQuery Job User, the history shows your own jobs and says so.
+8. **Refusals.** Without `bigquery.tables.getData` or `bigquery.jobs.create`, the message names the permission.

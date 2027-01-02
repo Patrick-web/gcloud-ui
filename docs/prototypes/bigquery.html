@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gcloud-ui mock-up: BigQuery</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:24px;background:#111;color:#ededed;font:14px/1.5 "Google Sans Flex",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:230px 1fr;border:1px solid #2e2e2e;border-radius:8px;overflow:hidden;margin-bottom:24px;max-width:1100px}
+header{grid-column:1/-1;display:flex;gap:16px;padding:8px 12px;border-bottom:1px solid #2e2e2e}
+nav{border-right:1px solid #2e2e2e;padding:8px 12px;color:#aaa}
+nav b{color:#ededed;display:block}nav div{padding-left:14px}.on{color:#3ecf8e}
+main{min-width:0}.tabs{display:flex;gap:16px;padding:8px 12px;border-bottom:1px solid #2e2e2e}
+pre{margin:0;padding:12px;font:13px/1.6 ui-monospace,monospace;border-bottom:1px solid #2e2e2e}
+.bar{display:flex;gap:12px;align-items:center;padding:8px 12px;border-bottom:1px solid #2e2e2e}
+.bar .end{margin-left:auto}button{font:inherit;background:#3ecf8e;color:#0b2418;border:0;border-radius:6px;padding:4px 12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:5px 12px;border-bottom:1px solid #222;font-weight:400}th{color:#aaa}.n{text-align:right}
+.foot{padding:6px 12px;color:#aaa}
+</style>
+</head>
+<body>
+<h3>A query, above the limit</h3>
+<div class="app">
+<header><span>northwind-prod-4481 / BigQuery</span><span class="on">Data</span><span>History</span></header>
+<nav><input placeholder="Search" aria-label="Search datasets and tables"><b>analytics</b><div>daily_revenue (view)</div><div>events</div><b>sales</b><div>customers</div><div class="on">orders</div></nav>
+<main>
+<div class="tabs"><span>orders</span><span class="on">Query 1</span></div>
+<pre>SELECT name, COUNT(*) AS hits
+FROM `northwind-prod-4481.analytics.events`
+GROUP BY name</pre>
+<div class="bar"><span>Reads at most 412.0 GB, above your limit of 100.0 GB</span><span>EU</span><button class="end">Run ⌘↵</button></div>
+<table><tr><th>name</th><th class="n">hits</th></tr><tr><td>page_view</td><td class="n">1,204,881</td></tr><tr><td>add_to_cart</td><td class="n">88,310</td></tr></table>
+<div class="foot">2 rows · 412.0 GB billed · 6.2 s</div>
+</main></div>
+<h3>A table</h3>
+<div class="app">
+<header><span>northwind-prod-4481 / BigQuery / sales / orders</span></header>
+<nav><b>sales</b><div>customers</div><div class="on">orders</div></nav>
+<main>
+<div class="tabs"><span class="on">Schema</span><span>Details</span><span>Preview</span></div>
+<table><tr><th>Column</th><th>Type</th><th>Mode</th><th>Description</th></tr>
+<tr><td>order_id</td><td>INTEGER</td><td>Required</td><td>Number of the order</td></tr>
+<tr><td>▾ customer</td><td>RECORD</td><td>Nullable</td><td></td></tr>
+<tr><td>&nbsp;&nbsp;&nbsp;&nbsp;email</td><td>STRING</td><td>Nullable</td><td></td></tr>
+<tr><td>▸ items</td><td>RECORD</td><td>Repeated</td><td>One line per product</td></tr></table>
+<div class="foot">Partitioned by day on ordered_at · clustered by country</div>
+</main></div>
+</body>
+</html>

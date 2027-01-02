@@ -1,6 +1,6 @@
 # Plan: BigQuery, on the pieces Spanner already has
 
-Status: **planned on 31 December 2026, not started.** The user asked for the plan only. Do not build it until they say so.
+Status: **being built since 2 January 2027** (the user asked for it). The design is `bigquery.md`.
 
 ## TL;DR
 
@@ -8,7 +8,7 @@ Status: **planned on 31 December 2026, not started.** The user asked for the pla
 - The first part changes nothing for Spanner users.
 - People will see what a query is expected to cost before it runs, with a limit that stops expensive ones.
 - The first version only reads. Changing data or tables is left for later.
-- Nothing to do until you want it started. The open choices are at the end.
+- It is being built. The choices taken are at the end.
 
 ## 1. What is in the first version
 
@@ -31,18 +31,19 @@ The loop in `AGENTS.md`: test first, see it fail, write the code, break it once,
 
 ## 3. Step 0: check what Google offers
 
-| Question | What is known | If the answer is no |
-|---|---|---|
-| Dry run | `jobs.query` with `dryRun` returns `totalBytesProcessed` or the query's own error. Read in the documentation | — |
-| Cost limit | `maximumBytesBilled` makes a larger query fail without a charge. Read in the documentation | — |
-| Upper bounds | For clustered tables the estimate can be higher than the bill. Read in the documentation | Say "at most" for those |
-| Price | On-demand is billed by bytes, with a 10 MB minimum. Projects with reserved capacity are not billed per byte | Show bytes, not money |
-| Preview | `tabledata.list` is believed to read rows without a query job or a charge. **Not confirmed** | Preview with a query that shows its estimate first |
-| Paging and cancel | `jobs.getQueryResults` with `pageToken`, `jobs.cancel`, `jobs.list`. **Not read yet** | Adjust the client design before step 3 |
-| Permissions | Running needs a job role, reading needs a data role, and job history may show only your own jobs. **Not confirmed** | Say which permission is missing, and whose jobs are shown |
-| Nested rows | Rows arrive as nested `f`/`v` objects with numbers as text. **Not confirmed** | Adjust the value reader |
+Checked on 2 January 2027 against Google's public documentation. "Not stated" means the pages did not say; those are in `../VERIFY_WITH_REAL_GCP.md`.
 
-Write the answers in this table before step 1 of part B.
+| Question | Answer | What the client does |
+|---|---|---|
+| Dry run | `jobs.insert` and `jobs.query` take `dryRun`; the statistics give `totalBytesProcessed`, `statementType` and `totalBytesProcessedAccuracy` (PRECISE, UPPER_BOUND, LOWER_BOUND, UNKNOWN). With row-level security a dry run answers 0 bytes | `jobs.insert` with `dryRun`; the accuracy is put in words |
+| Cost limit | `maximumBytesBilled`: a larger query fails without a charge. Whether a dry run above it is refused: not stated | Always sent. A dry run sends the largest number there is, so that it always gives its estimate |
+| Upper bounds | For clustered tables the estimate is an upper bound | "At most" |
+| Price | Billed by bytes, rounded up to the MB, at least 10 MB per table and per query; errors and cached answers are not charged; a cancelled query can cost up to its full price | Bytes only, no money |
+| Preview | Google's cost advice: table preview and `tabledata.list` read rows "at no charge". It needs `bigquery.tables.getData`. Views and external tables: not stated (believed refused) | `tabledata.list` for tables and snapshots only |
+| Job ids | Only `jobs.insert` takes the caller's `jobId` (`jobs.query` has a `requestId` good for 15 minutes). Letters, digits, `_` and `-`, up to 1,024 | `jobs.insert` with our own id; a retry reuses it, and "already exists" (409, not stated on these pages) reads that job |
+| Paging and cancel | `jobs.getQueryResults` takes `pageToken`, `maxResults`, `timeoutMs`, `location`; it answers `jobComplete: false` while running. `jobs.cancel` returns at once and may not succeed; `location` is needed outside `us` and `eu`. `jobs.list` takes `allUsers`, `stateFilter`, `maxResults`, `pageToken`, `projection` | Location is kept with every job; after cancel the job is read again |
+| Permissions | Running needs `bigquery.jobs.create`, reading rows `bigquery.tables.getData`. Anyone lists their own jobs; others' jobs need a project role (`bigquery.jobs.listAll` for all details, `bigquery.jobs.list` redacted) | Ask for everybody's; when refused, ask for one's own and say so |
+| Nested rows | Rows are `f`/`v` objects. Timestamps are doubles unless `formatOptions.useInt64Timestamp`. The shape of nested, repeated and NULL cells is not on the REST pages (known from Google's client libraries: a record is `{f: […]}`, a repeated field `[{v: …}]`, NULL is `v: null`, numbers are text) | Microseconds asked for; the reader keeps anything unexpected as it came |
 
 ## 4. Part A: make Spanner's pieces shared
 

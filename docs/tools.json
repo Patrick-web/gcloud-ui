@@ -7717,6 +7717,293 @@
      ]
     }
    ]
+  },
+  "bigquery": {
+   "title": "BigQuery",
+   "behaviours": [
+    {
+     "id": "Q001",
+     "text": "Datasets of the project load, with search by name",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q002",
+     "text": "Tables and views of a dataset load in pages; thousands stay smooth",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q003",
+     "text": "A failure to load never looks like an empty dataset",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q004",
+     "text": "A missing permission is named, and what was loaded stays",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q005",
+     "text": "The schema shows nested and repeated columns as a tree",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q006",
+     "text": "Details show rows, size, partitioning, clustering, location and expiry",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q007",
+     "text": "A view shows its SQL",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q008",
+     "text": "Preview shows first rows without running a query",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q009",
+     "text": "Preview reads further only when asked",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q010",
+     "text": "NULL, empty text and nested values can be told apart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q011",
+     "text": "Large integers, decimals, timestamps and geography are shown without loss",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q012",
+     "text": "A table's name copies in the form SQL accepts",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q020",
+     "text": "Completion offers datasets, tables, columns and nested fields",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q021",
+     "text": "Names with hyphens or reserved words are quoted",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q022",
+     "text": "Format changes the layout, never the meaning",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q023",
+     "text": "The statement at the cursor or the selection runs",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q024",
+     "text": "Saved queries are kept per project",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q025",
+     "text": "Named parameters are asked for with their types",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q026",
+     "text": "The location a query runs in is shown and can be chosen",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q027",
+     "text": "Tabs and their text come back after a restart",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q030",
+     "text": "The estimate appears after typing pauses, without running anything",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q031",
+     "text": "An invalid query shows its error at the place, before running",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q032",
+     "text": "An estimate that fails never reads as zero bytes",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q033",
+     "text": "Above the limit, Run asks first and says how much",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q034",
+     "text": "The limit is sent with every query, so Google enforces it too",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q035",
+     "text": "In a production project the question is stricter",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q036",
+     "text": "Anything but a SELECT is not sent, and the message says why",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q037",
+     "text": "A running query shows its time and can be stopped, which cancels the job",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q038",
+     "text": "After a lost connection the job is found again, not started twice",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q039",
+     "text": "Results read further in pages",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q040",
+     "text": "A finished query shows bytes billed, time and whether it came from the cache",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q041",
+     "text": "An expired login keeps the text and the old rows",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q042",
+     "text": "Sorting held rows says when not all rows are held",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q050",
+     "text": "Rows copy as text, CSV, JSON and INSERT",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q051",
+     "text": "Nested values keep their structure in JSON",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q052",
+     "text": "Export of all rows shows progress and can be stopped",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q053",
+     "text": "Export reads the finished job's results and does not run the query again",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q060",
+     "text": "Recent query jobs with state, user, bytes billed and duration",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q061",
+     "text": "A job's SQL opens in a new tab",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q062",
+     "text": "A running job can be cancelled after a question",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q063",
+     "text": "It says whose jobs are shown",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q064",
+     "text": "Filter by state and by text",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q065",
+     "text": "More jobs load on request",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q070",
+     "text": "Datasets and tables are found with Cmd+K",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q071",
+     "text": "A console link to the table or job is offered",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q072",
+     "text": "Every new label has an explanation",
+     "passes": false,
+     "evidence": []
+    },
+    {
+     "id": "Q073",
+     "text": "Both sizes, both looks, and the keyboard alone",
+     "passes": false,
+     "evidence": []
+    }
+   ]
   }
  }
 }
