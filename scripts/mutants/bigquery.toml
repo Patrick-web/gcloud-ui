@@ -109,3 +109,24 @@ file = "crates/app/src/tools/bigquery/run.rs"
 find = '''let grid = held.then('''
 replace = '''let grid = (held && matches!(phase, Phase::Done(_))).then('''
 tests = ["an_ended_login_keeps"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/export.rs"
+find = '''        loop {
+            let results = api.results(&found.job, page.as_deref()).await?;'''
+replace = '''        loop {
+            let results = api.results(&found.job, None).await?;
+            page = None;'''
+tests = ["every_row_is_exported"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/data.rs"
+find = '''.map(|row| shown.iter().map(|p| row[*p].clone()).collect())'''
+replace = '''.map(|row| shown.iter().map(|p| Value::from(format!("x{}", row[*p]))).collect())'''
+tests = ["rows_of_a_result_are_copied"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''rows_file::ask(&self.runs.exporter, found, window, cx);'''
+replace = '''let _ = (found, window);'''
+tests = ["every_row_is_exported", "an_export_of_results_can_be_stopped"]

@@ -47,6 +47,12 @@ fn kind_of(field: &Field) -> Type {
     }
 }
 
+/// The columns that are written, with what each holds.
+pub(super) fn columns(fields: &[Field], shown: &[usize]) -> Vec<(String, Type)> {
+    let chosen = shown.iter().filter_map(|p| fields.get(*p));
+    chosen.map(|f| (f.name.clone(), kind_of(f))).collect()
+}
+
 /// Whether the column, or anything inside it, is named like a secret.
 fn secret(field: &Field) -> bool {
     is_secret_name(&field.name) || field.fields.iter().any(secret)
@@ -106,11 +112,7 @@ impl Data for Rows {
             };
             return insert(&name, &self.fields, rows, shown);
         }
-        let columns: Vec<(String, Type)> = shown
-            .iter()
-            .filter_map(|p| self.fields.get(*p))
-            .map(|f| (f.name.clone(), kind_of(f)))
-            .collect();
+        let columns = columns(&self.fields, shown);
         let narrow: Vec<Vec<Value>> = rows
             .iter()
             .map(|row| shown.iter().map(|p| row[*p].clone()).collect())

@@ -127,3 +127,28 @@ click id:run-query
 wait 2000
 !photo bigquery/login-ended
 !faults clear
+# Selected rows, copy and export.
+key cmd-t
+wait 400
+type SELECT * FROM sales.orders;
+wait 1200
+click id:run-query
+!until 10 id:export
+wait 900
+click label:"9007199254740993"
+key shift-space
+key shift-down
+wait 500
+!photo bigquery/selected
+click id:copy-rows
+wait 500
+!photo bigquery/copy-menu
+key escape
+wait 300
+key escape
+wait 300
+click id:export
+!until 10 id:export-start
+wait 400
+!photo bigquery/export
+click id:export-cancel

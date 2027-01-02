@@ -5,6 +5,7 @@ mod assist;
 mod catalog;
 mod data;
 mod explorer;
+mod export;
 mod params;
 mod query_doc;
 mod run;

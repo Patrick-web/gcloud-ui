@@ -8026,26 +8026,38 @@
     {
      "id": "Q050",
      "text": "Rows copy as text, CSV, JSON and INSERT",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:rows_of_a_result_are_copied_in_every_form",
+      "screen:docs/screens/bigquery/copy-menu-light-1440.png"
+     ]
     },
     {
      "id": "Q051",
      "text": "Nested values keep their structure in JSON",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:rows_of_a_result_are_copied_in_every_form",
+      "screen:docs/screens/bigquery/selected-light-1440.png"
+     ]
     },
     {
      "id": "Q052",
      "text": "Export of all rows shows progress and can be stopped",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_export_of_results_can_be_stopped",
+      "screen:docs/screens/bigquery/export-light-1440.png"
+     ]
     },
     {
      "id": "Q053",
      "text": "Export reads the finished job's results and does not run the query again",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_row_is_exported_from_the_job_and_nothing_runs_again",
+      "screen:docs/screens/bigquery/export-dark-1000.png"
+     ]
     },
     {
      "id": "Q060",

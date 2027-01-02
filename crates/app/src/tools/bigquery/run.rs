@@ -1,6 +1,7 @@
 //! Running the SQL of a query tab: what it would read, the limit, the job and what it found.
 
 use super::data::Rows;
+use super::export::Found;
 use super::query_doc::QueryDoc;
 use crate::load::{self, Load};
 use crate::state::AppState;
@@ -10,7 +11,10 @@ use crate::ui::grid::{Grid, GridEvent};
 use crate::ui::note::Note;
 use crate::ui::notice;
 use crate::ui::prompt::Confirm;
+use crate::ui::rows_file::{self, Exporter};
+use crate::ui::selected::selection;
 use crate::ui::states;
+use crate::ui::tokens::height;
 use crate::ui::tokens::space;
 use cloud_core::CloudError;
 use cloud_core::bigquery::{
@@ -26,8 +30,8 @@ use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, Context, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _, Window,
-    div,
+    AnyElement, AnyWindowHandle, App, Context, Entity, Role, SharedString, Subscription, Task, TestSupportExt as _,
+    Window, div,
 };
 use std::future::Future;
 use std::ops::Range;
@@ -91,6 +95,7 @@ pub struct Runs {
     more: Load<()>,
     more_failed: Option<CloudError>,
     sorted: bool,
+    exporter: Entity<Exporter>,
 }
 
 impl Runs {
@@ -114,7 +119,12 @@ impl Runs {
             GridEvent::More => this.more(cx),
             GridEvent::Asked(()) => {}
         });
+        // What is selected and what is being written show above the rows.
+        cx.observe(&grid, |_, _, cx| cx.notify()).detach();
+        let exporter = cx.new(|_| Exporter::default());
+        cx.observe(&exporter, |_, _, cx| cx.notify()).detach();
         let runs = Self {
+            exporter,
             estimate: Load::default(),
             wanted: None,
             pause: None,
@@ -610,7 +620,41 @@ impl QueryDoc {
                         .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                 )
             })
+            .when(!stop && self.runs.held.is_some(), |line| {
+                line.child(
+                    Button::new("export")
+                        .fitted()
+                        .ghost()
+                        .icon(IconName::Download)
+                        .label("Export…")
+                        .accessibility_label("Export the results")
+                        .disabled(self.runs.exporter.read(cx).is_busy())
+                        .on_click(cx.listener(|this, _, window, cx| this.export(None, window, cx))),
+                )
+            })
             .into_any_element()
+    }
+
+    /// Asks how to write the held rows, or only those at these places.
+    fn export(&mut self, places: Option<&[usize]>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.runs.held.clone() else { return };
+        let cells = self.runs.grid.read(cx).cells(cx);
+        let loaded: Vec<_> = match places {
+            Some(places) => places.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect(),
+            None => cells.rows.clone(),
+        };
+        let total = match places {
+            Some(_) => loaded.len() as u64,
+            None => self.runs.total.unwrap_or(loaded.len() as u64),
+        };
+        let found = Found {
+            job,
+            fields: cells.data.fields.clone(),
+            selected: places.is_some(),
+            loaded,
+            total,
+        };
+        rows_file::ask(&self.runs.exporter, found, window, cx);
     }
 
     fn summary(&self, job: &Job, cx: &mut Context<Self>) -> String {
@@ -707,12 +751,25 @@ impl QueryDoc {
                 }));
             Note::new("more-error", Tone::Danger, text).strip().button(again)
         });
+        let view = cx.weak_entity();
+        let export = move |places: &[usize], window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.export(Some(places), window, cx)).ok();
+        };
+        let selected = selection(&self.runs.grid, self.runs.exporter.read(cx).is_busy(), export, cx);
+        let head = match selected {
+            Some(s) => {
+                let bar = div().min_h(height::toolbar()).children(head);
+                Some(s.over(bar, cx).into_any_element())
+            }
+            None => head,
+        };
         let grid = held.then(|| states::dimmed(div().flex_1().min_h_0().child(self.runs.grid.clone()), old));
         Some(
             v_flex()
                 .id("results")
                 .size_full()
                 .min_h_0()
+                .child(self.runs.exporter.clone())
                 .children(head)
                 .children(failed)
                 .children(grid)

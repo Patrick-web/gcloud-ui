@@ -654,3 +654,94 @@ fn an_ended_login_keeps_the_text_and_the_rows_from_before(cx: &mut TestAppContex
     assert!(!ui.labels_of(Role::GridCell).is_empty());
     assert_eq!(sql(&mut ui), "SELECT * FROM sales.customers");
 }
+
+// Export and copy
+
+/// A query of the orders, with its first rows in sight.
+fn found<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = written("SELECT * FROM sales.orders", cx);
+    ui.press("cmd-enter");
+    done(&mut ui);
+    ui
+}
+
+fn two_rows(ui: &mut Ui) {
+    ui.click_role(Role::GridCell, "9007199254740993");
+    ui.press("shift-space");
+    ui.press("shift-down");
+    ui.until("two rows", |w, _| w.try_find("copy-rows").is_some());
+}
+
+fn copied_as(ui: &mut Ui, form: &str) -> String {
+    ui.click("copy-rows");
+    ui.click_role(Role::MenuItem, &format!("Copy as {form}"));
+    ui.settle();
+    ui.cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn rows_of_a_result_are_copied_in_every_form(cx: &mut TestAppContext) {
+    let mut ui = found(cx);
+    two_rows(&mut ui);
+    let text = copied_as(&mut ui, "text");
+    assert!(text.lines().next().unwrap().contains("order_id\tordered_at"), "{text}");
+    let csv = copied_as(&mut ui, "CSV");
+    assert!(csv.starts_with("\"order_id\",\"ordered_at\""), "{csv}");
+    let insert = copied_as(&mut ui, "INSERT statements");
+    assert!(insert.starts_with("INSERT INTO `results` ("), "{insert}");
+    let json: serde_json::Value = serde_json::from_str(&copied_as(&mut ui, "JSON")).unwrap();
+    assert_eq!(json.as_array().map(Vec::len), Some(2), "{json}");
+    // What is nested stays nested, not a text that holds JSON.
+    assert_eq!(json[0]["customer"]["name"], "Buyer 0", "{json}");
+    assert!(json[1]["items"].is_array(), "{json}");
+}
+
+fn export_to(ui: &mut Ui, what: &str, form: &str) {
+    ui.until("no question on screen", |w, _| w.try_find("export-start").is_none());
+    ui.click("export");
+    ui.until_text("Export the results");
+    ui.click_label(form);
+    ui.click_label(what);
+    let folder = ui.dir.path().to_string_lossy().to_string();
+    ui.click("export-folder");
+    ui.press("cmd-a");
+    ui.input(&folder);
+    ui.click("export-start");
+}
+
+#[gpui_kit::test]
+fn every_row_is_exported_from_the_job_and_nothing_runs_again(cx: &mut TestAppContext) {
+    let mut ui = found(cx);
+    export_to(&mut ui, "Every row of the result", "CSV");
+    ui.until_text("Exported 2,500 rows to results");
+    let csv = std::fs::read_to_string(ui.dir.path().join("results.csv")).unwrap();
+    // A nested value takes several lines, so the rows are counted by their first field.
+    assert_eq!(csv.lines().filter(|l| l.starts_with("\"9007")).count(), 2500);
+    ui.until_faded();
+    export_to(&mut ui, "The 500 loaded rows", "JSON Lines");
+    ui.until_text("Exported 500 rows to results");
+    let lines = std::fs::read_to_string(ui.dir.path().join("results.jsonl")).unwrap();
+    let first: serde_json::Value = serde_json::from_str(lines.lines().next().unwrap()).unwrap();
+    assert_eq!(first["customer"]["name"], "Buyer 0", "{first}");
+    ui.until_faded();
+    export_to(&mut ui, "The 500 loaded rows", "INSERT statements");
+    ui.until_text("results.sql");
+    let sql = std::fs::read_to_string(ui.dir.path().join("results.sql")).unwrap();
+    assert!(sql.starts_with("INSERT INTO `results` ("), "{}", &sql[..60]);
+    assert_eq!(ran(&ui).len(), 1, "the query ran once");
+}
+
+#[gpui_kit::test]
+fn an_export_of_results_can_be_stopped(cx: &mut TestAppContext) {
+    let mut ui = found(cx);
+    ui.fake.fault(Fault::new("/queries/", FaultKind::Drip(200)));
+    export_to(&mut ui, "Every row of the result", "CSV");
+    ui.until_text("Exporting");
+    ui.click("export-stop");
+    ui.until_gone("Exporting");
+    let folder = ui.dir.path().to_path_buf();
+    ui.until("the half file to go", |_, _| {
+        let mut files = std::fs::read_dir(&folder).unwrap();
+        !files.any(|f| f.unwrap().file_name().to_string_lossy().starts_with("results"))
+    });
+}

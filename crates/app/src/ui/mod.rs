@@ -43,6 +43,7 @@ pub mod row;
 pub mod row_panel;
 pub mod rows_file;
 pub mod search_list;
+pub mod selected;
 pub mod split;
 pub mod states;
 pub mod table;
