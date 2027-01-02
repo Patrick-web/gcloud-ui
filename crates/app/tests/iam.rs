@@ -3872,7 +3872,17 @@ fn changes_are_exported_with_who_what_and_from_where(cx: &mut TestAppContext) {
     );
     let (shown, first) = (rows(&mut ui).len(), values(&lines[1]));
     assert!(lines.len() > 3 && shown > 3);
-    assert!(first[0].starts_with("2026-") && first[0].ends_with('Z'), "{first:?}");
+    // The changes are made up to lie just before now: a year written here ran out.
+    let ago = |days| {
+        let at = time::OffsetDateTime::now_utc() - time::Duration::days(days);
+        let at = at.format(&time::format_description::well_known::Rfc3339).unwrap();
+        at[..19].to_string()
+    };
+    let when = first[0].get(..19).unwrap_or_default();
+    assert!(
+        *when > *ago(7) && *when <= *ago(0) && first[0].ends_with('Z'),
+        "{first:?}"
+    );
     let text = lines.join("\n");
     assert!(text.contains("roles/owner") && text.contains("Gave"));
     assert!(text.contains("does not say what changed"));
