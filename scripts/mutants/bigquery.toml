@@ -130,3 +130,45 @@ file = "crates/app/src/tools/bigquery/run.rs"
 find = '''rows_file::ask(&self.runs.exporter, found, window, cx);'''
 replace = '''let _ = (found, window);'''
 tests = ["every_row_is_exported", "an_export_of_results_can_be_stopped"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/job_panel.rs"
+find = '''let running = matches!(job.outcome(), Outcome::Queued | Outcome::Running);'''
+replace = '''let running = true;'''
+tests = ["a_jobs_sql_opens_in_a_new_tab"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/history.rs"
+find = '''.filter(|j| self.state.is_none_or(|state| j.outcome() == state))'''
+replace = '''.filter(|_| self.state.is_none() || self.state.is_some())'''
+tests = ["jobs_are_filtered"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/history.rs"
+find = '''has(&j.sql) || has(&j.name.id)'''
+replace = '''!j.sql.is_empty() || has(&j.name.id)'''
+tests = ["jobs_are_filtered"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/history.rs"
+find = '''this.jobs.extend(found.jobs);'''
+replace = '''this.jobs = found.jobs;'''
+tests = ["more_jobs_load"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/history.rs"
+find = '''this.everyone = found.everyone;'''
+replace = '''let _ = found.everyone;'''
+tests = ["only_your_own_jobs"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/history.rs"
+find = '''question.ask(send, window, cx);'''
+replace = '''send(window, cx);'''
+tests = ["a_running_job_is_cancelled"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/history.rs"
+find = '''sql: job.sql.clone(),'''
+replace = '''sql: String::new(),'''
+tests = ["a_jobs_sql_opens"]

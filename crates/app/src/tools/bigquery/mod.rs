@@ -6,6 +6,8 @@ mod catalog;
 mod data;
 mod explorer;
 mod export;
+mod history;
+mod job_panel;
 mod params;
 mod query_doc;
 mod run;

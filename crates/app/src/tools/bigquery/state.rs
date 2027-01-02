@@ -75,6 +75,8 @@ pub struct Memory {
     pub explorer: bool,
     /// In rems.
     pub explorer_width: f32,
+    /// The panel of a job in the history, in rems.
+    pub job_width: Option<f32>,
 }
 
 impl Default for Memory {
@@ -83,6 +85,7 @@ impl Default for Memory {
             tabs: Tabs::default(),
             explorer: true,
             explorer_width: 17.,
+            job_width: None,
         }
     }
 }

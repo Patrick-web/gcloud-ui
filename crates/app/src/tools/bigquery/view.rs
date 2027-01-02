@@ -1,7 +1,8 @@
 //! The whole tool: the explorer at the side and the tabs of tables and queries.
 
-use super::actions::{CloseTab, Find, NewQuery, NextTab, PreviousTab, ReopenTab, ToggleExplorer};
+use super::actions::{CloseTab, Find, NewQuery, NextTab, PreviousTab, ReopenTab, ShowHistory, ToggleExplorer};
 use super::explorer::{Explorer, ExplorerEvent};
+use super::history::{self, History, HistoryEvent, View};
 use super::query_doc::QueryDoc;
 use super::state::{Doc, Memory, Tab};
 use super::table_doc::TableDoc;
@@ -9,7 +10,9 @@ use super::{Common, DocEvent};
 use crate::state::{Leads, PaletteEntry};
 use crate::tools::PathPart;
 use crate::ui::controls::Fitted as _;
+use crate::ui::desk::Width;
 use crate::ui::doc_tabs::{self, Strip, StripState, StripTab, Tabbed};
+use crate::ui::header::Header;
 use crate::ui::queries::QueryEvent;
 use crate::ui::split::{Span, Split};
 use crate::ui::{self, prompt, states};
@@ -52,6 +55,9 @@ pub struct BigQueryView {
     pages: HashMap<u64, (Page, Subscription)>,
     split: Split,
     strip: StripState,
+    shown: View,
+    /// Read when it is first looked at.
+    history: Option<(Entity<History>, Subscription)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -87,6 +93,8 @@ impl BigQueryView {
             pages: HashMap::new(),
             split,
             strip: StripState::default(),
+            shown: View::Data,
+            history: None,
             _subscriptions: subscriptions,
         };
         if let Some(Doc::Table { dataset, .. }) = this.memory.tabs.active().map(|t| t.doc.clone()) {
@@ -183,6 +191,7 @@ impl BigQueryView {
             kind: table.kind,
         };
         self.memory.tabs.open(doc, table.id.clone(), keep);
+        self.shown = View::Data;
         self.settle(window, cx);
     }
 
@@ -216,6 +225,7 @@ impl BigQueryView {
                         }
                     }
                 }
+                self.shown = View::Data;
                 self.settle(window, cx);
                 self.focus_inside(window, cx);
             }
@@ -245,6 +255,50 @@ impl BigQueryView {
         }
     }
 
+    pub fn show(&mut self, shown: View, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = shown;
+        if shown == View::History && self.history.is_none() {
+            self.history = Some(self.make_history(window, cx));
+        }
+        cx.notify();
+        self.focus_inside(window, cx);
+    }
+
+    fn make_history(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Entity<History>, Subscription) {
+        let view = cx.weak_entity();
+        let (read, project) = (self.memory.job_width, self.common.project.clone());
+        let width = Width {
+            id: "bigquery-job-panes",
+            read: Box::new(move |cx| Memory::read(&project, cx).job_width.or(read)),
+            keep: Box::new(move |width, cx| {
+                view.update(cx, |this, cx| {
+                    this.memory.job_width = Some(width);
+                    this.save(cx);
+                })
+                .ok();
+            }),
+        };
+        let project = self.common.project.clone();
+        let history = cx.new(|cx| History::new(project, width, window, cx));
+        let heard = cx.subscribe_in(
+            &history,
+            window,
+            |this, _, event: &HistoryEvent, window, cx| match event {
+                HistoryEvent::Data => this.show(View::Data, window, cx),
+                HistoryEvent::Open { location, sql } => this.on_query(
+                    QueryEvent::Open {
+                        database: location.clone(),
+                        sql: sql.clone(),
+                        saved_as: None,
+                    },
+                    window,
+                    cx,
+                ),
+            },
+        );
+        (history, heard)
+    }
+
     pub fn new_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.memory.tabs.query_name();
         let doc = Doc::Query {
@@ -252,6 +306,7 @@ impl BigQueryView {
             sql: String::new(),
         };
         self.memory.tabs.open_new(doc, name);
+        self.shown = View::Data;
         self.settle(window, cx);
         self.focus_inside(window, cx);
     }
@@ -285,6 +340,11 @@ impl BigQueryView {
 
     /// Where the work is: the tab in front, or else the explorer.
     pub fn focus_inside(&self, window: &mut Window, cx: &mut App) {
+        if self.shown == View::History
+            && let Some((history, _)) = &self.history
+        {
+            return history.focus_handle(cx).focus(window, cx);
+        }
         let page = self.memory.tabs.active().and_then(|t| self.pages.get(&t.id));
         match page {
             Some((page, _)) => page.focus(window, cx),
@@ -294,6 +354,8 @@ impl BigQueryView {
     }
 
     pub fn show_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = View::Data;
+        cx.notify();
         if !self.memory.explorer {
             self.toggle_explorer(window, cx);
         }
@@ -311,6 +373,11 @@ impl BigQueryView {
     }
 
     pub fn refresh(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shown == View::History
+            && let Some((history, _)) = &self.history
+        {
+            return history.update(cx, |h, cx| h.reload(cx));
+        }
         let listed: Vec<String> = self.explorer.read(cx).listed().cloned().collect();
         self.common.catalog.update(cx, |c, cx| {
             c.load_datasets(cx);
@@ -327,7 +394,8 @@ impl BigQueryView {
             Some((Page::Query(doc), _)) => doc.read(cx).runs.busy(),
             _ => false,
         };
-        reading || self.common.catalog.read(cx).busy()
+        let history = self.history.as_ref().is_some_and(|(h, _)| h.read(cx).busy());
+        reading || history || self.common.catalog.read(cx).busy()
     }
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
@@ -475,7 +543,17 @@ impl Render for BigQueryView {
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step(1, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step(-1, window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.show_explorer(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)));
+            .on_action(cx.listener(|this, _: &ToggleExplorer, window, cx| this.toggle_explorer(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowHistory, window, cx| this.show(View::History, window, cx)));
+        if self.shown == View::History
+            && let Some((history, _)) = &self.history
+        {
+            return root.child(history.clone()).into_any_element();
+        }
+        let view = cx.weak_entity();
+        let tabs = history::switch(View::Data, move |shown, window, cx| {
+            view.update(cx, |this, cx| this.show(shown, window, cx)).ok();
+        });
         let page = self
             .memory
             .tabs
@@ -492,8 +570,9 @@ impl Render for BigQueryView {
                 Some(page) => area.child(page),
                 None => area.child(self.render_start(cx)),
             }));
+        let root = root.child(Header::new("bigquery-bar").tabs(tabs));
         if !self.memory.explorer {
-            return root.child(work);
+            return root.child(div().flex_1().min_h_0().child(work)).into_any_element();
         }
         let span = Span {
             first: self.memory.explorer_width,
@@ -502,13 +581,17 @@ impl Render for BigQueryView {
             share: 0.36,
             rest: 7.,
         };
-        root.child(self.split.show(span, self.explorer.clone(), work, window, cx))
+        let both = self.split.show(span, self.explorer.clone(), work, window, cx);
+        root.child(div().flex_1().min_h_0().child(both)).into_any_element()
     }
 }
 
 /// Dataset and table of the tab in front.
 pub fn path(view: &Entity<BigQueryView>, cx: &App) -> Vec<PathPart> {
     let now = view.read(cx);
+    if now.shown == View::History {
+        return vec![];
+    }
     let Some(Doc::Table { dataset, table, kind }) = now.memory.tabs.active().map(|t| t.doc.clone()) else {
         return vec![];
     };

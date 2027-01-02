@@ -152,3 +152,40 @@ click id:export
 wait 400
 !photo bigquery/export
 click id:export-cancel
+
+# The history of query jobs.
+key escape
+wait 300
+key cmd-y
+!until 10 id:job-count
+wait 900
+!photo bigquery/history
+key down
+key enter
+!until 10 id:open-job
+wait 900
+!photo bigquery/history-job
+click id:state-failed
+wait 600
+!photo bigquery/history-filtered
+click id:state-failed
+wait 300
+key escape
+wait 400
+key cmd-f
+wait 300
+type earlier_001
+wait 600
+key down
+key enter
+!until 10 id:cancel-job
+wait 500
+click id:cancel-job
+!until 5 id:confirm-ok
+wait 400
+click id:confirm-ok
+!until 5 id:confirm-cancel
+wait 900
+!photo bigquery/history-cancel
+click id:confirm-cancel
+wait 400

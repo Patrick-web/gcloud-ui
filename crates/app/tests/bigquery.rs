@@ -745,3 +745,121 @@ fn an_export_of_results_can_be_stopped(cx: &mut TestAppContext) {
         !files.any(|f| f.unwrap().file_name().to_string_lossy().starts_with("results"))
     });
 }
+
+// History
+
+fn history<'a>(fake: FakeCloud, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = start(fake, cx);
+    ui.until_text("analytics");
+    ui.press("cmd-y");
+    until_id(&mut ui, "job-count");
+    ui
+}
+
+fn counted(ui: &mut Ui) -> String {
+    let found = ui.find("job-count").expect("a count");
+    found.label().unwrap_or_default().to_string()
+}
+
+fn open_first_job(ui: &mut Ui) {
+    ui.press("down");
+    ui.press("enter");
+    until_id(ui, "open-job");
+}
+
+#[gpui_kit::test]
+fn the_history_lists_the_query_jobs(cx: &mut TestAppContext) {
+    let mut ui = history(FakeCloud::start(), cx);
+    for part in [
+        "sales.orders WHERE week = 0",
+        "ana@northwind.example",
+        "Running",
+        "Failed",
+        "Cancelled",
+    ] {
+        ui.until_text(part);
+    }
+    assert!(ui.shows("Everyone's query jobs"), "{:?}", ui.labels());
+    // The load job among them is not a query.
+    assert!(!ui.shows("week = 4 "), "{:?}", ui.labels());
+    assert!(counted(&mut ui).ends_with("jobs loaded"), "{}", counted(&mut ui));
+}
+
+#[gpui_kit::test]
+fn the_history_says_when_only_your_own_jobs_are_shown(cx: &mut TestAppContext) {
+    let fake = FakeCloud::start();
+    fail(&fake, "/jobs", FaultKind::Forbidden, Some(1));
+    let mut ui = history(fake, cx);
+    ui.until_text("Only your own query jobs");
+    assert!(!ui.shows("ana@northwind.example"), "{:?}", ui.labels());
+}
+
+#[gpui_kit::test]
+fn more_jobs_load_when_asked(cx: &mut TestAppContext) {
+    let mut ui = history(FakeCloud::start(), cx);
+    assert!(counted(&mut ui).ends_with("jobs loaded"), "{}", counted(&mut ui));
+    let before = counted(&mut ui);
+    ui.click("more-jobs");
+    ui.until("the rest", |w, _| w.try_find("more-jobs").is_none());
+    let after = counted(&mut ui);
+    assert!(after == "69 jobs" && after != before, "{before} then {after}");
+}
+
+#[gpui_kit::test]
+fn jobs_are_filtered_by_state_and_by_text(cx: &mut TestAppContext) {
+    let mut ui = history(FakeCloud::start(), cx);
+    ui.click("state-failed");
+    ui.settle();
+    assert!(counted(&mut ui).starts_with("1 of "), "{}", counted(&mut ui));
+    ui.click("state-failed");
+    ui.settle();
+    assert!(counted(&mut ui).ends_with("jobs loaded"), "{}", counted(&mut ui));
+    ui.click("search-jobs");
+    ui.input("week = 12 GROUP");
+    ui.settle();
+    assert!(counted(&mut ui).starts_with("1 of "), "{}", counted(&mut ui));
+    ui.click("state-failed");
+    ui.settle();
+    ui.until_text("No job matches");
+}
+
+#[gpui_kit::test]
+fn a_jobs_sql_opens_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut ui = history(FakeCloud::start(), cx);
+    open_first_job(&mut ui);
+    ui.until_text("WHERE week = 0");
+    assert!(ui.find("cancel-job").is_none(), "a finished job can't be cancelled");
+    ui.click("open-job");
+    until_id(&mut ui, "run-query");
+    assert!(
+        sql(&mut ui).contains("WHERE week = 0"),
+        "the job's SQL is in the editor"
+    );
+    assert!(ran(&ui).is_empty(), "opening runs nothing");
+}
+
+#[gpui_kit::test]
+fn a_running_job_is_cancelled_after_a_question(cx: &mut TestAppContext) {
+    let mut ui = history(FakeCloud::start(), cx);
+    // The stand-in's main project is the production one, and starts read-only.
+    ui.cx.update(|cx| {
+        gcloud_ui::shell::questions::mark_as_production(PROD, cx);
+        gcloud_ui::state::AppState::set_editing(cx, PROD, true);
+    });
+    ui.press("down");
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "cancel-job");
+    ui.click("cancel-job");
+    ui.until_text("Cancel this query job?");
+    ui.click("confirm-cancel");
+    ui.until_gone("Cancel this query job?");
+    assert_eq!(ui.fake.count("/cancel"), 0);
+    ui.click("cancel-job");
+    ui.until_text("Cancel this query job?");
+    ui.input(PROD);
+    ui.click("confirm-ok");
+    ui.until("the job to stop", |w, _| w.try_find("cancel-job").is_none());
+    assert_eq!(ui.fake.count("/cancel"), 1);
+    ui.until_text("Cancelled");
+}

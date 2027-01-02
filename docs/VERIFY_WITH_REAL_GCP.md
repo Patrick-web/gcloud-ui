@@ -112,3 +112,5 @@ Use a project that is not production. A query on a public dataset's small table 
 6. **The same job twice.** Needs a broken connection after Run: the job is found again and the history shows one job. The stand-in answers 409 for a known job id.
 7. **History without rights to all jobs.** With only BigQuery Job User, the history shows your own jobs and says so.
 8. **Refusals.** Without `bigquery.tables.getData` or `bigquery.jobs.create`, the message names the permission.
+9. **Export.** Export a result with more rows than one page to CSV and JSON: every row is there, and the job history shows no second query.
+10. **Cancel from the history.** Cancel a running job started elsewhere, by you and by another person: the console shows it cancelled, and without the right to cancel it the message says why.

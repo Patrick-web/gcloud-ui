@@ -603,6 +603,9 @@ The Messages tab (peek), Publish on a topic and "Send again" for dead letters ar
 347. (BigQuery) Stop stops only the query of the tab in front. Closing a tab or quitting leaves the job running in Google Cloud; it shows in the history.
 348. (BigQuery) One statement runs at a time. With several selected, nothing runs and the reason is said.
 349. (BigQuery) Sorting results sorts only the rows held here, and the line above says so. No results are saved on this Mac.
+350. (BigQuery) The history filters (text and state) look only at the jobs loaded so far, and the count says how many that is.
+351. (BigQuery) The history opens with cmd+Y or its tab. Which of Data and History was shown is not remembered.
+352. (BigQuery) Cancelling a job asks first, and in a production project asks for the project name, also for your own job.
 
 ## Review of the release additions
 

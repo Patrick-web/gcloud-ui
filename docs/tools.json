@@ -8062,38 +8062,56 @@
     {
      "id": "Q060",
      "text": "Recent query jobs with state, user, bytes billed and duration",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_history_lists_the_query_jobs",
+      "screen:docs/screens/bigquery/history-light-1440.png"
+     ]
     },
     {
      "id": "Q061",
      "text": "A job's SQL opens in a new tab",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_jobs_sql_opens_in_a_new_tab",
+      "screen:docs/screens/bigquery/history-job-light-1440.png"
+     ]
     },
     {
      "id": "Q062",
      "text": "A running job can be cancelled after a question",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_running_job_is_cancelled_after_a_question",
+      "screen:docs/screens/bigquery/history-cancel-light-1440.png"
+     ]
     },
     {
      "id": "Q063",
      "text": "It says whose jobs are shown",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_history_says_when_only_your_own_jobs_are_shown",
+      "screen:docs/screens/bigquery/history-light-1000.png"
+     ]
     },
     {
      "id": "Q064",
      "text": "Filter by state and by text",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:jobs_are_filtered_by_state_and_by_text",
+      "screen:docs/screens/bigquery/history-filtered-light-1440.png"
+     ]
     },
     {
      "id": "Q065",
      "text": "More jobs load on request",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:more_jobs_load_when_asked",
+      "screen:docs/screens/bigquery/history-dark-1440.png"
+     ]
     },
     {
      "id": "Q070",
