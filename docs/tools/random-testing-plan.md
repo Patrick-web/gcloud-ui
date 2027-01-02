@@ -6,7 +6,7 @@
 - It comes from a tool called Bombadil, which only handles web pages (and possibly terminals), so we build our own small version.
 - The trial covers Cloud Storage only, against the stand-in cloud. It never touches real Google Cloud.
 - We keep it if it finds a real bug or notices faults we plant on purpose. Otherwise we delete it.
-- For you: say "go", or say what to change.
+- Result: kept. It found one real bug, now fixed (section 10). For you: nothing to do.
 
 ## 1. Why
 
@@ -81,3 +81,13 @@ Keep it, and extend it to the other tools, if step 4 notices both planted faults
 | Random failures that cannot be repeated | Print seed and moves; note how often a replay works |
 | The normal test run gets slower | Only 3 short runs in it |
 | A move opens Finder or the browser on this Mac | Only the listed keys and rows are used; no click on "Show in Finder", "Open with another app" or a console link, and no Download |
+
+## 10. Result (2 January 2027): keep it
+
+- Built as `crates/app/tests/random.rs`; `zsh scripts/random.sh 1 200` runs many seeds.
+- One real bug found: a search that failed in a folder with files on screen said "Searching" with a spinner for ever. Fixed, test `a_search_that_failed_is_not_still_searching`.
+- Both planted faults are noticed by the three seeds of the normal run (`scripts/mutants/storage.toml`). 200 of 200 seeds pass after the fix.
+- One wrong rule: R3 read the rows of a file preview as file names. It now reads the list of files only.
+- What differs from the plan above: 150 moves in a run, not 60; no "empty answer" trouble, because R4 compares with what the stand-in holds; `scripts/random.sh` instead of `RANDOM_RUNS`; "called empty" (R4) is checked against the stand-in, not against the last request.
+- The first version mostly sat in buckets with one file and caught nothing. Check with `RANDOM_SHOW=1` which places a run reaches before trusting a new tool's moves.
+- Not done: switching project, and the other tools.

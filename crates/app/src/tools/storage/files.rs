@@ -1038,20 +1038,27 @@ impl Files {
         self.load.value.error()
     }
 
+    /// A search is on its way. One that failed is not, though the rows are still the ones from before.
+    fn searching(&self) -> bool {
+        self.behind && self.failure().is_none()
+    }
+
     fn render_foot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let rows = self.rows(cx);
         let failed = self.more.value.error().cloned();
         let text = if self.sorting(cx) {
             loading_all(rows.len())
-        } else if self.behind {
+        } else if self.searching() {
             "Searching".to_string()
+        } else if self.behind {
+            "Not searched: these are the files from before".to_string()
         } else if let Some(e) = &failed {
             format!("The next files could not be loaded: {}", e.title())
         } else {
             rows.summary(&self.spot)
         };
-        let stop = self.sorting(cx) || self.behind;
+        let stop = self.sorting(cx) || self.searching();
         h_flex()
             .h(height::row())
             .flex_none()

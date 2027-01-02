@@ -708,3 +708,22 @@ file = "crates/app/src/tools/storage/view.rs"
 find = '''header.search(field)'''
 replace = '''header.right(field)'''
 tests = ["a_folder_has_its_pages_left_its_search_in_the_middle"]
+
+# The random orders (tests/random.rs): would they notice?
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''position(|l| l.spot == self.spot)'''
+replace = '''position(|l| l.spot.place.bucket == self.spot.place.bucket)'''
+tests = ["random::"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''if let Some(e) = self.failure() {'''
+replace = '''if let Some(e) = self.failure().filter(|_| false) {'''
+tests = ["random::"]
+
+[[mutant]]
+file = "crates/app/src/tools/storage/files.rs"
+find = '''self.behind && self.failure().is_none()'''
+replace = '''self.behind'''
+tests = ["a_search_that_failed_is_not_still_searching"]

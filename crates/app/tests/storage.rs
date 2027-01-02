@@ -411,6 +411,22 @@ fn a_slow_answer_of_a_folder_that_was_left_is_dropped(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_search_that_failed_is_not_still_searching(cx: &mut TestAppContext) {
+    let mut ui = folder(MEDIA, "", cx);
+    ui.fake.fault(Fault::new(LIST, FaultKind::Forbidden).times(1));
+    ui.press("cmd-f");
+    ui.input("ph");
+    ui.press("enter");
+    ui.until_text("You don't have access");
+    assert_eq!(foot(&mut ui), "Not searched: these are the files from before");
+    assert!(ui.find("stop-loading").is_none(), "there is nothing to stop");
+    assert!(names(&mut ui).contains(&"docs/".to_string()), "the rows stay");
+    ui.click("files-stale-action");
+    ui.until_text("1 folder");
+    assert_eq!(names(&mut ui), ["photos/"]);
+}
+
+#[gpui_kit::test]
 fn an_empty_folder_and_an_empty_search_say_different_things(cx: &mut TestAppContext) {
     let mut ui = folder("northwind-new-and-empty", "", cx);
     ui.until_label("This folder is empty");

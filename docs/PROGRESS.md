@@ -1,5 +1,7 @@
 # Progress
 
+**Random orders on Storage, 2 January 2027:** `crates/app/tests/random.rs` uses Cloud Storage in random order and checks a few promises after the moves (`docs/tools/random-testing-plan.md`). It found that a failed search said "Searching" for ever; fixed, with a test and a photo (`scripts/drive/storage-search-failed.txt`). 200 seeds pass (`zsh scripts/random.sh 1 200`). Next, if wanted: the other tools, and switching project.
+
 **Now (2 January 2027):** Pub/Sub and BigQuery are built (`docs/build-bigquery-pubsub.md`). The user decided on 2 January 2027 that independent reviews wait until the tools are built: what waits is listed in `docs/HANDOVER.md`, and no review is to be started now. Where a note below says a review is next, it means once the tools are built.
 
 **CI on macOS, 2 January 2027:** five tests failed only there. The runner is set to UTC (a test expected the chart never to name UTC) and is slow. Fixed: the stand-in's made-up log lines now start with each stand-in, not with the whole test run, which had pushed them out of "the last hour"; tests that wait for the app's own timers move the test clock instead of waiting; and typing in "Who has access" no longer makes thousands of rows again when the same grants stay (40 ms to 22 ms a letter here).

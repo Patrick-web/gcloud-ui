@@ -1,0 +1,21 @@
+# A search that failed: the rows stay, and nothing says it is still searching.
+!project northwind-prod-4481
+!until 10 id:account
+key cmd-2
+!until 10 label:"42 buckets"
+key cmd-k
+type files as a list
+wait 400
+key enter
+wait 400
+key cmd-f
+type gs://northwind-media-assets/
+key enter
+!until 10 label:"docs/"
+!fault /o? forbidden 1
+key cmd-f
+type ph
+key enter
+!until 10 id:files-stale
+wait 600
+!photo storage/search-failed

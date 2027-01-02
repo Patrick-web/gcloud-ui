@@ -11,6 +11,7 @@ mod logging;
 mod messages;
 mod passing;
 mod pubsub;
+mod random;
 mod registry;
 mod reuse;
 mod run;
