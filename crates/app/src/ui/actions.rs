@@ -7,7 +7,27 @@ use gpui_kit::{Action, App, NoAction, Pixels, ScrollHandle, Window, actions, poi
 actions!(
     lists,
     [
-        CursorUp, CursorDown, OpenCursor, CopyCell, Stop, Find, Export, ShowPanel, RowAbove, RowBelow
+        CursorUp,
+        CursorDown,
+        OpenCursor,
+        CopyCell,
+        Stop,
+        Find,
+        Export,
+        ShowPanel,
+        RowAbove,
+        RowBelow,
+        ToggleRow,
+        SelectRow,
+        FirstRow,
+        LastRow,
+        PickCell,
+        CopyRowJson,
+        NextRow,
+        PreviousRow,
+        FoldCursor,
+        UnfoldCursor,
+        CopyValue,
     ]
 );
 
@@ -76,6 +96,34 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         crate::ui::keys::bind("tab", NoAction, menu),
         crate::ui::keys::bind("shift-tab", NoAction, menu),
+    ]);
+    let grid = Some("Grid");
+    cx.bind_keys([
+        // The rows of a grid.
+        crate::ui::keys::bind("space", ToggleRow, grid),
+        crate::ui::keys::bind("enter", ToggleRow, grid),
+        crate::ui::keys::bind("shift-space", SelectRow, grid),
+        crate::ui::keys::bind("cmd-up", FirstRow, grid),
+        crate::ui::keys::bind("cmd-down", LastRow, grid),
+        // Before the table's own arrows, which would choose whole rows.
+        crate::ui::keys::bind("up", PickCell, Some("Grid > DataTable")),
+        crate::ui::keys::bind("down", PickCell, Some("Grid > DataTable")),
+        crate::ui::keys::bind("left", PickCell, Some("Grid > DataTable")),
+        crate::ui::keys::bind("right", PickCell, Some("Grid > DataTable")),
+        // Before the table's own Escape, which only lets go of the selection.
+        crate::ui::keys::bind("escape", Stop, Some("Grid > DataTable")),
+        crate::ui::keys::bind("up", CursorUp, Some("RowPanel && !Input")),
+        crate::ui::keys::bind("down", CursorDown, Some("RowPanel")),
+        // A field of one line has no use for this key, but would keep it.
+        crate::ui::keys::bind("down", CursorDown, Some("RowPanel > Input")),
+        crate::ui::keys::bind("left", FoldCursor, Some("RowPanel && !Input")),
+        crate::ui::keys::bind("right", UnfoldCursor, Some("RowPanel && !Input")),
+        crate::ui::keys::bind("shift-f10", ShowContextMenu, Some("RowPanel && !Input")),
+        crate::ui::keys::bind("alt-down", NextRow, Some("RowPanel")),
+        crate::ui::keys::bind("alt-up", PreviousRow, Some("RowPanel")),
+        crate::ui::keys::bind("cmd-c", CopyValue, Some("RowPanel && !Input")),
+        crate::ui::keys::bind("cmd-c", CopyCell, grid),
+        crate::ui::keys::bind("alt-cmd-c", CopyRowJson, grid),
     ]);
     let column = Some("Column");
     cx.bind_keys([

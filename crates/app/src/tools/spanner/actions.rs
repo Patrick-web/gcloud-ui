@@ -4,10 +4,9 @@ use crate::shell::actions::Shortcut;
 use cloud_core::spanner::picture::Way;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
-use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::{Action, App, actions};
 
-pub use crate::ui::actions::{CopyCell, CursorDown, CursorUp, Find, OpenCursor, Stop};
+pub use crate::ui::actions::{CursorDown, CursorUp, Find, FoldCursor, OpenCursor, Stop, UnfoldCursor};
 
 actions!(
     spanner,
@@ -23,8 +22,6 @@ actions!(
         ShowHistory,
         ShowSaved,
         LookAtCursor,
-        FoldCursor,
-        UnfoldCursor,
         Run,
         RunAll,
         Explain,
@@ -32,20 +29,11 @@ actions!(
         RollBack,
         Save,
         FormatSql,
-        ToggleRow,
-        SelectRow,
-        FirstRow,
-        LastRow,
-        NextRow,
-        PreviousRow,
-        CopyValue,
         AddFilter,
         LookAtData,
         LookAtSchema,
         LookAtDdl,
-        PickCell,
         SwapPane,
-        CopyRowJson,
         ZoomIn,
         ZoomOut,
         ShowAll,
@@ -124,7 +112,6 @@ pub fn bind_keys(cx: &mut App) {
     let list = Some("Explorer");
     let query = Some("Query");
     // The table is deeper than the tool, so its keys are given to it.
-    let grid = Some("Grid");
     let picture = Some("Picture");
     let editor = Some("Input && mode == editor");
     cx.bind_keys([
@@ -173,34 +160,10 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("alt-cmd-1", LookAtData, tool),
         crate::ui::keys::bind("alt-cmd-2", LookAtSchema, tool),
         crate::ui::keys::bind("alt-cmd-3", LookAtDdl, tool),
-        crate::ui::keys::bind("space", ToggleRow, grid),
-        crate::ui::keys::bind("enter", ToggleRow, grid),
-        crate::ui::keys::bind("shift-space", SelectRow, grid),
-        crate::ui::keys::bind("cmd-up", FirstRow, grid),
-        crate::ui::keys::bind("cmd-down", LastRow, grid),
-        // Before the table's own arrows, which would choose whole rows.
-        crate::ui::keys::bind("up", PickCell, Some("Grid > DataTable")),
-        crate::ui::keys::bind("down", PickCell, Some("Grid > DataTable")),
-        crate::ui::keys::bind("left", PickCell, Some("Grid > DataTable")),
-        crate::ui::keys::bind("right", PickCell, Some("Grid > DataTable")),
         // The choice under the cursor is taken, as with Enter.
         crate::ui::keys::bind("tab", Confirm { secondary: false }, Some("FilterLine > List")),
         crate::ui::keys::bind("up", CursorUp, Some("FilterLine > Input")),
         crate::ui::keys::bind("down", CursorDown, Some("FilterLine > Input")),
-        // Before the table's own Escape, which only lets go of the selection.
-        crate::ui::keys::bind("escape", Stop, Some("Grid > DataTable")),
-        crate::ui::keys::bind("up", CursorUp, Some("RowPanel && !Input")),
-        crate::ui::keys::bind("down", CursorDown, Some("RowPanel")),
-        // A field of one line has no use for this key, but would keep it.
-        crate::ui::keys::bind("down", CursorDown, Some("RowPanel > Input")),
-        crate::ui::keys::bind("left", FoldCursor, Some("RowPanel && !Input")),
-        crate::ui::keys::bind("right", UnfoldCursor, Some("RowPanel && !Input")),
-        crate::ui::keys::bind("shift-f10", ShowContextMenu, Some("RowPanel && !Input")),
-        crate::ui::keys::bind("alt-down", NextRow, Some("RowPanel")),
-        crate::ui::keys::bind("alt-up", PreviousRow, Some("RowPanel")),
-        crate::ui::keys::bind("cmd-c", CopyValue, Some("RowPanel && !Input")),
-        crate::ui::keys::bind("cmd-c", CopyCell, grid),
-        crate::ui::keys::bind("alt-cmd-c", CopyRowJson, grid),
         crate::ui::keys::bind("left", NextTable(Way::Left), picture),
         crate::ui::keys::bind("right", NextTable(Way::Right), picture),
         crate::ui::keys::bind("up", NextTable(Way::Up), picture),

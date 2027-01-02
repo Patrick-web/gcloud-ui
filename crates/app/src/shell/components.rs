@@ -3,6 +3,7 @@
 //! For whoever builds a tool: look here first. It is also what `tests/components.rs` tries out, and
 //! that test fails when a public piece of `ui/` is missing here.
 
+use super::sample_grid::{self, Sample};
 use crate::clock;
 use crate::ui::access::{self, Report};
 use crate::ui::cards;
@@ -24,6 +25,7 @@ use crate::ui::facts::{Fact, Facts};
 use crate::ui::files::{FileLine, Look, Still, Stills, file_grid, file_list, file_picture};
 use crate::ui::form::Form;
 use crate::ui::graph::{Graph, Hue};
+use crate::ui::grid::{Grid, GridEvent};
 use crate::ui::header::Header;
 use crate::ui::listing::{self, Act, Item, Listing, ListingEvent};
 use crate::ui::note::Note;
@@ -117,6 +119,7 @@ pub struct Components {
     two_lines: Entity<Listing>,
     columns: Entity<Listing>,
     known: Entity<FactList>,
+    grid: Entity<Grid<Sample>>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
     later: Entity<SharedString>,
@@ -238,7 +241,22 @@ impl Components {
             this.say(format!("{entry} of fact {fact}"), cx)
         })
         .detach();
+        let grid = cx.new(|cx| {
+            let mut grid = Grid::with(Sample, true, window, cx);
+            grid.show((), sample_grid::rows(), false, cx);
+            grid
+        });
+        cx.subscribe(&grid, |this, grid, event, cx| match event {
+            GridEvent::Sort(sort) => grid.update(cx, |g, cx| {
+                g.set_sort(sort.clone(), cx);
+                g.sort_held(sort.clone(), cx)
+            }),
+            GridEvent::Asked(asked) => this.say(asked.clone(), cx),
+            GridEvent::More => {}
+        })
+        .detach();
         Self {
+            grid,
             wrapped,
             two_lines,
             columns: cx.new(|cx| {
@@ -1043,6 +1061,18 @@ impl Components {
     fn tables(&self, cx: &App) -> Section {
         Section::new("Tables")
             .about("Every column sorts and can be made wider. The names lead somewhere, and the arrow keys go through the lines.")
+            .child(
+                specimen("grid::Grid: any rows, with row_panel::RowPanel beside them on Space", cx).child(
+                    div()
+                        .id("piece-results")
+                        .test_support()
+                        .w_full()
+                        .h(height::side_row() * 12.)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(self.grid.clone()),
+                ),
+            )
             .child(specimen("Listing", cx).child(self.listing.clone()))
             .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))
             .child(specimen("Listing: a quiet second line", cx).child(self.two_lines.clone()))

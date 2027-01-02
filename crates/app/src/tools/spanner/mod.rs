@@ -20,7 +20,6 @@ mod plan_view;
 mod query_doc;
 mod read_as;
 mod results;
-mod row_panel;
 mod saved;
 mod schema_view;
 mod selected;

@@ -11,6 +11,7 @@ mod palette;
 mod path;
 pub mod questions;
 mod rail;
+mod sample_grid;
 mod settings_view;
 mod setup;
 mod shortcuts;

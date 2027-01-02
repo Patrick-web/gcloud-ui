@@ -1,16 +1,21 @@
 //! What the grid is told about the rows of a Spanner table or query.
 
-use super::grid::{Data, Entry, Head, Identity};
-use cloud_core::cells::{Format, Shown};
-use cloud_core::spanner::cell::{Field, for_export, row_for_export};
+use super::Common;
+use super::grid::{Grid, zone};
+use super::state::Columns;
+use crate::ui::grid::{Arrangement, Data, Entry, Head, Identity};
+use crate::ui::row_panel::part_text;
+use cloud_core::cells::{Format, Line, Shown};
+use cloud_core::spanner::cell::{Field, for_export, head, row_for_export};
 use cloud_core::spanner::export::{self, Writer};
-use cloud_core::spanner::filter::{Filter, Op, ops_for};
+use cloud_core::spanner::filter::{Filter, Op, json_path, ops_for};
 use cloud_core::spanner::page::key_condition;
 use cloud_core::spanner::proto::Types;
 use cloud_core::spanner::schema::{Schema, Table};
 use cloud_core::spanner::sql::{quote_name, quote_part};
 use cloud_core::spanner::value::{Type, Zone, compare, literal, plain};
 use gpui_kit::assets::IconName;
+use gpui_kit::{App, Context, Subscription};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -48,29 +53,20 @@ pub struct TableData {
     pub types: Types,
     pub zone: Zone,
     pub source: Option<Source>,
+    common: Common,
+    /// Under which name the choice of columns is remembered. Results of a query are not.
+    remembered: Option<String>,
 }
 
 impl TableData {
-    pub fn new(zone: Zone) -> Self {
+    pub fn new(common: Common, remembered: Option<String>, cx: &App) -> Self {
         Self {
             fields: vec![],
             types: Types::default(),
-            zone,
+            zone: zone(&common, cx),
             source: None,
-        }
-    }
-
-    /// True when the columns have the same names as before.
-    pub fn set_fields(&mut self, fields: Vec<(String, Type)>) -> bool {
-        let same = self.fields.len() == fields.len() && self.fields.iter().zip(&fields).all(|(a, b)| a.name == b.0);
-        self.fields = fields.into_iter().map(|(n, k)| Field::new(n, k)).collect();
-        same
-    }
-
-    /// The types that the user reads bytes columns as.
-    pub fn read_as(&mut self, chosen: &BTreeMap<String, String>) {
-        for f in &mut self.fields {
-            f.read_as = chosen.get(&f.name).cloned();
+            common,
+            remembered,
         }
     }
 
@@ -106,10 +102,141 @@ impl TableData {
         let names: Vec<String> = self.fields.iter().map(|f| f.name.clone()).collect();
         key_condition(&self.source.as_ref()?.table, &names, row)
     }
+
+    /// The filter for rows with the same value as a line of the row panel.
+    fn filter_of(&self, line: &Line, row: &[Value]) -> Option<Filter> {
+        self.source.as_ref()?;
+        let (field, value) = (self.fields.get(line.column)?, row.get(line.column)?);
+        let filter = |op, value| Filter {
+            column: field.name.clone(),
+            path: line.path.clone(),
+            op,
+            value,
+            on: true,
+        };
+        if line.path.is_empty() {
+            return match value {
+                Value::Null => Some(filter(Op::Null, String::new())),
+                v => ops_for(&field.kind, false)
+                    .contains(&Op::Is)
+                    .then(|| filter(Op::Is, plain(&field.kind, v))),
+            };
+        }
+        // The place in a list inside a message has no name in SQL.
+        let listed = line.path.iter().any(|p| p.parse::<usize>().is_ok());
+        let reachable = match field.kind {
+            Type::Json => true,
+            Type::Proto(_) => !listed,
+            _ => false,
+        };
+        match &line.shown {
+            _ if !reachable || line.parts.is_some() => None,
+            Shown::Null => Some(filter(Op::Null, String::new())),
+            _ => Some(filter(Op::Is, part_text(self, line, row)?)),
+        }
+    }
+}
+
+impl Arrangement for Columns {
+    fn shown(&self, all: &[String]) -> Vec<String> {
+        Columns::shown(self, all)
+    }
+
+    fn widths(&self) -> &BTreeMap<String, f32> {
+        &self.widths
+    }
+
+    fn hide(&mut self, name: String) {
+        self.hidden.push(name);
+    }
+
+    fn set_order(&mut self, names: Vec<String>) {
+        self.order = names;
+    }
+
+    fn widen(&mut self, widths: Vec<(String, f32)>) {
+        self.widths.extend(widths);
+    }
 }
 
 impl Data for TableData {
     type Ask = TableAsk;
+    type Heads = Vec<(String, Type)>;
+    type Columns = Columns;
+
+    fn set_columns(&mut self, columns: Vec<(String, Type)>) -> bool {
+        let names = columns.iter().map(|c| &c.0);
+        let same = self.fields.len() == columns.len() && names.zip(&self.fields).all(|(a, b)| *a == b.name);
+        self.fields = columns.into_iter().map(|(n, k)| Field::new(n, k)).collect();
+        same
+    }
+
+    fn line(&self, place: usize, value: &Value) -> (Line, Option<Value>) {
+        head(place, &self.fields[place], value, &self.types, self.zone)
+    }
+
+    fn line_copies(&self, line: &Line, row: &[Value]) -> Vec<(&'static str, String)> {
+        let (Some(field), Some(value)) = (self.fields.get(line.column), row.get(line.column)) else {
+            return vec![];
+        };
+        if line.path.is_empty() {
+            return vec![
+                ("Copy the value as SQL", literal(&field.kind, value)),
+                ("Copy the name", field.name.clone()),
+            ];
+        }
+        let path = format!("{}{}", field.name, &json_path(&line.path)[1..]);
+        vec![("Copy the path", path)]
+    }
+
+    /// Only rows with the same value here, when this place can be filtered on.
+    fn line_entries(&self, line: &Line, row: &[Value]) -> Vec<Entry<TableAsk>> {
+        let Some(filter) = self.filter_of(line, row) else {
+            return vec![];
+        };
+        let label = match filter.op {
+            Op::Null => "Only rows with NULL here",
+            _ => "Only rows with this value",
+        };
+        vec![Entry::new(label, IconName::ListFilter, TableAsk::Filter(filter))]
+    }
+
+    fn link(&self, row: &[Value], place: usize) -> Option<(String, TableAsk)> {
+        let (table, filters) = self.points_at(row, &self.fields.get(place)?.name)?;
+        Some((table.clone(), TableAsk::OpenRow { table, filters }))
+    }
+
+    fn kept(&self, cx: &App) -> Option<Columns> {
+        let key = self.remembered.as_ref()?;
+        Some(self.common.prefs.read(cx).columns.get(key).cloned().unwrap_or_default())
+    }
+
+    fn keep(&self, columns: &Columns, cx: &mut App) {
+        let Some(key) = self.remembered.clone() else { return };
+        self.common.prefs.update(cx, |p, cx| {
+            if columns.is_default() {
+                p.columns.remove(&key);
+            } else {
+                p.columns.insert(key, columns.clone());
+            }
+            cx.notify();
+        });
+    }
+
+    fn arrange(&mut self, columns: &Columns) {
+        for f in &mut self.fields {
+            f.read_as = columns.read_as.get(&f.name).cloned();
+        }
+    }
+
+    fn refresh(&mut self, cx: &App) -> bool {
+        let zone = zone(&self.common, cx);
+        std::mem::replace(&mut self.zone, zone) != zone
+    }
+
+    fn watch(&self, cx: &mut Context<Grid>) -> Option<Subscription> {
+        Some(cx.observe(&self.common.prefs, |grid, _, cx| grid.reconsider(cx)))
+    }
 
     fn columns(&self) -> usize {
         self.fields.len()

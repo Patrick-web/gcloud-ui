@@ -1,15 +1,13 @@
-//! Every value of one row, with nested values as a tree.
+//! Every value of one row, with nested values as a tree. The tool says what is in each column.
 
-use super::actions::{CopyValue, CursorDown, CursorUp, FoldCursor, NextRow, PreviousRow, Stop, UnfoldCursor};
 use crate::ui;
+use crate::ui::actions::{CopyValue, CursorDown, CursorUp, FoldCursor, NextRow, PreviousRow, Stop, UnfoldCursor};
 use crate::ui::controls::{icon_button, search_field};
 use crate::ui::details::{self, Head};
+use crate::ui::grid::Data;
 use crate::ui::tokens::space;
+use cloud_core::cells::{Line, Shown, tree};
 use cloud_core::format::plural;
-use cloud_core::spanner::cell::{Field, Line, lines};
-use cloud_core::spanner::filter::{Filter, Op, json_path, ops_for};
-use cloud_core::spanner::proto::Types;
-use cloud_core::spanner::value::{Shown, Type, Zone, literal, plain};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -27,28 +25,22 @@ use std::collections::HashSet;
 /// Lines this far below what is in sight are drawn already.
 const AHEAD: Pixels = px(300.);
 
-pub enum PanelEvent {
+pub enum PanelEvent<A> {
     Close,
     Step(isize),
-    Filter(Filter),
-    /// The row that this foreign key column points at.
-    Open(String),
+    /// Something that a menu or a button of the tool asks for.
+    Asked(A),
 }
 
 /// The row to show.
-pub struct Content {
+pub struct Content<D> {
     pub row: usize,
-    pub fields: Vec<Field>,
+    pub data: D,
     pub values: Vec<Value>,
-    pub types: Types,
-    pub zone: Zone,
-    /// The table each column points at.
-    pub links: Vec<Option<String>>,
-    pub filters: bool,
 }
 
-pub struct RowPanel {
-    content: Option<Content>,
+pub struct RowPanel<D: Data> {
+    content: Option<Content<D>>,
     lines: Vec<Line>,
     search: Entity<InputState>,
     folded: HashSet<String>,
@@ -62,9 +54,30 @@ pub struct RowPanel {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<PanelEvent> for RowPanel {}
+impl<D: Data> EventEmitter<PanelEvent<D::Ask>> for RowPanel<D> {}
 
-impl RowPanel {
+/// The whole value of a line, not the one line that is shown. A NULL is empty.
+pub fn part_text<D: Data>(data: &D, line: &Line, row: &[Value]) -> Option<String> {
+    let value = row.get(line.column)?;
+    if line.path.is_empty() {
+        return Some(match value {
+            Value::Null => String::new(),
+            v => data.text(line.column, v),
+        });
+    }
+    let opened = data.line(line.column, value).1?;
+    let part = line.path.iter().try_fold(&opened, |at, p| match at {
+        Value::Array(items) => items.get(p.parse::<usize>().ok()?),
+        at => at.get(p),
+    })?;
+    Some(match part {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        v => serde_json::to_string_pretty(v).unwrap_or_default(),
+    })
+}
+
+impl<D: Data> RowPanel<D> {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a column or a value"));
         let subscriptions = vec![cx.subscribe(&search, |this: &mut Self, _, e: &InputEvent, cx| {
@@ -89,7 +102,7 @@ impl RowPanel {
         }
     }
 
-    pub fn show(&mut self, content: Option<Content>, cx: &mut Context<Self>) {
+    pub fn show(&mut self, content: Option<Content<D>>, cx: &mut Context<Self>) {
         self.content = content;
         self.arrange(cx);
     }
@@ -102,7 +115,10 @@ impl RowPanel {
         };
         let top = self.scroll.logical_scroll_top();
         self.lines = match &self.content {
-            Some(c) => lines(&c.fields, &c.values, &c.types, c.zone, &search, folded),
+            Some(c) => {
+                let columns = c.values.iter().take(c.data.columns()).enumerate();
+                tree(columns.map(|(i, v)| c.data.line(i, v)), &search, folded)
+            }
             None => vec![],
         };
         self.cursor = self.cursor.filter(|i| *i < self.lines.len());
@@ -174,59 +190,9 @@ impl RowPanel {
         cx.notify();
     }
 
-    /// The whole value of a line, not the one line that is shown.
     fn text_of(&self, line: &Line) -> Option<String> {
         let c = self.content.as_ref()?;
-        let (field, value) = (c.fields.get(line.column)?, c.values.get(line.column)?);
-        if line.path.is_empty() {
-            return Some(match value {
-                Value::Null => String::new(),
-                v => field.plain(v, &c.types),
-            });
-        }
-        let opened = field.open(value, &c.types)?;
-        let part = line.path.iter().try_fold(&opened, |at, p| match at {
-            Value::Array(items) => items.get(p.parse::<usize>().ok()?),
-            at => at.get(p),
-        })?;
-        Some(match part {
-            Value::Null => String::new(),
-            Value::String(s) => s.clone(),
-            v => serde_json::to_string_pretty(v).unwrap_or_default(),
-        })
-    }
-
-    /// The filter for rows with the same value here, when this place can be filtered on.
-    fn filter_of(&self, line: &Line) -> Option<Filter> {
-        let c = self.content.as_ref().filter(|c| c.filters)?;
-        let (field, value) = (c.fields.get(line.column)?, c.values.get(line.column)?);
-        let filter = |op, value| Filter {
-            column: field.name.clone(),
-            path: line.path.clone(),
-            op,
-            value,
-            on: true,
-        };
-        if line.path.is_empty() {
-            return match value {
-                Value::Null => Some(filter(Op::Null, String::new())),
-                v => ops_for(&field.kind, false)
-                    .contains(&Op::Is)
-                    .then(|| filter(Op::Is, plain(&field.kind, v))),
-            };
-        }
-        // The place in a list inside a message has no name in SQL.
-        let listed = line.path.iter().any(|p| p.parse::<usize>().is_ok());
-        let reachable = match field.kind {
-            Type::Json => true,
-            Type::Proto(_) => !listed,
-            _ => false,
-        };
-        match &line.shown {
-            _ if !reachable || line.parts.is_some() => None,
-            Shown::Null => Some(filter(Op::Null, String::new())),
-            _ => Some(filter(Op::Is, self.text_of(line)?)),
-        }
+        part_text(&c.data, line, &c.values)
     }
 
     fn menu(&self, index: usize, menu: PopupMenu, view: &Entity<Self>) -> PopupMenu {
@@ -242,52 +208,41 @@ impl RowPanel {
         };
         let mut menu =
             menu.item(copy("Copy the value", self.text_of(line).unwrap_or_default()).action(Box::new(CopyValue)));
-        let (Some(field), Some(value)) = (c.fields.get(line.column), c.values.get(line.column)) else {
-            return menu;
-        };
-        if line.path.is_empty() {
-            menu = menu
-                .item(copy("Copy the value as SQL", literal(&field.kind, value)))
-                .item(copy("Copy the name", field.name.clone()));
-        } else {
-            let path = format!("{}{}", field.name, &json_path(&line.path)[1..]);
-            menu = menu.item(copy("Copy the path", path));
+        for (label, text) in c.data.line_copies(line, &c.values) {
+            menu = menu.item(copy(label, text));
         }
-        if let Some(filter) = self.filter_of(line) {
-            let (emit, label) = (
-                view.clone(),
-                match filter.op {
-                    Op::Null => "Only rows with NULL here",
-                    _ => "Only rows with this value",
-                },
-            );
-            menu = menu
-                .separator()
-                .item(
-                    PopupMenuItem::new(label)
-                        .icon(IconName::ListFilter)
-                        .on_click(move |_, _, cx| {
-                            let f = filter.clone();
-                            emit.update(cx, |_, cx| cx.emit(PanelEvent::Filter(f)))
-                        }),
-                );
+        let entries = c.data.line_entries(line, &c.values);
+        if !entries.is_empty() {
+            menu = menu.separator();
         }
-        menu
+        entries.into_iter().fold(menu, |menu, entry| {
+            let (emit, ask) = (view.clone(), entry.ask);
+            menu.item(
+                PopupMenuItem::new(entry.label)
+                    .icon(entry.icon)
+                    .on_click(move |_, _, cx| {
+                        let ask = ask.clone();
+                        emit.update(cx, |_, cx| cx.emit(PanelEvent::Asked(ask)))
+                    }),
+            )
+        })
     }
 
     fn render_line(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let (Some(line), Some(c)) = (self.lines.get(index), self.content.as_ref()) else {
             return div().into_any_element();
         };
-        let link = c
-            .links
-            .get(line.column)
-            .cloned()
-            .flatten()
-            .filter(|_| line.path.is_empty());
+        let link = line
+            .path
+            .is_empty()
+            .then(|| c.data.link(&c.values, line.column))
+            .flatten();
         let at_cursor = self.cursor == Some(index);
         let place = line.path.iter().map(String::as_str).collect::<Vec<_>>().join(".");
-        let name = c.fields[line.column].name.clone();
+        let name = c
+            .data
+            .column(line.column)
+            .map_or_else(String::new, |h| h.name.to_string());
         let id = match place.is_empty() {
             true => format!("value-{name}"),
             false => format!("value-{name}.{place}"),
@@ -321,8 +276,7 @@ impl RowPanel {
                     .aria_label(n.clone())
                     .child(n)
             });
-            let column = name.clone();
-            let open = link.map(|table| {
+            let open = link.map(|(table, ask)| {
                 Button::new(ui::id(format!("open-{name}")))
                     .xsmall()
                     .outline()
@@ -330,7 +284,7 @@ impl RowPanel {
                     .label(format!("Open in {table}"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
-                        cx.emit(PanelEvent::Open(column.clone()))
+                        cx.emit(PanelEvent::Asked(ask.clone()))
                     }))
             });
             let below = v_flex().items_start().pt(space::XXS).gap(space::XS);
@@ -350,13 +304,13 @@ impl RowPanel {
     }
 }
 
-impl Focusable for RowPanel {
+impl<D: Data> Focusable for RowPanel<D> {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl Render for RowPanel {
+impl<D: Data> Render for RowPanel<D> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let title: SharedString = match &self.content {
             Some(c) => format!("Row {}", cloud_core::format::count(c.row as i128 + 1)).into(),

@@ -76,6 +76,44 @@ fn a_table_shows_all_of_its_focus_ring_only_to_the_keyboard(cx: &mut TestAppCont
     assert!(name.right() <= size.left(), "{name:?} {size:?}");
 }
 
+/// What a cell of the grid says, from the top left.
+fn grid_cells(ui: &mut Ui) -> Vec<String> {
+    let all = ui.with(|w, _| w.find_all_by_role(Role::GridCell));
+    let grid = place(ui, "piece-results");
+    let inside = all.into_iter().filter(|c| grid.contains(&c.bounds().center()));
+    inside.filter_map(|c| c.label().map(str::to_string)).collect()
+}
+
+#[gpui_kit::test]
+fn the_grid_sorts_its_rows_and_offers_what_the_tool_says(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    let before = grid_cells(&mut ui);
+    // Nothing, an empty text and the word NULL are told apart.
+    for said in ["NULL", "empty text", "the text NULL"] {
+        assert!(before.iter().any(|c| c == said), "{said}: {before:?}");
+    }
+    ui.click("header-Customer");
+    ui.settle();
+    let sorted = grid_cells(&mut ui);
+    let customers: Vec<&String> = sorted.iter().filter(|c| c.starts_with("C-")).collect();
+    assert_eq!(customers, ["C-2", "C-2", "C-7", "C-9"]);
+    ui.with(|w, cx| w.right_click("header-Note", cx));
+    ui.click_role(Role::MenuItem, "Count the values");
+    assert_eq!(said(&mut ui), "Counted Note");
+}
+
+#[gpui_kit::test]
+fn the_row_panel_of_the_grid_shows_every_value_and_follows_links(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click_label("Leave at the door");
+    ui.press("space");
+    ui.until("the panel", |w, _| w.try_find("row-panel").is_some());
+    let label = |ui: &mut Ui, id: &str| ui.find(id).unwrap().label().unwrap().to_string();
+    assert_eq!(label(&mut ui, "value-Delivery.city"), "city: Porto");
+    ui.click("open-Customer");
+    assert_eq!(said(&mut ui), "Opened customer C-7");
+}
+
 #[gpui_kit::test]
 fn a_cell_has_a_quiet_second_line_only_when_there_is_something_to_say(cx: &mut TestAppContext) {
     let mut ui = components(cx);
@@ -671,6 +709,11 @@ fn every_shared_piece_is_on_the_screen() {
         "in_columns",    // no drawing: says how a list is shown
         "switch",        // `choice` for a page, which remembers it
         "draws",         // no drawing: says whether an icon that a drawing names is known
+        "Cells",         // the rows of a `Grid`
+        "Content",       // what a `RowPanel` is given
+        "Entry",         // a line that a tool adds to the menus of a `Grid`
+        "RowPanel",      // part of a `Grid`, opened on a row
+        "part_text",     // no drawing: the text of one line of a `RowPanel`
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
@@ -699,6 +742,8 @@ fn every_shared_piece_is_on_the_screen() {
         "turn",
         "diagram",
         "export",
+        "grid",
+        "row_panel",
     ] {
         for line in read(&format!("ui/{file}.rs")).lines() {
             let after = |start: &str| line.strip_prefix(start);
@@ -719,15 +764,18 @@ fn every_shared_piece_is_on_the_screen() {
 #[gpui_kit::test]
 fn a_tick_box_stays_while_several_are_selected(cx: &mut TestAppContext) {
     let mut ui = components(cx);
-    let seen = |ui: &mut Ui, row: usize| ui.find(&format!("tick-{row}")).is_some_and(|b| b.visible());
+    // The grid further down numbers its rows too, so each box is looked for in its own row.
+    let boxed = |ui: &mut Ui, row: usize| {
+        let id = gpui_kit::SharedString::from(format!("tick-{row}"));
+        ui.with(|w, _| w.within(("piece-tick", row)).try_find(id))
+    };
+    let seen = |ui: &mut Ui, row: usize| boxed(ui, row).is_some_and(|b| b.visible());
     let tick = |ui: &mut Ui, row: usize| {
         ui.with(|w, cx| w.hover(("piece-tick", row), cx));
         ui.settle();
-        assert!(
-            ui.find(&format!("tick-{row}")).is_some(),
-            "it comes up under the pointer"
-        );
-        ui.click(&format!("tick-{row}"));
+        assert!(boxed(ui, row).is_some(), "it comes up under the pointer");
+        let id = gpui_kit::SharedString::from(format!("tick-{row}"));
+        ui.with(|w, cx| w.within(("piece-tick", row)).click(id, cx));
         ui.settle();
     };
     tick(&mut ui, 0);
