@@ -183,3 +183,45 @@ fn a_table_name_is_quoted_as_sql_accepts_it() {
         "`northwind-prod-4481.sales.a\\`b\\\\c`"
     );
 }
+
+#[test]
+fn a_parameter_of_the_wrong_type_is_caught_before_it_is_sent() {
+    use super::job::param_value;
+    assert_eq!(param_value("INT64", " 12 ", false), Ok(Some("12".into())));
+    assert_eq!(param_value("BOOL", "TRUE", false), Ok(Some("true".into())));
+    assert_eq!(param_value("STRING", "", false), Ok(Some(String::new())));
+    assert_eq!(param_value("INT64", "nonsense", true), Ok(None));
+    assert!(param_value("INT64", "1.5", false).is_err());
+    assert!(param_value("FLOAT64", "a", false).is_err());
+}
+
+#[test]
+fn an_insert_writes_every_value_in_the_form_of_its_type() {
+    let field = |name: &str, kind: &str, mode, fields| Field {
+        name: name.into(),
+        kind: kind.into(),
+        mode,
+        description: String::new(),
+        fields,
+    };
+    let fields = vec![
+        field("id", "INT64", Mode::Required, vec![]),
+        field("note", "STRING", Mode::Nullable, vec![]),
+        field(
+            "lines",
+            "STRUCT",
+            Mode::Repeated,
+            vec![field("price", "NUMERIC", Mode::Nullable, vec![])],
+        ),
+    ];
+    let row = vec![
+        json!("7"),
+        json!("it's\\\n"),
+        json!([{"price": "1.5"}, {"price": null}]),
+    ];
+    let written = insert("`p.d.t`", &fields, &[&row], &[0, 1, 2]);
+    assert_eq!(
+        written,
+        "INSERT INTO `p.d.t` (id, note, lines) VALUES\n  (7, 'it\\'s\\\\\\n', [STRUCT(NUMERIC '1.5' AS price), STRUCT(NULL AS price)]);"
+    );
+}

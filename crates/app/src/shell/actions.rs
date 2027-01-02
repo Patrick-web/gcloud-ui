@@ -187,10 +187,12 @@ mod tests {
 
     #[test]
     fn every_tool_of_the_rail_is_in_the_list_with_its_key() {
-        for (i, tool) in TOOLS.iter().enumerate() {
+        // There are nine number keys. A tool after them is opened from the rail or Cmd+K.
+        for (i, tool) in TOOLS.iter().enumerate().take(9) {
             let keys = format!("cmd-{}", i + 1);
             let listed = SHORTCUTS.iter().find(|s| s.keys == keys).map(|s| s.what);
             assert_eq!(listed, Some(tool.name), "{keys}");
         }
+        assert!(SHORTCUTS.iter().all(|s| s.keys != "cmd-10"));
     }
 }

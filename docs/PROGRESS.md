@@ -84,6 +84,7 @@
 | storage | new look finished, passed round 5, its findings fixed but one part |
 | registry | built, every behaviour proven, passed review 4 |
 | pubsub | built (stages 2 and 3 of `docs/build-bigquery-pubsub.md`): lists, pages, Access, Peek, Publish and sending dead letters again; not reviewed |
+| bigquery | explorer, table page and editor (stage 7 of `docs/build-bigquery-pubsub.md`, Q001-Q027 except Q023); running, export and history are stage 8; not reviewed |
 | scheduler | built, every behaviour proven, passed review 3, its two medium findings fixed since |
 
 ## Artifact Registry (2026-12-30)
@@ -198,6 +199,7 @@ The Messages tab (peek), Publish on a topic and "Send again" for dead letters ar
 
 ## Decisions for the user to check
 
+- **BigQuery explorer and editor** (2 January 2027): BigQuery has no number key; it is opened from the rail or Cmd+K. The editor has no Run button, estimate or History view until they work (stage 8), so Q023 stays open. The column choice of the preview is not remembered. With the added tool, a small window with large text no longer holds the whole rail: the tools now scroll and Learn and Settings stay. The tabs and the named parameters are now shared with Spanner (`core::tabs`, `ui::doc_tabs`, `ui::params`). The stand-in has a table named `order`, to show quoting.
 - **Two choices in the BigQuery client** (2 January 2027): a limit of zero is sent as one byte, because Google reads zero as no limit; the job history holds queries only, not loads, copies or exports.
 - **BigQuery design and mock-up were not approved by you** (2 January 2027): `docs/tools/bigquery.md` and `docs/prototypes/bigquery.html`. Chosen: explorer and tabs like Spanner, History as a second view, bytes only, 100 GB limit (1 GB = 1024 MB, as the app shows sizes), above the limit a question that in production wants the project name typed. The client sends the largest possible limit with a dry run (which costs nothing), so that the estimate always shows. A dry run before every run is what keeps it read only; a SELECT that calls a remote function is not detected. Array and struct parameters are left out.
 - **The export question, the query screen and the history with saved queries are shared** (2 January 2027, BigQuery plan A4 to A6): `ui::rows_file`, `ui::query`, `ui::queries`. No behaviour change. Saved queries and history of another tool go under a new `queries` key of the settings, by tool; Spanner's stay where they were, so old settings files load unchanged. Run, Save and Format moved to `ui::actions`. On the Components screen the query editor shows only after "Show a query", because it keeps Tab.

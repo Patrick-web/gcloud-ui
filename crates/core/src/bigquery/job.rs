@@ -110,3 +110,28 @@ pub fn error_position(message: &str) -> Option<(usize, usize)> {
     let (line, column) = place.split_once(':')?;
     Some((line.parse().ok()?, column.parse().ok()?))
 }
+
+/// A parameter as it is sent, or what is wrong with it. The server checks the other types itself.
+pub fn param_value(kind: &str, text: &str, null: bool) -> Result<Option<String>, String> {
+    if null {
+        return Ok(None);
+    }
+    let text = match kind {
+        "INT64" => text
+            .trim()
+            .parse::<i64>()
+            .map(|n| n.to_string())
+            .map_err(|_| "Not a whole number"),
+        "FLOAT64" => text
+            .trim()
+            .parse::<f64>()
+            .map(|_| text.trim().to_string())
+            .map_err(|_| "Not a number"),
+        "BOOL" => match text.trim().to_ascii_lowercase().as_str() {
+            word @ ("true" | "false") => Ok(word.to_string()),
+            _ => Err("Type true or false"),
+        },
+        _ => Ok(text.to_string()),
+    };
+    text.map(Some).map_err(str::to_string)
+}

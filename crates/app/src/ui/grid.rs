@@ -88,6 +88,38 @@ pub trait Arrangement: Clone + Default + PartialEq + 'static {
     fn widen(&mut self, widths: Vec<(String, f32)>);
 }
 
+/// A choice of columns that lasts as long as the grid.
+#[derive(Clone, Default, PartialEq)]
+pub struct Chosen {
+    order: Vec<String>,
+    hidden: Vec<String>,
+    widths: BTreeMap<String, f32>,
+}
+
+impl Arrangement for Chosen {
+    fn shown(&self, all: &[String]) -> Vec<String> {
+        let known = self.order.iter().filter(|c| all.contains(c));
+        let new = all.iter().filter(|c| !self.order.contains(c));
+        known.chain(new).filter(|c| !self.hidden.contains(c)).cloned().collect()
+    }
+
+    fn widths(&self) -> &BTreeMap<String, f32> {
+        &self.widths
+    }
+
+    fn hide(&mut self, name: String) {
+        self.hidden.push(name);
+    }
+
+    fn set_order(&mut self, names: Vec<String>) {
+        self.order = names;
+    }
+
+    fn widen(&mut self, widths: Vec<(String, f32)>) {
+        self.widths.extend(widths);
+    }
+}
+
 /// A command of a column. None is a line between commands.
 type Part<A> = Option<(SharedString, IconName, Do<A>)>;
 

@@ -33,6 +33,7 @@ fn line(l: Line, open: bool, cx: &mut Context<Shell>) -> Button {
         .ghost()
         .selected(l.selected)
         .w_full()
+        .flex_none()
         .h(height::row())
         .px(space::SM)
         .accessibility_label(l.name)
@@ -68,8 +69,10 @@ impl Shell {
                 id: format!("tool-{}", tool.id),
                 name: tool.name,
                 icon: tool.icon,
+                // There are nine number keys. A tool after them has none.
                 keys: Keystroke::parse(crate::ui::keys::native("cmd-1"))
                     .ok()
+                    .filter(|_| i < 9)
                     .map(|k| Keystroke {
                         key: (i + 1).to_string(),
                         ..k
@@ -126,8 +129,16 @@ impl Shell {
                 this.rail_open = *over;
                 cx.notify();
             }))
-            .children(tools)
-            .child(div().flex_1())
+            // In a small window with large text the tools scroll, and what is below them stays.
+            .child(
+                v_flex()
+                    .id("rail-tools")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(space::XS)
+                    .children(tools),
+            )
             // Only when there is something to show there.
             .children(
                 (!AppState::copies(cx).all().is_empty()).then_some(copies).map(|l| {

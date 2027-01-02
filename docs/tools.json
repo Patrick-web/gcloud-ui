@@ -7724,92 +7724,142 @@
     {
      "id": "Q001",
      "text": "Datasets of the project load, with search by name",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_datasets_load_and_are_found_by_name",
+      "screen:docs/screens/bigquery/start-light-1440.png"
+     ]
     },
     {
      "id": "Q002",
      "text": "Tables and views of a dataset load in pages; thousands stay smooth",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_tables_of_a_dataset_load_in_pages",
+      "screen:docs/screens/bigquery/start-light-1440.png"
+     ]
     },
     {
      "id": "Q003",
      "text": "A failure to load never looks like an empty dataset",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:datasets_that_cannot_be_listed_say_so",
+      "test:tables_that_cannot_be_listed_name_the_permission_and_the_datasets_stay",
+      "test:a_preview_that_fails_says_so_and_can_be_tried_again",
+      "screen:docs/screens/bigquery/forbidden-light-1440.png"
+     ]
     },
     {
      "id": "Q004",
      "text": "A missing permission is named, and what was loaded stays",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tables_that_cannot_be_listed_name_the_permission_and_the_datasets_stay",
+      "screen:docs/screens/bigquery/forbidden-light-1440.png"
+     ]
     },
     {
      "id": "Q005",
      "text": "The schema shows nested and repeated columns as a tree",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_schema_is_a_tree_of_nested_and_repeated_columns",
+      "screen:docs/screens/bigquery/schema-light-1440.png"
+     ]
     },
     {
      "id": "Q006",
      "text": "Details show rows, size, partitioning, clustering, location and expiry",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_details_tell_rows_size_partitioning_and_clustering",
+      "test:the_details_give_the_values_of_partitioning_clustering_and_expiry",
+      "screen:docs/screens/bigquery/details-light-1440.png"
+     ]
     },
     {
      "id": "Q007",
      "text": "A view shows its SQL",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_view_shows_its_sql_and_has_no_preview",
+      "screen:docs/screens/bigquery/view-light-1440.png"
+     ]
     },
     {
      "id": "Q008",
      "text": "Preview shows first rows without running a query",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_preview_shows_rows_without_a_query_and_reads_on_when_asked",
+      "screen:docs/screens/bigquery/preview-light-1440.png"
+     ]
     },
     {
      "id": "Q009",
      "text": "Preview reads further only when asked",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_preview_shows_rows_without_a_query_and_reads_on_when_asked",
+      "screen:docs/screens/bigquery/preview-light-1440.png"
+     ]
     },
     {
      "id": "Q010",
      "text": "NULL, empty text and nested values can be told apart",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:null_empty_and_nested_values_are_told_apart_and_nothing_is_lost",
+      "screen:docs/screens/bigquery/preview-light-1440.png"
+     ]
     },
     {
      "id": "Q011",
      "text": "Large integers, decimals, timestamps and geography are shown without loss",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:null_empty_and_nested_values_are_told_apart_and_nothing_is_lost",
+      "screen:docs/screens/bigquery/preview-light-1440.png"
+     ]
     },
     {
      "id": "Q012",
      "text": "A table's name copies in the form SQL accepts",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_name_of_a_table_copies_as_sql_takes_it",
+      "screen:docs/screens/bigquery/schema-light-1440.png"
+     ]
     },
     {
      "id": "Q020",
      "text": "Completion offers datasets, tables, columns and nested fields",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:datasets_tables_columns_and_nested_fields_are_completed",
+      "screen:docs/screens/bigquery/completion-light-1440.png"
+     ]
     },
     {
      "id": "Q021",
      "text": "Names with hyphens or reserved words are quoted",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_reserved_word_is_quoted_when_it_is_completed",
+      "test:names_with_hyphens_or_reserved_words_are_quoted",
+      "screen:docs/screens/bigquery/completion-light-1440.png"
+     ]
     },
     {
      "id": "Q022",
      "text": "Format changes the layout, never the meaning",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:formatting_changes_the_layout_and_not_the_text",
+      "test:formatting_changes_the_layout_and_never_the_meaning",
+      "screen:docs/screens/bigquery/query-light-1440.png"
+     ]
     },
     {
      "id": "Q023",
@@ -7820,26 +7870,38 @@
     {
      "id": "Q024",
      "text": "Saved queries are kept per project",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:saved_queries_are_kept_for_the_project",
+      "screen:docs/screens/bigquery/query-light-1440.png"
+     ]
     },
     {
      "id": "Q025",
      "text": "Named parameters are asked for with their types",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:named_parameters_are_asked_for_with_their_types",
+      "screen:docs/screens/bigquery/query-light-1440.png"
+     ]
     },
     {
      "id": "Q026",
      "text": "The location a query runs in is shown and can be chosen",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_location_of_a_query_is_shown_and_can_be_chosen",
+      "screen:docs/screens/bigquery/query-light-1440.png"
+     ]
     },
     {
      "id": "Q027",
      "text": "Tabs and their text come back after a restart",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:tabs_and_their_text_come_back_after_a_restart",
+      "screen:docs/screens/bigquery/query-light-1440.png"
+     ]
     },
     {
      "id": "Q030",

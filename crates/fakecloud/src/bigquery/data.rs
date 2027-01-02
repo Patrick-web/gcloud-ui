@@ -53,7 +53,11 @@ pub(super) fn tables(dataset: &str) -> Vec<Table> {
         "archive" => (0..ARCHIVED)
             .map(|n| table("archive", &format!("log_{n:05}"), "TABLE", 10, 2 << 10))
             .collect(),
-        "frankfurt_logs" => vec![table("frankfurt_logs", "requests", "TABLE", 120, 80 << 10)],
+        "frankfurt_logs" => vec![
+            // A reserved word as a name, which SQL only takes in backticks.
+            table("frankfurt_logs", "order", "TABLE", 7, 1 << 10),
+            table("frankfurt_logs", "requests", "TABLE", 120, 80 << 10),
+        ],
         _ => vec![],
     }
 }

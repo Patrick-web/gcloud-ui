@@ -768,46 +768,49 @@ fn the_kept_queries_are_listed_and_a_saved_one_opens(cx: &mut TestAppContext) {
 fn every_shared_piece_is_on_the_screen() {
     // Not drawn by itself, or drawn by another piece that is there.
     const BEHIND: &[&str] = &[
-        "Later",         // part of `Confirm`, needs work that runs
-        "takes_long",    // no drawing
-        "told",          // no drawing: whether the shell says it already
-        "loading",       // `turning` with a Cancel button
-        "error_with",    // `error` with other words
-        "remedy_button", // the button of `error` and `stale_bar`
-        "fold_icon",     // the arrow of `Row` and `Field`
-        "RowIcon",       // what `Row::icon` takes
-        "cancel",        // the button of `Confirm`
-        "SearchList",    // the list in a `layer`
-        "heads",         // several of `Head`
-        "table",         // what `Listing` is drawn with
-        "table_of",      // the same, with rows of another height
-        "dimmed",        // makes something else paler
-        "layer",         // what Cmd+K and Cmd+O open, which need a whole list
-        "Desk",          // the search, the list and the panel of a page: `frame` draws them
-        "Width",         // what `Desk` remembers
-        "frame",         // the whole page of a tool, with its keys: its parts are here
-        "search",        // no drawing: writes into the search of a page
-        "open_selected", // no drawing: a key of a page
-        "step",          // no drawing: a key of a page
-        "close",         // no drawing: a key of a page
-        "keep_to_list",  // no drawing: closes the panel
-        "Sheet",         // no drawing: what is written into a file
-        "About",         // no drawing: what the export question says about the rows
-        "Form",          // a choice of the export question
-        "Shelf",         // whose queries, see `sample_queries`
-        "Sink",          // no drawing: the file while it is written
-        "Source",        // what a tool says about its rows, see `sample_rows`
-        "lacks",         // no drawing: the words in a file that is not complete
-        "save",          // what the Export button does: it writes into Downloads
-        "button",        // the Export button, which needs something to export
-        "in_columns",    // no drawing: says how a list is shown
-        "switch",        // `choice` for a page, which remembers it
-        "draws",         // no drawing: says whether an icon that a drawing names is known
-        "Cells",         // the rows of a `Grid`
-        "Content",       // what a `RowPanel` is given
-        "Entry",         // a line that a tool adds to the menus of a `Grid`
-        "RowPanel",      // part of a `Grid`, opened on a row
-        "part_text",     // no drawing: the text of one line of a `RowPanel`
+        "Later",          // part of `Confirm`, needs work that runs
+        "takes_long",     // no drawing
+        "told",           // no drawing: whether the shell says it already
+        "loading",        // `turning` with a Cancel button
+        "completions",    // no drawing: what the editor's own menu is given
+        "asks_for_names", // no drawing: when the editor asks for offers
+        "error_with",     // `error` with other words
+        "Chosen",         // no drawing: which columns a grid shows
+        "remedy_button",  // the button of `error` and `stale_bar`
+        "fold_icon",      // the arrow of `Row` and `Field`
+        "RowIcon",        // what `Row::icon` takes
+        "cancel",         // the button of `Confirm`
+        "SearchList",     // the list in a `layer`
+        "heads",          // several of `Head`
+        "table",          // what `Listing` is drawn with
+        "table_of",       // the same, with rows of another height
+        "dimmed",         // makes something else paler
+        "layer",          // what Cmd+K and Cmd+O open, which need a whole list
+        "Desk",           // the search, the list and the panel of a page: `frame` draws them
+        "Width",          // what `Desk` remembers
+        "frame",          // the whole page of a tool, with its keys: its parts are here
+        "search",         // no drawing: writes into the search of a page
+        "open_selected",  // no drawing: a key of a page
+        "step",           // no drawing: a key of a page
+        "close",          // no drawing: a key of a page
+        "keep_to_list",   // no drawing: closes the panel
+        "Sheet",          // no drawing: what is written into a file
+        "About",          // no drawing: what the export question says about the rows
+        "Form",           // a choice of the export question
+        "Shelf",          // whose queries, see `sample_queries`
+        "Sink",           // no drawing: the file while it is written
+        "Source",         // what a tool says about its rows, see `sample_rows`
+        "lacks",          // no drawing: the words in a file that is not complete
+        "save",           // what the Export button does: it writes into Downloads
+        "button",         // the Export button, which needs something to export
+        "in_columns",     // no drawing: says how a list is shown
+        "switch",         // `choice` for a page, which remembers it
+        "draws",          // no drawing: says whether an icon that a drawing names is known
+        "Cells",          // the rows of a `Grid`
+        "Content",        // what a `RowPanel` is given
+        "Entry",          // a line that a tool adds to the menus of a `Grid`
+        "RowPanel",       // part of a `Grid`, opened on a row
+        "part_text",      // no drawing: the text of one line of a `RowPanel`
     ];
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();

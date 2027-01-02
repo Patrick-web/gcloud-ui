@@ -4,6 +4,7 @@
 pub mod complete;
 mod cost;
 mod job;
+mod literal;
 mod schema;
 pub mod sql;
 #[cfg(test)]
@@ -11,8 +12,10 @@ mod tests;
 mod value;
 
 pub use cost::{Accuracy, DEFAULT_LIMIT, Estimate, confirmed_limit};
-pub use job::{Job, JobError, JobRef, JobState, Outcome, Param, Query, error_position, not_a_select};
+pub use job::{Job, JobError, JobRef, JobState, Outcome, Param, Query, error_position, not_a_select, param_value};
+pub use literal::insert;
 pub use schema::{Field, Mode};
+use serde::{Deserialize, Serialize};
 pub use value::{rows, timestamp};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,7 +25,7 @@ pub struct Dataset {
     pub location: String,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TableKind {
     #[default]
     Table,

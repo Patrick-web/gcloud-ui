@@ -1,5 +1,6 @@
 //! The tools, and the contract between a tool and the shell. See docs/decisions/0003-crates-and-tools.md.
 
+pub mod bigquery;
 pub mod iam;
 pub mod logging;
 pub mod pubsub;
@@ -125,4 +126,5 @@ pub const TOOLS: &[ToolInfo] = &[
     secrets::INFO,
     run::INFO,
     pubsub::INFO,
+    bigquery::INFO,
 ];

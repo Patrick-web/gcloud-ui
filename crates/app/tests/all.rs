@@ -1,6 +1,7 @@
 //! Every interaction test of the app as one program: one copy of the app on disk and one link, not one per tool.
 //! Each tool keeps its own file, and its tests are named `<tool>::<test>`.
 mod about;
+mod bigquery;
 mod cards;
 mod components;
 mod copies;

@@ -1,16 +1,16 @@
 //! What the editor knows about SQL: names to offer, what a name is, and colours.
 
 use super::catalog::Catalog;
-use cloud_core::spanner::complete::{About, Paint, about, fields_at, letters_typed, offers, paint};
+use crate::ui::query;
+use cloud_core::spanner::complete::{Paint, about, fields_at, letters_typed, offers, paint};
 use cloud_core::spanner::schema::Schema;
 use gpui_kit::component::input::{
     CompletionProvider, DocumentRangeSemanticTokensProvider, EditorState, HoverProvider, Rope, RopeExt as _,
 };
 use gpui_kit::{App, Entity, Task, Window};
 use lsp_types::{
-    CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Hover,
-    HoverContents, MarkupContent, MarkupKind, Range, SemanticToken, SemanticTokenType, SemanticTokens,
-    SemanticTokensLegend, TextEdit,
+    CompletionContext, CompletionResponse, Hover, HoverContents, MarkupContent, MarkupKind, Range, SemanticToken,
+    SemanticTokenType, SemanticTokens, SemanticTokensLegend,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -61,35 +61,11 @@ impl CompletionProvider for Assist {
             .zip(described)
             .and_then(|(s, d)| fields_at(&sql, offset, s, &d.types));
         let (range, found) = inside.unwrap_or_else(|| offers(&sql, offset, schema.as_deref()));
-        // A finished word needs no list, which would take the next Enter for itself.
-        let done = found
-            .first()
-            .is_some_and(|o| o.insert.eq_ignore_ascii_case(&sql[range.clone()]));
-        let place = Range::new(text.offset_to_position(range.start), text.offset_to_position(range.end));
-        let items = found.into_iter().filter(|_| !done).map(|o| CompletionItem {
-            label: o.label,
-            detail: Some(o.detail).filter(|d| !d.is_empty()),
-            kind: Some(match o.about {
-                About::Column => CompletionItemKind::FIELD,
-                About::Table => CompletionItemKind::CLASS,
-                About::Function => CompletionItemKind::FUNCTION,
-                About::Keyword => CompletionItemKind::KEYWORD,
-            }),
-            text_edit: Some(CompletionTextEdit::Edit(TextEdit {
-                range: place,
-                new_text: o.insert,
-            })),
-            ..Default::default()
-        });
-        Task::ready(Ok(CompletionResponse::Array(items.collect())))
+        Task::ready(Ok(query::completions(text, range, found)))
     }
 
     fn is_completion_trigger(&self, _: usize, new_text: &str, _: &mut App) -> bool {
-        // One typed letter, not a pasted text.
-        new_text.chars().count() <= 1
-            && new_text
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ' '))
+        query::asks_for_names(new_text)
     }
 }
 

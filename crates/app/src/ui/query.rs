@@ -11,17 +11,19 @@ use crate::ui::split::{Span, Split};
 use crate::ui::tokens::space;
 use crate::ui::{self, notice};
 use cloud_core::settings::SavedQuery;
+use cloud_core::spanner::complete::{About, Offer};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::highlighter::{Diagnostic, DiagnosticSeverity};
 use gpui_kit::component::input::{
-    Editor, EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt as _,
+    Editor, EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _,
 };
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Focusable as _, TestSupportExt as _, Window, div, relative,
 };
+use lsp_types::{CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, TextEdit};
 use std::ops::Range;
 
 /// The SQL of one tab.
@@ -194,6 +196,40 @@ impl Script {
             )),
         })
     }
+}
+
+/// What the editor shows for the names that were found, each one written in place of `range`.
+pub fn completions(text: &Rope, range: Range<usize>, found: Vec<Offer>) -> CompletionResponse {
+    let sql = text.to_string();
+    // A finished word needs no list, which would take the next Enter for itself.
+    let done = found
+        .first()
+        .is_some_and(|o| o.insert.eq_ignore_ascii_case(&sql[range.clone()]));
+    let place = lsp_types::Range::new(text.offset_to_position(range.start), text.offset_to_position(range.end));
+    let items = found.into_iter().filter(|_| !done).map(|o| CompletionItem {
+        label: o.label,
+        detail: Some(o.detail).filter(|d| !d.is_empty()),
+        kind: Some(match o.about {
+            About::Column => CompletionItemKind::FIELD,
+            About::Table => CompletionItemKind::CLASS,
+            About::Function => CompletionItemKind::FUNCTION,
+            About::Keyword => CompletionItemKind::KEYWORD,
+        }),
+        text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+            range: place,
+            new_text: o.insert,
+        })),
+        ..Default::default()
+    });
+    CompletionResponse::Array(items.collect())
+}
+
+/// One typed letter asks for names, not a pasted text.
+pub fn asks_for_names(new_text: &str) -> bool {
+    new_text.chars().count() <= 1
+        && new_text
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ' '))
 }
 
 /// A view with a query in it, which can be formatted and kept.

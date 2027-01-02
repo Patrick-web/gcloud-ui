@@ -1,12 +1,11 @@
 //! Invented rows for the grid on the Components screen: what a tool has to say about its rows.
 
-use crate::ui::grid::{Arrangement, Data, Entry, Grid, Head, Identity};
+use crate::ui::grid::{Chosen, Data, Entry, Grid, Head, Identity};
 use cloud_core::cells::{Format, Line, Shown};
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Context, Subscription};
 use serde_json::{Value, json};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 const NAMES: [&str; 5] = ["Order", "Customer", "Token", "Note", "Delivery"];
 const NOTE: usize = 3;
@@ -16,37 +15,6 @@ const CUSTOMER: usize = 1;
 /// The menu entries say what was chosen, so that it can be seen.
 #[derive(Clone)]
 pub struct Sample;
-
-#[derive(Clone, Default, PartialEq)]
-pub struct Chosen {
-    order: Vec<String>,
-    hidden: Vec<String>,
-    widths: BTreeMap<String, f32>,
-}
-
-impl Arrangement for Chosen {
-    fn shown(&self, all: &[String]) -> Vec<String> {
-        let known = self.order.iter().filter(|c| all.contains(c));
-        let new = all.iter().filter(|c| !self.order.contains(c));
-        known.chain(new).filter(|c| !self.hidden.contains(c)).cloned().collect()
-    }
-
-    fn widths(&self) -> &BTreeMap<String, f32> {
-        &self.widths
-    }
-
-    fn hide(&mut self, name: String) {
-        self.hidden.push(name);
-    }
-
-    fn set_order(&mut self, names: Vec<String>) {
-        self.order = names;
-    }
-
-    fn widen(&mut self, widths: Vec<(String, f32)>) {
-        self.widths.extend(widths);
-    }
-}
 
 pub fn rows() -> Vec<Vec<Value>> {
     let delivery = |city: &str| json!({"password": format!("{city}-door"), "city": city, "boxes": [1, 2]});

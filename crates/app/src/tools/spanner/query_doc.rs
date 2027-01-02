@@ -4,7 +4,7 @@ use super::actions::{Commit, Explain, RollBack, Run, RunAll, Stop, SwapPane};
 use super::assist::Assist;
 use super::export::Exporter;
 use super::grid::{Grid, GridEvent, TableAsk};
-use super::params::{ParamForm, ParamsChanged};
+use super::params::{ParamForm, SpannerKinds};
 use super::picker::{Offers, Picked, Picker};
 use super::session::{How, Job, Phase, Session, SessionEvent};
 use super::transaction::{self, Why};
@@ -14,6 +14,7 @@ use crate::state::AppState;
 use crate::ui::actions::{FormatSql, Save};
 use crate::ui::controls::Fitted as _;
 use crate::ui::notice;
+use crate::ui::params::ParamsChanged;
 use crate::ui::prompt::{Confirm, Later};
 use crate::ui::queries::Shelf;
 use crate::ui::query::{self, Script, Writes};
@@ -70,7 +71,11 @@ impl QueryDoc {
         let mut assist = None;
         let install = |state: &mut _| assist = Some(Assist::install(common.catalog.clone(), &database, state));
         let script = Script::new(sql, saved_as, install, window, cx);
-        let params = cx.new(|_| ParamForm::new(common.clone(), known));
+        let kinds = SpannerKinds {
+            common: common.clone(),
+            database: database.clone(),
+        };
+        let params = cx.new(|_| ParamForm::new(kinds, known));
         let session = cx.new(|cx| Session::new(common.clone(), cx));
         let exporter = cx.new(|_| Exporter::default());
         common.catalog.update(cx, |c, cx| c.need_schema(&database, cx));
@@ -146,7 +151,10 @@ impl QueryDoc {
 
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (sql, database) = (self.sql(cx), self.database.clone());
-        self.params.update(cx, |p, cx| p.follow(&sql, &database, window, cx));
+        self.params.update(cx, |p, cx| {
+            p.kinds.database = database;
+            p.follow(&sql, window, cx)
+        });
     }
 
     /// What would be lost by closing this tab.

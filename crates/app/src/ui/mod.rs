@@ -32,6 +32,7 @@ pub mod note;
 pub mod notice;
 pub mod outline;
 pub mod page;
+pub mod params;
 pub mod passing;
 mod phosphor;
 pub mod prompt;

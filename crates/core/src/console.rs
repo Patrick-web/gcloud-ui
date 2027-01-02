@@ -103,6 +103,19 @@ pub fn storage_object(project: &str, bucket: &str, object: &str) -> String {
     )
 }
 
+/// A table or a dataset in BigQuery, or the project.
+pub fn bigquery(project: &str, dataset: Option<&str>, table: Option<&str>) -> String {
+    let mut url = format!("{BASE}/bigquery?project={}", encode(project));
+    if let Some(dataset) = dataset {
+        url += &format!("&p={}&d={}", encode(project), encode(dataset));
+        match table {
+            Some(table) => url += &format!("&t={}&page=table", encode(table)),
+            None => url += "&page=dataset",
+        }
+    }
+    url
+}
+
 /// Who has access to the project.
 pub fn access(project: &str) -> String {
     format!("{BASE}/iam-admin/iam?project={}", encode(project))

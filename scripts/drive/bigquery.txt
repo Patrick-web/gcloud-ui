@@ -1,0 +1,61 @@
+# BigQuery: datasets and tables, the page of a table, and the editor.
+!project northwind-prod-4481
+!production northwind-prod-4481
+!until 10 id:account
+click id:tool-bigquery
+!until 20 id:dataset-sales
+wait 600
+!photo bigquery/start
+click id:dataset-analytics
+!until 10 id:table-analytics.events
+click id:dataset-sales
+!until 10 id:table-sales.orders
+click id:table-sales.orders
+!until 10 id:schema
+wait 900
+!photo bigquery/schema
+click label:"Details"
+wait 600
+!photo bigquery/details
+click label:"Preview"
+!until 10 id:read-more
+wait 900
+!photo bigquery/preview
+click id:table-analytics.daily_revenue
+!until 10 id:schema
+click label:"Details"
+!until 10 id:view-sql
+wait 600
+!photo bigquery/view
+click label:"Preview"
+!until 10 id:no-preview
+wait 400
+!photo bigquery/view-preview
+key cmd-t
+wait 400
+type SELECT customer.name, SUM(total) AS spent FROM sales.orders WHERE country = @country AND total > @least GROUP BY 1
+wait 900
+key cmd-shift-f
+!until 10 id:param-country
+wait 900
+!photo bigquery/query
+key cmd-t
+wait 400
+type SELECT * FROM sales.orders AS o WHERE o.
+wait 900
+!photo bigquery/completion
+key escape
+wait 300
+!fault /datasets/frankfurt_logs/tables forbidden
+click id:dataset-frankfurt_logs
+!until 10 id:retry-frankfurt_logs
+wait 600
+!photo bigquery/forbidden
+!faults clear
+!fault /customers/data forbidden
+click id:table-sales.customers
+wait 600
+click label:"Preview"
+wait 900
+!photo bigquery/preview-error
+!faults clear

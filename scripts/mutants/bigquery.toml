@@ -1,0 +1,27 @@
+# Breaks for BigQuery. Each one must be caught by the named tests.
+
+[[mutant]]
+file = "crates/core/src/bigquery/sql.rs"
+package = "gcloud-ui"
+find = '''sql::quote_part(name)'''
+replace = '''name.to_string()'''
+tests = ["a_reserved_word_is_quoted_when_it_is_completed"]
+
+[[mutant]]
+file = "crates/core/src/bigquery/sql.rs"
+package = "gcloud-ui"
+find = '''sql::format(&out)'''
+replace = '''sql.to_string()'''
+tests = ["formatting_changes_the_layout_and_not_the_text"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/data.rs"
+find = '''Value::String(s) if s.is_empty() => Shown::Empty,'''
+replace = ''''''
+tests = ["null_empty_and_nested_values_are_told_apart_and_nothing_is_lost"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/state.rs"
+find = '''s.set_tool_state(project, super::ID, value)'''
+replace = '''s.set_tool_state("nowhere", super::ID, value)'''
+tests = ["tabs_and_their_text_come_back_after_a_restart"]
