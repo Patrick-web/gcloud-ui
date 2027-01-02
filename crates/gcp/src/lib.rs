@@ -1,6 +1,7 @@
 //! Google Cloud over REST. One trait per service, one shared transport.
 
 mod auth;
+pub mod bigquery;
 pub mod iam;
 mod locations;
 pub mod logging;
@@ -17,6 +18,7 @@ pub mod tasks;
 mod transport;
 
 pub use auth::{Account, FixedToken, Gcloud, GivenToken, Token, TokenSource, find_gcloud};
+pub use bigquery::{BigQueryApi, JobFilter, JobId, JobPage, RestBigQuery, Results, RowPage, TablePage};
 pub use iam::{IamApi, RestIam};
 pub use logging::{LoggingApi, RestLogging};
 pub use projects::{ProjectsApi, RestProjects};
@@ -52,6 +54,7 @@ pub struct Cloud {
     pub run: Arc<dyn RunApi>,
     pub metrics: Arc<dyn MetricsApi>,
     pub pubsub: Arc<dyn PubSubApi>,
+    pub bigquery: Arc<dyn BigQueryApi>,
 }
 
 impl Cloud {
@@ -69,6 +72,7 @@ impl Cloud {
             storage: Arc::new(RestStorage::new(transport.clone())),
             iam: Arc::new(RestIam::new(transport.clone())),
             pubsub: Arc::new(RestPubSub::new(transport.clone())),
+            bigquery: Arc::new(RestBigQuery::new(transport.clone())),
             logging: Arc::new(RestLogging::new(transport.clone())),
             registry: Arc::new(RestRegistry::new(transport.clone())),
             scheduler: Arc::new(RestScheduler::new(transport.clone())),

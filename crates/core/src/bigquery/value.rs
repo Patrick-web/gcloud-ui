@@ -18,7 +18,7 @@ pub fn rows(fields: &[Field], rows: &Value) -> Vec<Vec<Value>> {
 /// One value for each field, also when the row has fewer or more.
 fn cells(fields: &[Field], record: &Value) -> Vec<Value> {
     let cells = &record["f"];
-    let cell = |(place, field)| value(field, &cells[place as usize]["v"]);
+    let cell = |(place, field): (usize, &Field)| value(field, &cells[place]["v"]);
     fields.iter().enumerate().map(cell).collect()
 }
 

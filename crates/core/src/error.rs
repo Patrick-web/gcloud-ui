@@ -121,7 +121,7 @@ impl CloudError {
             429 => ErrorKind::Quota { retry_after_secs },
             403 if matches!(
                 reason,
-                "rateLimitExceeded" | "userRateLimitExceeded" | "RATE_LIMIT_EXCEEDED"
+                "rateLimitExceeded" | "userRateLimitExceeded" | "RATE_LIMIT_EXCEEDED" | "quotaExceeded"
             ) =>
             {
                 ErrorKind::Quota { retry_after_secs }
@@ -137,7 +137,7 @@ impl CloudError {
             },
             404 => ErrorKind::NotFound,
             409 if rpc_status == "ABORTED" => ErrorKind::Aborted,
-            409 if rpc_status == "ALREADY_EXISTS" => ErrorKind::Exists,
+            409 if rpc_status == "ALREADY_EXISTS" || reason == "duplicate" => ErrorKind::Exists,
             409 | 412 => ErrorKind::Conflict,
             408 | 504 => ErrorKind::Timeout,
             400..=499 => ErrorKind::Invalid,
@@ -387,6 +387,19 @@ mod tests {
                 .explanation()
                 .contains("7 seconds")
         );
+    }
+
+    #[test]
+    fn bigquery_says_quota_and_duplicate_in_its_own_words() {
+        let reason = |status, reason: &str| {
+            let body = format!(r#"{{"error":{{"message":"no","errors":[{{"reason":"{reason}"}}]}}}}"#);
+            CloudError::from_response(status, None, &body).kind
+        };
+        assert_eq!(
+            reason(403, "quotaExceeded"),
+            ErrorKind::Quota { retry_after_secs: None }
+        );
+        assert_eq!(reason(409, "duplicate"), ErrorKind::Exists);
     }
 
     #[test]

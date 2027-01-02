@@ -11,7 +11,7 @@ Sources: `docs/tools/pubsub-plan.md`, `docs/tools/bigquery-plan.md`, `AGENTS.md`
 | 3 | Pub/Sub: peek, publish, replay, Cmd+K, faults, photos | done |
 | 4 | BigQuery part A, steps A1-A3 (shared grid and row panel) | done |
 | 5 | BigQuery part A, steps A4-A6 (export, query screen, history) | done |
-| 6 | BigQuery: facts, design, behaviours, client, stand-in | |
+| 6 | BigQuery: facts, design, behaviours, client, stand-in | done |
 | 7 | BigQuery: explorer, table page, editor (Q001-Q027) | |
 | 8 | BigQuery: running, export, history, fitting in (Q030-Q073) | |
 | 9 | Full tests, `scripts/check.sh`, handover notes | |

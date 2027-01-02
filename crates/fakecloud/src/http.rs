@@ -1,7 +1,7 @@
 use crate::faults::FaultKind;
 use crate::{
-    DISABLED, EMPTY, LOCKED, SLOW, State, iam, logging, projects, pubsub, registry, run, scheduling, secrets, spanner,
-    storage,
+    DISABLED, EMPTY, LOCKED, SLOW, State, bigquery, iam, logging, projects, pubsub, registry, run, scheduling, secrets,
+    spanner, storage,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -169,6 +169,7 @@ async fn respond(state: &Arc<State>, call: &mut Call, line: &str) -> Response {
                     Some("monitoring") => "monitoring.timeSeries.list",
                     Some("secretmanager") => secrets::permission(call),
                     Some("pubsub") => pubsub::permission(call),
+                    Some("bigquery") => bigquery::permission(call),
                     Some("cloudscheduler") => match call.verb() {
                         "run" => "cloudscheduler.jobs.run",
                         "pause" => "cloudscheduler.jobs.pause",
@@ -265,6 +266,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
                     "monitoring.googleapis.com" => "monitoring.timeSeries.list",
                     "secretmanager.googleapis.com" => secrets::permission(call),
                     "pubsub.googleapis.com" => pubsub::permission(call),
+                    "bigquery.googleapis.com" => bigquery::permission(call),
                     "cloudtasks.googleapis.com" => "cloudtasks.queues.list",
                     _ if iam::permission(call).is_some() => iam::permission(call).unwrap_or_default(),
                     _ => "spanner.instances.list",
@@ -291,6 +293,7 @@ async fn service(state: &Arc<State>, call: &Call) -> Response {
         }
         "monitoring.googleapis.com" => run::monitoring(call),
         "pubsub.googleapis.com" => pubsub::handle(&state.pubsub, call),
+        "bigquery.googleapis.com" => bigquery::handle(&state.bigquery, call),
         "cloudscheduler.googleapis.com" => scheduling::scheduler(&state.scheduling, call),
         "cloudtasks.googleapis.com" => scheduling::cloud_tasks(&state.scheduling, call),
         "secretmanager.googleapis.com" => secrets::handle(&state.secrets, call),

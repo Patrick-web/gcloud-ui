@@ -1,6 +1,7 @@
 //! A local server that imitates the Google Cloud APIs the app uses, with data that looks
 //! like real work and faults that can be switched on per request.
 
+mod bigquery;
 mod faults;
 mod http;
 pub mod iam;
@@ -44,6 +45,7 @@ pub(crate) struct State {
     pub scheduling: scheduling::Changes,
     pub secrets: secrets::Vault,
     pub pubsub: pubsub::Broker,
+    pub bigquery: bigquery::Warehouse,
     /// When set, a request without it gets nothing at all.
     pub secret: Option<String>,
 }
@@ -66,6 +68,20 @@ impl FakeCloud {
     /// So many more messages wait in a subscription.
     pub fn hold_messages(&self, project: &str, subscription: &str, count: usize) {
         self.state.pubsub.hold_messages(project, subscription, count);
+    }
+
+    /// Query jobs started from now on stay running until [`FakeCloud::finish_jobs`].
+    pub fn hold_jobs(&self) {
+        self.state.bigquery.hold();
+    }
+
+    pub fn finish_jobs(&self) {
+        self.state.bigquery.finish();
+    }
+
+    /// The body of every request to start a job, dry runs included.
+    pub fn jobs_sent(&self) -> Vec<serde_json::Value> {
+        self.state.bigquery.sent()
     }
 
     pub fn send_task(&self, name: &str) {
@@ -109,6 +125,7 @@ impl FakeCloud {
             scheduling: scheduling::Changes::default(),
             secrets: secrets::Vault::default(),
             pubsub: pubsub::Broker::default(),
+            bigquery: bigquery::Warehouse::default(),
         });
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", port)))
