@@ -57,16 +57,17 @@ pub fn pick(
     cx.background_spawn(async move { answer.await.ok()?.ok()? })
 }
 
-/// Writes a file that only its owner can read, for what may be private.
+/// Writes a file that only its owner can read, for what may be private. Windows keeps other
+/// users out of the user's own folders already.
 pub fn write_private(path: &Path, value: &[u8]) -> std::io::Result<()> {
-    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // A file that was there already keeps its old rights unless they are set again.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     file.write_all(value)
 }
 
