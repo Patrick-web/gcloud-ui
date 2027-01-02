@@ -727,6 +727,18 @@ fn the_line_below_a_list_says_what_it_lacks_and_how_old_it_is(cx: &mut TestAppCo
     );
 }
 
+#[gpui_kit::test]
+fn the_export_question_offers_what_the_tool_says(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("piece-rows");
+    ui.until_text("Export invented rows");
+    assert!(ui.shows("The 3 loaded rows") && ui.shows("All rows"));
+    assert!(ui.find("format-csv").is_some() && ui.find("format-txt").is_some());
+    ui.click("export-cancel");
+    ui.until_faded();
+    assert!(ui.find("export-start").is_none());
+}
+
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
 #[test]
 fn every_shared_piece_is_on_the_screen() {
@@ -756,6 +768,10 @@ fn every_shared_piece_is_on_the_screen() {
         "close",         // no drawing: a key of a page
         "keep_to_list",  // no drawing: closes the panel
         "Sheet",         // no drawing: what is written into a file
+        "About",         // no drawing: what the export question says about the rows
+        "Form",          // a choice of the export question
+        "Sink",          // no drawing: the file while it is written
+        "Source",        // what a tool says about its rows, see `sample_rows`
         "lacks",         // no drawing: the words in a file that is not complete
         "save",          // what the Export button does: it writes into Downloads
         "button",        // the Export button, which needs something to export
@@ -795,6 +811,7 @@ fn every_shared_piece_is_on_the_screen() {
         "turn",
         "diagram",
         "export",
+        "rows_file",
         "grid",
         "row_panel",
     ] {

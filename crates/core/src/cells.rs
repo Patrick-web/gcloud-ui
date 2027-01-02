@@ -43,7 +43,7 @@ pub enum Format {
 impl Format {
     pub const ALL: [Format; 4] = [Format::Csv, Format::Json, Format::JsonLines, Format::Insert];
 
-    pub fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
             Format::Csv => "CSV",
             Format::Json => "JSON",
@@ -53,7 +53,7 @@ impl Format {
         }
     }
 
-    pub fn extension(self) -> &'static str {
+    pub const fn extension(self) -> &'static str {
         match self {
             Format::Csv => "csv",
             Format::Json => "json",

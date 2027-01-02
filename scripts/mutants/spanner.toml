@@ -116,7 +116,7 @@ if false {'''
 tests = ['an_export_can_be_stopped_and_leaves_nothing_behind', 'half_a_file_is_removed']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/export.rs"
+file = "crates/app/src/ui/rows_file.rs"
 find = '''
 self.work.cancel();'''
 replace = '''
@@ -451,7 +451,7 @@ replace = '''
 tests = ['the_key_stays_in_view_and_the_folder_is_remembered']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/export.rs"
+file = "crates/app/src/ui/rows_file.rs"
 find = '''
 AppState::edit_settings(cx, |s| s.download_folder'''
 replace = '''
@@ -609,7 +609,7 @@ jobs.len() > 99 && self.repeats(&jobs, cx)'''
 tests = ['a_corrected_list_asks_before_it_repeats_a_change']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/export.rs"
+file = "crates/app/src/ui/rows_file.rs"
 find = '''
 question.update(cx, |q, cx| q.start(window, cx)));'''
 replace = '''

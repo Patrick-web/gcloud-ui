@@ -37,6 +37,7 @@ pub mod prompt;
 pub mod roles;
 pub mod row;
 pub mod row_panel;
+pub mod rows_file;
 pub mod search_list;
 pub mod split;
 pub mod states;

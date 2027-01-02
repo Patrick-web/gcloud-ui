@@ -4,6 +4,7 @@
 //! that test fails when a public piece of `ui/` is missing here.
 
 use super::sample_grid::{self, Sample};
+use super::sample_rows;
 use crate::clock;
 use crate::ui::access::{self, Report};
 use crate::ui::cards;
@@ -34,6 +35,7 @@ use crate::ui::page::{Page, Section, Setting};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::roles::roles;
 use crate::ui::row::{Row, boxed_list, group_heading, group_name, tick_box};
+use crate::ui::rows_file::{self, Exporter};
 use crate::ui::search_list::page_head;
 use crate::ui::split::{Span, Split};
 use crate::ui::time_card::{Chose, TimeCard};
@@ -120,6 +122,7 @@ pub struct Components {
     columns: Entity<Listing>,
     known: Entity<FactList>,
     grid: Entity<Grid<Sample>>,
+    exporter: Entity<Exporter>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
     later: Entity<SharedString>,
@@ -257,6 +260,7 @@ impl Components {
         .detach();
         Self {
             grid,
+            exporter: cx.new(|_| Exporter::default()),
             wrapped,
             two_lines,
             columns: cx.new(|cx| {
@@ -1058,7 +1062,7 @@ impl Components {
             .child(specimen("below", cx).child(desk::below(lacks, read, Some(desk::OPENS), None, cx)))
     }
 
-    fn tables(&self, cx: &App) -> Section {
+    fn tables(&self, cx: &mut Context<Self>) -> Section {
         Section::new("Tables")
             .about("Every column sorts and can be made wider. The names lead somewhere, and the arrow keys go through the lines.")
             .child(
@@ -1072,6 +1076,13 @@ impl Components {
                         .border_color(cx.theme().border)
                         .child(self.grid.clone()),
                 ),
+            )
+            .child(
+                specimen("rows_file::ask with Exporter: rows to a file, as the tool writes them", cx)
+                    .child(Button::new("piece-rows").label("Export invented rows…").on_click(cx.listener(
+                        |this, _, window, cx| rows_file::ask(&this.exporter, sample_rows::Sample, window, cx),
+                    )))
+                    .child(self.exporter.clone()),
             )
             .child(specimen("Listing", cx).child(self.listing.clone()))
             .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))

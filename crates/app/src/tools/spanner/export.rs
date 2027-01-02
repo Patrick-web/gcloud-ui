@@ -1,38 +1,35 @@
-//! Writing rows to a file: the question, the progress, and the file itself.
+//! The rows of Spanner as a file: what can be written, and how it is read.
 
 use super::catalog::api;
-use crate::load::{self, Load};
-use crate::state::AppState;
-use crate::ui::controls::Fitted as _;
-use crate::ui::controls::Tone;
-use crate::ui::dialog::{self, Frame as _};
-use crate::ui::disk::{self, Unfinished};
-use crate::ui::tokens::{TextStyle as _, space, width};
-use crate::ui::{self, notice};
-use cloud_core::format::{count, plural};
+use crate::ui::rows_file::{About, Form, Sink, Source, Writing};
+pub use crate::ui::rows_file::{Exporter, ask};
+use cloud_core::CloudError;
 use cloud_core::spanner::cell::{Field, for_export, row_for_export};
 use cloud_core::spanner::export::{Format, Writer};
 use cloud_core::spanner::proto::Types;
 use cloud_core::spanner::value::Type;
-use cloud_core::{CloudError, Remote};
 use cloud_gcp::spanner::{Part, Query};
 use cloud_gcp::{SpannerApi, mpsc};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
-use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Entity, Role, SharedString, TestSupportExt as _, Window, div};
+use gpui_kit::App;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 const FORMATS: [Format; 4] = [Format::Csv, Format::Json, Format::JsonLines, Format::Insert];
+
+const FORMS: [Form; 4] = [
+    form(Format::Csv),
+    form(Format::Json),
+    form(Format::JsonLines),
+    form(Format::Insert),
+];
+
+const fn form(f: Format) -> Form {
+    Form {
+        label: f.label(),
+        extension: f.extension(),
+    }
+}
 
 /// What can be written.
 #[derive(Clone)]
@@ -53,30 +50,46 @@ pub struct Rows {
 /// How a column is read, by name. The fields of an answer are only known once it arrives.
 type ReadAs = BTreeMap<String, String>;
 
+impl Source for Rows {
+    fn about(&self) -> About {
+        About {
+            title: self.title.clone(),
+            name: self.name.clone(),
+            loaded: self.loaded.len(),
+            every: self.every.is_some().then(|| self.every_label.clone()),
+        }
+    }
+
+    fn forms(&self) -> &'static [Form] {
+        &FORMS
+    }
+
+    fn write(self, every: bool, form: usize, cx: &App) -> Writing {
+        let api = api(cx);
+        Box::new(move |file| Box::pin(write(api, self, every, FORMATS[form], file)))
+    }
+}
+
 async fn write(
     api: Arc<dyn SpannerApi>,
     rows: Rows,
     all: bool,
     format: Format,
-    target: PathBuf,
-    written: Arc<AtomicUsize>,
-) -> Result<(PathBuf, usize), CloudError> {
+    mut file: Sink,
+) -> Result<Sink, CloudError> {
     let read_as: ReadAs = rows
         .fields
         .iter()
         .filter_map(|f| Some((f.name.clone(), f.read_as.clone()?)))
         .collect();
-    let mut file = Unfinished::new(&target)?;
     let mut fields = rows.fields.clone();
     let mut writer = Writer::new(format, &for_export(&fields, format), &rows.name);
     let mut started = false;
-    let mut n = 0;
-    let mut add = |part: Vec<Vec<Value>>, fields: &[Field], writer: &mut Writer, file: &mut Unfinished| {
+    let add = |part: Vec<Vec<Value>>, fields: &[Field], writer: &mut Writer, file: &mut Sink| {
         for r in &part {
-            file.write(&writer.row(&row_for_export(fields, r, &rows.types, format)))?;
+            file.text(&writer.row(&row_for_export(fields, r, &rows.types, format)))?;
         }
-        n += part.len();
-        written.store(n, Ordering::Relaxed);
+        file.wrote(part.len());
         Ok::<_, CloudError>(())
     };
     if let Some(query) = rows.every.clone().filter(|_| all) {
@@ -96,7 +109,7 @@ async fn write(
                             })
                             .collect();
                         writer = Writer::new(format, &for_export(&fields, format), &rows.name);
-                        file.write(&writer.start())?;
+                        file.text(&writer.start())?;
                         started = true;
                     }
                     Part::Rows(part) => add(part, &fields, &mut writer, &mut file)?,
@@ -108,325 +121,13 @@ async fn write(
         wrote?;
         read?;
     } else {
-        file.write(&writer.start())?;
+        file.text(&writer.start())?;
         started = true;
         add(rows.loaded.clone(), &fields, &mut writer, &mut file)?;
     }
     if !started {
-        file.write(&writer.start())?;
+        file.text(&writer.start())?;
     }
-    file.write(&writer.end())?;
-    Ok((file.finish(&target)?, written.load(Ordering::Relaxed)))
-}
-
-/// One export at a time for each tab. It goes on while other tabs are looked at.
-#[derive(Default)]
-pub struct Exporter {
-    work: Load<()>,
-    written: Arc<AtomicUsize>,
-    /// The last choice, for the next time.
-    format: usize,
-}
-
-impl Exporter {
-    pub fn is_busy(&self) -> bool {
-        self.work.value.is_busy()
-    }
-
-    fn start(
-        &mut self,
-        rows: Rows,
-        all: bool,
-        format: Format,
-        target: PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.written = Arc::default();
-        let work = write(api(cx), rows, all, format, target, self.written.clone());
-        let handle = window.window_handle();
-        let failed = cx.weak_entity();
-        load::start_with(
-            self,
-            cx,
-            |v| &mut v.work,
-            work,
-            move |_, (path, n), cx| {
-                let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                cx.defer(move |cx| {
-                    handle
-                        .update(cx, |_, window, cx| {
-                            let text = format!("Exported {} to {name}", plural(n as i128, "row", "rows"));
-                            notice::done_with(
-                                text,
-                                cloud_core::platform::REVEAL,
-                                move |_, cx| cx.reveal_path(&path),
-                                window,
-                                cx,
-                            );
-                        })
-                        .ok();
-                });
-            },
-        );
-        // Counts on screen, and tells a failure once.
-        cx.spawn(async move |_, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_millis(150)).await;
-                let going = failed.update(cx, |this, cx| {
-                    cx.notify();
-                    this.is_busy()
-                });
-                if !going.unwrap_or(false) {
-                    break;
-                }
-            }
-            failed
-                .update(cx, |this, cx| {
-                    let Some(e) = this.work.value.error() else { return };
-                    let text = format!("The export stopped. {} Nothing was written.", e.explanation());
-                    this.work.value = Remote::Idle;
-                    cx.defer(move |cx| {
-                        handle.update(cx, |_, window, cx| notice::failed(text, window, cx)).ok();
-                    });
-                })
-                .ok();
-        })
-        .detach();
-    }
-
-    pub fn stop(&mut self, cx: &mut Context<Self>) {
-        self.work.cancel();
-        cx.notify();
-    }
-}
-
-impl Render for Exporter {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let busy = self.is_busy();
-        let n = self.written.load(Ordering::Relaxed);
-        let text = match n {
-            0 => "Exporting…".to_string(),
-            n => format!("Exporting, {} so far…", plural(n as i128, "row", "rows")),
-        };
-        div().when(busy, |d| {
-            d.child(
-                h_flex()
-                    .gap(space::SM)
-                    // First, because the count beside it grows.
-                    .child(
-                        Button::new("export-stop")
-                            .xsmall()
-                            .outline()
-                            .label("Stop")
-                            .accessibility_label("Stop the export")
-                            .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
-                    )
-                    .child(
-                        div()
-                            .id("export-progress")
-                            .test_support()
-                            .role(Role::Status)
-                            .aria_label(text.clone())
-                            .font_features(ui::tabular())
-                            .child(text),
-                    ),
-            )
-        })
-    }
-}
-
-struct Question {
-    rows: Rows,
-    all: bool,
-    format: usize,
-    name: Entity<InputState>,
-    folder: Entity<InputState>,
-    wrong: Option<String>,
-    exporter: Entity<Exporter>,
-}
-
-pub fn ask(exporter: &Entity<Exporter>, rows: Rows, window: &mut Window, cx: &mut App) {
-    if window.has_active_dialog(cx) {
-        return;
-    }
-    let title: SharedString = format!("Export {}", rows.title).into();
-    let stem: String = rows
-        .name
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ') {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let folder = disk::downloads(cx);
-    let question = cx.new(|cx| Question {
-        all: false,
-        format: exporter.read(cx).format,
-        name: cx.new(|cx| InputState::new(window, cx).default_value(stem)),
-        folder: cx.new(|cx| InputState::new(window, cx).default_value(folder)),
-        wrong: None,
-        exporter: exporter.clone(),
-        rows,
-    });
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let enter = question.clone();
-        dialog
-            .titled(title.clone(), width::DIALOG, window, cx)
-            .on_ok(move |_, window, cx| {
-                let question = enter.clone();
-                window.defer(cx, move |window, cx| question.update(cx, |q, cx| q.start(window, cx)));
-                // It closes itself, unless something is wrong.
-                false
-            })
-            .child(question.clone())
-            .answers(question.update(cx, |q, cx| q.answers(cx)), cx)
-    });
-}
-
-impl Question {
-    fn answers(&self, cx: &mut Context<Self>) -> Div {
-        dialog::buttons(
-            dialog::cancel("export-cancel"),
-            [Button::new("export-start")
-                .primary()
-                .label("Export")
-                .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))],
-        )
-    }
-
-    fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let folder = disk::whole_path(&self.folder.read(cx).value());
-        let name = self.name.read(cx).value().trim().to_string();
-        let wrong = if name.is_empty() || name.contains('/') {
-            Some("Type a name for the file, without a slash".to_string())
-        } else if !folder.is_dir() {
-            Some(format!("There is no folder {}", folder.display()))
-        } else {
-            None
-        };
-        if wrong.is_some() {
-            self.wrong = wrong;
-            cx.notify();
-            return;
-        }
-        let typed = PathBuf::from(self.folder.read(cx).value().trim());
-        AppState::edit_settings(cx, |s| s.download_folder = Some(typed.to_string_lossy().into_owned()));
-        let format = FORMATS[self.format];
-        let target = disk::free_name(&folder.join(format!("{name}.{}", format.extension())));
-        let (rows, all, chosen) = (self.rows.clone(), self.all, self.format);
-        self.exporter.update(cx, |e, cx| {
-            e.format = chosen;
-            e.start(rows, all, format, target, window, cx)
-        });
-        window.close_dialog(cx);
-    }
-
-    fn choose_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let answer = disk::pick(false, true, false, "Choose", cx);
-        let folder = self.folder.clone();
-        cx.spawn_in(window, async move |_, cx| {
-            if let Some(paths) = answer.await
-                && let Some(p) = paths.first()
-            {
-                let text = p.to_string_lossy().to_string();
-                folder.update_in(cx, |s, window, cx| s.set_value(text, window, cx)).ok();
-            }
-        })
-        .detach();
-    }
-}
-
-impl Render for Question {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let loaded = format!("The {} loaded rows", count(self.rows.loaded.len() as i128));
-        let view = cx.entity();
-        let (scope, form) = (view.clone(), view);
-        let label = |text: &'static str| div().text_label().child(text);
-        v_flex()
-            .gap(space::LG)
-            .pt(space::SM)
-            .when(self.rows.every.is_some(), |col| {
-                col.child(
-                    v_flex().gap(space::SM).child(label("Rows")).child(
-                        RadioGroup::vertical("export-rows")
-                            .selected_index(Some(self.all as usize))
-                            .child(Radio::new("export-loaded").label(loaded))
-                            .child(Radio::new("export-every").label(self.rows.every_label.clone()))
-                            .on_click(move |i, _, cx| {
-                                let all = *i == 1;
-                                scope.update(cx, |q, cx| {
-                                    q.all = all;
-                                    cx.notify();
-                                })
-                            }),
-                    ),
-                )
-            })
-            .child(
-                v_flex().gap(space::SM).child(label("Form")).child(
-                    RadioGroup::horizontal("export-format")
-                        .selected_index(Some(self.format))
-                        .children(
-                            FORMATS.map(|f| Radio::new(ui::id(format!("format-{}", f.extension()))).label(f.label())),
-                        )
-                        .on_click(move |i, _, cx| {
-                            let format = *i;
-                            form.update(cx, |q, cx| {
-                                q.format = format;
-                                cx.notify();
-                            })
-                        }),
-                ),
-            )
-            .child(
-                v_flex()
-                    .gap(space::SM)
-                    .child(label("File"))
-                    .child(
-                        h_flex()
-                            .gap(space::SM)
-                            .child(
-                                div().flex_1().child(
-                                    Input::new(&self.name)
-                                        .in_form()
-                                        .id("export-name")
-                                        .aria_label("Name of the file"),
-                                ),
-                            )
-                            .child(
-                                div()
-                                    .text_body()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(format!(".{}", FORMATS[self.format].extension())),
-                            ),
-                    )
-                    .child(
-                        h_flex()
-                            .gap(space::SM)
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    Input::new(&self.folder)
-                                        .in_form()
-                                        .id("export-folder")
-                                        .aria_label("Folder"),
-                                ),
-                            )
-                            .child(
-                                Button::new("export-choose")
-                                    .icon(IconName::FolderOpen)
-                                    .label("Choose…")
-                                    .on_click(cx.listener(|this, _, window, cx| this.choose_folder(window, cx))),
-                            ),
-                    ),
-            )
-            .children(
-                self.wrong
-                    .clone()
-                    .map(|w| dialog::says("export-wrong", Tone::Danger, w, cx)),
-            )
-    }
+    file.text(&writer.end())?;
+    Ok(file)
 }
