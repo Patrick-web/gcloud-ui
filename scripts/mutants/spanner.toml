@@ -51,7 +51,7 @@ replace = '''        cx.emit(DocEvent::Changed);
 tests = ["a_click_on_a_header_sorts_and_keeps_the_tab"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
 ColumnSort::Ascending => sort(true),'''
 replace = '''
@@ -59,7 +59,7 @@ ColumnSort::Ascending => None,'''
 tests = ['a_click_on_a_header_sorts_and_keeps_the_tab']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/tools/spanner/data.rs"
 find = '''
 filter(Op::IsNot, plain(&f.kind, v)),'''
 replace = '''
@@ -67,7 +67,7 @@ filter(Op::Is, plain(&f.kind, v)),'''
 tests = ['a_right_click_selects_its_cell_and_can_hide_its_value']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
             Shown::Text(t) if t == "NULL" => "the text NULL".into(),
 '''
@@ -76,15 +76,15 @@ replace = '''
 tests = ['null_empty_and_the_word_null_are_told_apart']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
-self.edit_columns(|c| c.widths.extend(changed), cx);'''
+self.edit_columns(|c| c.widen(changed), cx);'''
 replace = '''
 let _ = changed;'''
 tests = ['a_column_is_made_wider_and_stays_so']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/tools/spanner/data.rs"
 find = '''
 && !table.key.iter().any(|k| k.column == f.name)'''
 replace = '''
@@ -92,7 +92,7 @@ replace = '''
 tests = ['a_row_becomes_a_statement_in_a_new_tab']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/tools/spanner/data.rs"
 find = '''
 ops_for(&f.kind, false).contains(&Op::Is)'''
 replace = '''
@@ -100,7 +100,7 @@ false'''
 tests = ['a_cell_offers_filters_and_a_query_from_its_value']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
                     self.table.update(cx, |t, cx| t.set_selected_cell(row, col, cx));'''
 replace = '''
@@ -108,7 +108,7 @@ replace = '''
 tests = ['a_right_click_selects_its_cell_and_can_hide_its_value']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/export.rs"
+file = "crates/app/src/ui/disk.rs"
 find = '''
 if !self.done {'''
 replace = '''
@@ -148,7 +148,7 @@ Err(_) => {}'''
 tests = ['types_can_come_from_a_descriptor_file']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/row_panel.rs"
+file = "crates/app/src/ui/row_panel.rs"
 find = '''
 this.folded_in_search.clear();'''
 replace = '''
@@ -435,7 +435,7 @@ replace = '''
 tests = ['an_open_transaction_stays_in_sight_in_every_project']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
 if first || digits != t.delegate().digits() {'''
 replace = '''
@@ -443,7 +443,7 @@ if first || digits > t.delegate().digits() {'''
 tests = ['a_number_of_a_row_is_never_cut']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
 .when(self.is_pinned(col), Column::fixed_left)'''
 replace = '''
@@ -547,7 +547,7 @@ true => (5., 8., 14.),'''
 tests = ['a_small_window_with_large_text_cuts_nothing_off']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
 t.scroll_to_col(col, cx)).ok();'''
 replace = '''
@@ -555,7 +555,7 @@ replace = '''
 tests = ['a_selected_cell_stays_in_view_beside_the_row_panel']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
         let row = self.current(cx).unwrap_or(0);
         self.table'''
@@ -565,7 +565,7 @@ replace = '''
 tests = ['arrow_keys_choose_a_cell_at_once']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/tools/spanner/data.rs"
 find = '''
 let one = pointed.filter(|f| settable(f))'''
 replace = '''
@@ -627,7 +627,7 @@ tests = ['a_filter_without_a_value_asks_once']
 [[mutant]]
 file = "crates/app/src/shell/view.rs"
 find = '''
-let command = key.modifiers.platform ||'''
+let command = key.modifiers.secondary(cx) ||'''
 replace = '''
 let command = false &&'''
 tests = ['shortcuts_work_from_the_title_bar']
@@ -647,7 +647,7 @@ replace = '''let text = match low && false {'''
 tests = ["values_and_pages_fit_a_small_window_with_large_text"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''
 view.update(cx, |this, cx| this.keyboard_menu(window, cx)).ok();'''
 replace = '''
@@ -682,7 +682,7 @@ replace = '''
 tests = ['a_refresh_keeps_the_place_and_the_rows']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/row_panel.rs"
+file = "crates/app/src/ui/row_panel.rs"
 find = '''
         self.cursor = at;'''
 replace = '''
@@ -784,7 +784,7 @@ replace = '''cells.rows.clone()'''
 tests = ["several_rows_turn_the_toolbar_into_their_count"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''(rows.len() > 1).then_some(rows)'''
 replace = '''(!rows.is_empty()).then_some(rows)'''
 tests = ['several_rows_turn_the_toolbar_into_their_count']
@@ -803,8 +803,10 @@ tests = ['the_actions_stay_on_the_first_line_when_the_filters_need_two']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/view.rs"
-find = '''to_picker.update(cx, |v, cx| v.pick_database(window, cx)).ok();'''
-replace = '''let _ = (&to_picker, window, cx);'''
+find = '''
+cx.listener(|this, _: &PickDatabase, window, cx| this.pick_database(window, cx))'''
+replace = '''
+cx.listener(|_, _: &PickDatabase, _, _| {})'''
 tests = ['the_path_changes_the_database_and_the_instance']
 
 [[mutant]]
@@ -814,19 +816,19 @@ replace = '''h_flex().min_h(line).min_w_0().flex_wrap()'''
 tests = ['values_and_pages_fit_a_small_window_with_large_text']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''self.ids.get(row).map(|id| (*id).into())'''
 replace = '''self.ids.get(row).map(|_| (row as u64).into())'''
 tests = ["selected_rows_of_a_result_stay_the_same_ones_in_another_order", "a_refresh_keeps_the_rows_selected_when_others_are_gone"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''Some(row) => t.set_selected_cell(row, col, cx),'''
 replace = '''Some(_) => {}'''
 tests = ["selected_rows_of_a_result_stay_the_same_ones_in_another_order"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''None => t.clear_selection(cx),
     }'''
 replace = '''None => {}
@@ -834,7 +836,7 @@ replace = '''None => {}
 tests = ["a_refresh_keeps_the_rows_selected_when_others_are_gone"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''            // The same rows may stand in other places now, and who shows them has to hear that.
             cx.notify();'''
 replace = ''''''
@@ -861,10 +863,12 @@ tests = ["a_search_for_a_table_takes_the_place_of_the_last_one"]
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/actions.rs"
-find = '''        KeyBinding::new("cmd-j", SwapPane, tool),
+find = '''
+        crate::ui::keys::bind("cmd-j", SwapPane, tool),
 '''
-replace = ''''''
-tests = ["one_key_goes_between_the_table_list_and_the_rows"]
+replace = '''
+'''
+tests = ['one_key_goes_between_the_table_list_and_the_rows']
 
 [[mutant]]
 file = "crates/app/src/tools/spanner/transaction.rs"
@@ -873,7 +877,7 @@ replace = '''.any(|table| !tables.insert(table) && false)'''
 tests = ["a_table_changed_twice_says_that_rows_may_count_twice"]
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''keys.platform = !keys.shift;'''
 replace = '''keys.platform = false;'''
 tests = ["rows_are_picked_with_their_tick_boxes"]
@@ -905,7 +909,7 @@ tests = ["a_change_is_refused_while_editing_is_off"]
 # What the reviews of the new look found.
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/grid.rs"
+file = "crates/app/src/ui/grid.rs"
 find = '''col != NUMBER && !inside'''
 replace = '''col != NUMBER'''
 tests = ["a_right_click_inside_the_selection_keeps_it"]
