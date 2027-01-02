@@ -3,7 +3,7 @@
 use super::actions::{Commit, Explain, FormatSql, RollBack, Run, RunAll, Save, Stop, SwapPane};
 use super::assist::Assist;
 use super::export::Exporter;
-use super::grid::{Grid, GridEvent};
+use super::grid::{Grid, GridEvent, TableAsk};
 use super::params::{ParamForm, ParamsChanged};
 use super::picker::{Offers, Picked, Picker};
 use super::session::{How, Job, Phase, Session, SessionEvent};
@@ -680,7 +680,9 @@ impl QueryDoc {
     fn on_grid(&mut self, grid: &Entity<Grid>, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Sort(sort) => grid.update(cx, |g, cx| g.sort_held(sort.clone(), cx)),
-            GridEvent::ReadAs(column) => read_as::ask(&self.common, &self.database, column, grid, window, cx),
+            GridEvent::Asked(TableAsk::ReadAs(column)) => {
+                read_as::ask(&self.common, &self.database, column, grid, window, cx)
+            }
             // The rest belongs to the rows of one table.
             _ => {}
         }

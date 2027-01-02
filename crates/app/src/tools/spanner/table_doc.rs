@@ -5,7 +5,7 @@ use super::catalog::{Described, api};
 use super::ddl_view::DdlView;
 use super::export::{self, Exporter, Rows};
 use super::filters::{ColumnPicker, FilterEditor, FilterEvent, label};
-use super::grid::{Grid, GridEvent, Source, zone};
+use super::grid::{Grid, GridEvent, Source, TableAsk, zone};
 use super::read_as;
 use super::schema_view::SchemaView;
 use super::selected::selection;
@@ -402,13 +402,13 @@ impl TableDoc {
                 self.read_anew(cx);
             }
             GridEvent::More => self.more(cx),
-            GridEvent::Filter(f) => {
+            GridEvent::Asked(TableAsk::Filter(f)) => {
                 if !self.filters.contains(f) {
                     self.filters.push(f.clone());
                     self.read_anew(cx);
                 }
             }
-            GridEvent::EditFilter { column } => {
+            GridEvent::Asked(TableAsk::EditFilter { column }) => {
                 let kind = self.table.as_ref().and_then(|t| Some(t.column(column)?.kind.clone()));
                 let Some(kind) = kind else { return };
                 let start = Filter {
@@ -420,12 +420,14 @@ impl TableDoc {
                 };
                 self.edit_filter(None, Some(start), window, cx);
             }
-            GridEvent::ReadAs(column) => read_as::ask(&self.common, &self.database, column, &self.grid, window, cx),
-            GridEvent::Query(sql) => cx.emit(DocEvent::Query {
+            GridEvent::Asked(TableAsk::ReadAs(column)) => {
+                read_as::ask(&self.common, &self.database, column, &self.grid, window, cx)
+            }
+            GridEvent::Asked(TableAsk::Query(sql)) => cx.emit(DocEvent::Query {
                 database: self.database.clone(),
                 sql: sql.clone(),
             }),
-            GridEvent::OpenRow { table, filters } => cx.emit(DocEvent::Beside {
+            GridEvent::Asked(TableAsk::OpenRow { table, filters }) => cx.emit(DocEvent::Beside {
                 doc: Doc::Table {
                     database: self.database.clone(),
                     table: table.clone(),

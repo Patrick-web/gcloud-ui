@@ -2,7 +2,7 @@
 
 use super::Common;
 use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectRow, ToggleRow};
-pub use super::data::{Source, TableData};
+pub use super::data::{Source, TableAsk, TableData};
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
 use crate::ui::controls::Tick;
@@ -14,12 +14,8 @@ use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice};
 use cloud_core::cells::{Format, Shown, Sort};
 use cloud_core::format::plural;
-use cloud_core::spanner::cell::Field;
-use cloud_core::spanner::filter::{Filter, Op, ops_for};
-use cloud_core::spanner::page::key_condition;
 use cloud_core::spanner::proto::Types;
-use cloud_core::spanner::sql::{quote_name, quote_part};
-use cloud_core::spanner::value::{Type, Zone, literal, plain};
+use cloud_core::spanner::value::{Type, Zone};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectionKey;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
@@ -37,31 +33,36 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
 
+/// A line of a menu that the tool adds, and what choosing it asks of the tab around the grid.
+pub struct Entry<A> {
+    pub label: SharedString,
+    pub icon: IconName,
+    pub ask: A,
+}
+
+impl<A> Entry<A> {
+    pub fn new(label: impl Into<SharedString>, icon: IconName, ask: A) -> Self {
+        Self {
+            label: label.into(),
+            icon,
+            ask,
+        }
+    }
+}
+
 /// What the grid asks of the tab around it.
 #[derive(Debug, Clone)]
 pub enum GridEvent {
     Sort(Option<Sort>),
     /// The end of the held rows is near.
     More,
-    /// Only rows that fit.
-    Filter(Filter),
-    /// Fill in a filter on this place.
-    EditFilter {
-        column: String,
-    },
-    Query(String),
-    /// The row a foreign key points at.
-    OpenRow {
-        table: String,
-        filters: Vec<Filter>,
-    },
-    /// Read the bytes of a column as a protobuf type.
-    ReadAs(String),
+    /// Something that a menu of the tool asks for.
+    Asked(TableAsk),
 }
 
 /// What a menu asks of the grid.
 #[derive(Clone)]
-enum Ask {
+enum Do {
     Out(GridEvent),
     Hide(String),
     /// From and to, among the shown columns.
@@ -78,7 +79,7 @@ enum CopyAs {
     Rows(Vec<usize>, Format),
 }
 
-type OnAsk = Rc<dyn Fn(Ask, &mut Window, &mut App)>;
+type OnAsk = Rc<dyn Fn(Do, &mut Window, &mut App)>;
 
 /// What a grid needs to know about a column to draw it.
 pub struct Head<'a> {
@@ -102,8 +103,12 @@ pub enum Identity {
     Key(Vec<usize>),
 }
 
-/// What a grid asks of the rows it shows: how each column's values are shown, compared and copied.
+/// What a grid asks of the rows it shows: how each column's values are shown, compared and copied,
+/// and what its menus offer.
 pub trait Data {
+    /// What the tool's menu entries ask for.
+    type Ask: Clone + 'static;
+
     fn columns(&self) -> usize;
     fn column(&self, place: usize) -> Option<Head<'_>>;
     fn identity(&self) -> Identity;
@@ -113,6 +118,14 @@ pub trait Data {
     fn compare(&self, place: usize, a: &Value, b: &Value) -> Ordering;
     /// Rows as a file or the clipboard gets them, with the columns in the places of `shown`.
     fn written(&self, rows: &[&[Value]], shown: &[usize], format: Format) -> String;
+    /// Entries in the menu of a column.
+    fn column_entries(&self, place: usize) -> Vec<Entry<Self::Ask>>;
+    /// Entries at the top of the menu of a cell.
+    fn cell_entries(&self, place: usize, row: &[Value]) -> Vec<Entry<Self::Ask>>;
+    /// Other forms in which the value of a cell can be copied.
+    fn copies(&self, place: usize, value: &Value) -> Vec<(&'static str, String)>;
+    /// Entries at the end of the menu of a row, with the column that was pointed at.
+    fn row_entries(&self, pointed: Option<usize>, row: &[Value]) -> Vec<Entry<Self::Ask>>;
 }
 
 pub struct Cells {
@@ -292,7 +305,7 @@ impl Cells {
         }
     }
 
-    fn item(&self, label: impl Into<SharedString>, icon: IconName, ask: Ask) -> PopupMenuItem {
+    fn item(&self, label: impl Into<SharedString>, icon: IconName, ask: Do) -> PopupMenuItem {
         let on = self.ask.clone();
         PopupMenuItem::new(label)
             .icon(icon)
@@ -317,6 +330,10 @@ impl Cells {
         }
     }
 
+    fn asked(&self, entry: Entry<TableAsk>) -> PopupMenuItem {
+        self.item(entry.label, entry.icon, Do::Out(GridEvent::Asked(entry.ask)))
+    }
+
     fn cell_items(
         &self,
         row: usize,
@@ -328,84 +345,28 @@ impl Cells {
     ) -> PopupMenu {
         let mut menu = menu;
         let cell = col.and_then(|c| {
-            let (place, _, v) = self.value(row, c)?;
-            Some((place, self.data.fields.get(place)?, v))
+            let (place, f, v) = self.value(row, c)?;
+            Some((place, f.name.to_string(), v))
         });
-        if let Some((place, f, v)) = cell {
-            if let Some(s) = &self.data.source {
-                let filter = |op, value: String| {
-                    Ask::Out(GridEvent::Filter(Filter {
-                        column: f.name.clone(),
-                        path: vec![],
-                        op,
-                        value,
-                        on: true,
-                    }))
-                };
-                let comparable = ops_for(&f.kind, false).contains(&Op::Is);
-                if v.is_null() {
-                    menu = menu
-                        .item(self.item(
-                            "Only rows with NULL here",
-                            IconName::ListFilter,
-                            filter(Op::Null, String::new()),
-                        ))
-                        .item(self.item(
-                            "Hide rows with NULL here",
-                            IconName::ListX,
-                            filter(Op::NotNull, String::new()),
-                        ));
-                } else if comparable {
-                    menu = menu
-                        .item(self.item(
-                            "Only rows with this value",
-                            IconName::ListFilter,
-                            filter(Op::Is, plain(&f.kind, v)),
-                        ))
-                        .item(self.item(
-                            "Hide rows with this value",
-                            IconName::ListX,
-                            filter(Op::IsNot, plain(&f.kind, v)),
-                        ));
-                }
-                if let Some((table, filters)) = self.points_at(row, &f.name) {
-                    menu = menu.item(self.item(
-                        format!("Open the row in {table}"),
-                        IconName::Link,
-                        Ask::Out(GridEvent::OpenRow { table, filters }),
-                    ));
-                }
-                let wanted = match v {
-                    Value::Null => Some(format!("{} IS NULL", quote_part(&f.name))),
-                    v if comparable => Some(format!("{} = {}", quote_part(&f.name), literal(&f.kind, v))),
-                    _ => self.key_of(row),
-                };
-                if let Some(w) = wanted {
-                    let sql = format!("SELECT *\nFROM {}\nWHERE {w}\nLIMIT 100", quote_name(&s.table.name));
-                    menu = menu.item(self.item(
-                        "Query from here in a new tab",
-                        IconName::SquareTerminal,
-                        Ask::Out(GridEvent::Query(sql)),
-                    ));
-                }
-                menu = menu.separator();
+        if let Some((place, name, v)) = cell {
+            let entries = self.data.cell_entries(place, &self.rows[row]);
+            if !entries.is_empty() {
+                menu = entries.into_iter().fold(menu, |m, e| m.item(self.asked(e))).separator();
             }
-            menu = menu
-                .item(
-                    self.item(
-                        "Copy the value",
-                        IconName::Copy,
-                        Ask::Copy(CopyAs::Value(f.name.clone(), self.text_of(place, v))),
-                    )
-                    .action(Box::new(CopyCell)),
-                )
-                .item(self.item(
-                    "Copy the value as SQL",
+            menu = menu.item(
+                self.item(
+                    "Copy the value",
                     IconName::Copy,
-                    Ask::Copy(CopyAs::Value(f.name.clone(), literal(&f.kind, v))),
-                ));
+                    Do::Copy(CopyAs::Value(name.clone(), self.text_of(place, v))),
+                )
+                .action(Box::new(CopyCell)),
+            );
+            for (label, text) in self.data.copies(place, v) {
+                let copy = Do::Copy(CopyAs::Value(name.clone(), text));
+                menu = menu.item(self.item(label, IconName::Copy, copy));
+            }
             let (view, on) = (self.header_parts(place), self.ask.clone());
-            menu = menu.submenu(format!("Column {}", f.name), window, cx, move |m, _, _| {
+            menu = menu.submenu(format!("Column {name}"), window, cx, move |m, _, _| {
                 view.iter().fold(m, |m, line| match line {
                     None => m.separator(),
                     Some((label, icon, ask)) => {
@@ -430,7 +391,7 @@ impl Cells {
             n => format!("{n} rows"),
         };
         menu = menu.separator().item(
-            self.item("Show every value of the row", IconName::PanelRight, Ask::Panel(row))
+            self.item("Show every value of the row", IconName::PanelRight, Do::Panel(row))
                 .action(Box::new(ToggleRow)),
         );
         for (label, format) in [
@@ -442,15 +403,17 @@ impl Cells {
             let item = self.item(
                 format!("Copy the {what} as {label}"),
                 IconName::Copy,
-                Ask::Copy(CopyAs::Rows(rows.clone(), format)),
+                Do::Copy(CopyAs::Rows(rows.clone(), format)),
             );
             menu = menu.item(item.when(format == Format::Json, |i| i.action(Box::new(CopyRowJson))));
         }
-        if let Some(statements) = self.row_statements(row, col) {
-            menu = menu.separator();
-            for (label, icon, sql) in statements {
-                menu = menu.item(self.item(label, icon, Ask::Out(GridEvent::Query(sql))));
-            }
+        let pointed = col.and_then(|c| self.field(c)).map(|(place, _)| place);
+        let entries = self
+            .rows
+            .get(row)
+            .map_or_else(Vec::new, |values| self.data.row_entries(pointed, values));
+        if !entries.is_empty() {
+            menu = entries.into_iter().fold(menu.separator(), |m, e| m.item(self.asked(e)));
         }
         menu
     }
@@ -462,12 +425,12 @@ impl Cells {
 
     /// The commands of a column, with None for a line between them. The menu of a cell has them
     /// too, because the keyboard cannot reach a header.
-    fn header_parts(&self, place: usize) -> Vec<Option<(SharedString, IconName, Ask)>> {
-        let (Some(f), Some(head)) = (self.data.fields.get(place), self.data.column(place)) else {
+    fn header_parts(&self, place: usize) -> Vec<Option<(SharedString, IconName, Do)>> {
+        let Some(head) = self.data.column(place) else {
             return vec![];
         };
-        let name = f.name.clone();
-        let out = |label: &'static str, icon, event| Some((label.into(), icon, Ask::Out(event)));
+        let name = head.name.to_string();
+        let out = |label: &'static str, icon, event| Some((label.into(), icon, Do::Out(event)));
         let mut parts = vec![];
         if self.can_sort(&head) {
             let sorted = self.sorted(&name);
@@ -488,114 +451,22 @@ impl Cells {
             }
             parts.push(None);
         }
-        if let Some(s) = &self.data.source {
-            let edit = GridEvent::EditFilter { column: name.clone() };
-            parts.push(out("Filter on this column…", IconName::ListFilter, edit));
-            let quoted = quote_part(&name);
-            // Values that cannot be compared are counted as their text.
-            let by = match &f.kind {
-                Type::Json | Type::Array(_) | Type::Struct(_) => format!("TO_JSON_STRING({quoted})"),
-                _ => quoted.clone(),
-            };
-            if !matches!(f.kind, Type::Proto(_)) {
-                let sql = format!(
-                    "SELECT {by} AS {quoted}, COUNT(*) AS n\nFROM {}\nGROUP BY 1\nORDER BY n DESC\nLIMIT 100",
-                    quote_name(&s.table.name)
-                );
-                parts.push(out(
-                    "Count the distinct values in a new tab",
-                    IconName::ChartColumn,
-                    GridEvent::Query(sql),
-                ));
-            }
-        }
-        if matches!(f.kind, Type::Bytes | Type::Proto(_)) {
-            let read = GridEvent::ReadAs(name.clone());
-            parts.push(out("Read as a protobuf type…", IconName::Braces, read));
-        }
+        let entries = self.data.column_entries(place).into_iter();
+        parts.extend(entries.map(|e| Some((e.label, e.icon, Do::Out(GridEvent::Asked(e.ask))))));
         parts.push(None);
         let at = self.shown.iter().position(|p| *p == place).unwrap_or(0);
         if at > 0 {
-            parts.push(Some(("Move left".into(), IconName::ArrowLeft, Ask::Move(at, at - 1))));
+            parts.push(Some(("Move left".into(), IconName::ArrowLeft, Do::Move(at, at - 1))));
         }
         if at + 1 < self.shown.len() {
-            parts.push(Some(("Move right".into(), IconName::ArrowRight, Ask::Move(at, at + 1))));
+            parts.push(Some(("Move right".into(), IconName::ArrowRight, Do::Move(at, at + 1))));
         }
-        let copy = Ask::Copy(CopyAs::Text(name.clone()));
+        let copy = Do::Copy(CopyAs::Text(name.clone()));
         parts.push(Some(("Copy the name".into(), IconName::Copy, copy)));
         if self.shown.len() > 1 {
-            parts.push(Some(("Hide this column".into(), IconName::EyeOff, Ask::Hide(name))));
+            parts.push(Some(("Hide this column".into(), IconName::EyeOff, Do::Hide(name))));
         }
         parts
-    }
-
-    fn key_of(&self, row: usize) -> Option<String> {
-        key_condition(&self.data.source.as_ref()?.table, &self.names(), self.rows.get(row)?)
-    }
-
-    /// The row as statements that change it. They only fill a query tab.
-    /// An UPDATE sets only the column that was pointed at, so that it writes over nothing else.
-    fn row_statements(&self, row: usize, col: Option<usize>) -> Option<Vec<(SharedString, IconName, String)>> {
-        let table = &self.data.source.as_ref()?.table;
-        let (key, values) = (self.key_of(row)?, self.rows.get(row)?);
-        let name = quote_name(&table.name);
-        let writable = |f: &Field| table.column(&f.name).is_some_and(|c| c.generated.is_none());
-        let settable = |f: &Field| writable(f) && !table.key.iter().any(|k| k.column == f.name);
-        let pointed = col.and_then(|c| self.data.fields.get(self.field(c)?.0));
-        let one = pointed.filter(|f| settable(f)).map(|f| f.name.clone());
-        let sets: Vec<String> = self
-            .data
-            .fields
-            .iter()
-            .zip(values)
-            .filter(|(f, _)| match &one {
-                Some(name) => f.name == *name,
-                None => settable(f),
-            })
-            .map(|(f, v)| format!("{} = {}", quote_part(&f.name), literal(&f.kind, v)))
-            .collect();
-        let (columns, row): (Vec<_>, Vec<_>) = self
-            .data
-            .fields
-            .iter()
-            .zip(values)
-            .filter(|(f, _)| writable(f))
-            .map(|(f, v)| ((f.name.clone(), f.kind.clone()), v.clone()))
-            .unzip();
-        let mut out = vec![];
-        if !sets.is_empty() {
-            let sql = format!("UPDATE {name}\nSET {}\nWHERE {key}", sets.join(",\n    "));
-            let label = match &one {
-                Some(name) => format!("Write an UPDATE of {name} in this row"),
-                None => "Write an UPDATE of this row".into(),
-            };
-            out.push((label.into(), IconName::Pencil, sql));
-        }
-        let insert = cloud_core::spanner::export::insert(&table.name, &columns, &row);
-        out.push(("Write an INSERT like this row".into(), IconName::CopyPlus, insert));
-        let delete = format!("DELETE FROM {name}\nWHERE {key}");
-        out.push(("Write a DELETE of this row".into(), IconName::Trash, delete));
-        Some(out)
-    }
-
-    /// The row a foreign key of this column points at.
-    pub fn points_at(&self, row: usize, column: &str) -> Option<(String, Vec<Filter>)> {
-        let s = self.data.source.as_ref()?;
-        let key = s.schema.points_to(&s.table.name, column)?;
-        let values = self.rows.get(row)?;
-        let mut filters = vec![];
-        for (from, to) in key.columns.iter().zip(&key.to_columns) {
-            let place = self.place_of(from)?;
-            let v = values.get(place).filter(|v| !v.is_null())?;
-            filters.push(Filter {
-                column: to.clone(),
-                path: vec![],
-                op: Op::Is,
-                value: plain(&self.data.fields[place].kind, v),
-                on: true,
-            });
-        }
-        Some((key.to.clone(), filters))
     }
 
     /// A copied NULL is empty, as in a spreadsheet; "as SQL" and "as JSON" tell it apart.
@@ -730,7 +601,7 @@ impl TableDelegate for Cells {
     fn perform_sort(&mut self, col: usize, _: ColumnSort, window: &mut Window, cx: &mut Context<TableState<Self>>) {
         if let Some((_, f)) = self.field(col) {
             let next = self.next_sort(f.name);
-            (self.ask.clone())(Ask::Out(GridEvent::Sort(next)), window, cx);
+            (self.ask.clone())(Do::Out(GridEvent::Sort(next)), window, cx);
         }
     }
 
@@ -771,7 +642,7 @@ impl TableDelegate for Cells {
             })
             .when(sorts, |h| {
                 h.cursor_pointer()
-                    .on_click(move |_, window, cx| ask(Ask::Out(GridEvent::Sort(next.clone())), window, cx))
+                    .on_click(move |_, window, cx| ask(Do::Out(GridEvent::Sort(next.clone())), window, cx))
             })
             .context_menu(move |menu, _, cx| match grid.upgrade() {
                 Some(g) => g.read(cx).delegate().header_items(place, menu),
@@ -863,7 +734,7 @@ impl TableDelegate for Cells {
     }
 
     fn load_more(&mut self, window: &mut Window, cx: &mut Context<TableState<Self>>) {
-        (self.ask.clone())(Ask::Out(GridEvent::More), window, cx);
+        (self.ask.clone())(Do::Out(GridEvent::More), window, cx);
     }
 
     fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
@@ -1156,7 +1027,7 @@ impl Grid {
                     .data
                     .fields
                     .iter()
-                    .map(|f| cells.points_at(row, &f.name).map(|p| p.0))
+                    .map(|f| cells.data.points_at(&cells.rows[row], &f.name).map(|p| p.0))
                     .collect(),
                 fields: cells.data.fields.clone(),
                 values,
@@ -1225,20 +1096,22 @@ impl Grid {
                     self.go_to(row.saturating_add_signed(*by), cx);
                 }
             }
-            PanelEvent::Filter(f) => cx.emit(GridEvent::Filter(f.clone())),
+            PanelEvent::Filter(f) => cx.emit(GridEvent::Asked(TableAsk::Filter(f.clone()))),
             PanelEvent::Open(column) => {
-                if let Some((table, filters)) = self.current(cx).and_then(|r| self.cells(cx).points_at(r, column)) {
-                    cx.emit(GridEvent::OpenRow { table, filters });
+                let cells = self.cells(cx);
+                let row = self.current(cx).and_then(|r| cells.rows.get(r));
+                if let Some((table, filters)) = row.and_then(|r| cells.data.points_at(r, column)) {
+                    cx.emit(GridEvent::Asked(TableAsk::OpenRow { table, filters }));
                 }
             }
         }
     }
 
-    fn on_ask(&mut self, what: Ask, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_ask(&mut self, what: Do, window: &mut Window, cx: &mut Context<Self>) {
         match what {
-            Ask::Out(e) => cx.emit(e),
-            Ask::Hide(name) => self.edit_columns(|c| c.hidden.push(name), cx),
-            Ask::Move(from, to) => {
+            Do::Out(e) => cx.emit(e),
+            Do::Hide(name) => self.edit_columns(|c| c.hidden.push(name), cx),
+            Do::Move(from, to) => {
                 self.table.update(cx, |t, _| {
                     let shown = &mut t.delegate_mut().shown;
                     let place = shown.remove(from);
@@ -1246,16 +1119,16 @@ impl Grid {
                 });
                 self.keep_order(cx);
             }
-            Ask::Copy(CopyAs::Text(t)) => ui::copy("Value", t, cx),
-            Ask::Copy(CopyAs::Value(column, t)) => ui::copy_field("Value", &column, t, cx),
-            Ask::Copy(CopyAs::Rows(rows, format)) => {
+            Do::Copy(CopyAs::Text(t)) => ui::copy("Value", t, cx),
+            Do::Copy(CopyAs::Value(column, t)) => ui::copy_field("Value", &column, t, cx),
+            Do::Copy(CopyAs::Rows(rows, format)) => {
                 let n = rows.len();
                 let (column, text) = (self.cells(cx).secret_column(), self.cells(cx).written(&rows, format));
                 ui::copy_field("Rows", &column, text, cx);
                 let text = format!("Copied {} as {}", plural(n as i128, "row", "rows"), format.label());
                 notice::done(text, window, cx);
             }
-            Ask::Panel(row) => {
+            Do::Panel(row) => {
                 self.table.update(cx, |t, cx| {
                     let col = t.selected_cell().map_or(1, |c| c.1);
                     t.set_selected_cell(row, col, cx)
@@ -1370,7 +1243,7 @@ impl Grid {
         } else {
             let rows = t.selected_rows(cx);
             if !rows.is_empty() {
-                self.on_ask(Ask::Copy(CopyAs::Rows(rows, Format::Csv)), window, cx);
+                self.on_ask(Do::Copy(CopyAs::Rows(rows, Format::Csv)), window, cx);
             }
         }
     }
@@ -1390,7 +1263,7 @@ impl Grid {
             ui::copy_field("Row as JSON", &column, pretty, cx);
             notice::done("Copied the row as JSON", window, cx);
         } else {
-            self.on_ask(Ask::Copy(CopyAs::Rows(rows, Format::Json)), window, cx);
+            self.on_ask(Do::Copy(CopyAs::Rows(rows, Format::Json)), window, cx);
         }
     }
 
@@ -1443,7 +1316,7 @@ impl Grid {
     }
 
     pub fn copy_rows(&mut self, rows: Vec<usize>, format: Format, window: &mut Window, cx: &mut Context<Self>) {
-        self.on_ask(Ask::Copy(CopyAs::Rows(rows, format)), window, cx);
+        self.on_ask(Do::Copy(CopyAs::Rows(rows, format)), window, cx);
     }
 
     fn select_row(&mut self, cx: &mut Context<Self>) {
