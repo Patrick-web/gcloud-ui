@@ -1,9 +1,10 @@
 //! Cloud Run: what services, revisions, jobs and runs are, the words for their state, what
 //! differs between two sets of settings, and the searches that find their logs.
 
-use crate::copies::{is_secret, is_secret_name};
+use crate::copies::{is_secret, is_secret_name, pattern};
 use crate::logging::read::{Span, Time};
 use crate::logging::share::View;
+use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Health {
@@ -158,7 +159,8 @@ fn is_secret_setting(name: &str) -> bool {
 /// A secret given to a command, as in `--api-key abc`.
 fn has_a_secret_flag(text: &str) -> bool {
     const FLAG: &str = r"(?i)(^|\s)--?[a-z0-9_.-]*(password|passwd|pwd|secret|token|key|credentials?)(=\S|\s+[^-\s])";
-    regex::Regex::new(FLAG).is_ok_and(|r| r.is_match(text))
+    static FOUND: LazyLock<regex::Regex> = LazyLock::new(|| pattern(FLAG));
+    FOUND.is_match(text)
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

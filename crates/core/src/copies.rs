@@ -1,6 +1,7 @@
 //! What was copied in the app: kept for a while on this Mac, never a secret.
 
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use time::{Duration, OffsetDateTime};
 
 /// How long a copy that is not pinned stays.
@@ -187,8 +188,9 @@ pub fn is_secret_name(path: &str) -> bool {
 
 /// Rows copied as a table or as SQL, with a column whose name says that it is secret.
 fn has_a_secret_column(text: &str) -> bool {
-    let insert = regex::Regex::new(r"(?is)\binsert\b[^(]{0,200}\(([^)]*)\)\s*values");
-    let listed = insert.ok().and_then(|r| r.captures(text).map(|c| c[1].to_string()));
+    static INSERT: LazyLock<regex::Regex> =
+        LazyLock::new(|| pattern(r"(?is)\binsert\b[^(]{0,200}\(([^)]*)\)\s*values"));
+    let listed = INSERT.captures(text).map(|c| c[1].to_string());
     if listed.is_some_and(|l| l.split(',').any(|c| is_secret_name(c.trim()))) {
         return true;
     }
@@ -232,8 +234,18 @@ fn looks_secret(text: &str) -> bool {
     if signed.iter().any(|s| low.contains(s)) {
         return true;
     }
-    // Keys and tokens with a shape of their own.
-    let shaped = [
+    SHAPED.iter().any(|r| r.is_match(text))
+}
+
+/// A pattern of this app's own. Compiling one costs far more than using it, so each is kept in a
+/// `LazyLock`: every setting of every revision is looked at.
+pub(crate) fn pattern(text: &str) -> regex::Regex {
+    regex::Regex::new(text).expect("a pattern written in the code")
+}
+
+/// Keys and tokens with a shape of their own.
+static SHAPED: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| {
+    [
         r"-----BEGIN [A-Z ]*PRIVATE KEY",
         r"\bya29\.[0-9A-Za-z_-]{20,}",
         r"\b1//[0-9A-Za-z_-]{20,}",
@@ -253,12 +265,10 @@ fn looks_secret(text: &str) -> bool {
         r"\b[a-z][a-z0-9+.-]*://[^/\s:@]*:[^/\s@]+@",
         // A field whose name says that its value is secret, with a value.
         r#"(?i)["']?[a-z0-9_.-]*(password|passwd|pwd|secret|secret_access_key|private_key|api[_-]?key|token|authorization|cookie)["']?\s*[:=]\s*["']?[^\s"',{}\[\]]{3,}"#,
-    ];
-    // Built once would be faster; a copy is made by hand, so this is fast enough.
-    shaped
-        .iter()
-        .any(|s| regex::Regex::new(s).is_ok_and(|r| r.is_match(text)))
-}
+    ]
+    .map(pattern)
+    .into()
+});
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -412,6 +422,17 @@ pub fn fingerprint(text: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A service with hundreds of revisions asks this of thousands of settings at once.
+    #[test]
+    fn thousands_of_settings_are_judged_without_a_wait() {
+        let started = std::time::Instant::now();
+        for i in 0..20_000 {
+            assert!(!is_secret(&format!("europe-docker.pkg.dev/shop/web:{i}")));
+        }
+        let took = started.elapsed();
+        assert!(took.as_secs() < 5, "{took:?}");
+    }
 
     fn now() -> OffsetDateTime {
         OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap()
