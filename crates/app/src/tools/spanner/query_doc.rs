@@ -1,6 +1,6 @@
 //! A query tab: its own database, the editor, and what came back.
 
-use super::actions::{Commit, Explain, FormatSql, RollBack, Run, RunAll, Save, Stop, SwapPane};
+use super::actions::{Commit, Explain, RollBack, Run, RunAll, Stop, SwapPane};
 use super::assist::Assist;
 use super::export::Exporter;
 use super::grid::{Grid, GridEvent, TableAsk};
@@ -11,32 +11,25 @@ use super::transaction::{self, Why};
 use super::{Common, DocEvent, read_as};
 use crate::shell::questions;
 use crate::state::AppState;
+use crate::ui::actions::{FormatSql, Save};
 use crate::ui::controls::Fitted as _;
-use crate::ui::prompt::{self, Confirm, Later};
-use crate::ui::roles::roles;
-use crate::ui::split::{Span, Split};
-use crate::ui::tokens::space;
-use crate::ui::{self, notice};
+use crate::ui::notice;
+use crate::ui::prompt::{Confirm, Later};
+use crate::ui::query::{self, Script, Writes};
 use cloud_core::format::{plural, short_name};
-use cloud_core::settings::SavedQuery;
 use cloud_core::spanner::request::{Param, explain, word_at};
 use cloud_core::spanner::sql::{Kind, Reach, Verb, classify, count_reached, format, params, statement_at, statements};
 use cloud_gcp::spanner::{Mode, Query, read_all};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
-use gpui_kit::component::highlighter::{Diagnostic, DiagnosticSeverity};
-use gpui_kit::component::input::{
-    Editor, EditorState, InputEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt as _,
-};
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::menu::PopupMenuItem;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription,
-    TestSupportExt as _, Window, div, relative,
+    Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window,
 };
 use std::collections::HashSet;
-use std::ops::Range;
 use std::rc::Rc;
 
 const BUSY_SAVING: &str = "The transaction is being saved. This takes a moment.";
@@ -44,20 +37,14 @@ const BUSY_SAVING: &str = "The transaction is being saved. This takes a moment."
 pub struct QueryDoc {
     pub(super) common: Common,
     database: String,
-    editor: Entity<EditorState>,
+    script: Script,
     assist: Rc<Assist>,
     params: Entity<ParamForm>,
     pub(super) session: Entity<Session>,
     pub(super) exporter: Entity<Exporter>,
     pub(super) plan_shown: bool,
-    /// Around the statements that ran.
-    ran: RangeDecorationCollection,
-    /// The word that the shown error is about.
-    mistake: Option<Range<usize>>,
     listened: HashSet<gpui_kit::EntityId>,
     grids: Vec<Subscription>,
-    split: Split,
-    saved_as: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -65,7 +52,7 @@ impl EventEmitter<DocEvent> for QueryDoc {}
 
 impl Focusable for QueryDoc {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.editor.focus_handle(cx)
+        self.script.focus_handle(cx)
     }
 }
 
@@ -80,25 +67,16 @@ impl QueryDoc {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut assist = None;
-        let mut ran = None;
-        let editor = cx.new(|cx| {
-            let mut state = EditorState::new(window, cx)
-                .language("sql")
-                .line_number(true)
-                .placeholder("SELECT …")
-                .default_value(sql.clone());
-            assist = Some(Assist::install(common.catalog.clone(), &database, &mut state));
-            ran = Some(state.create_range_decorations_collection(vec![], cx));
-            state
-        });
+        let install = |state: &mut _| assist = Some(Assist::install(common.catalog.clone(), &database, state));
+        let script = Script::new(sql, saved_as, install, window, cx);
         let params = cx.new(|_| ParamForm::new(common.clone(), known));
         let session = cx.new(|cx| Session::new(common.clone(), cx));
         let exporter = cx.new(|_| Exporter::default());
         common.catalog.update(cx, |c, cx| c.need_schema(&database, cx));
         let subscriptions = vec![
-            cx.subscribe_in(&editor, window, |this, _, event: &InputEvent, window, cx| {
+            cx.subscribe_in(script.editor(), window, |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.clear_mistake(cx);
+                    this.script.clear_mistake(cx);
                     this.follow(window, cx);
                     cx.emit(DocEvent::Changed);
                 }
@@ -127,18 +105,14 @@ impl QueryDoc {
         let mut this = Self {
             common,
             database,
-            editor,
+            script,
             assist: assist.expect("made with the editor"),
             params,
             session,
             exporter,
             plan_shown: false,
-            ran: ran.expect("made with the editor"),
-            mistake: None,
             listened: HashSet::new(),
             grids: vec![],
-            split: Split::top("query-panes", cx),
-            saved_as,
             _subscriptions: subscriptions,
         };
         this.follow(window, cx);
@@ -150,7 +124,7 @@ impl QueryDoc {
     }
 
     pub fn sql(&self, cx: &App) -> String {
-        self.editor.read(cx).value().to_string()
+        self.script.text(cx)
     }
 
     pub fn params(&self, cx: &App) -> Vec<Param> {
@@ -158,7 +132,7 @@ impl QueryDoc {
     }
 
     pub fn set_saved_as(&mut self, name: Option<String>) {
-        self.saved_as = name;
+        self.script.saved_as = name;
     }
 
     pub fn is_busy(&self, cx: &App) -> bool {
@@ -240,25 +214,11 @@ impl QueryDoc {
 
     // Running
 
-    /// The selected statements, or the one at the cursor.
-    fn chosen(&self, cx: &App) -> Vec<Range<usize>> {
-        let editor = self.editor.read(cx);
-        let sql = editor.value();
-        let selected = editor.selected_range();
-        match selected.is_empty() {
-            true => statement_at(&sql, editor.cursor()).into_iter().collect(),
-            false => statements(&sql[selected.clone()])
-                .into_iter()
-                .map(|r| r.start + selected.start..r.end + selected.start)
-                .collect(),
-        }
-    }
-
     fn run(&mut self, all: bool, mode: Mode, how: How, window: &mut Window, cx: &mut Context<Self>) {
         let sql = self.sql(cx);
         let ranges = match all {
             true => statements(&sql),
-            false => self.chosen(cx),
+            false => self.script.chosen(statements, statement_at, cx),
         };
         if ranges.is_empty() {
             notice::warn("There is no statement to run", window, cx);
@@ -567,25 +527,13 @@ impl QueryDoc {
 
     /// The button that ended the transaction is gone, and the next thing is most often another statement.
     fn write_on(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor.update(cx, |e, cx| e.focus(window, cx));
+        self.script.focus(window, cx);
     }
 
     fn start(&mut self, jobs: Vec<Job>, window: &mut Window, cx: &mut Context<Self>) {
-        self.clear_mistake(cx);
-        // The list of offers would lie over the rows.
-        self.editor.update(cx, |e, cx| e.dismiss_lsp_overlays(cx));
-        let colour = roles(cx).accent_soft;
-        let text = self.sql(cx);
-        // Only where they still stand, after the text was changed.
-        let there = jobs
-            .iter()
-            .filter(|j| j.how == How::Normal && text.get(j.range.clone()) == Some(&*j.sql));
-        let marks = there.map(|j| {
-            RangeDecoration::new(j.range.clone())
-                .with_style(RangeDecorationStyle::Fill)
-                .with_color(colour)
-        });
-        self.ran.set(marks.collect(), cx);
+        let normal = jobs.iter().filter(|j| j.how == How::Normal);
+        self.script
+            .running(normal.map(|j| (j.range.clone(), j.sql.as_str())), cx);
         self.plan_shown = jobs.iter().any(|j| j.mode != Mode::Run);
         let database = self.database.clone();
         self.session.update(cx, |s, cx| s.run(jobs, &database, window, cx));
@@ -617,14 +565,14 @@ impl QueryDoc {
         if changes && !self.may_change(&rest, move |this, w, cx| this.go_on(from, w, cx), window, cx) {
             return;
         }
-        self.clear_mistake(cx);
+        self.script.clear_mistake(cx);
         self.session.update(cx, |s, cx| s.go_on(from, window, cx));
     }
 
     /// From the SQL to the rows, and back.
     fn swap_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let writing =
-            self.editor.focus_handle(cx).contains_focused(window, cx) || self.params.read(cx).has_keyboard(window, cx);
+            self.script.focus_handle(cx).contains_focused(window, cx) || self.params.read(cx).has_keyboard(window, cx);
         match writing {
             true => self.enter_rows(window, cx),
             false => self.write_on(window, cx),
@@ -695,109 +643,17 @@ impl QueryDoc {
         let Some(o) = session.outcomes.get(index) else { return };
         let Phase::Failed(e) = &o.phase else { return };
         let (text, at) = explain(&e.detail, &o.job.sql);
-        let (Some(at), start, sql) = (at, o.job.range.start, o.job.sql.clone()) else {
-            return;
-        };
-        if self.sql(cx).get(o.job.range.clone()) != Some(sql.as_str()) {
-            return;
-        }
+        let Some(at) = at else { return };
+        let (range, sql) = (o.job.range.clone(), o.job.sql.clone());
         let word = word_at(&sql, at);
-        let word = word.start + start..word.end + start;
-        self.mistake = Some(word.clone());
-        self.editor.update(cx, |e, cx| {
-            let rope = e.text();
-            let place = rope.offset_to_position(word.start)..rope.offset_to_position(word.end);
-            if let Some(marks) = e.diagnostics_mut() {
-                marks.clear();
-                marks.push(Diagnostic::new(place, text).with_severity(DiagnosticSeverity::Error));
-            }
-            cx.notify();
-        });
-    }
-
-    fn clear_mistake(&mut self, cx: &mut Context<Self>) {
-        if self.mistake.take().is_some() {
-            self.editor.update(cx, |e, cx| {
-                if let Some(marks) = e.diagnostics_mut() {
-                    marks.clear();
-                }
-                cx.notify();
-            });
-        }
+        self.script.mark_mistake(range, &sql, word, text, cx);
     }
 
     pub(super) fn go_to_mistake(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(word) = self.mistake.clone() {
-            self.editor.update(cx, |e, cx| {
-                e.focus(window, cx);
-                e.set_selected_range(word, cx);
-            });
-        }
+        self.script.go_to_mistake(window, cx);
     }
 
-    // The text
-
-    fn format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let old = self.sql(cx);
-        let new = format(&old);
-        if new != old {
-            self.editor.update(cx, |e, cx| e.replace_all(new, window, cx));
-        }
-    }
-
-    /// Keeps the query under its name, or asks for one.
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sql(cx).trim().is_empty() {
-            notice::warn("There is nothing to save yet", window, cx);
-            return;
-        }
-        if let Some(name) = self.saved_as.clone() {
-            self.save_as(name, window, cx);
-            return;
-        }
-        let view = cx.entity();
-        let done = move |name: String, window: &mut Window, cx: &mut App| {
-            let project = view.read(cx).common.project.clone();
-            let taken = AppState::settings(cx)
-                .saved_queries
-                .get(&*project)
-                .is_some_and(|l| l.iter().any(|q| q.name == name));
-            if !taken {
-                view.update(cx, |this, cx| this.save_as(name, window, cx));
-                return;
-            }
-            let view = view.clone();
-            Confirm::new(format!("Replace the saved query “{name}”?"), "Replace")
-                .text("There is already a query with this name. Its text will be lost.")
-                .ask(
-                    move |window, cx| view.update(cx, |this, cx| this.save_as(name.clone(), window, cx)),
-                    window,
-                    cx,
-                );
-        };
-        prompt::name("Save the query", "Name", String::new(), "Save", done, window, cx);
-    }
-
-    fn save_as(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let query = SavedQuery {
-            name: name.clone(),
-            sql: self.sql(cx),
-            database: self.database.clone(),
-        };
-        let project = self.common.project.to_string();
-        AppState::edit_settings(cx, |s| {
-            let list = s.saved_queries.entry(project).or_default();
-            match list.iter_mut().find(|q| q.name == name) {
-                Some(old) => *old = query,
-                None => list.push(query),
-            }
-        });
-        self.saved_as = Some(name.clone());
-        notice::done(format!("Saved as “{name}”"), window, cx);
-        cx.emit(DocEvent::Saved(name));
-    }
-
-    fn render_toolbar(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let name = short_name(&self.database).to_string();
         let view = cx.entity();
         let run = match self.is_busy(cx) {
@@ -850,65 +706,49 @@ impl QueryDoc {
                 })
                 .into_any_element(),
         };
-        h_flex()
-            .px(space::MD)
-            .py(space::SM)
-            .gap(space::SM)
-            .child(run)
-            .child(
-                Button::new("query-database")
-                    .fitted()
-                    .ghost()
-                    .icon(IconName::Database)
-                    .label(name.clone())
-                    .accessibility_label(format!("Runs in {name}"))
-                    .tooltip("Choose where this query runs")
-                    .dropdown_caret(true)
-                    .on_click(cx.listener(|this, _, window, cx| this.pick_database(window, cx))),
-            )
-            .child(div().flex_1())
-            .child(
-                Button::new("format")
-                    .fitted()
-                    .ghost()
-                    .icon(IconName::WandSparkles)
-                    .when(!narrow, |b| b.label("Format"))
-                    .accessibility_label("Format the SQL")
-                    .tooltip_with_action("Format the SQL", &FormatSql, Some("Query"))
-                    .on_click(cx.listener(|this, _, window, cx| this.format(window, cx))),
-            )
-            .child(
-                Button::new("save-query")
-                    .fitted()
-                    .ghost()
-                    .icon(IconName::Bookmark)
-                    .when(!narrow, |b| b.label("Save"))
-                    .accessibility_label("Save the query")
-                    .tooltip_with_action("Save the query", &Save, Some("Query"))
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-            )
+        let place = Button::new("query-database")
+            .fitted()
+            .ghost()
+            .icon(IconName::Database)
+            .label(name.clone())
+            .accessibility_label(format!("Runs in {name}"))
+            .tooltip("Choose where this query runs")
+            .dropdown_caret(true)
+            .on_click(cx.listener(|this, _, window, cx| this.pick_database(window, cx)));
+        query::toolbar(run, place.into_any_element(), window, cx)
+    }
+}
+
+impl Writes for QueryDoc {
+    fn script(&self) -> &Script {
+        &self.script
+    }
+
+    fn script_mut(&mut self) -> &mut Script {
+        &mut self.script
+    }
+
+    fn project(&self) -> String {
+        self.common.project.to_string()
+    }
+
+    fn place(&self) -> String {
+        self.database.clone()
+    }
+
+    fn formatted(sql: &str) -> String {
+        format(sql)
+    }
+
+    fn saved(&mut self, name: String, cx: &mut Context<Self>) {
+        cx.emit(DocEvent::Saved(name));
     }
 }
 
 impl Render for QueryDoc {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let rem = window.rem_size();
-        let narrow = window.viewport_size().width / rem < 76.;
-        // The least height of the SQL and of the rows, and the first of the SQL, so that a low window has room for the bar.
-        let least = match window.viewport_size().height / rem < 40. {
-            true => (3., 5., 4.5),
-            false => (5., 8., 14.),
-        };
         let results = self.render_results(window, cx);
         let form = (!self.params.read(cx).is_empty()).then(|| self.params.clone());
-        let editor = v_flex().size_full().child(
-            div().id(ui::id("editor")).test_support().flex_1().min_h_0().child(
-                Editor::new(&self.editor)
-                    .appearance(false)
-                    .aria_label("SQL")
-                    .h(relative(1.)),
-            ),
-        );
         v_flex()
             .key_context("Query")
             .size_full()
@@ -920,27 +760,13 @@ impl Render for QueryDoc {
                 cx.listener(|this, _: &Explain, window, cx| this.run(false, Mode::Plan, How::Normal, window, cx)),
             )
             .on_action(cx.listener(|this, _: &Stop, window, cx| this.stop(window, cx)))
-            .on_action(cx.listener(|this, _: &FormatSql, window, cx| this.format(window, cx)))
-            .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
+            .on_action(cx.listener(|this, _: &FormatSql, window, cx| query::format(this, window, cx)))
+            .on_action(cx.listener(|this, _: &Save, window, cx| query::save(this, window, cx)))
             .on_action(cx.listener(|this, _: &SwapPane, window, cx| this.swap_pane(window, cx)))
-            .child(self.render_toolbar(narrow, cx))
+            .child(self.render_toolbar(window, cx))
             // The values have their own place: the SQL may be only a few lines high.
             .children(form)
-            .child(div().flex_1().min_h_0().overflow_hidden().map(|area| match results {
-                None => area.child(editor),
-                Some(results) => area.child(self.split.show(
-                    Span {
-                        first: least.2,
-                        range: least.0..80.,
-                        share: 0.5,
-                        rest: least.1,
-                    },
-                    editor,
-                    results,
-                    window,
-                    cx,
-                )),
-            }))
+            .child(self.script.area(results.map(IntoElement::into_any_element), window, cx))
             .children(self.render_transaction(window, cx))
     }
 }

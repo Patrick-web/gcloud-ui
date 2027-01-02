@@ -6,7 +6,9 @@ use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::input::{Replace, ShowCompletions, ShowHover};
 use gpui_kit::{Action, App, actions};
 
-pub use crate::ui::actions::{CursorDown, CursorUp, Find, FoldCursor, OpenCursor, Stop, UnfoldCursor};
+pub use crate::ui::actions::{
+    CursorDown, CursorUp, Find, FoldCursor, FormatSql, OpenCursor, Run, RunAll, Save, Stop, SwapPane, UnfoldCursor,
+};
 
 actions!(
     spanner,
@@ -22,18 +24,13 @@ actions!(
         ShowHistory,
         ShowSaved,
         LookAtCursor,
-        Run,
-        RunAll,
         Explain,
         Commit,
         RollBack,
-        Save,
-        FormatSql,
         AddFilter,
         LookAtData,
         LookAtSchema,
         LookAtDdl,
-        SwapPane,
         ZoomIn,
         ZoomOut,
         ShowAll,
@@ -135,23 +132,14 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("space", LookAtCursor, Some("Explorer && !Input")),
         crate::ui::keys::bind("left", FoldCursor, Some("Explorer && !Input")),
         crate::ui::keys::bind("right", UnfoldCursor, Some("Explorer && !Input")),
-        crate::ui::keys::bind("cmd-enter", Run, query),
-        crate::ui::keys::bind("cmd-enter", Run, editor),
-        crate::ui::keys::bind("cmd-shift-enter", RunAll, query),
-        crate::ui::keys::bind("cmd-shift-enter", RunAll, editor),
         crate::ui::keys::bind("alt-cmd-enter", Explain, query),
         crate::ui::keys::bind("alt-cmd-enter", Explain, editor),
         crate::ui::keys::bind("ctrl-cmd-enter", Commit, query),
         crate::ui::keys::bind("ctrl-cmd-enter", Commit, editor),
         crate::ui::keys::bind("ctrl-cmd-backspace", RollBack, query),
         crate::ui::keys::bind("ctrl-cmd-backspace", RollBack, editor),
-        crate::ui::keys::bind("cmd-j", SwapPane, query),
-        crate::ui::keys::bind("cmd-j", SwapPane, editor),
         crate::ui::keys::bind("cmd-j", SwapPane, tool),
         crate::ui::keys::bind("escape", Stop, tool),
-        crate::ui::keys::bind("cmd-s", Save, query),
-        crate::ui::keys::bind("cmd-shift-f", FormatSql, query),
-        crate::ui::keys::bind("cmd-shift-f", FormatSql, editor),
         // The editor has its own replace on the key that formats here.
         crate::ui::keys::bind("alt-cmd-r", Replace, editor),
         crate::ui::keys::bind("ctrl-space", ShowCompletions, editor),

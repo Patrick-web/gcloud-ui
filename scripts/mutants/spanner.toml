@@ -171,7 +171,7 @@ replace = '''.top(margins.bottom)'''
 tests = ['a_notice_covers_no_command']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/query_doc.rs"
+file = "crates/app/src/ui/query.rs"
 find = '''e.dismiss_lsp_overlays(cx)'''
 replace = '''cx.notify()'''
 tests = ['running_closes_the_list_of_offers']
@@ -539,7 +539,7 @@ Some(_) => self.write_on(window, cx),'''
 tests = ['one_key_goes_between_the_sql_and_its_rows']
 
 [[mutant]]
-file = "crates/app/src/tools/spanner/query_doc.rs"
+file = "crates/app/src/ui/query.rs"
 find = '''
 true => (3., 5., 4.5),'''
 replace = '''

@@ -4,6 +4,7 @@
 //! that test fails when a public piece of `ui/` is missing here.
 
 use super::sample_grid::{self, Sample};
+use super::sample_query;
 use super::sample_rows;
 use crate::clock;
 use crate::ui::access::{self, Report};
@@ -123,6 +124,8 @@ pub struct Components {
     known: Entity<FactList>,
     grid: Entity<Grid<Sample>>,
     exporter: Entity<Exporter>,
+    query: Entity<sample_query::Sample>,
+    query_shown: bool,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
     later: Entity<SharedString>,
@@ -261,6 +264,8 @@ impl Components {
         Self {
             grid,
             exporter: cx.new(|_| Exporter::default()),
+            query: cx.new(|cx| sample_query::Sample::new(window, cx)),
+            query_shown: false,
             wrapped,
             two_lines,
             columns: cx.new(|cx| {
@@ -1083,6 +1088,19 @@ impl Components {
                         |this, _, window, cx| rows_file::ask(&this.exporter, sample_rows::Sample, window, cx),
                     )))
                     .child(self.exporter.clone()),
+            )
+            .child(
+                specimen("query::Script, toolbar, format and save: the screen of a query", cx)
+                    // The editor keeps Tab for itself, so it is only there when asked for.
+                    .child(Button::new("piece-query").label("Show a query").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.query_shown = !this.query_shown;
+                            cx.notify();
+                        },
+                    )))
+                    .when(self.query_shown, |s| {
+                        s.child(div().w_full().h(space::XXL * 8.).child(self.query.clone()))
+                    }),
             )
             .child(specimen("Listing", cx).child(self.listing.clone()))
             .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))

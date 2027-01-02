@@ -739,6 +739,22 @@ fn the_export_question_offers_what_the_tool_says(cx: &mut TestAppContext) {
     assert!(ui.find("export-start").is_none());
 }
 
+#[gpui_kit::test]
+fn the_query_screen_formats_and_saves(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click("piece-query");
+    ui.click("format");
+    assert!(ui.settings().saved_queries.is_empty());
+    ui.click("save-query");
+    ui.until_text("Save the query");
+    ui.input("Invented one");
+    ui.press("enter");
+    ui.until_text("Saved as “Invented one”");
+    let saved = &ui.settings().saved_queries["northwind-sample"][0];
+    assert_eq!(saved.sql, "SELECT * from invented where id = 1");
+    assert_eq!(saved.database, "invented");
+}
+
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
 #[test]
 fn every_shared_piece_is_on_the_screen() {
@@ -812,6 +828,7 @@ fn every_shared_piece_is_on_the_screen() {
         "diagram",
         "export",
         "rows_file",
+        "query",
         "grid",
         "row_panel",
     ] {

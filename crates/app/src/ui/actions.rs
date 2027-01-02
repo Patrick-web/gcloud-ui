@@ -28,6 +28,11 @@ actions!(
         FoldCursor,
         UnfoldCursor,
         CopyValue,
+        Run,
+        RunAll,
+        Save,
+        FormatSql,
+        SwapPane,
     ]
 );
 
@@ -125,6 +130,17 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::keys::bind("cmd-c", CopyCell, grid),
         crate::ui::keys::bind("alt-cmd-c", CopyRowJson, grid),
     ]);
+    // A query, wherever the keyboard is in it. The editor would keep these keys.
+    for context in ["Query", "Input && mode == editor"] {
+        let context = Some(context);
+        cx.bind_keys([
+            crate::ui::keys::bind("cmd-enter", Run, context),
+            crate::ui::keys::bind("cmd-shift-enter", RunAll, context),
+            crate::ui::keys::bind("cmd-shift-f", FormatSql, context),
+            crate::ui::keys::bind("cmd-j", SwapPane, context),
+        ]);
+    }
+    cx.bind_keys([crate::ui::keys::bind("cmd-s", Save, Some("Query"))]);
     let column = Some("Column");
     cx.bind_keys([
         crate::ui::keys::bind("up", CursorUp, column),
