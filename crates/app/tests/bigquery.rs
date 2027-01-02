@@ -295,10 +295,28 @@ fn query<'a>(cx: &'a mut TestAppContext) -> Ui<'a> {
     ui
 }
 
+/// The jobs that were sent to run, without the dry runs, which run nothing.
+fn ran(ui: &Ui) -> Vec<serde_json::Value> {
+    let sent = ui.fake.jobs_sent().into_iter();
+    sent.filter(|j| j["configuration"]["dryRun"] != true).collect()
+}
+
+fn sql_sent(job: &serde_json::Value) -> String {
+    job["configuration"]["query"]["query"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn limit_sent(job: &serde_json::Value) -> u64 {
+    let limit = job["configuration"]["query"]["maximumBytesBilled"].as_str();
+    limit.and_then(|l| l.parse().ok()).expect("a limit was sent")
+}
+
 /// Nothing was sent that runs SQL.
 fn nothing_ran(ui: &Ui) {
     assert_eq!(ui.fake.count("/queries"), 0);
-    assert_eq!(ui.fake.count("/jobs"), 0);
+    assert!(ran(ui).is_empty(), "{:?}", ran(ui));
 }
 
 #[gpui_kit::test]
@@ -420,4 +438,219 @@ fn tabs_and_their_text_come_back_after_a_restart(cx: &mut TestAppContext) {
     assert_eq!(tabs(&mut again), before);
     assert_eq!(sql(&mut again), "SELECT 'not saved'");
     nothing_ran(&again);
+}
+
+/// A new query with this SQL in its editor.
+fn written<'a>(sql: &str, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = query(cx);
+    typed(&mut ui, sql);
+    ui
+}
+
+/// Waits for the rows to have come, and answers with the line above them.
+fn done(ui: &mut Ui) -> String {
+    ui.until_text("billed");
+    status(ui)
+}
+
+fn status(ui: &mut Ui) -> String {
+    ui.with(|w, _| {
+        w.try_find("run-status")
+            .and_then(|e| e.label().map(|l| l.to_string()))
+            .unwrap_or_default()
+    })
+}
+
+#[gpui_kit::test]
+fn the_statement_at_the_cursor_runs_and_several_selected_do_not(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.orders;SELECT * FROM sales.customers", cx);
+    nothing_ran(&ui);
+    ui.press("cmd-enter");
+    assert!(done(&mut ui).starts_with("40 rows"), "{}", status(&mut ui));
+    assert_eq!(ran(&ui).len(), 1);
+    assert_eq!(sql_sent(&ran(&ui)[0]), "SELECT * FROM sales.customers");
+    ui.press("cmd-a");
+    ui.press("cmd-enter");
+    ui.until_text("Run one statement at a time");
+    assert_eq!(ran(&ui).len(), 1);
+}
+
+#[gpui_kit::test]
+fn what_it_reads_shows_after_a_pause_without_running(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.orders", cx);
+    ui.until_text("Reads at most 1.5 GB");
+    nothing_ran(&ui);
+}
+
+#[gpui_kit::test]
+fn a_wrong_query_is_said_before_running(cx: &mut TestAppContext) {
+    let mut ui = written("SELEC 1", cx);
+    ui.until_text("Unexpected identifier");
+    assert!(ui.shows("No estimate"));
+    nothing_ran(&ui);
+}
+
+#[gpui_kit::test]
+fn a_failed_estimate_never_reads_as_zero(cx: &mut TestAppContext) {
+    let mut ui = query(cx);
+    fail(&ui.fake, "/jobs", FaultKind::Forbidden, None);
+    typed(&mut ui, "SELECT * FROM sales.orders");
+    ui.until_text("No estimate");
+    assert!(!ui.shows("0 B"), "{:?}", ui.labels());
+    assert!(!ui.shows("Reads"), "{:?}", ui.labels());
+}
+
+#[gpui_kit::test]
+fn every_query_is_sent_with_the_limit_that_is_chosen(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.customers", cx);
+    ui.press("cmd-enter");
+    done(&mut ui);
+    assert_eq!(limit_sent(&ran(&ui)[0]), 100 << 30);
+    ui.click_label("Choose the limit for one query");
+    ui.click_label("10.0 GB");
+    ui.until_text("Limit: 10.0 GB");
+    ui.click("run-query");
+    ui.until_text("from cache");
+    assert_eq!(limit_sent(&ran(&ui)[1]), 10 << 30);
+}
+
+/// A query over the limit, in a project that is production or not.
+fn over<'a>(production: bool, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut s = settings();
+    s.set_production(PROD, production);
+    let mut ui = Ui::start(s, None, FakeCloud::start(), cx);
+    ui.until_text("analytics");
+    ui.press("cmd-t");
+    ui.settle();
+    typed(&mut ui, "SELECT * FROM analytics.events");
+    ui.press("cmd-enter");
+    ui.until_text("This query reads 412.0 GB. Run it?");
+    ui
+}
+
+#[gpui_kit::test]
+fn above_the_limit_it_asks_and_cancel_runs_nothing(cx: &mut TestAppContext) {
+    let mut ui = over(false, cx);
+    ui.press("enter");
+    ui.until_gone("This query reads");
+    nothing_ran(&ui);
+}
+
+#[gpui_kit::test]
+fn above_the_limit_a_yes_raises_the_limit_for_this_run_only(cx: &mut TestAppContext) {
+    let mut ui = over(false, cx);
+    ui.click_label("Run and read 412.0 GB");
+    done(&mut ui);
+    assert_eq!(limit_sent(&ran(&ui)[0]), 413 << 30);
+}
+
+#[gpui_kit::test]
+fn in_production_the_name_of_the_project_is_typed_too(cx: &mut TestAppContext) {
+    let mut ui = over(true, cx);
+    ui.click_label("Run and read 412.0 GB");
+    ui.settle();
+    nothing_ran(&ui);
+    typed(&mut ui, PROD);
+    ui.click_label("Run and read 412.0 GB");
+    done(&mut ui);
+    assert_eq!(ran(&ui).len(), 1);
+}
+
+#[gpui_kit::test]
+fn what_is_not_a_select_is_not_sent(cx: &mut TestAppContext) {
+    let mut ui = written("UPDATE sales.orders SET total = 0", cx);
+    ui.press("cmd-enter");
+    ui.until("why", |w, _| w.try_find("run-error").is_some());
+    assert!(ui.shows("Only SELECT queries run here. This is an UPDATE."));
+    nothing_ran(&ui);
+}
+
+#[gpui_kit::test]
+fn a_running_query_shows_its_time_and_stops_in_the_cloud(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.orders", cx);
+    ui.fake.hold_jobs();
+    ui.press("cmd-enter");
+    ui.until_text("Running for");
+    ui.click("stop-query");
+    ui.until_text("The query was stopped");
+    assert_eq!(ui.fake.count("/cancel"), 1);
+}
+
+#[gpui_kit::test]
+fn a_lost_connection_finds_the_job_again_and_starts_no_second_one(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.customers", cx);
+    ui.until_text("Reads");
+    ui.fake.hold_jobs();
+    ui.press("cmd-enter");
+    ui.until_text("Running for");
+    fail(&ui.fake, "/jobs/ui_", FaultKind::Unavailable, None);
+    ui.until("the failure", |w, _| w.try_find("query-error").is_some());
+    ui.fake.clear_faults();
+    ui.fake.finish_jobs();
+    ui.click_label("Try again");
+    done(&mut ui);
+    assert_eq!(ran(&ui).len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_start_whose_answer_was_lost_is_one_job(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.customers", cx);
+    ui.until_text("Reads");
+    // The dry run of the question and the one of the client come before the start.
+    ui.fake.fault(Fault {
+        matches: "/jobs".into(),
+        kind: FaultKind::DropAfter,
+        times: Some(1),
+        skip: 2,
+    });
+    ui.press("cmd-enter");
+    done(&mut ui);
+    let ids: std::collections::HashSet<_> = ran(&ui)
+        .iter()
+        .map(|j| j["jobReference"]["jobId"].to_string())
+        .collect();
+    assert_eq!(ids.len(), 1, "{:?}", ran(&ui));
+}
+
+#[gpui_kit::test]
+fn results_show_what_was_billed_the_time_and_the_cache(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.customers", cx);
+    ui.press("cmd-enter");
+    let first = done(&mut ui);
+    assert!(first.contains("12.0 KB billed") && !first.contains("cache"), "{first}");
+    assert!(first.contains(" s ·") || first.contains(" ms"), "{first}");
+    ui.press("cmd-enter");
+    ui.until_text("from cache");
+}
+
+#[gpui_kit::test]
+fn results_come_in_pages_and_a_sort_says_what_it_covers(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.orders", cx);
+    ui.press("cmd-enter");
+    let first = done(&mut ui);
+    assert!(first.contains("of 2,500 rows"), "{first}");
+    let column = ui.labels_of(Role::ColumnHeader);
+    let column = column.iter().find(|l| l.starts_with("order_id")).cloned().unwrap();
+    ui.click_role(Role::ColumnHeader, &column);
+    ui.until_text("only the rows held here are sorted");
+    let cell = ui.labels_of(Role::GridCell)[0].clone();
+    ui.click_role(Role::GridCell, &cell);
+    ui.press("cmd-down");
+    ui.until("the next page", |w, _| {
+        let line = w.try_find("run-status").and_then(|e| e.label().map(|l| l.to_string()));
+        line.is_some_and(|l| !l.starts_with(&first[..first.find(" of").unwrap()]))
+    });
+}
+
+#[gpui_kit::test]
+fn an_ended_login_keeps_the_text_and_the_rows_from_before(cx: &mut TestAppContext) {
+    let mut ui = written("SELECT * FROM sales.customers", cx);
+    ui.press("cmd-enter");
+    done(&mut ui);
+    fail(&ui.fake, "/jobs", FaultKind::Expired, None);
+    ui.press("cmd-enter");
+    ui.until("the failure", |w, _| w.try_find("query-error").is_some());
+    assert!(ui.shows("from the run before"));
+    assert!(!ui.labels_of(Role::GridCell).is_empty());
+    assert_eq!(sql(&mut ui), "SELECT * FROM sales.customers");
 }

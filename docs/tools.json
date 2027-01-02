@@ -7864,8 +7864,11 @@
     {
      "id": "Q023",
      "text": "The statement at the cursor or the selection runs",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_statement_at_the_cursor_runs_and_several_selected_do_not",
+      "screen:docs/screens/bigquery/results-light-1440.png"
+     ]
     },
     {
      "id": "Q024",
@@ -7906,80 +7909,119 @@
     {
      "id": "Q030",
      "text": "The estimate appears after typing pauses, without running anything",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:what_it_reads_shows_after_a_pause_without_running",
+      "screen:docs/screens/bigquery/estimate-light-1440.png"
+     ]
     },
     {
      "id": "Q031",
      "text": "An invalid query shows its error at the place, before running",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_wrong_query_is_said_before_running",
+      "screen:docs/screens/bigquery/wrong-query-light-1440.png"
+     ]
     },
     {
      "id": "Q032",
      "text": "An estimate that fails never reads as zero bytes",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_failed_estimate_never_reads_as_zero",
+      "screen:docs/screens/bigquery/wrong-query-dark-1000.png"
+     ]
     },
     {
      "id": "Q033",
      "text": "Above the limit, Run asks first and says how much",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:above_the_limit_it_asks_and_cancel_runs_nothing",
+      "screen:docs/screens/bigquery/over-limit-light-1440.png"
+     ]
     },
     {
      "id": "Q034",
      "text": "The limit is sent with every query, so Google enforces it too",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:every_query_is_sent_with_the_limit_that_is_chosen",
+      "screen:docs/screens/bigquery/estimate-dark-1000.png"
+     ]
     },
     {
      "id": "Q035",
      "text": "In a production project the question is stricter",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:in_production_the_name_of_the_project_is_typed_too",
+      "screen:docs/screens/bigquery/over-limit-dark-1000.png"
+     ]
     },
     {
      "id": "Q036",
      "text": "Anything but a SELECT is not sent, and the message says why",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:what_is_not_a_select_is_not_sent",
+      "screen:docs/screens/bigquery/refused-light-1440.png"
+     ]
     },
     {
      "id": "Q037",
      "text": "A running query shows its time and can be stopped, which cancels the job",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_running_query_shows_its_time_and_stops_in_the_cloud",
+      "screen:docs/screens/bigquery/running-light-1440.png"
+     ]
     },
     {
      "id": "Q038",
      "text": "After a lost connection the job is found again, not started twice",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:a_start_whose_answer_was_lost_is_one_job",
+      "screen:docs/screens/bigquery/running-dark-1000.png"
+     ]
     },
     {
      "id": "Q039",
      "text": "Results read further in pages",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:results_come_in_pages_and_a_sort_says_what_it_covers",
+      "screen:docs/screens/bigquery/results-light-1440.png"
+     ]
     },
     {
      "id": "Q040",
      "text": "A finished query shows bytes billed, time and whether it came from the cache",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:results_show_what_was_billed_the_time_and_the_cache",
+      "screen:docs/screens/bigquery/results-dark-1000.png"
+     ]
     },
     {
      "id": "Q041",
      "text": "An expired login keeps the text and the old rows",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:an_ended_login_keeps_the_text_and_the_rows_from_before",
+      "screen:docs/screens/bigquery/login-ended-light-1440.png"
+     ]
     },
     {
      "id": "Q042",
      "text": "Sorting held rows says when not all rows are held",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:results_come_in_pages_and_a_sort_says_what_it_covers",
+      "screen:docs/screens/bigquery/results-light-1000.png"
+     ]
     },
     {
      "id": "Q050",

@@ -599,6 +599,10 @@ The Messages tab (peek), Publish on a topic and "Send again" for dead letters ar
 334. (Pub/Sub) ⌘9 was the last free number key, so the shell test "a number without a tool does nothing" now says that ⌘9 opens Pub/Sub. BigQuery, the next tool, has no number key left.
 335. (Pub/Sub) The test that reaches the shell with Tab presses it 16 times, not 15, because the rail has one more tool.
 336. (Pub/Sub) A subscription of another project is listed on the topic page with its project, and does not open.
+346. (BigQuery) The limit for one query is a menu next to the location: 1 GB, 10 GB, 100 GB or 1 TB, for every project, 100 GB at first.
+347. (BigQuery) Stop stops only the query of the tab in front. Closing a tab or quitting leaves the job running in Google Cloud; it shows in the history.
+348. (BigQuery) One statement runs at a time. With several selected, nothing runs and the reason is said.
+349. (BigQuery) Sorting results sorts only the rows held here, and the line above says so. No results are saved on this Mac.
 
 ## Review of the release additions
 

@@ -25,3 +25,87 @@ file = "crates/app/src/tools/bigquery/state.rs"
 find = '''s.set_tool_state(project, super::ID, value)'''
 replace = '''s.set_tool_state("nowhere", super::ID, value)'''
 tests = ["tabs_and_their_text_come_back_after_a_restart"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''_ => return notice::warn("Run one statement at a time. Select the one to run.", window, cx),'''
+replace = '''_ => chosen[0].clone(),'''
+tests = ["the_statement_at_the_cursor_runs"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''const PAUSE: Duration = Duration::from_millis(600);'''
+replace = '''const PAUSE: Duration = Duration::from_secs(600);'''
+tests = ["what_it_reads_shows_after_a_pause"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''Some(format!("No estimate. {}: {}", e.title(), e.detail))'''
+replace = '''Some("Reads 0 B".to_string()).filter(|_| !e.detail.is_empty())'''
+tests = ["a_failed_estimate_never", "a_wrong_query_is_said"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''maximum_bytes: Self::limit(cx),'''
+replace = '''maximum_bytes: DEFAULT_LIMIT,'''
+tests = ["every_query_is_sent_with_the_limit"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''query.maximum_bytes = confirmed_limit(reads);'''
+replace = '''query.maximum_bytes = u64::MAX >> 1;'''
+tests = ["a_yes_raises_the_limit"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''estimate.bytes.filter(|_| estimate.over(query.maximum_bytes))'''
+replace = '''estimate.bytes.filter(|_| false)'''
+tests = ["above_the_limit_it_asks"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''true => ask.warning("This is a production project.").typed(project),'''
+replace = '''true => ask.warning("This is a production project."),'''
+tests = ["in_production_the_name"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''if let Some(why) = not_a_select(&estimate.statement) {'''
+replace = '''if let Some(why) = not_a_select(&estimate.statement).filter(|_| false) {'''
+tests = ["what_is_not_a_select"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''Phase::Queued(job) | Phase::Running(job) => self.cancel_job(job, cx),'''
+replace = '''Phase::Queued(_) | Phase::Running(_) => self.phase(Phase::Stopped, cx),'''
+tests = ["stops_in_the_cloud"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''Retry::Poll(job) => self.poll(job, cx),'''
+replace = '''Retry::Poll(_) => self.run(window, cx),'''
+tests = ["lost_connection_finds"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''parts.push("from cache".into());'''
+replace = ''''''
+tests = ["billed_the_time_and_the_cache"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''GridEvent::More => this.more(cx),'''
+replace = '''GridEvent::More => {}'''
+tests = ["results_come_in_pages"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''parts.push("only the rows held here are sorted".into());'''
+replace = ''''''
+tests = ["results_come_in_pages"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''let grid = held.then('''
+replace = '''let grid = (held && matches!(phase, Phase::Done(_))).then('''
+tests = ["an_ended_login_keeps"]

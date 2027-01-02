@@ -99,7 +99,12 @@ impl Data for Rows {
 
     fn written(&self, rows: &[&[Value]], shown: &[usize], format: Format) -> String {
         if format == Format::Insert {
-            return insert(&quoted_name(&self.table), &self.fields, rows, shown);
+            // The rows of a query belong to no table.
+            let name = match self.table.dataset.is_empty() {
+                true => format!("`{}`", self.table.id),
+                false => quoted_name(&self.table),
+            };
+            return insert(&name, &self.fields, rows, shown);
         }
         let columns: Vec<(String, Type)> = shown
             .iter()

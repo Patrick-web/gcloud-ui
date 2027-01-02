@@ -112,6 +112,8 @@ pub struct Settings {
     /// The same two for the other tools, by tool id. Read them with `history` and `saved`.
     pub queries: BTreeMap<String, Queries>,
     pub download_folder: Option<String>,
+    /// The most bytes one BigQuery query may be billed for. `None` is the usual limit.
+    pub bigquery_limit: Option<u64>,
     /// The domains of the own people. `None` is the one of whoever is signed in.
     pub domains: Option<Vec<String>>,
     /// The time of day with am and pm. Copies and exports are not touched by it.
@@ -221,6 +223,7 @@ impl Default for Settings {
             saved_queries: BTreeMap::new(),
             queries: BTreeMap::new(),
             download_folder: None,
+            bigquery_limit: None,
             domains: None,
         }
     }

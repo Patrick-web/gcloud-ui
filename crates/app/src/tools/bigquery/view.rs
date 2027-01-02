@@ -324,6 +324,7 @@ impl BigQueryView {
     pub fn busy(&self, cx: &App) -> bool {
         let reading = match self.memory.tabs.active().and_then(|t| self.pages.get(&t.id)) {
             Some((Page::Table(doc), _)) => doc.read(cx).busy(),
+            Some((Page::Query(doc), _)) => doc.read(cx).runs.busy(),
             _ => false,
         };
         reading || self.common.catalog.read(cx).busy()
@@ -338,6 +339,10 @@ impl BigQueryView {
             if let Page::Table(doc) = page {
                 doc.update(cx, |d, cx| d.cancel(cx));
             }
+        }
+        // A query in another tab keeps running: only what is in front is stopped.
+        if let Some((Page::Query(doc), _)) = self.memory.tabs.active().and_then(|t| self.pages.get(&t.id)) {
+            doc.update(cx, |d, cx| d.stop(cx));
         }
     }
 

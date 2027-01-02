@@ -169,6 +169,23 @@ impl<K: Kinds> ParamForm<K> {
     }
 
     /// The typed values for these names. The first wrong one is pointed out and gets the keyboard.
+    /// The values as they are now, without marking or asking anything. The error is the first name
+    /// that still lacks a value.
+    pub fn peek(&self, names: &[String]) -> Result<Vec<(String, K::Kind, Value)>, String> {
+        let rows = self.rows.iter().filter(|r| names.contains(&r.param.name));
+        rows.map(|row| {
+            let name = row.param.name.clone();
+            if K::is_text(&row.kind) && row.param.text.is_empty() && !row.param.null && !row.asked {
+                return Err(name);
+            }
+            match K::value(&row.param, &row.kind) {
+                Ok(v) => Ok((name, row.kind.clone(), v)),
+                Err(_) => Err(name),
+            }
+        })
+        .collect()
+    }
+
     pub fn values(
         &mut self,
         names: &[String],

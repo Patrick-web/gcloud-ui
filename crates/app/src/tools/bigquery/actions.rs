@@ -6,7 +6,7 @@ use gpui_kit::{App, actions};
 
 actions!(
     bigquery,
-    [NewQuery, CloseTab, ReopenTab, NextTab, PreviousTab, ToggleExplorer]
+    [Run, NewQuery, CloseTab, ReopenTab, NextTab, PreviousTab, ToggleExplorer]
 );
 
 const fn s(keys: &'static str, what: &'static str) -> Shortcut {
@@ -18,6 +18,7 @@ const fn s(keys: &'static str, what: &'static str) -> Shortcut {
 }
 
 pub const SHORTCUTS: &[Shortcut] = &[
+    s("cmd-enter", "Run the statement at the cursor, or the selection"),
     s("cmd-t", "New query"),
     s("cmd-f", "Find a dataset or table"),
     s("cmd-b", "Show or hide the explorer"),
@@ -31,6 +32,8 @@ pub fn bind_keys(cx: &mut App) {
     let tool = Some("BigQuery");
     let list = Some("BigQuery > Explorer");
     cx.bind_keys([
+        crate::ui::keys::bind("cmd-enter", Run, Some("BigQuery > Query")),
+        crate::ui::keys::bind("cmd-enter", Run, Some("BigQuery > Query > Input")),
         crate::ui::keys::bind("cmd-t", NewQuery, tool),
         crate::ui::keys::bind("cmd-w", CloseTab, tool),
         crate::ui::keys::bind("cmd-shift-t", ReopenTab, tool),

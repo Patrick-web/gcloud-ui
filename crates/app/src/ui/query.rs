@@ -308,8 +308,12 @@ fn save_as<V: Writes>(view: &mut V, name: String, window: &mut Window, cx: &mut 
 }
 
 /// The bar above the SQL: how to run it, where it runs, then Format and Save.
+pub fn narrow(window: &Window) -> bool {
+    window.viewport_size().width / window.rem_size() < 76.
+}
+
 pub fn toolbar<V: Writes>(run: AnyElement, place: AnyElement, window: &Window, cx: &mut Context<V>) -> Div {
-    let narrow = window.viewport_size().width / window.rem_size() < 76.;
+    let narrow = self::narrow(window);
     h_flex()
         .px(space::MD)
         .py(space::SM)

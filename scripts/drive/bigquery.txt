@@ -59,3 +59,71 @@ click label:"Preview"
 wait 900
 !photo bigquery/preview-error
 !faults clear
+# Running: results, the question above the limit, a wrong query, a job at work.
+key cmd-t
+wait 400
+type SELECT * FROM sales.orders;
+wait 1200
+!photo bigquery/estimate
+click id:run-query
+!until 10 id:run-status
+wait 900
+!photo bigquery/results
+key cmd-t
+wait 400
+type SELECT * FROM analytics.events;
+wait 1200
+click id:run-query
+!until 10 label:"Run and read 412.0 GB"
+wait 400
+!photo bigquery/over-limit
+key escape
+wait 400
+key cmd-t
+wait 400
+type SELEC 1;
+wait 1200
+click id:run-query
+wait 900
+!photo bigquery/wrong-query
+!fault /queries slow=30000
+!fault /jobs/ui_ slow=30000
+key cmd-t
+wait 400
+type SELECT * FROM sales.customers;
+wait 1200
+click id:run-query
+wait 2500
+!photo bigquery/running
+click id:stop-query
+wait 900
+!photo bigquery/stopped
+!faults clear
+# What is not a SELECT, a lost connection and an ended login.
+key cmd-t
+wait 400
+type UPDATE sales.orders SET total = 0 WHERE TRUE;
+wait 1200
+click id:run-query
+wait 900
+!photo bigquery/refused
+key cmd-t
+wait 400
+type SELECT * FROM sales.customers;
+wait 1200
+!fault /jobs/ui_ unavailable
+!fault /queries slow=300
+click id:run-query
+!until 10 id:run-status
+!faults clear
+key cmd-a
+type SELECT * FROM sales.orders;
+wait 1200
+click id:run-query
+wait 2500
+!fault /jobs expired
+!fault /queries expired
+click id:run-query
+wait 2000
+!photo bigquery/login-ended
+!faults clear

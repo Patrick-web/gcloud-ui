@@ -7,6 +7,7 @@ mod data;
 mod explorer;
 mod params;
 mod query_doc;
+mod run;
 mod state;
 mod table_doc;
 mod view;
