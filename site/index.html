@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GCloud UI: the everyday parts of Google Cloud, made simple</title>
-<meta name="description" content="The everyday parts of Google Cloud, made simple. Spanner, Cloud Storage, IAM, Logs, Artifact Registry, Scheduler and Tasks in one native app for Mac, Windows and Linux. Read-only until you say otherwise.">
+<meta name="description" content="The everyday parts of Google Cloud, made simple. Spanner, Cloud Storage, IAM, Logs, Cloud Run, BigQuery, Pub/Sub, Secret Manager and more in one native app for Mac, Windows and Linux. Read-only until you say otherwise.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://patrick-web.github.io/gcloud-ui/">
 <meta property="og:title" content="GCloud UI">
@@ -62,14 +62,49 @@
 </picture>
 </section>
 <section class="tool">
-  <div class="head"><h2>Scheduler</h2><p>See every job and queue, why the last run failed, and when the next one is.</p></div>
+  <div class="head"><h2>Artifact Registry</h2><p>Repositories, packages and versions, with the command to pull each one. It only reads.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/registry-dark.webp">
+  <img src="img/registry-light.webp" width="1440" height="900" alt="Artifact Registry: the versions of an image beside its pull command." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Scheduler and Tasks</h2><p>See every job and queue, why the last run failed, and when the next one is.</p></div>
   <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/scheduler-dark.webp">
   <img src="img/scheduler-light.webp" width="1440" height="900" alt="Cloud Scheduler: a failed job and its schedule." loading="lazy">
 </picture>
 </section>
 <section class="tool">
-  <div class="head"><h2>Find anything</h2><p>One box for tables, buckets, jobs, queues, accounts and actions.</p></div>
+  <div class="head"><h2>Secret Manager</h2><p>Reveal one value for a short time, see who can read it, and add, switch off or destroy versions. A value is read only when you ask.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/secrets-dark.webp">
+  <img src="img/secrets-light.webp" width="1440" height="900" alt="Secret Manager: a secret with its versions." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Cloud Run</h2><p>Services and jobs, what is broken, which revision gets the visitors, and what differs between two. It only reads. Not yet tried against the real Google Cloud.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/run-dark.webp">
+  <img src="img/run-light.webp" width="1440" height="900" alt="Cloud Run: a table of services with the failed one first." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Pub/Sub</h2><p>Which subscriptions fall behind, who listens to each topic, and what is waiting. Looking at messages counts as a delivery, and the app says so first. Not yet tried against the real Google Cloud.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pubsub-dark.webp">
+  <img src="img/pubsub-light.webp" width="1440" height="900" alt="Pub/Sub: subscriptions with the number of waiting messages." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>BigQuery</h2><p>See a table’s first rows at no cost, and know how much a query reads before you run it. Only SELECT queries run. Not yet tried against the real Google Cloud.</p></div>
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/bigquery-dark.webp">
+  <img src="img/bigquery-light.webp" width="1440" height="900" alt="BigQuery: a query above its rows." loading="lazy">
+</picture>
+</section>
+<section class="tool">
+  <div class="head"><h2>Find anything</h2><p>One box for tables, buckets, jobs, secrets, services, topics, accounts and actions.</p></div>
   <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/palette-dark.webp">
   <img src="img/palette-light.webp" width="1440" height="900" alt="The search box listing jobs and queues." loading="lazy">
@@ -80,7 +115,7 @@
 <section class="page" id="safety">
   <div class="head"><h2>Careful with your cloud</h2></div>
   <ul class="grid">
-    <li><h3>Read-only at first</h3><p>Nothing can be changed until you switch editing on for a project.</p></li>
+    <li><h3>Read-only at first</h3><p>Nothing can be changed until you switch editing on for a project. IAM, Logs, Artifact Registry, Cloud Run and BigQuery only ever read.</p></li>
     <li><h3>Production stands out</h3><p>Mark a project as production, and a dangerous change asks you to type its name.</p></li>
     <li><h3>No tracking</h3><p>The app talks to Google Cloud and, for updates, to GitHub. Nothing else.</p></li>
     <li><h3>Updates are signed</h3><p>An update is only installed if its signature matches the key built into the app.</p></li>

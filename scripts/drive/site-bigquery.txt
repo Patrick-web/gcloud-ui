@@ -1,0 +1,25 @@
+# The BigQuery picture of the home page, from a fresh start (scripts/site-shots.sh).
+!project northwind-prod-4481
+!login in
+!until 10 id:account
+wait 1500
+key cmd-k
+type BigQuery
+wait 600
+key enter
+!until 20 id:dataset-sales
+wait 600
+click id:dataset-analytics
+!until 10 id:table-analytics.events
+click id:dataset-sales
+!until 10 id:table-sales.orders
+click id:table-sales.orders
+!until 10 id:schema
+key cmd-t
+wait 400
+type SELECT * FROM sales.orders;
+wait 1200
+click id:run-query
+!until 10 id:run-status
+wait 900
+!photo site/bigquery

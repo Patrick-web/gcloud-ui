@@ -6,25 +6,45 @@
 
 ## What it does
 
-| Tool | What you can do |
-|---|---|
-| **Spanner** | Browse tables, follow interleaved rows, run SQL, keep queries, change rows with a review step |
-| **Cloud Storage** | Walk through buckets, preview files, upload and download |
-| **IAM** | See who has access to what, spot public or outside access, see what changed |
-| **Logs** | Search, follow live, narrow by level, source and time |
-| **Artifact Registry** | Repositories, packages and versions |
-| **Scheduler and Tasks** | Jobs, queues, why the last run failed |
+| Tool | What you can do | Changes |
+|---|---|---|
+| **Spanner** | Browse tables, follow interleaved rows, run SQL, keep queries | Rows and schema, with a review step |
+| **Cloud Storage** | Walk through buckets, preview files, download | Upload, copy, edit and delete files |
+| **IAM** | See who has access to what, spot public or outside access, see what changed | Only reads |
+| **Logs** | Search, follow live, narrow by level, source and time | Only reads |
+| **Artifact Registry** | Repositories, packages, versions and the command to pull them | Only reads |
+| **Scheduler and Tasks** | Jobs, queues, why the last run failed | Run a job or a task now, pause and resume |
+| **Secret Manager** | Find a secret, reveal one value for a short time, see who can read it | Add, switch off, switch on and destroy versions |
+| **Cloud Run** | Services and jobs, what is broken, which revision gets the visitors, what differs between two | Only reads |
+| **Pub/Sub** | Which subscriptions fall behind, who listens to a topic, a look at waiting messages | Publish one message, send failed ones again |
+| **BigQuery** | Find a table, see its first rows, run `SELECT` queries, know how much they read first | Only reads |
+
+Changes need editing switched on for the project, and everything starts read-only. In Pub/Sub, looking at messages counts as a delivery to the real reader; the app says so first.
+
+The app was built against a stand-in for Google Cloud. Cloud Run, Pub/Sub and BigQuery have not been tried against the real Google Cloud yet.
 
 It is written in Rust and draws with [GPUI](https://www.gpui.rs) through [GPUI Kit](https://gpui-kit.com).
 
 <table>
 <tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/spanner-dark.webp"><img src="site/img/spanner-light.webp" alt="The rows of a table beside the list of tables."></picture></td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/storage-dark.webp"><img src="site/img/storage-light.webp" alt="Cloud Storage with a picture previewed."></picture></td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/iam-dark.webp"><img src="site/img/iam-light.webp" alt="The list of who has access to a project."></picture></td>
 </tr>
 <tr>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/logging-dark.webp"><img src="site/img/logging-light.webp" alt="Logs with a chart of errors over time."></picture></td>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/scheduler-dark.webp"><img src="site/img/scheduler-light.webp" alt="A failed scheduled job."></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/iam-dark.webp"><img src="site/img/iam-light.webp" alt="The list of who has access to a project."></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/logging-dark.webp"><img src="site/img/logging-light.webp" alt="Logs with a chart of errors over time."></picture></td>
+</tr>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/registry-dark.webp"><img src="site/img/registry-light.webp" alt="The versions of a container image and its pull command."></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/scheduler-dark.webp"><img src="site/img/scheduler-light.webp" alt="A failed scheduled job."></picture></td>
+</tr>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/secrets-dark.webp"><img src="site/img/secrets-light.webp" alt="The versions of a secret."></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/run-dark.webp"><img src="site/img/run-light.webp" alt="Cloud Run services, the failed one first."></picture></td>
+</tr>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/pubsub-dark.webp"><img src="site/img/pubsub-light.webp" alt="Subscriptions, the furthest behind first."></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/bigquery-dark.webp"><img src="site/img/bigquery-light.webp" alt="A query and its rows."></picture></td>
 </tr>
 </table>
 
@@ -52,10 +72,11 @@ As on a Mac:
 | Key | What it does |
 |---|---|
 | `⌘K` | Find anything |
-| `⌘1` to `⌘6` | Spanner, Storage, IAM, Logs, Registry, Scheduler |
+| `⌘1` to `⌘9` | Spanner, Storage, IAM, Logs, Registry, Scheduler, Secrets, Cloud Run, Pub/Sub |
 | `⌘F` | Search where you are |
 | `⌘R` | Read again |
 | `⌘E` | Export the list |
+| `⇧⌘E` | Switch editing on or off |
 | `⌘,` | Settings |
 
 ## Your data
