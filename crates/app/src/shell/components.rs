@@ -1067,7 +1067,7 @@ impl Components {
                         .id("piece-results")
                         .test_support()
                         .w_full()
-                        .h(height::side_row() * 12.)
+                        .h(height::side_row() * 18.)
                         .border_1()
                         .border_color(cx.theme().border)
                         .child(self.grid.clone()),

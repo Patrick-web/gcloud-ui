@@ -540,14 +540,6 @@ impl Things {
     }
 }
 
-/// Copies a cell or a row: kept in Copies unless its column is private or its name says that it is secret.
-fn copy_cell(what: impl Into<String>, field: &str, text: String, private: bool, cx: &mut App) {
-    match private {
-        true => ui::copy_private(text, cx),
-        false => ui::copy_field(what, field, text, cx),
-    }
-}
-
 /// The second line of a cell.
 fn under(row: usize, col: usize, text: SharedString, marks: &[SharedString], cx: &App) -> AnyElement {
     div()
@@ -811,7 +803,7 @@ impl TableDelegate for Things {
                     PopupMenuItem::new(format!("Copy {}", name.to_lowercase()))
                         .icon(IconName::Copy)
                         .on_click(move |_, window, cx| {
-                            copy_cell(name.clone(), &name, text.clone(), private, cx);
+                            ui::copy_cell(name.clone(), &name, text.clone(), private, cx);
                             ui::notice::done(format!("Copied the {}", name.to_lowercase()), window, cx);
                         }),
                 )
@@ -820,7 +812,7 @@ impl TableDelegate for Things {
                 PopupMenuItem::new("Copy the row")
                     .icon(IconName::Copy)
                     .on_click(move |_, window, cx| {
-                        copy_cell("Row", &secret, whole.clone(), private, cx);
+                        ui::copy_cell("Row", &secret, whole.clone(), private, cx);
                         ui::notice::done("Copied the row", window, cx);
                     }),
             )
@@ -1290,7 +1282,7 @@ impl Listing {
         if let Some(row) = t.selected_row() {
             let d = t.delegate();
             let (secret, line, private) = (d.secret_head(), d.line(row), d.private_head());
-            copy_cell("Row", &secret, line, private, cx);
+            ui::copy_cell("Row", &secret, line, private, cx);
             ui::notice::done("Copied the row", window, cx);
         }
     }

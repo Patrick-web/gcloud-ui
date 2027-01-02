@@ -106,6 +106,14 @@ pub fn copy_field(what: impl Into<String>, field: &str, text: impl Into<String>,
     unkept(text, "it looks like a secret", cx);
 }
 
+/// Copies a value of a column: kept unless the column is private or its name says that it is secret.
+pub fn copy_cell(what: impl Into<String>, field: &str, text: String, private: bool, cx: &mut App) {
+    match private {
+        true => copy_private(text, cx),
+        false => copy_field(what, field, text, cx),
+    }
+}
+
 /// Copies something that is read from the user's data and must never be saved, such as what a message holds.
 /// It is on the clipboard only, and an earlier copy of the same text is forgotten.
 pub fn copy_private(text: impl Into<String>, cx: &mut App) {

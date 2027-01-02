@@ -195,16 +195,29 @@ impl<D: Data> RowPanel<D> {
         part_text(&c.data, line, &c.values)
     }
 
+    /// The name that says whether what this line holds is secret, and whether its column is private.
+    fn secrecy(&self, line: &Line) -> (String, bool) {
+        let column = self.content.as_ref().and_then(|c| c.data.column(line.column));
+        let Some(column) = column else {
+            return Default::default();
+        };
+        let mut names = std::iter::once(column.name).chain(line.path.iter().map(String::as_str));
+        let secret = names.find(|n| cloud_core::copies::is_secret_name(n));
+        (secret.unwrap_or(column.name).to_string(), column.private)
+    }
+
     fn menu(&self, index: usize, menu: PopupMenu, view: &Entity<Self>) -> PopupMenu {
         let (Some(line), Some(c)) = (self.lines.get(index), self.content.as_ref()) else {
             return menu;
         };
+        let (field, private) = self.secrecy(line);
         let copy = |label: &str, text: String| {
             // The label without "Copy the " says what is copied.
             let what = crate::ui::copied_part(label);
-            PopupMenuItem::new(label.to_string())
-                .icon(IconName::Copy)
-                .on_click(move |_, _, cx| ui::copy(what.clone(), text.clone(), cx))
+            PopupMenuItem::new(label.to_string()).icon(IconName::Copy).on_click({
+                let field = field.clone();
+                move |_, _, cx| ui::copy_cell(what.clone(), &field, text.clone(), private, cx)
+            })
         };
         let mut menu =
             menu.item(copy("Copy the value", self.text_of(line).unwrap_or_default()).action(Box::new(CopyValue)));
@@ -343,9 +356,12 @@ impl<D: Data> Render for RowPanel<D> {
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| this.keyboard_menu(window, cx)))
             .on_action(cx.listener(|_, _: &Stop, _, cx| cx.emit(PanelEvent::Close)))
             .on_action(cx.listener(|this, _: &CopyValue, _, cx| {
-                let text = this.cursor.and_then(|i| this.text_of(this.lines.get(i)?));
-                if let Some(t) = text {
-                    ui::copy("Value", t, cx);
+                let Some(line) = this.cursor.and_then(|i| this.lines.get(i)) else {
+                    return;
+                };
+                let (field, private) = this.secrecy(line);
+                if let Some(text) = this.text_of(line) {
+                    ui::copy_cell("Value", &field, text, private, cx);
                 }
             }))
             .child(

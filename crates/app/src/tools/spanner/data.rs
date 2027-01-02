@@ -254,6 +254,7 @@ impl Data for TableData {
             ),
             orderable: f.kind.is_ordered(),
             key: self.is_key(&f.name),
+            private: false,
         })
     }
 

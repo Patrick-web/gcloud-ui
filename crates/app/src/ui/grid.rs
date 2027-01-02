@@ -70,8 +70,8 @@ enum Do<A> {
 #[derive(Clone)]
 enum CopyAs {
     Text(String),
-    /// The value of the column named first.
-    Value(String, String),
+    /// The value of the column named first, and whether that column is private.
+    Value(String, String, bool),
     Rows(Vec<usize>, Format),
 }
 
@@ -101,6 +101,8 @@ pub struct Head<'a> {
     pub orderable: bool,
     /// Part of what tells one row from another. Rows often have none.
     pub key: bool,
+    /// What it holds is copied and never saved.
+    pub private: bool,
 }
 
 /// How a row is known again when the rows are read anew or put in another order.
@@ -389,12 +391,12 @@ impl<D: Data> Cells<D> {
                 self.item(
                     "Copy the value",
                     IconName::Copy,
-                    Do::Copy(CopyAs::Value(name.clone(), self.text_of(place, v))),
+                    Do::Copy(CopyAs::Value(name.clone(), self.text_of(place, v), self.private(place))),
                 )
                 .action(Box::new(CopyCell)),
             );
             for (label, text) in self.data.copies(place, v) {
-                let copy = Do::Copy(CopyAs::Value(name.clone(), text));
+                let copy = Do::Copy(CopyAs::Value(name.clone(), text, self.private(place)));
                 menu = menu.item(self.item(label, IconName::Copy, copy));
             }
             let (view, on) = (self.header_parts(place), self.ask.clone());
@@ -510,6 +512,14 @@ impl<D: Data> Cells<D> {
     }
 
     /// A column whose values are not to be kept, if the rows have one.
+    fn private(&self, place: usize) -> bool {
+        self.data.column(place).is_some_and(|c| c.private)
+    }
+
+    fn shows_private(&self) -> bool {
+        self.shown.iter().any(|place| self.private(*place))
+    }
+
     fn secret_column(&self) -> String {
         let secret = |n: &String| cloud_core::copies::is_secret_name(n);
         self.names().into_iter().find(secret).unwrap_or_default()
@@ -1116,11 +1126,12 @@ impl<D: Data> Grid<D> {
                 self.keep_order(cx);
             }
             Do::Copy(CopyAs::Text(t)) => ui::copy("Value", t, cx),
-            Do::Copy(CopyAs::Value(column, t)) => ui::copy_field("Value", &column, t, cx),
+            Do::Copy(CopyAs::Value(column, t, private)) => ui::copy_cell("Value", &column, t, private, cx),
             Do::Copy(CopyAs::Rows(rows, format)) => {
                 let n = rows.len();
                 let (column, text) = (self.cells(cx).secret_column(), self.cells(cx).written(&rows, format));
-                ui::copy_field("Rows", &column, text, cx);
+                let private = self.cells(cx).shows_private();
+                ui::copy_cell("Rows", &column, text, private, cx);
                 let text = format!("Copied {} as {}", plural(n as i128, "row", "rows"), format.label());
                 notice::done(text, window, cx);
             }
@@ -1234,8 +1245,12 @@ impl<D: Data> Grid<D> {
         let t = self.table.read(cx);
         if let Some((row, col)) = t.selected_cell() {
             let text = t.delegate().cell_text(row, col, cx);
-            let column = t.delegate().value(row, col).map(|(_, f, _)| f.name.to_string());
-            ui::copy_field("Value", &column.unwrap_or_default(), text, cx);
+            let cells = t.delegate();
+            let column = cells
+                .value(row, col)
+                .map(|(place, f, _)| (f.name.to_string(), cells.private(place)));
+            let (column, private) = column.unwrap_or_default();
+            ui::copy_cell("Value", &column, text, private, cx);
         } else {
             let rows = t.selected_rows(cx);
             if !rows.is_empty() {
@@ -1255,8 +1270,8 @@ impl<D: Data> Grid<D> {
             let pretty = object
                 .and_then(|o| serde_json::to_string_pretty(&o).ok())
                 .unwrap_or(text);
-            let column = self.cells(cx).secret_column();
-            ui::copy_field("Row as JSON", &column, pretty, cx);
+            let (column, private) = (self.cells(cx).secret_column(), self.cells(cx).shows_private());
+            ui::copy_cell("Row as JSON", &column, pretty, private, cx);
             notice::done("Copied the row as JSON", window, cx);
         } else {
             self.on_ask(Do::Copy(CopyAs::Rows(rows, Format::Json)), window, cx);

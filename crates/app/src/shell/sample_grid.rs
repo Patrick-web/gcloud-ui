@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-const NAMES: [&str; 4] = ["Order", "Customer", "Note", "Delivery"];
+const NAMES: [&str; 5] = ["Order", "Customer", "Token", "Note", "Delivery"];
+const NOTE: usize = 3;
 const ORDER: usize = 0;
 const CUSTOMER: usize = 1;
 
@@ -48,12 +49,30 @@ impl Arrangement for Chosen {
 }
 
 pub fn rows() -> Vec<Vec<Value>> {
-    let delivery = |city: &str| json!({"city": city, "boxes": [1, 2]});
+    let delivery = |city: &str| json!({"password": format!("{city}-door"), "city": city, "boxes": [1, 2]});
     vec![
-        vec![json!(1042), json!("C-7"), json!("Leave at the door"), delivery("Porto")],
-        vec![json!(1043), json!("C-2"), json!(""), delivery("Bergen")],
-        vec![json!(1044), json!("C-9"), Value::Null, Value::Null],
-        vec![json!(1045), json!("C-2"), json!("NULL"), delivery("Gdansk")],
+        vec![
+            json!(1042),
+            json!("C-7"),
+            json!("blue-heron"),
+            json!("Leave at the door"),
+            delivery("Porto"),
+        ],
+        vec![
+            json!(1043),
+            json!("C-2"),
+            json!("red-kite"),
+            json!(""),
+            delivery("Bergen"),
+        ],
+        vec![json!(1044), json!("C-9"), Value::Null, Value::Null, Value::Null],
+        vec![
+            json!(1045),
+            json!("C-2"),
+            json!("grey-owl"),
+            json!("NULL"),
+            delivery("Gdansk"),
+        ],
     ]
 }
 
@@ -92,6 +111,7 @@ impl Data for Sample {
             code: false,
             orderable: place < NAMES.len() - 1,
             key: place == ORDER,
+            private: place == NOTE,
         })
     }
 
@@ -142,6 +162,7 @@ impl Data for Sample {
     }
 
     fn line(&self, place: usize, value: &Value) -> (Line, Option<Value>) {
+        let opened = value.is_object().then(|| value.clone());
         let line = Line {
             column: place,
             path: vec![],
@@ -152,11 +173,16 @@ impl Data for Sample {
             parts: None,
             open: false,
         };
-        (line, value.is_object().then(|| value.clone()))
+        (line, opened)
     }
 
     fn line_copies(&self, line: &Line, _: &[Value]) -> Vec<(&'static str, String)> {
-        vec![("Copy the name", line.name.clone())]
+        let copies = vec![("Copy the name", line.name.clone())];
+        let value = line.path.is_empty().then(|| json!(line.name).to_string());
+        copies
+            .into_iter()
+            .chain(value.map(|v| ("Copy the column as JSON", v)))
+            .collect()
     }
 
     fn line_entries(&self, _: &Line, _: &[Value]) -> Vec<Entry<String>> {

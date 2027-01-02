@@ -11,7 +11,7 @@ use support::{Edge, Ui};
 /// The screen, in a window so high that nothing has to be scrolled to.
 fn components(cx: &mut TestAppContext) -> Ui<'_> {
     let mut ui = Ui::open(PROD, cx);
-    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(20000.)));
+    ui.cx.simulate_window_resize(ui.window, size(px(1200.), px(22000.)));
     ui.press("cmd-k");
     ui.input("components");
     ui.press("enter");
@@ -112,6 +112,59 @@ fn the_row_panel_of_the_grid_shows_every_value_and_follows_links(cx: &mut TestAp
     assert_eq!(label(&mut ui, "value-Delivery.city"), "city: Porto");
     ui.click("open-Customer");
     assert_eq!(said(&mut ui), "Opened customer C-7");
+}
+
+/// What is on the clipboard, and what Copies has put on the disk.
+fn copied_and_written(ui: &mut Ui) -> (String, String) {
+    ui.cx.executor().advance_clock(std::time::Duration::from_millis(400));
+    ui.settle();
+    let copied = ui.cx.read_from_clipboard().and_then(|c| c.text());
+    let file = std::fs::read_to_string(ui.dir.path().join("copies.json"));
+    (copied.unwrap_or_default(), file.unwrap_or_default())
+}
+
+#[gpui_kit::test]
+fn a_secret_or_private_value_of_the_grid_is_copied_but_never_written(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    ui.click_label("Leave at the door");
+    // The private column, from its cell.
+    ui.press("cmd-c");
+    let (copied, file) = copied_and_written(&mut ui);
+    assert_eq!(copied, "Leave at the door");
+    assert!(!file.contains("Leave at the door"), "{file}");
+    // A whole row holds both.
+    ui.press("alt-cmd-c");
+    let (copied, file) = copied_and_written(&mut ui);
+    assert!(copied.contains("blue-heron"), "{copied}");
+    assert!(!file.contains("blue-heron"), "{file}");
+    ui.press("space");
+    ui.until("the panel", |w, _| w.try_find("row-panel").is_some());
+    // An ordinary value is kept.
+    ui.click("value-Customer");
+    ui.press("cmd-c");
+    assert!(copied_and_written(&mut ui).1.contains("C-7"));
+    for (line, value) in [
+        ("value-Token", "blue-heron"),
+        ("value-Delivery.password", "Porto-door"),
+        ("value-Note", "Leave at the door"),
+    ] {
+        ui.click(line);
+        ui.press("cmd-c");
+        let (copied, file) = copied_and_written(&mut ui);
+        assert_eq!(copied, value, "{line}");
+        assert!(!file.contains(value), "{line}: {file}");
+        // The same from its menu.
+        ui.with(|w, cx| w.right_click(gpui_kit::SharedString::from(line), cx));
+        ui.click_role(Role::MenuItem, "Copy the value");
+        let (_, file) = copied_and_written(&mut ui);
+        assert!(!file.contains(value), "{line} from the menu: {file}");
+    }
+    // A copy that the tool adds to the menu.
+    ui.with(|w, cx| w.right_click("value-Token", cx));
+    ui.click_role(Role::MenuItem, "Copy the column as JSON");
+    let (copied, file) = copied_and_written(&mut ui);
+    assert_eq!(copied, "\"Token\"");
+    assert!(!file.contains("Token"), "{file}");
 }
 
 #[gpui_kit::test]
