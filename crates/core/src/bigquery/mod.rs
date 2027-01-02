@@ -1,9 +1,11 @@
 //! BigQuery: what datasets, tables, queries and jobs are, how its rows are read, and what a query
 //! is expected to cost.
 
+pub mod complete;
 mod cost;
 mod job;
 mod schema;
+pub mod sql;
 #[cfg(test)]
 mod tests;
 mod value;

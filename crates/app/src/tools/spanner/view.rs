@@ -7,37 +7,28 @@ use super::explorer::{Explorer, ExplorerEvent, Front, Panel};
 use super::picker::{Offers, Picked, Picker};
 use super::place_doc::{PlaceDoc, page_of};
 use super::query_doc::QueryDoc;
-use super::state::{Doc, Look, Memory, Part, Tab as DocTab};
+use super::state::{Doc, Look, Memory, Opens as _, Part, Tab as DocTab};
 use super::table_doc::{Shown, TableDoc};
 use super::{Common, DocEvent};
 use crate::state::{AppState, PaletteAction};
 use crate::tools::{PathPart, Switch, Switching};
 use crate::ui::controls::Fitted as _;
+use crate::ui::doc_tabs::{self, Strip, StripState, StripTab, Tabbed};
 use crate::ui::prompt::{self, Confirm};
 use crate::ui::queries::QueryEvent;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::{TextStyle as _, space, width};
-use crate::ui::{self, notice, states};
+use crate::ui::{notice, states};
 use cloud_core::console;
 use cloud_core::format::short_name;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::PopupMenuItem;
-use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyView, App, Context, Entity, FocusHandle, Focusable, Pixels, Role, ScrollHandle, Subscription,
-    TestSupportExt as _, Window, canvas, div,
-};
-use std::cell::Cell;
+use gpui_kit::{AnyView, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
-
-/// A longer name of a tab is cut.
-const TAB: Pixels = gpui_kit::px(260.);
 
 const ID: &str = "spanner";
 
@@ -77,9 +68,7 @@ pub struct SpannerView {
     /// Made when a tab is first looked at, then kept.
     pages: HashMap<u64, (Page, Subscription)>,
     split: Split,
-    strip: ScrollHandle,
-    /// How wide the strip and its open tab were, to notice when one of them changes.
-    strip_widths: Rc<Cell<(Pixels, Pixels)>>,
+    strip: StripState,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -126,8 +115,7 @@ impl SpannerView {
             picker: None,
             pages: HashMap::new(),
             split,
-            strip: ScrollHandle::new(),
-            strip_widths: Rc::default(),
+            strip: StripState::default(),
             _subscriptions: subscriptions,
         };
         match this.memory.database.clone() {
@@ -386,7 +374,7 @@ impl SpannerView {
             {
                 self.show_database(database, window, cx);
             }
-            self.strip.scroll_to_item(self.memory.tabs.active_index());
+            self.strip.scroll.scroll_to_item(self.memory.tabs.active_index());
         } else if self.memory.database.is_none() && self.picker.is_none() {
             self.show_picker(window, cx);
         }
@@ -817,187 +805,46 @@ impl SpannerView {
     // Drawing
 
     fn render_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let view = cx.entity();
         let tabs = &self.memory.tabs;
-        let many = tabs.list().len() > 1;
         let twin = |t: &DocTab| {
             let mut others = tabs.list().iter().filter(|o| o.id != t.id && o.name == t.name);
             let elsewhere = |d| Some(d) != self.memory.database.as_deref();
             t.doc.database().is_some_and(elsewhere) || others.any(|o| o.doc.database() != t.doc.database())
         };
-        let children = tabs.list().iter().map(|t| {
+        let shown = tabs.list().iter().map(|t| {
             let place = match &t.doc {
                 Doc::Instance { instance } => short_name(instance).to_string(),
                 other => short_name(other.database().unwrap_or_default()).to_string(),
             };
-            let icon = t.doc.icon();
-            let id = t.id;
-            let unsaved = match self.pages.get(&id) {
+            let unsaved = match self.pages.get(&t.id) {
                 Some((Page::Query(doc), _)) => doc.read(cx).unsaved(cx).is_some(),
                 _ => false,
             };
-            let icon = if unsaved { IconName::LockOpen } else { icon };
-            Tab::new()
-                .label(t.name.clone())
-                .aria_label(match unsaved {
+            StripTab {
+                id: t.id,
+                name: t.name.clone(),
+                spoken: match unsaved {
                     true => format!("{} in {place}, not saved yet", t.name),
                     false => format!("{} in {place}", t.name),
-                })
-                .prefix(div().pl(space::SM).child(gpui_kit::component::Icon::new(icon).xsmall()))
-                .suffix(
-                    h_flex()
-                        .pr(space::XS)
-                        .gap(space::XS)
-                        .when(unsaved, |s| {
-                            s.child(
-                                div()
-                                    .id(ui::id(format!("tab-unsaved-{id}")))
-                                    .test_support()
-                                    .role(Role::Label)
-                                    .aria_label("not saved")
-                                    .text_small()
-                                    .text_color(cx.theme().warning)
-                                    .child("not saved"),
-                            )
-                        })
-                        .when(!t.keep, |s| {
-                            // The font has no italics, so a word says it.
-                            s.child(
-                                div()
-                                    .id(ui::id(format!("tab-preview-{id}")))
-                                    .test_support()
-                                    .role(Role::Label)
-                                    .aria_label("preview")
-                                    .text_small()
-                                    .tooltip(|window, cx| {
-                                        Tooltip::new("The next table takes its place. Double-click a table to keep it.")
-                                            .build(window, cx)
-                                    })
-                                    .child("preview"),
-                            )
-                        })
-                        .when(twin(t), |s| {
-                            let text = format!("· {place}");
-                            s.child(
-                                div()
-                                    .id(ui::id(format!("tab-place-{id}")))
-                                    .test_support()
-                                    .role(Role::Label)
-                                    .aria_label(text.clone())
-                                    .text_small()
-                                    .child(text),
-                            )
-                        })
-                        .child(
-                            Button::new(("close-tab", id))
-                                .ghost()
-                                .xsmall()
-                                .icon(IconName::X)
-                                .accessibility_label(format!("Close {}", t.name))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.close(vec![id], window, cx)
-                                })),
-                        ),
-                )
+                },
+                icon: t.doc.icon(),
+                preview: !t.keep,
+                unsaved,
+                place: twin(t).then_some(place),
+            }
         });
-        let (menu_view, order_view) = (view.clone(), view.clone());
-        let ids: Vec<u64> = tabs.list().iter().map(|t| t.id).collect();
-        let can_reopen = tabs.can_reopen();
-        let keep_in_sight = self.keep_in_sight(cx);
-        div()
-            .id("doc-tabs")
-            .test_support()
-            .w_full()
-            .relative()
-            .child(
-                TabBar::new("documents")
-                    .folder()
-                    .menu(many)
-                    .max_width(TAB)
-                    .track_scroll(&self.strip)
-                    .selected_index(tabs.active_index())
-                    .children(children.collect::<Vec<_>>())
-                    .on_click(move |i, window, cx| view.update(cx, |this, cx| this.activate(*i, window, cx)))
-                    .on_reorder(move |from, to, window, cx| {
-                        order_view.update(cx, |this, cx| {
-                            this.memory.tabs.move_tab(from, to);
-                            this.settle(window, cx);
-                        })
-                    })
-                    .context_menu(move |i, menu, _, _| {
-                        let Some(id) = ids.get(i).copied() else { return menu };
-                        let run = |act: fn(&mut Self, u64, &mut Window, &mut Context<Self>)| {
-                            let view = menu_view.clone();
-                            move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
-                                view.update(cx, |this, cx| act(this, id, window, cx))
-                            }
-                        };
-                        let last = i + 1 == ids.len();
-                        menu.item(PopupMenuItem::new("Rename…").on_click(run(Self::rename)))
-                            .separator()
-                            .item(
-                                PopupMenuItem::new("Close")
-                                    .action(Box::new(CloseTab))
-                                    .on_click(run(|t, id, w, cx| t.close(vec![id], w, cx))),
-                            )
-                            .item(
-                                PopupMenuItem::new("Close the others")
-                                    .disabled(ids.len() < 2)
-                                    .on_click(run(|t, id, w, cx| {
-                                        let ids = t.memory.tabs.others(id);
-                                        t.close(ids, w, cx);
-                                    })),
-                            )
-                            .item(
-                                PopupMenuItem::new("Close those to the right")
-                                    .disabled(last)
-                                    .on_click(run(|t, id, w, cx| {
-                                        let ids = t.memory.tabs.right_of(id);
-                                        t.close(ids, w, cx);
-                                    })),
-                            )
-                            .separator()
-                            .item(
-                                PopupMenuItem::new("Open the closed tab again")
-                                    .action(Box::new(ReopenTab))
-                                    .disabled(!can_reopen)
-                                    .on_click(run(|t, _, w, cx| t.reopen(w, cx))),
-                            )
-                    })
-                    .suffix(
-                        div().px(space::XS).child(
-                            Button::new("new-query")
-                                .ghost()
-                                .fitted()
-                                .icon(IconName::Plus)
-                                .accessibility_label("New query")
-                                .tooltip_with_action("New query", &NewQuery, Some("Spanner"))
-                                .on_click(cx.listener(|this, _, window, cx| this.new_query(window, cx))),
-                        ),
-                    ),
-            )
-            .child(keep_in_sight)
-    }
-
-    /// Draws nothing. A smaller window, or a tab that gets wider, would else push the open tab out of view.
-    /// It stands behind the strip, so that it sees the widths of this very frame.
-    fn keep_in_sight(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let (strip, seen) = (self.strip.clone(), self.strip_widths.clone());
-        let (open, view) = (self.memory.tabs.active_index(), cx.entity_id());
-        canvas(
-            move |_, window, _| {
-                let tab = strip.bounds_for_item(open).map(|b| b.size.width).unwrap_or_default();
-                let now = (strip.bounds().size.width, tab);
-                if seen.replace(now) != now {
-                    strip.scroll_to_item(open);
-                    window.on_next_frame(move |_, cx| cx.notify(view));
-                }
-            },
-            |_, _, _, _| (),
-        )
-        .absolute()
-        .size_0()
+        let strip = Strip {
+            state: &self.strip,
+            tabs: shown.collect(),
+            active: tabs.active_index(),
+            can_reopen: tabs.can_reopen(),
+            close: Box::new(CloseTab),
+            reopen: Box::new(ReopenTab),
+            new: Box::new(NewQuery),
+            context: "Spanner",
+            preview_tip: "The next table takes its place. Double-click a table to keep it.",
+        };
+        doc_tabs::strip(strip, cx)
     }
 
     fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1021,6 +868,33 @@ impl SpannerView {
 impl Focusable for SpannerView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
+    }
+}
+
+impl Tabbed for SpannerView {
+    fn activate_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate(index, window, cx);
+    }
+
+    fn close_tabs(&mut self, ids: Vec<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        self.close(ids, window, cx);
+    }
+
+    fn move_tab(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.memory.tabs.move_tab(from, to);
+        self.settle(window, cx);
+    }
+
+    fn rename_tab(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.rename(id, window, cx);
+    }
+
+    fn reopen_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reopen(window, cx);
+    }
+
+    fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.new_query(window, cx);
     }
 }
 

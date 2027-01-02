@@ -25,6 +25,7 @@ pub mod settings;
 pub mod shell;
 pub mod spanner;
 pub mod storage;
+pub mod tabs;
 pub mod when;
 
 pub use error::{CloudError, ErrorKind};

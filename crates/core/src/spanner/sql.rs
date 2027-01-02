@@ -26,11 +26,11 @@ impl Token {
         &sql[self.range.clone()]
     }
 
-    fn is(&self, sql: &str, word: &str) -> bool {
+    pub(crate) fn is(&self, sql: &str, word: &str) -> bool {
         self.kind == TokenKind::Word && self.text(sql).eq_ignore_ascii_case(word)
     }
 
-    fn is_punct(&self, sql: &str, p: &str) -> bool {
+    pub(crate) fn is_punct(&self, sql: &str, p: &str) -> bool {
         self.kind == TokenKind::Punct && self.text(sql) == p
     }
 

@@ -15,6 +15,7 @@ pub mod details;
 pub mod diagram;
 pub mod dialog;
 pub mod disk;
+pub mod doc_tabs;
 pub mod entrance;
 pub mod export;
 pub mod fact_list;

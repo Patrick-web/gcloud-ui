@@ -59,188 +59,44 @@ pub enum Part {
     Operations,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Tab {
-    pub id: u64,
-    pub doc: Doc,
-    pub name: String,
-    /// A tab that is not kept is replaced by the next table that is looked at.
-    pub keep: bool,
+/// What a tab remembers besides its document.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Extra {
     /// How a table is looked at.
-    #[serde(default)]
     pub filters: Vec<Filter>,
-    #[serde(default)]
     pub sort: Option<Sort>,
-    #[serde(default)]
     pub look: Look,
-    #[serde(default)]
     pub part: Part,
     /// The saved query it came from.
-    #[serde(default)]
     pub saved_as: Option<String>,
     /// What was filled in for the `@names` of a query.
-    #[serde(default)]
     pub params: Vec<Param>,
 }
 
-/// The open tabs, in order.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Tabs {
-    list: Vec<Tab>,
-    active: usize,
-    next: u64,
-    queries: u64,
-    /// Closed ones with their place, newest last.
-    #[serde(skip)]
-    closed: Vec<(usize, Tab)>,
+pub type Tab = cloud_core::tabs::Tab<Doc, Extra>;
+pub type Tabs = cloud_core::tabs::Tabs<Doc, Extra>;
+
+/// How Spanner opens another tab.
+pub trait Opens {
+    /// Always a new tab: a query never takes the place of another.
+    fn open_query(&mut self, database: String, sql: String, name: Option<String>) -> u64;
+    /// Another tab for the same table, for a different look at it.
+    fn open_beside(&mut self, doc: Doc, name: String, filters: Vec<Filter>) -> u64;
 }
 
-const REOPEN: usize = 20;
-
-impl Tabs {
-    pub fn list(&self) -> &[Tab] {
-        &self.list
+impl Opens for Tabs {
+    fn open_query(&mut self, database: String, sql: String, name: Option<String>) -> u64 {
+        let name = name.unwrap_or_else(|| self.query_name());
+        self.open_new(Doc::Query { database, sql }, name)
     }
 
-    pub fn active(&self) -> Option<&Tab> {
-        self.list.get(self.active)
-    }
-
-    pub fn active_index(&self) -> usize {
-        self.active
-    }
-
-    pub fn get(&self, id: u64) -> Option<&Tab> {
-        self.list.iter().find(|t| t.id == id)
-    }
-
-    pub fn get_mut(&mut self, id: u64) -> Option<&mut Tab> {
-        self.list.iter_mut().find(|t| t.id == id)
-    }
-
-    fn index(&self, id: u64) -> Option<usize> {
-        self.list.iter().position(|t| t.id == id)
-    }
-
-    pub fn activate(&mut self, index: usize) {
-        self.active = index.min(self.list.len().saturating_sub(1));
-    }
-
-    pub fn step(&mut self, by: isize) {
-        let n = self.list.len() as isize;
-        if n > 0 {
-            self.active = (self.active as isize + by).rem_euclid(n) as usize;
+    fn open_beside(&mut self, doc: Doc, name: String, filters: Vec<Filter>) -> u64 {
+        let id = self.open_new(doc, name);
+        if let Some(tab) = self.get_mut(id) {
+            tab.filters = filters;
         }
-    }
-
-    fn insert(&mut self, at: usize, doc: Doc, name: String, keep: bool) -> u64 {
-        self.next += 1;
-        let id = self.next;
-        let tab = Tab {
-            id,
-            doc,
-            name,
-            keep,
-            filters: vec![],
-            sort: None,
-            look: Look::Data,
-            part: Part::Main,
-            saved_as: None,
-            params: vec![],
-        };
-        let at = at.min(self.list.len());
-        self.list.insert(at, tab);
-        self.active = at;
         id
-    }
-
-    /// Goes to the tab of this document, or opens one. Looking at a table takes the place of the
-    /// table that was only looked at before.
-    pub fn open(&mut self, doc: Doc, name: String, keep: bool) -> u64 {
-        if let Some(i) = self.list.iter().position(|t| t.doc == doc) {
-            self.active = i;
-            self.list[i].keep |= keep;
-            return self.list[i].id;
-        }
-        let at = match self.list.iter().position(|t| !t.keep) {
-            Some(i) if !keep => {
-                self.list.remove(i);
-                i
-            }
-            _ if self.list.is_empty() => 0,
-            _ => self.active + 1,
-        };
-        self.insert(at, doc, name, keep)
-    }
-
-    /// Always a new tab: a query never takes the place of another.
-    pub fn open_query(&mut self, database: String, sql: String, name: Option<String>) -> u64 {
-        let name = name.unwrap_or_else(|| {
-            self.queries += 1;
-            format!("Query {}", self.queries)
-        });
-        let at = if self.list.is_empty() { 0 } else { self.active + 1 };
-        self.insert(at, Doc::Query { database, sql }, name, true)
-    }
-
-    /// Another tab for the same table, for a different look at it.
-    pub fn open_beside(&mut self, doc: Doc, name: String, filters: Vec<Filter>) -> u64 {
-        let at = if self.list.is_empty() { 0 } else { self.active + 1 };
-        let id = self.insert(at, doc, name, true);
-        self.list[at].filters = filters;
-        id
-    }
-
-    pub fn close(&mut self, id: u64) {
-        let Some(at) = self.index(id) else { return };
-        let tab = self.list.remove(at);
-        self.closed.push((at, tab));
-        if self.closed.len() > REOPEN {
-            self.closed.remove(0);
-        }
-        if at < self.active || self.active >= self.list.len() {
-            self.active = self.active.saturating_sub(1);
-        }
-    }
-
-    pub fn others(&self, id: u64) -> Vec<u64> {
-        self.list.iter().map(|t| t.id).filter(|t| *t != id).collect()
-    }
-
-    pub fn right_of(&self, id: u64) -> Vec<u64> {
-        self.index(id)
-            .map_or(vec![], |i| self.list[i + 1..].iter().map(|t| t.id).collect())
-    }
-
-    pub fn can_reopen(&self) -> bool {
-        !self.closed.is_empty()
-    }
-
-    pub fn reopen(&mut self) -> Option<u64> {
-        let (at, mut tab) = self.closed.pop()?;
-        self.next += 1;
-        tab.id = self.next;
-        tab.keep = true;
-        let (at, id) = (at.min(self.list.len()), tab.id);
-        self.list.insert(at, tab);
-        self.active = at;
-        Some(id)
-    }
-
-    pub fn move_tab(&mut self, from: usize, to: usize) {
-        if from < self.list.len() && to < self.list.len() {
-            let current = self.active().map(|t| t.id);
-            let tab = self.list.remove(from);
-            self.list.insert(to, tab);
-            self.active = current.and_then(|id| self.index(id)).unwrap_or(0);
-        }
-    }
-
-    pub fn rename(&mut self, id: u64, name: &str) {
-        if let (Some(t), false) = (self.get_mut(id), name.trim().is_empty()) {
-            t.name = name.trim().to_string();
-        }
     }
 }
 
