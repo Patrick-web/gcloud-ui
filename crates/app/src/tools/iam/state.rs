@@ -119,6 +119,12 @@ pub struct Wanted<'a> {
 }
 
 impl Wanted<'_> {
+    /// The places of the grants that are searched for. The same places make the same rows, as long as
+    /// nothing was read anew.
+    pub fn places(&self, grants: &[Grant], eye: &Eye) -> Vec<usize> {
+        (0..grants.len()).filter(|i| self.has(&grants[*i], eye)).collect()
+    }
+
     fn has(&self, g: &Grant, eye: &Eye) -> bool {
         let look = self.look.is_none_or(|look| eye.known.finds(look, g) == Some(true));
         look && matches(g, eye.roles, self.query)

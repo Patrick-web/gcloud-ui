@@ -2,6 +2,7 @@
 
 use crate::support;
 
+use cloud_core::logging::live::EVERY;
 use cloud_core::logging::query;
 use cloud_core::settings::Settings;
 use cloud_core::when;
@@ -1841,7 +1842,9 @@ fn times_are_local_with_thousandths_and_utc_can_be_chosen_for_all_of_them(cx: &m
         let (h, m, s, ms) = (sent.hour(), sent.minute(), sent.second(), sent.millisecond());
         assert_eq!(time, format!("{h:02}:{m:02}:{s:02}.{ms:03}"), "local, with thousandths");
     }
-    assert!(!says(&mut ui, "chart-to").ends_with(" UTC"));
+    // Without UTC chosen the ends of the chart name a zone only when the computer itself is set to UTC.
+    let unchosen = local == time::UtcOffset::UTC;
+    assert_eq!(says(&mut ui, "chart-to").ends_with(" UTC"), unchosen);
 
     assert!(!view_entry(&mut ui, "UTC"));
     let in_utc = times(&mut ui);
@@ -1855,12 +1858,12 @@ fn times_are_local_with_thousandths_and_utc_can_be_chosen_for_all_of_them(cx: &m
 
     // It is kept for this project, and the menu says so.
     switch(&mut ui, STAGING);
-    assert!(!says(&mut ui, "chart-to").ends_with(" UTC"));
+    assert_eq!(says(&mut ui, "chart-to").ends_with(" UTC"), unchosen);
     switch(&mut ui, PROD);
     until_foot(&mut ui, " read back to ");
     assert!(says(&mut ui, "chart-to").ends_with(" UTC"));
     assert!(view_entry(&mut ui, "UTC"), "the menu says that it is chosen");
-    assert!(!says(&mut ui, "chart-to").ends_with(" UTC"));
+    assert_eq!(says(&mut ui, "chart-to").ends_with(" UTC"), unchosen);
 }
 
 /// What was copied last.
@@ -2427,6 +2430,8 @@ fn when_the_stream_is_refused_the_log_is_read_again_every_few_seconds_and_that_i
     assert_eq!(says(&mut ui, "live"), "Stop live");
     let asked = ui.fake.count(LOG);
     ui.fake.write_log(PROD, "ERROR", CHECKOUT, FIRE);
+    // The clock of the test is moved, not waited for: a wait gives it 20 ms for each time it draws.
+    ui.cx.executor().advance_clock(EVERY);
     ui.until_text(FIRE);
     assert_eq!(rows(&mut ui)[0], "Error");
     assert!(ui.fake.count(LOG) > asked);
@@ -2434,11 +2439,13 @@ fn when_the_stream_is_refused_the_log_is_read_again_every_few_seconds_and_that_i
     assert!(ui.fake.count(" oldest first") > 0);
     // A reading that fails is said, and the next one is tried all the same.
     ui.fake.fault(Fault::new(LOG, FaultKind::Forbidden).times(1));
+    ui.cx.executor().advance_clock(EVERY);
     ui.until("the failure to be said", |w, _| {
         let way = w.try_find("live-way");
         way.is_some_and(|e| e.label().is_some_and(|l| l.contains("The last time failed")))
     });
     ui.fake.write_log(PROD, "ERROR", CHECKOUT, "And the till too");
+    ui.cx.executor().advance_clock(EVERY);
     ui.until_text("And the till too");
     assert_eq!(says(&mut ui, "live-way"), "Reading every 5 seconds");
     // Stopping ends the reading.
@@ -2446,13 +2453,12 @@ fn when_the_stream_is_refused_the_log_is_read_again_every_few_seconds_and_that_i
     ui.settle();
     assert!(ui.find("live-way").is_none());
     let asked = ui.fake.count(LOG);
-    ui.until("more than five seconds to pass", {
-        let mut steps = 0;
-        move |_, _| {
-            steps += 1;
-            steps > 280
-        }
-    });
+    ui.cx
+        .executor()
+        .advance_clock(EVERY + std::time::Duration::from_millis(600));
+    ui.settle();
+    // A reading that was sent all the same would need a moment to arrive.
+    std::thread::sleep(std::time::Duration::from_millis(300));
     assert_eq!(ui.fake.count(LOG), asked);
 }
 

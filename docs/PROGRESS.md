@@ -2,6 +2,8 @@
 
 **Now (2 January 2027):** Pub/Sub and BigQuery are built (`docs/build-bigquery-pubsub.md`). The user decided on 2 January 2027 that independent reviews wait until the tools are built: what waits is listed in `docs/HANDOVER.md`, and no review is to be started now. Where a note below says a review is next, it means once the tools are built.
 
+**CI on macOS, 2 January 2027:** five tests failed only there. The runner is set to UTC (a test expected the chart never to name UTC) and is slow. Fixed: the stand-in's made-up log lines now start with each stand-in, not with the whole test run, which had pushed them out of "the last hour"; tests that wait for the app's own timers move the test clock instead of waiting; and typing in "Who has access" no longer makes thousands of rows again when the same grants stay (40 ms to 22 ms a letter here).
+
 **Earlier:** the IAM tool, on the branch `supabase-style`, because of a security incident. The plan is `docs/tools/iam-plan.md` (parts 1 to 7), the design is `docs/tools/iam.md`. Before it, the interface was rebuilt in the Supabase style; its notes stand below.
 
 **Logging, where it goes on (28 December, committed on the user's word; features first, one review at the end, decision 162):**

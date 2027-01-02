@@ -158,11 +158,10 @@ impl Tick<'_> {
 
 /// What the services of a project wrote in the last seven days. In production a request every two
 /// seconds in the last hour; elsewhere one every five minutes.
-pub fn lines(project: &str) -> Vec<Value> {
+fn lines(project: &str, now: OffsetDateTime) -> Vec<Value> {
     if project == EMPTY {
         return vec![];
     }
-    let now = seed::started();
     let busy: u64 = if project == PROD { 1800 } else { 0 };
     let recent = (0..busy).map(|n| (n, Duration::seconds(1 + n as i64 * 2)));
     let older = (0..2004).map(|n| {
@@ -182,7 +181,8 @@ pub fn lines(project: &str) -> Vec<Value> {
         run::wrote(project)
             .iter()
             .enumerate()
-            .map(|(n, w)| task_line(project, now, n, w)),
+            // The runs count from one start for the whole process, and their lines go with them.
+            .map(|(n, w)| task_line(project, seed::started(), n, w)),
     );
     all
 }
@@ -216,10 +216,9 @@ fn task_line(project: &str, now: OffsetDateTime, n: usize, w: &run::Wrote) -> Va
 pub const FLOODED: usize = 100_000;
 
 /// The lines of the busy project, the newest first. Made once: they are many.
-fn flood() -> &'static [Value] {
-    static ALL: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
-    ALL.get_or_init(|| {
-        let now = seed::started();
+fn flood(written: &Written) -> &[Value] {
+    written.flood.get_or_init(|| {
+        let now = written.started;
         let labels = json!({"service_name": "import-worker", "location": "europe-west1", "project_id": FLOOD});
         let line = |n: usize| {
             // One line every 30 thousandths of a second: fifty minutes in all.
@@ -239,8 +238,11 @@ fn flood() -> &'static [Value] {
 }
 
 /// A page of the busy project, without making its lines again for every page.
-fn flood_page(wanted: &query::Query, start: usize, size: usize) -> Value {
-    let mut found = flood().iter().filter(|e| wanted.matches(&Entry::new(e))).skip(start);
+fn flood_page(written: &Written, wanted: &query::Query, start: usize, size: usize) -> Value {
+    let mut found = flood(written)
+        .iter()
+        .filter(|e| wanted.matches(&Entry::new(e)))
+        .skip(start);
     let chunk: Vec<&Value> = found.by_ref().take(size).collect();
     let mut answer = json!({});
     if !chunk.is_empty() {
@@ -268,6 +270,10 @@ fn from(tree: &Tree) -> Option<&str> {
 
 /// What was written after the start, and the streams that listen for it.
 pub struct Written {
+    /// When this stand-in started: the ages of the made-up lines count from then. Each has its own,
+    /// so that a long run of tests doesn't push lines out of "the last hour".
+    started: OffsetDateTime,
+    flood: std::sync::OnceLock<Vec<Value>>,
     lines: Mutex<Vec<(String, Value)>>,
     /// The project, and a message of the stream.
     said: broadcast::Sender<(String, Value)>,
@@ -279,6 +285,8 @@ pub struct Written {
 impl Default for Written {
     fn default() -> Self {
         Self {
+            started: OffsetDateTime::now_utc(),
+            flood: Default::default(),
             lines: Mutex::default(),
             said: broadcast::channel(1024).0,
             count: AtomicU64::new(0),
@@ -416,11 +424,11 @@ fn list(state: &State, call: &Call) -> Response {
     }
     let size = body["pageSize"].as_u64().unwrap_or(50).clamp(1, 1000) as usize;
     if names == [format!("projects/{FLOOD}")] && body["orderBy"].as_str() == Some("timestamp desc") {
-        return ok(flood_page(&wanted, start, size));
+        return ok(flood_page(&state.written, &wanted, start, size));
     }
     let own = |name: &&str| {
         let project = name.strip_prefix("projects/");
-        let old = project.map(lines).unwrap_or_default();
+        let old = project.map(|p| lines(p, state.written.started)).unwrap_or_default();
         old.into_iter()
             .chain(project.map(|p| state.written.of(p)).unwrap_or_default())
     };
@@ -445,4 +453,22 @@ fn list(state: &State, call: &Call) -> Response {
         answer["nextPageToken"] = json!(format!("entry-{next}"));
     }
     ok(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_stand_in_has_new_lines_however_long_the_process_has_run() {
+        let first = seed::started();
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let written = Written::default();
+        assert!(written.started - first >= Duration::seconds(1));
+        for newest in [&lines(PROD, written.started)[0], &flood(&written)[0]] {
+            let at = parse_time(newest["timestamp"].as_str().unwrap()).unwrap();
+            let age = OffsetDateTime::now_utc() - at;
+            assert!(age >= Duration::ZERO && age < Duration::milliseconds(1400), "{newest}");
+        }
+    }
 }

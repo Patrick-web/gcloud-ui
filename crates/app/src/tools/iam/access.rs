@@ -47,6 +47,8 @@ pub struct Access {
     found: Vec<(Look, Count)>,
     /// How many roles have shown their title so far.
     titled: usize,
+    /// The grants behind the rows of the list. `None` when the rows have to be made again.
+    listed: Option<Vec<usize>>,
     /// What the panel shows, while it is open.
     about: Option<About>,
     _subscriptions: Vec<Subscription>,
@@ -69,6 +71,7 @@ impl Access {
         subscriptions.push(cx.observe(&catalog, |this: &mut Self, catalog, cx| {
             let catalog = catalog.read(cx);
             this.found = counted(&catalog.grants, &catalog.known);
+            this.listed = None;
             this.arrange(cx);
         }));
         Self {
@@ -80,6 +83,7 @@ impl Access {
             look: kept.look,
             found: vec![],
             titled: 0,
+            listed: None,
             about: None,
             _subscriptions: subscriptions,
         }
@@ -100,6 +104,7 @@ impl Access {
         self.desk
             .listing
             .update(cx, |l, cx| l.set_heads(heads_led(group.heads()), cx));
+        self.listed = None;
         self.arrange(cx);
     }
 
@@ -338,15 +343,20 @@ impl desk::Page for Access {
         };
         let catalog = self.catalog.read(cx);
         let eye = catalog.eye();
-        let rows = rows(&catalog.grants, self.group, wanted, eye);
-        let roles = eye.roles.len();
-        let titled = std::mem::replace(&mut self.titled, roles) != roles;
-        self.desk.listing.update(cx, |l, cx| {
-            if titled {
-                l.reworded(cx);
-            }
-            l.set_rows(rows, cx);
-        });
+        // Most letters of a search leave the same grants. Thousands of rows are then not made again.
+        let places = Some(wanted.places(&catalog.grants, &eye));
+        if self.listed != places {
+            self.listed = places;
+            let rows = rows(&catalog.grants, self.group, wanted, eye);
+            let roles = eye.roles.len();
+            let titled = std::mem::replace(&mut self.titled, roles) != roles;
+            self.desk.listing.update(cx, |l, cx| {
+                if titled {
+                    l.reworded(cx);
+                }
+                l.set_rows(rows, cx);
+            });
+        }
         Memory::edit(&self.project, cx, |m| m.access = narrow);
         keep_to_list(self, cx);
         self.fill(cx);

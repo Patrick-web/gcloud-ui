@@ -1033,7 +1033,9 @@ fn a_login_check_that_hangs_offers_to_check_again(cx: &mut TestAppContext) {
     let mut ui = Ui::start(settings_for(PROD), Some(path), FakeCloud::start(), cx);
     assert!(ui.shows("Checking your Google Cloud login"));
     assert!(ui.find("check-again").is_none());
-    ui.cx.executor().advance_clock(std::time::Duration::from_secs(5));
+    // All the time it is given, at once: a wait moves the clock of the test only 20 ms for each time it
+    // draws, which on a slow computer does not reach it.
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(30));
     ui.until_text("gcloud is slow to answer");
     ui.click("check-again");
     assert!(!ui.shows("gcloud is slow to answer"), "it counts from the start again");
