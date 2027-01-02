@@ -16,13 +16,13 @@ use crate::ui::selected::selection;
 use crate::ui::states;
 use crate::ui::tokens::height;
 use crate::ui::tokens::space;
-use cloud_core::CloudError;
 use cloud_core::bigquery::{
     DEFAULT_LIMIT, Estimate, Job, JobRef, Outcome, Param, Query, TableKind, TableRef, confirmed_limit, error_position,
     not_a_select,
 };
 use cloud_core::format::{bytes, duration_ms, plural};
 use cloud_core::spanner::sql::{params, statement_at, statements};
+use cloud_core::{CloudError, ErrorKind};
 use cloud_gcp::bigquery::{JobId, Results};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
@@ -354,6 +354,15 @@ impl QueryDoc {
             move |this, answer, cx| match answer {
                 Ok(job) if this.runs.stopping && job.outcome() != Outcome::Succeeded => this.cancel_job(job.name, cx),
                 Ok(job) => this.heard(job, cx),
+                // The job may run although its answer never came.
+                Err(_) if this.runs.stopping => this.cancel_job(
+                    JobRef {
+                        project: this.common.project.clone(),
+                        id: id.as_str().to_string(),
+                        location: query.location,
+                    },
+                    cx,
+                ),
                 Err(e) => this.phase(Phase::Failed(Box::new(e), Box::new(Retry::Send(query, id))), cx),
             },
             cx,
@@ -477,6 +486,8 @@ impl QueryDoc {
             async move { api.cancel(&asked).await },
             move |this, answer, cx| match answer {
                 Ok(job) => this.heard(job, cx),
+                // No such job: it was never started.
+                Err(e) if matches!(e.kind, ErrorKind::NotFound) => this.phase(Phase::Stopped, cx),
                 Err(e) => this.phase(Phase::Failed(Box::new(e), Box::new(Retry::Poll(job))), cx),
             },
             cx,

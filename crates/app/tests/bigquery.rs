@@ -576,6 +576,44 @@ fn a_running_query_shows_its_time_and_stops_in_the_cloud(cx: &mut TestAppContext
     assert_eq!(ui.fake.count("/cancel"), 1);
 }
 
+/// A query whose start is answered late, and stopped before that.
+fn stopped_while_starting(lost: bool, cx: &mut TestAppContext) -> Ui<'_> {
+    let mut ui = written("SELECT * FROM sales.orders", cx);
+    ui.until_text("Reads");
+    ui.fake.hold_jobs();
+    // The dry run of the question and the one of the client come before the start.
+    let start = |kind, times| Fault {
+        matches: "/jobs".into(),
+        kind,
+        times: Some(times),
+        skip: 2,
+    };
+    ui.fake.fault(start(FaultKind::Slow(1500), 1));
+    if lost {
+        // Every try at the start.
+        ui.fake.fault(start(FaultKind::DropAfter, 5));
+    }
+    ui.press("cmd-enter");
+    ui.until_text("Starting");
+    ui.click("stop-query");
+    ui
+}
+
+#[gpui_kit::test]
+fn stop_while_the_job_is_starting_cancels_it(cx: &mut TestAppContext) {
+    let mut ui = stopped_while_starting(false, cx);
+    ui.until_text("The query was stopped");
+    assert_eq!(ui.fake.count("/cancel"), 1);
+    assert_eq!(ran(&ui).len(), 1);
+}
+
+#[gpui_kit::test]
+fn stop_while_starting_cancels_the_job_even_when_the_answer_is_lost(cx: &mut TestAppContext) {
+    let mut ui = stopped_while_starting(true, cx);
+    ui.until_text("The query was stopped");
+    assert_eq!(ui.fake.count("/cancel"), 1);
+}
+
 #[gpui_kit::test]
 fn a_lost_connection_finds_the_job_again_and_starts_no_second_one(cx: &mut TestAppContext) {
     let mut ui = written("SELECT * FROM sales.customers", cx);

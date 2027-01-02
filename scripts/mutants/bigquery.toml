@@ -218,3 +218,9 @@ file = "crates/app/src/tools/bigquery/view.rs"
 find = '''history.update(cx, |h, cx| _ = crate::ui::desk::Page::cancel(h, cx));'''
 replace = '''let _ = history;'''
 tests = ["stopping_a_slow_history"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''Err(_) if this.runs.stopping => this.cancel_job('''
+replace = '''Err(_) if false => this.cancel_job('''
+tests = ["stop_while_starting_cancels_the_job_even_when_the_answer_is_lost"]

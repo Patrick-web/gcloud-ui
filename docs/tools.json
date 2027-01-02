@@ -627,7 +627,7 @@
     {
      "id": "F068",
      "text": "The name of the project leads to where the open tool starts, and Enter leads back",
-     "passes": true,
+     "passes": false,
      "evidence": [
       "test:the_name_of_the_project_leads_to_where_the_tool_starts",
       "screen:docs/screens/foundation/project-home-light-1440.png"
@@ -7975,6 +7975,8 @@
      "passes": true,
      "evidence": [
       "test:a_running_query_shows_its_time_and_stops_in_the_cloud",
+      "test:stop_while_the_job_is_starting_cancels_it",
+      "test:stop_while_starting_cancels_the_job_even_when_the_answer_is_lost",
       "screen:docs/screens/bigquery/running-light-1440.png"
      ]
     },

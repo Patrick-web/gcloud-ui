@@ -1,6 +1,8 @@
 # Progress
 
-**Now:** the IAM tool, on the branch `supabase-style`, because of a security incident. The plan is `docs/tools/iam-plan.md` (parts 1 to 7), the design is `docs/tools/iam.md`. Before it, the interface was rebuilt in the Supabase style; its notes stand below.
+**Now (2 January 2027):** Pub/Sub and BigQuery are built (`docs/build-bigquery-pubsub.md`). The user decided on 2 January 2027 that independent reviews wait until the tools are built: what waits is listed in `docs/HANDOVER.md`, and no review is to be started now. Where a note below says a review is next, it means once the tools are built.
+
+**Earlier:** the IAM tool, on the branch `supabase-style`, because of a security incident. The plan is `docs/tools/iam-plan.md` (parts 1 to 7), the design is `docs/tools/iam.md`. Before it, the interface was rebuilt in the Supabase style; its notes stand below.
 
 **Logging, where it goes on (28 December, committed on the user's word; features first, one review at the end, decision 162):**
 
@@ -195,15 +197,15 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 
 ## Pub/Sub, messages (2 January 2027)
 
-The Messages tab (peek), Publish on a topic and "Send again" for dead letters are built, with tests and breaks in `scripts/mutants/pubsub.toml`. All behaviours P001 to P070 pass. Some Pub/Sub tests older than this stage were never run against a break of their own. Copying anything out of a message no longer saves it: a list column can be private, and that holds for a cell, a whole row, the keyboard and the menu. **Not reviewed yet:** a fresh agent reviews the whole tool, as `docs/reviews/pubsub-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
+The Messages tab (peek), Publish on a topic and "Send again" for dead letters are built, with tests and breaks in `scripts/mutants/pubsub.toml`. All behaviours P001 to P070 pass. Some Pub/Sub tests older than this stage were never run against a break of their own. Copying anything out of a message no longer saves it: a list column can be private, and that holds for a cell, a whole row, the keyboard and the menu. **Not reviewed yet;** the review waits until the tools are built. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
 
 ## BigQuery (2 January 2027)
 
 Built, read only: explorer, table page with schema and preview, editor with an estimate and a limit, running with Stop, results with sort, copy and export, job history with cancel, Cmd+K and console links. Tests in `crates/app/tests/bigquery.rs`, faults in `scripts/mutants/bigquery.toml`, photos from `scripts/drive/bigquery.txt`.
 
-Next: an independent review by a fresh agent, as `docs/reviews/bigquery-1.md`. Then the checks with a real login in `docs/VERIFY_WITH_REAL_GCP.md`.
+Waits for an independent review (later, on the user's word). The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`. The mock-up `docs/prototypes/bigquery.html` was not approved by the user yet.
 
-Not covered: Stop pressed while the job is still starting has no test of its own. The tests of the running group and of the history were written after the code, so that they notice faults rests on the mutants.
+Stop pressed while the job is still starting is tested, also when the answer to the start is lost: that case left the job running, and is fixed (355). The tests of the running group and of the history were written after the code, so that they notice faults rests on the mutants.
 
 ## Decisions for the user to check
 
@@ -604,6 +606,8 @@ Not covered: Stop pressed while the job is still starting has no test of its own
 331. (Pub/Sub) A topic's number of subscriptions counts those of this project. Other projects are asked only for a topic that has none here.
 332. (Pub/Sub) The graphs on a subscription always show the last 6 hours.
 333. (Pub/Sub) Settings on the two pages have a wider column for their names (`Facts::wide`, also on the Components screen).
+355. (BigQuery) Stop while a job is starting, with the answer to the start lost: the app cancels the job by the ID it chose, and says "stopped" when there is no such job. Without a known location (no dataset chosen) the cancel may not find a job outside the US and EU.
+356. (Foundation) F068 ("the name of the project leads to where the open tool starts") is recorded as open again: since the new header (308) a click on the project opens the list of projects, and its test is gone. The tool's name does what F068 asks. Should the behaviour be reworded?
 334. (Pub/Sub) ⌘9 was the last free number key, so the shell test "a number without a tool does nothing" now says that ⌘9 opens Pub/Sub. BigQuery, the next tool, has no number key left.
 335. (Pub/Sub) The test that reaches the shell with Tab presses it 16 times, not 15, because the rail has one more tool.
 336. (Pub/Sub) A subscription of another project is listed on the topic page with its project, and does not open.
