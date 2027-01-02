@@ -1,5 +1,6 @@
 //! Domain types and pure logic. No I/O and no GPUI.
 
+pub mod bigquery;
 pub mod cells;
 pub mod console;
 pub mod copies;
