@@ -4,6 +4,7 @@ use crate::support::{Ui, gcloud, settings_for};
 use cloud_core::settings::{Accent, Appearance, Settings};
 use fakecloud::{FakeCloud, PROD};
 use gcloud_ui::shell::welcome;
+use gcloud_ui::tools::TOOLS;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, TestAppContext};
 use std::cell::RefCell;
@@ -397,4 +398,28 @@ fn sample_data_keeps_the_look_and_how_updates_come() {
     let (there, _) = gcloud_ui::store::load(&sample);
     assert_eq!(there.appearance, Appearance::Light);
     assert_eq!(there.favourites, [PROD]);
+}
+
+#[gpui_kit::test]
+fn the_first_step_shows_every_tool_in_even_rows(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    let places: Vec<_> = TOOLS
+        .iter()
+        .map(|tool| {
+            let tile = ui.find(&format!("welcome-tool-{}", tool.id));
+            tile.unwrap_or_else(|| panic!("{} is not shown", tool.name)).bounds()
+        })
+        .collect();
+    for row in places.chunks(2) {
+        assert_eq!(row.len(), 2, "no tile is left alone");
+        assert_eq!(row[0].origin.y, row[1].origin.y);
+        assert!(row[0].right() < row[1].left());
+    }
+}
+
+#[gpui_kit::test]
+fn the_keys_step_names_the_numbers_that_go_to_tools(cx: &mut TestAppContext) {
+    let mut ui = open(Settings::default(), None, cx);
+    on(&mut ui, 3);
+    assert!(ui.shows("Go to Spanner. 2 to 9 go to the next tools"));
 }

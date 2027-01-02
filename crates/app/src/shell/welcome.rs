@@ -364,14 +364,17 @@ fn tools(cx: &App) -> AnyElement {
     div()
         .w_full()
         .grid()
-        .grid_cols(3)
+        .grid_cols(2)
         .gap(space::SM)
         .children(TOOLS.iter().enumerate().map(|(n, tool)| {
-            let tile = v_flex()
-                .items_center()
-                .gap(space::SM)
-                .px(space::SM)
-                .py(space::LG)
+            let tile = h_flex()
+                .id(crate::ui::id(format!("welcome-tool-{}", tool.id)))
+                .test_support()
+                .role(Role::Status)
+                .aria_label(tool.name)
+                .gap(space::MD)
+                .px(space::LG)
+                .py(space::MD)
                 .rounded(cx.theme().radius)
                 .border_1()
                 .border_color(cx.theme().border)
@@ -406,7 +409,7 @@ fn look(cx: &App) -> AnyElement {
 fn keys(cx: &App) -> AnyElement {
     let rows = [
         ("cmd-k", "Find anything: a table, a bucket, a project"),
-        ("cmd-1", "Go to Spanner. 2 to 6 are the other tools"),
+        ("cmd-1", "Go to Spanner. 2 to 9 go to the next tools"),
         ("cmd-shift-e", "Switch editing on or off"),
         ("cmd-/", "See every shortcut"),
     ];
@@ -417,6 +420,10 @@ fn keys(cx: &App) -> AnyElement {
         .border_color(cx.theme().border)
         .children(rows.into_iter().enumerate().map(|(n, (combination, what))| {
             h_flex()
+                .id(("welcome-key", n))
+                .test_support()
+                .role(Role::Status)
+                .aria_label(what)
                 .justify_between()
                 .gap(space::LG)
                 .px(space::LG)
