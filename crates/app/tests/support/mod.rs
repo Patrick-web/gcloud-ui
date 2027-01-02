@@ -105,6 +105,7 @@ impl<'a> Ui<'a> {
     ) -> Self {
         share();
         cx.executor().allow_parking();
+        let signed_in = gcloud.is_none();
         let auth: Arc<dyn TokenSource> = match gcloud {
             Some(path) => Arc::new(Gcloud::at(path)),
             None => Arc::new(FixedToken),
@@ -124,7 +125,15 @@ impl<'a> Ui<'a> {
         };
         // As when somebody opens the app: the window in front is this one.
         ui.with(|w, _| w.activate_window());
-        ui.settle();
+        // The account is asked for on a thread of its own, and the rail and the keys of a screen
+        // come only with its answer. A test that doesn't wait loses the race on a busy computer.
+        // With a stand-in for gcloud the test says itself what it waits for: some act before the
+        // login is known, on purpose.
+        if signed_in {
+            ui.until("the sign-in to be checked", |w, _| w.try_find("checking").is_none());
+        } else {
+            ui.settle();
+        }
         ui
     }
 
