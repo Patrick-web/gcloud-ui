@@ -256,7 +256,14 @@ impl QueryDoc {
             )
             .into_any_element(),
             (Phase::Done, Some(grid)) if o.held == 0 => {
-                let names: Vec<String> = grid.read(cx).cells(cx).fields.iter().map(|f| f.name.clone()).collect();
+                let names: Vec<String> = grid
+                    .read(cx)
+                    .cells(cx)
+                    .data
+                    .fields
+                    .iter()
+                    .map(|f| f.name.clone())
+                    .collect();
                 states::empty(
                     IconName::Table,
                     "No rows",
@@ -452,7 +459,7 @@ impl QueryDoc {
             title: "query".into(),
             name: "query".into(),
             database: o.database.clone(),
-            fields: cells.fields.clone(),
+            fields: cells.data.fields.clone(),
             loaded: cells.rows.clone(),
             every: matches!(o.phase, Phase::Held).then(|| Query {
                 sql: o.job.sql.clone(),
@@ -460,7 +467,7 @@ impl QueryDoc {
                 ..Default::default()
             }),
             every_label: "Every row of the query, which runs again".into(),
-            types: cells.types.clone(),
+            types: cells.data.types.clone(),
         };
         export::ask(&self.exporter, rows, window, cx);
     }

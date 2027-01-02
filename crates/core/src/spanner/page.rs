@@ -4,14 +4,9 @@
 use super::filter::{Bound, Filter, conditions};
 use super::schema::Table;
 use super::sql::quote_part;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Sort {
-    pub column: String,
-    pub descending: bool,
-}
+pub use crate::cells::Sort;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct View {

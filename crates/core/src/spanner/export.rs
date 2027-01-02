@@ -6,39 +6,7 @@ use serde_json::{Map, Value};
 
 pub type Columns = [(String, Type)];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    Csv,
-    Json,
-    JsonLines,
-    Insert,
-    /// Tabs between the cells, for pasting into a spreadsheet. Only for the clipboard.
-    Text,
-}
-
-impl Format {
-    pub const ALL: [Format; 4] = [Format::Csv, Format::Json, Format::JsonLines, Format::Insert];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Format::Csv => "CSV",
-            Format::Json => "JSON",
-            Format::JsonLines => "JSON Lines",
-            Format::Insert => "INSERT statements",
-            Format::Text => "text",
-        }
-    }
-
-    pub fn extension(self) -> &'static str {
-        match self {
-            Format::Csv => "csv",
-            Format::Json => "json",
-            Format::JsonLines => "jsonl",
-            Format::Insert => "sql",
-            Format::Text => "txt",
-        }
-    }
-}
+pub use crate::cells::Format;
 
 /// Writes rows one by one, so that a file never has to fit in memory.
 pub struct Writer {

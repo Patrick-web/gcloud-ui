@@ -59,11 +59,11 @@ pub fn selection(
                     title: format!("{} of {name}", plural(rows.len() as i128, "row", "rows")),
                     name: name.clone(),
                     database: database.clone(),
-                    fields: cells.fields.clone(),
+                    fields: cells.data.fields.clone(),
                     loaded: rows.iter().filter_map(|r| cells.rows.get(*r)).cloned().collect(),
                     every: None,
                     every_label: String::new(),
-                    types: cells.types.clone(),
+                    types: cells.data.types.clone(),
                 };
                 export::ask(&exporter, chosen, window, cx);
             }

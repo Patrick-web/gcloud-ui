@@ -1,6 +1,7 @@
 mod actions;
 mod assist;
 mod catalog;
+mod data;
 mod ddl_view;
 mod explorer;
 mod export;

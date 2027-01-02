@@ -367,7 +367,7 @@ impl TableDoc {
 
     fn edit_filter(&mut self, at: Option<usize>, start: Option<Filter>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(table) = self.table.clone() else { return };
-        let types = self.grid.read(cx).cells(cx).types.clone();
+        let types = self.grid.read(cx).cells(cx).data.types.clone();
         let known = start.is_some();
         let editor = cx.new(|cx| FilterEditor::new(table, types, start, window, cx));
         let events = cx.subscribe_in(&editor, window, move |this, _, e: &FilterEvent, window, cx| {
@@ -488,14 +488,14 @@ impl TableDoc {
             title: self.name.clone(),
             name: self.name.clone(),
             database: self.database.clone(),
-            fields: cells.fields.clone(),
+            fields: cells.data.fields.clone(),
             loaded: cells.rows.clone(),
             every: every.filter(|_| cells.more),
             every_label: match filtered {
                 true => format!("Every row of {} that fits the filters", self.name),
                 false => format!("Every row of {}", self.name),
             },
-            types: cells.types.clone(),
+            types: cells.data.types.clone(),
         };
         export::ask(&self.exporter, rows, window, cx);
     }

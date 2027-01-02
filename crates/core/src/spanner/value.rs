@@ -156,23 +156,7 @@ impl Zone {
     pub const UTC: Zone = Zone(UtcOffset::UTC);
 }
 
-/// What a cell shows. The look differs for NULL and an empty text, so no text can imitate them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Shown {
-    Null,
-    Empty,
-    Text(String),
-}
-
-impl Shown {
-    pub fn text(&self) -> &str {
-        match self {
-            Shown::Null => "NULL",
-            Shown::Empty => "\"\"",
-            Shown::Text(t) => t,
-        }
-    }
-}
+pub use crate::cells::Shown;
 
 const CELL_CHARS: usize = 300;
 

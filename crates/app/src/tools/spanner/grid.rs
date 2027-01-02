@@ -2,6 +2,7 @@
 
 use super::Common;
 use super::actions::{CopyCell, CopyRowJson, FirstRow, LastRow, PickCell, SelectRow, ToggleRow};
+pub use super::data::{Source, TableData};
 use super::row_panel::{PanelEvent, RowPanel};
 use super::state::Columns;
 use crate::ui::controls::Tick;
@@ -11,15 +12,14 @@ use crate::ui::table::table;
 use crate::ui::text::{CODE, TEXT, measure};
 use crate::ui::tokens::{TextStyle as _, space};
 use crate::ui::{self, notice};
+use cloud_core::cells::{Format, Shown, Sort};
 use cloud_core::format::plural;
-use cloud_core::spanner::cell::{Field, for_export, row_for_export};
-use cloud_core::spanner::export::{Format, Writer};
+use cloud_core::spanner::cell::Field;
 use cloud_core::spanner::filter::{Filter, Op, ops_for};
-use cloud_core::spanner::page::{Sort, key_condition};
+use cloud_core::spanner::page::key_condition;
 use cloud_core::spanner::proto::Types;
-use cloud_core::spanner::schema::{Schema, Table};
 use cloud_core::spanner::sql::{quote_name, quote_part};
-use cloud_core::spanner::value::{Shown, Type, Zone, compare, literal, plain};
+use cloud_core::spanner::value::{Type, Zone, literal, plain};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectionKey;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu};
@@ -32,10 +32,10 @@ use gpui_kit::{
 };
 use serde_json::Value;
 use std::cell::Cell;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// What the grid asks of the tab around it.
 #[derive(Debug, Clone)]
@@ -80,20 +80,46 @@ enum CopyAs {
 
 type OnAsk = Rc<dyn Fn(Ask, &mut Window, &mut App)>;
 
-/// Where the rows came from, when they are those of one table.
-#[derive(Clone)]
-pub struct Source {
-    pub schema: Arc<Schema>,
-    pub table: Arc<Table>,
+/// What a grid needs to know about a column to draw it.
+pub struct Head<'a> {
+    pub name: &'a str,
+    /// Right-aligned, with digits of one width.
+    pub number: bool,
+    /// Drawn like code.
+    pub code: bool,
+    pub orderable: bool,
+    /// Part of what tells one row from another. Rows often have none.
+    pub key: bool,
+}
+
+/// How a row is known again when the rows are read anew or put in another order.
+pub enum Identity {
+    /// Only by when it arrived.
+    Arrival,
+    /// By all its values.
+    Values,
+    /// By the values in these places.
+    Key(Vec<usize>),
+}
+
+/// What a grid asks of the rows it shows: how each column's values are shown, compared and copied.
+pub trait Data {
+    fn columns(&self) -> usize;
+    fn column(&self, place: usize) -> Option<Head<'_>>;
+    fn identity(&self) -> Identity;
+    fn show(&self, place: usize, value: &Value) -> Shown;
+    /// The exact text, for copying. Never asked of a NULL.
+    fn text(&self, place: usize, value: &Value) -> String;
+    fn compare(&self, place: usize, a: &Value, b: &Value) -> Ordering;
+    /// Rows as a file or the clipboard gets them, with the columns in the places of `shown`.
+    fn written(&self, rows: &[&[Value]], shown: &[usize], format: Format) -> String;
 }
 
 pub struct Cells {
-    pub fields: Vec<Field>,
+    pub data: TableData,
     pub rows: Vec<Vec<Value>>,
-    /// Places in `fields`, in the order shown.
+    /// The places of the columns, in the order shown.
     shown: Vec<usize>,
-    pub types: Types,
-    pub zone: Zone,
     pub sort: Option<Sort>,
     sortable: bool,
     /// Sorted here, not by the server.
@@ -103,7 +129,6 @@ pub struct Cells {
     /// Which row each one is, wherever it stands: the selection follows this.
     ids: Vec<u64>,
     pub more: bool,
-    source: Option<Source>,
     /// Widths in rems: what the user chose, else what fits the first rows.
     chosen: HashMap<String, f32>,
     fitting: Vec<f32>,
@@ -125,36 +150,45 @@ const NUMBER: usize = 0;
 /// The pointer is somewhere on the row.
 const ROW: &str = "grid-row";
 
-/// Values with a structure are drawn like code.
-fn is_code(f: &Field) -> bool {
-    matches!(
-        f.reads(),
-        Type::Json | Type::Bytes | Type::Proto(_) | Type::Array(_) | Type::Struct(_)
-    )
-}
-
 impl Cells {
-    fn field(&self, col: usize) -> Option<(usize, &Field)> {
+    fn field(&self, col: usize) -> Option<(usize, Head<'_>)> {
         let place = *self.shown.get(col.checked_sub(1)?)?;
-        Some((place, self.fields.get(place)?))
+        Some((place, self.data.column(place)?))
     }
 
-    fn value(&self, row: usize, col: usize) -> Option<(&Field, &Value)> {
+    fn value(&self, row: usize, col: usize) -> Option<(usize, Head<'_>, &Value)> {
         let (place, f) = self.field(col)?;
-        Some((f, self.rows.get(row)?.get(place)?))
+        Some((place, f, self.rows.get(row)?.get(place)?))
     }
 
-    /// Rows of a table are known by their key. Those of a view only by all their values, and those
-    /// of a query by when they arrived. Names the rows that have no name yet.
+    fn names(&self) -> Vec<String> {
+        let places = 0..self.data.columns();
+        places
+            .filter_map(|p| self.data.column(p))
+            .map(|c| c.name.to_string())
+            .collect()
+    }
+
+    fn name_of(&self, place: usize) -> String {
+        self.data.column(place).map_or_else(String::new, |c| c.name.to_string())
+    }
+
+    fn place_of(&self, name: &str) -> Option<usize> {
+        (0..self.data.columns()).find(|p| self.data.column(*p).is_some_and(|c| c.name == name))
+    }
+
+    /// Rows with a key are known by it, others by all their values or by when they arrived. Names
+    /// the rows that have no name yet.
     fn name_rows(&mut self) {
-        let start = self.ids.len();
-        let Some(source) = &self.source else {
-            self.ids.extend(self.arrived[start..].iter().map(|n| *n as u64));
-            return;
+        let key = match self.data.identity() {
+            Identity::Arrival => {
+                let start = self.ids.len();
+                self.ids.extend(self.arrived[start..].iter().map(|n| *n as u64));
+                return;
+            }
+            Identity::Values => None,
+            Identity::Key(places) => Some(places),
         };
-        let place = |k: &str| self.fields.iter().position(|f| f.name == k);
-        let key: Option<Vec<usize>> = source.table.key.iter().map(|k| place(&k.column)).collect();
-        let key = key.filter(|k| !k.is_empty());
         let mut times: HashMap<u64, u64> = HashMap::new();
         if key.is_none() {
             self.ids.clear();
@@ -176,19 +210,17 @@ impl Cells {
 
     fn order_held(&mut self) {
         self.sort_held = true;
-        let by = self.sort.as_ref().and_then(|s| {
-            let place = self.fields.iter().position(|f| f.name == s.column)?;
-            Some((place, self.fields[place].kind.clone(), s.descending))
-        });
+        let by = self.sort.as_ref();
+        let by = by.and_then(|s| Some((self.place_of(&s.column)?, s.descending)));
         let mut all: Vec<(usize, Vec<Value>)> = std::mem::take(&mut self.arrived)
             .into_iter()
             .zip(std::mem::take(&mut self.rows))
             .collect();
         match by {
             None => all.sort_by_key(|r| r.0),
-            Some((place, kind, descending)) => all.sort_by(|(i, a), (j, b)| {
+            Some((place, descending)) => all.sort_by(|(i, a), (j, b)| {
                 let (x, y) = (&a[place], &b[place]);
-                let order = compare(&kind, x, y);
+                let order = self.data.compare(place, x, y);
                 // Nothing stays at the end, whichever way it goes.
                 let flip = descending && !x.is_null() && !y.is_null();
                 (if flip { order.reverse() } else { order }).then(i.cmp(j))
@@ -203,28 +235,23 @@ impl Cells {
         let theme = cx.theme();
         let mut plain = measure(&theme.font_family, TEXT, cx);
         let mut code = measure(&theme.mono_font_family, CODE, cx);
-        self.fitting = self
-            .fields
-            .iter()
+        let columns = (0..self.data.columns()).filter_map(|p| self.data.column(p));
+        self.fitting = columns
             .enumerate()
             .map(|(i, f)| {
                 // Beside the name: the space around it, the mark for sorting and the one for a key.
-                let key = self
-                    .source
-                    .as_ref()
-                    .is_some_and(|s| s.table.key.iter().any(|k| k.column == f.name));
-                let shown = if f.name.is_empty() { "no name" } else { &f.name };
-                let name = plain(shown) + 2.75 + if key { 1.1 } else { 0. };
+                let shown = if f.name.is_empty() { "no name" } else { f.name };
+                let name = plain(shown) + 2.75 + if f.key { 1.1 } else { 0. };
                 let widest = self
                     .rows
                     .iter()
                     .take(40)
                     .filter_map(|r| r.get(i))
                     .map(|v| {
-                        let shown = f.show(v, &self.types, self.zone);
-                        1.25 + if is_code(f) {
+                        let shown = self.data.show(i, v);
+                        1.25 + if f.code {
                             code(shown.text())
-                        } else if f.kind.is_number() {
+                        } else if f.number {
                             // Digits are drawn with one width, that of the widest.
                             let zeros = |c: char| if c.is_ascii_digit() { '0' } else { c };
                             plain(&shown.text().chars().map(zeros).collect::<String>()) * 1.04
@@ -246,8 +273,8 @@ impl Cells {
         }
     }
 
-    fn can_sort(&self, f: &Field) -> bool {
-        self.sortable && f.kind.is_ordered()
+    fn can_sort(&self, f: &Head) -> bool {
+        self.sortable && f.orderable
     }
 
     /// Ascending, then descending, then as the key says.
@@ -300,9 +327,12 @@ impl Cells {
         cx: &mut Context<PopupMenu>,
     ) -> PopupMenu {
         let mut menu = menu;
-        let cell = col.and_then(|c| Some((self.field(c)?, self.value(row, c)?.1)));
-        if let Some(((place, f), v)) = cell {
-            if let Some(s) = &self.source {
+        let cell = col.and_then(|c| {
+            let (place, _, v) = self.value(row, c)?;
+            Some((place, self.data.fields.get(place)?, v))
+        });
+        if let Some((place, f, v)) = cell {
+            if let Some(s) = &self.data.source {
                 let filter = |op, value: String| {
                     Ask::Out(GridEvent::Filter(Filter {
                         column: f.name.clone(),
@@ -365,7 +395,7 @@ impl Cells {
                     self.item(
                         "Copy the value",
                         IconName::Copy,
-                        Ask::Copy(CopyAs::Value(f.name.clone(), self.text_of(f, v))),
+                        Ask::Copy(CopyAs::Value(f.name.clone(), self.text_of(place, v))),
                     )
                     .action(Box::new(CopyCell)),
                 )
@@ -426,18 +456,20 @@ impl Cells {
     }
 
     pub fn sortable(&self) -> Vec<String> {
-        let shown = self.shown.iter().map(|p| &self.fields[*p]);
-        shown.filter(|f| self.can_sort(f)).map(|f| f.name.clone()).collect()
+        let shown = self.shown.iter().filter_map(|p| self.data.column(*p));
+        shown.filter(|f| self.can_sort(f)).map(|f| f.name.to_string()).collect()
     }
 
     /// The commands of a column, with None for a line between them. The menu of a cell has them
     /// too, because the keyboard cannot reach a header.
     fn header_parts(&self, place: usize) -> Vec<Option<(SharedString, IconName, Ask)>> {
-        let Some(f) = self.fields.get(place) else { return vec![] };
+        let (Some(f), Some(head)) = (self.data.fields.get(place), self.data.column(place)) else {
+            return vec![];
+        };
         let name = f.name.clone();
         let out = |label: &'static str, icon, event| Some((label.into(), icon, Ask::Out(event)));
         let mut parts = vec![];
-        if self.can_sort(f) {
+        if self.can_sort(&head) {
             let sorted = self.sorted(&name);
             let sort = |descending| {
                 GridEvent::Sort(Some(Sort {
@@ -456,7 +488,7 @@ impl Cells {
             }
             parts.push(None);
         }
-        if let Some(s) = &self.source {
+        if let Some(s) = &self.data.source {
             let edit = GridEvent::EditFilter { column: name.clone() };
             parts.push(out("Filter on this column…", IconName::ListFilter, edit));
             let quoted = quote_part(&name);
@@ -498,21 +530,21 @@ impl Cells {
     }
 
     fn key_of(&self, row: usize) -> Option<String> {
-        let names: Vec<String> = self.fields.iter().map(|f| f.name.clone()).collect();
-        key_condition(&self.source.as_ref()?.table, &names, self.rows.get(row)?)
+        key_condition(&self.data.source.as_ref()?.table, &self.names(), self.rows.get(row)?)
     }
 
     /// The row as statements that change it. They only fill a query tab.
     /// An UPDATE sets only the column that was pointed at, so that it writes over nothing else.
     fn row_statements(&self, row: usize, col: Option<usize>) -> Option<Vec<(SharedString, IconName, String)>> {
-        let table = &self.source.as_ref()?.table;
+        let table = &self.data.source.as_ref()?.table;
         let (key, values) = (self.key_of(row)?, self.rows.get(row)?);
         let name = quote_name(&table.name);
         let writable = |f: &Field| table.column(&f.name).is_some_and(|c| c.generated.is_none());
         let settable = |f: &Field| writable(f) && !table.key.iter().any(|k| k.column == f.name);
-        let pointed = col.and_then(|c| self.field(c)).map(|(_, f)| f);
+        let pointed = col.and_then(|c| self.data.fields.get(self.field(c)?.0));
         let one = pointed.filter(|f| settable(f)).map(|f| f.name.clone());
         let sets: Vec<String> = self
+            .data
             .fields
             .iter()
             .zip(values)
@@ -523,6 +555,7 @@ impl Cells {
             .map(|(f, v)| format!("{} = {}", quote_part(&f.name), literal(&f.kind, v)))
             .collect();
         let (columns, row): (Vec<_>, Vec<_>) = self
+            .data
             .fields
             .iter()
             .zip(values)
@@ -547,18 +580,18 @@ impl Cells {
 
     /// The row a foreign key of this column points at.
     pub fn points_at(&self, row: usize, column: &str) -> Option<(String, Vec<Filter>)> {
-        let s = self.source.as_ref()?;
+        let s = self.data.source.as_ref()?;
         let key = s.schema.points_to(&s.table.name, column)?;
         let values = self.rows.get(row)?;
         let mut filters = vec![];
         for (from, to) in key.columns.iter().zip(&key.to_columns) {
-            let place = self.fields.iter().position(|f| f.name == *from)?;
+            let place = self.place_of(from)?;
             let v = values.get(place).filter(|v| !v.is_null())?;
             filters.push(Filter {
                 column: to.clone(),
                 path: vec![],
                 op: Op::Is,
-                value: plain(&self.fields[place].kind, v),
+                value: plain(&self.data.fields[place].kind, v),
                 on: true,
             });
         }
@@ -566,46 +599,25 @@ impl Cells {
     }
 
     /// A copied NULL is empty, as in a spreadsheet; "as SQL" and "as JSON" tell it apart.
-    fn text_of(&self, f: &Field, v: &Value) -> String {
+    fn text_of(&self, place: usize, v: &Value) -> String {
         match v {
             Value::Null => String::new(),
-            v => f.plain(v, &self.types),
+            v => self.data.text(place, v),
         }
     }
 
     /// A column whose values are not to be kept, if the rows have one.
     fn secret_column(&self) -> String {
-        let secret = |f: &&Field| cloud_core::copies::is_secret_name(&f.name);
-        self.fields
-            .iter()
-            .find(secret)
-            .map(|f| f.name.clone())
-            .unwrap_or_default()
+        let secret = |n: &String| cloud_core::copies::is_secret_name(n);
+        self.names().into_iter().find(secret).unwrap_or_default()
     }
 
     pub fn written(&self, rows: &[usize], format: Format) -> String {
-        // As shown, except for statements, which need every column to be repeatable.
-        let places: Vec<usize> = match format {
-            Format::Insert => (0..self.fields.len())
-                .filter(|p| {
-                    let column = self.source.as_ref().and_then(|s| s.table.column(&self.fields[*p].name));
-                    column.is_none_or(|c| c.generated.is_none())
-                })
-                .collect(),
-            _ => self.shown.clone(),
-        };
-        let fields: Vec<Field> = places.iter().map(|p| self.fields[*p].clone()).collect();
-        let rows: Vec<Vec<Value>> = rows
+        let rows: Vec<&[Value]> = rows
             .iter()
-            .filter_map(|r| self.rows.get(*r))
-            .map(|r| {
-                let r: Vec<Value> = places.iter().map(|p| r[*p].clone()).collect();
-                row_for_export(&fields, &r, &self.types, format)
-            })
+            .filter_map(|r| self.rows.get(*r).map(Vec::as_slice))
             .collect();
-        let rows: Vec<&[Value]> = rows.iter().map(Vec::as_slice).collect();
-        let table = self.source.as_ref().map_or("table_name", |s| s.table.name.as_str());
-        Writer::new(format, &for_export(&fields, format), table).all(&rows)
+        self.data.written(&rows, &self.shown, format)
     }
 }
 
@@ -618,18 +630,17 @@ impl Cells {
     /// The key stays in view while the rest scrolls, when it comes first and leaves room.
     fn is_pinned(&self, col: usize) -> bool {
         const MOST: f32 = 24.;
-        let Some(source) = &self.source else { return false };
         let mut width = 0.;
         (1..=col).all(|c| {
             let Some((place, f)) = self.field(c) else { return false };
-            width += self.width_of(place, f);
-            width <= MOST && source.table.key.iter().any(|k| k.column == f.name)
+            width += self.width_of(place, f.name);
+            width <= MOST && f.key
         })
     }
 
-    fn width_of(&self, place: usize, f: &Field) -> f32 {
+    fn width_of(&self, place: usize, name: &str) -> f32 {
         let fitting = self.fitting.get(place).copied().unwrap_or(10.);
-        self.chosen.get(&f.name).copied().unwrap_or(fitting)
+        self.chosen.get(name).copied().unwrap_or(fitting)
     }
 }
 
@@ -703,22 +714,22 @@ impl TableDelegate for Cells {
                 .movable(false)
                 .selectable(false);
         };
-        let width = self.width_of(place, f);
-        Column::new(f.name.clone(), f.name.clone())
+        let width = self.width_of(place, f.name);
+        Column::new(f.name.to_string(), f.name.to_string())
             .width(self.rem * width)
             .min_width(self.rem * MIN_WIDTH)
             .paddings(flat)
-            .when(f.kind.is_number(), Column::text_right)
+            .when(f.number, Column::text_right)
             .when(self.is_pinned(col), Column::fixed_left)
-            .map(|c| match self.can_sort(f) {
-                true => c.sort(self.sorted(&f.name)),
+            .map(|c| match self.can_sort(&f) {
+                true => c.sort(self.sorted(f.name)),
                 false => c,
             })
     }
 
     fn perform_sort(&mut self, col: usize, _: ColumnSort, window: &mut Window, cx: &mut Context<TableState<Self>>) {
         if let Some((_, f)) = self.field(col) {
-            let next = self.next_sort(&f.name.clone());
+            let next = self.next_sort(f.name);
             (self.ask.clone())(Ask::Out(GridEvent::Sort(next)), window, cx);
         }
     }
@@ -733,12 +744,9 @@ impl TableDelegate for Cells {
         let Some((place, f)) = self.field(col) else {
             return div().id("header-row-number").into_any_element();
         };
-        let name = f.name.clone();
-        let is_key = self
-            .source
-            .as_ref()
-            .is_some_and(|s| s.table.key.iter().any(|k| k.column == name));
-        let sorts = self.can_sort(f);
+        let name = f.name.to_string();
+        let (is_key, number) = (f.key, f.number);
+        let sorts = self.can_sort(&f);
         let (ask, next) = (self.ask.clone(), self.next_sort(&name));
         let grid = cx.entity().downgrade();
         h_flex()
@@ -748,7 +756,7 @@ impl TableDelegate for Cells {
             .min_w_0()
             .px(space::SM)
             .gap(space::XS)
-            .when(f.kind.is_number(), |h| h.justify_end())
+            .when(number, |h| h.justify_end())
             .when(is_key, |h| {
                 h.child(
                     Icon::new(IconName::KeyRound)
@@ -783,14 +791,13 @@ impl TableDelegate for Cells {
             return self.render_number(row, cx).into_any_element();
         }
         let base = h_flex().size_full().min_w_0().px(space::SM);
-        let Some((f, v)) = self.value(row, col) else {
+        let Some((place, f, v)) = self.value(row, col) else {
             return base.into_any_element();
         };
-        let number = f.kind.is_number();
-        let code = is_code(f);
+        let (number, code) = (f.number, f.code);
         let selected = self.selected_cell == Some((row, col));
         let at = self.selected_at.clone();
-        let shown = f.show(v, &self.types, self.zone);
+        let shown = self.data.show(place, v);
         base.when(number, |c| c.justify_end().font_features(ui::tabular()))
             .when(selected, |c| {
                 c.child(canvas(move |b, _, _| at.set(b), |_, _, _, _| {}).absolute().size_full())
@@ -809,8 +816,8 @@ impl TableDelegate for Cells {
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
-        let (f, v) = self.value(row, col)?;
-        Some(match f.show(v, &self.types, self.zone) {
+        let (place, _, v) = self.value(row, col)?;
+        Some(match self.data.show(place, v) {
             Shown::Null => "NULL".into(),
             Shown::Empty => "empty text".into(),
             Shown::Text(t) if t == "NULL" => "the text NULL".into(),
@@ -820,7 +827,7 @@ impl TableDelegate for Cells {
 
     fn cell_text(&self, row: usize, col: usize, _: &App) -> String {
         self.value(row, col)
-            .map(|(f, v)| self.text_of(f, v))
+            .map(|(place, _, v)| self.text_of(place, v))
             .unwrap_or_default()
     }
 
@@ -908,18 +915,15 @@ impl Grid {
             .and_then(|k| common.prefs.read(cx).columns.get(k).cloned())
             .unwrap_or_default();
         let cells = Cells {
-            fields: vec![],
+            data: TableData::new(zone(&common, cx)),
             rows: vec![],
             shown: vec![],
-            types: Types::default(),
-            zone: zone(&common, cx),
             sort: None,
             sortable,
             sort_held: false,
             arrived: vec![],
             ids: vec![],
             more: false,
-            source: None,
             chosen: HashMap::new(),
             fitting: vec![],
             rem: window.rem_size(),
@@ -963,9 +967,9 @@ impl Grid {
                     Some(_) => Columns::default(),
                     None => this.columns.clone(),
                 });
-                if columns != this.columns || zone != this.table.read(cx).delegate().zone {
+                if columns != this.columns || zone != this.table.read(cx).delegate().data.zone {
                     this.columns = columns;
-                    this.table.update(cx, |t, _| t.delegate_mut().zone = zone);
+                    this.table.update(cx, |t, _| t.delegate_mut().data.zone = zone);
                     this.arrange(cx);
                 }
             }),
@@ -997,12 +1001,12 @@ impl Grid {
     }
 
     pub fn set_source(&mut self, source: Option<Source>, cx: &mut Context<Self>) {
-        self.table.update(cx, |t, _| t.delegate_mut().source = source);
+        self.table.update(cx, |t, _| t.delegate_mut().data.source = source);
     }
 
     pub fn set_types(&mut self, types: Types, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
-            t.delegate_mut().types = types;
+            t.delegate_mut().data.types = types;
             t.delegate_mut().fit(cx);
         });
         self.arrange(cx);
@@ -1020,8 +1024,7 @@ impl Grid {
         self.table.update(cx, |t, cx| {
             let cell = t.selected_cell();
             let d = t.delegate_mut();
-            let same = d.fields.len() == fields.len() && d.fields.iter().zip(&fields).all(|(a, b)| a.name == b.0);
-            d.fields = fields.into_iter().map(|(n, k)| Field::new(n, k)).collect();
+            let same = d.data.set_fields(fields);
             let at = cell.and_then(|(row, col)| Some((*d.ids.get(row)?, col)));
             d.arrived = (0..rows.len()).collect();
             d.rows = rows;
@@ -1091,10 +1094,8 @@ impl Grid {
         let (columns, rem) = (self.columns.clone(), self.rem);
         self.table.update(cx, |t, cx| {
             let d = t.delegate_mut();
-            for f in &mut d.fields {
-                f.read_as = columns.read_as.get(&f.name).cloned();
-            }
-            let names: Vec<String> = d.fields.iter().map(|f| f.name.clone()).collect();
+            d.data.read_as(&columns.read_as);
+            let names = d.names();
             // By place, because a query can give two columns the same name.
             let mut left: Vec<Option<&String>> = names.iter().map(Some).collect();
             d.shown = columns
@@ -1152,15 +1153,16 @@ impl Grid {
             (Some(row), Some(values)) => Some(super::row_panel::Content {
                 row,
                 links: cells
+                    .data
                     .fields
                     .iter()
                     .map(|f| cells.points_at(row, &f.name).map(|p| p.0))
                     .collect(),
-                fields: cells.fields.clone(),
+                fields: cells.data.fields.clone(),
                 values,
-                types: cells.types.clone(),
-                zone: cells.zone,
-                filters: cells.source.is_some(),
+                types: cells.data.types.clone(),
+                zone: cells.data.zone,
+                filters: cells.data.source.is_some(),
             }),
             _ => None,
         };
@@ -1195,7 +1197,7 @@ impl Grid {
                     .filter_map(|(i, w)| {
                         let (_, f) = cells.field(i)?;
                         let (rems, old) = (*w / cells.rem, cells.column(i, cx).width / cells.rem);
-                        ((rems - old).abs() > 0.05).then(|| (f.name.clone(), rems))
+                        ((rems - old).abs() > 0.05).then(|| (f.name.to_string(), rems))
                     })
                     .collect();
                 self.edit_columns(|c| c.widths.extend(changed), cx);
@@ -1363,7 +1365,7 @@ impl Grid {
         let t = self.table.read(cx);
         if let Some((row, col)) = t.selected_cell() {
             let text = t.delegate().cell_text(row, col, cx);
-            let column = t.delegate().value(row, col).map(|(f, _)| f.name.clone());
+            let column = t.delegate().value(row, col).map(|(_, f, _)| f.name.to_string());
             ui::copy_field("Value", &column.unwrap_or_default(), text, cx);
         } else {
             let rows = t.selected_rows(cx);
@@ -1453,11 +1455,9 @@ impl Grid {
     /// The columns by name, with whether each is shown.
     pub fn choices(&self, cx: &App) -> Vec<(String, bool)> {
         let cells = self.cells(cx);
-        let shown = cells.shown.iter().map(|p| (cells.fields[*p].name.clone(), true));
-        let hidden = (0..cells.fields.len()).filter(|p| !cells.shown.contains(p));
-        shown
-            .chain(hidden.map(|p| (cells.fields[p].name.clone(), false)))
-            .collect()
+        let shown = cells.shown.iter().map(|p| (cells.name_of(*p), true));
+        let hidden = (0..cells.data.columns()).filter(|p| !cells.shown.contains(p));
+        shown.chain(hidden.map(|p| (cells.name_of(p), false))).collect()
     }
 }
 
