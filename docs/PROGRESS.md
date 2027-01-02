@@ -635,6 +635,8 @@ Not checked by any round: the real updater against a published release, the sign
 
 ## Open problems
 
+- Windows: a secret value saved to a file (`write_private` in `crates/app/src/ui/disk.rs`) gets the rights of its folder; there is no owner-only rule as on macOS and Linux, so in a shared folder others may read it. Fix: create the file with a protected DACL; needs testing on Windows.
+
 Logs, after review 4, the last (`docs/reviews/logging-4.md`). It did not pass: Clarity 3, Keyboard 3, Look 3; the other four 4. Its three worst findings were fixed afterwards, with tests, and not reviewed again (decision 234).
 
 - Wrap: text runs under the open line at 1000x700, and one-line rows are as tall as the others (216, 233).
