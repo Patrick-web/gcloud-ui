@@ -230,3 +230,9 @@ file = "crates/app/src/tools/bigquery/run.rs"
 find = '''query.location = query.location.or(estimate.location.clone());'''
 replace = '''let _ = &estimate.location;'''
 tests = ["a_regional_job_is_cancelled_where_it_runs"]
+
+[[mutant]]
+file = "crates/app/src/ui/rows_file.rs"
+find = '''self.work.cancel();'''
+replace = '''let _ = &self.work;'''
+tests = ["an_export_of_results_can_be_stopped"]

@@ -780,9 +780,16 @@ fn every_row_is_exported_from_the_job_and_nothing_runs_again(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn an_export_of_results_can_be_stopped(cx: &mut TestAppContext) {
     let mut ui = found(cx);
-    ui.fake.fault(Fault::new("/queries/", FaultKind::Drip(200)));
+    // The first page of rows comes, the second is held back: the export is still under way at the
+    // click, however fast or slow the computer is.
+    ui.fake.fault(Fault {
+        skip: 1,
+        ..Fault::new("/queries/", FaultKind::Slow(60_000))
+    });
     export_to(&mut ui, "Every row of the result", "CSV");
     ui.until_text("Exporting");
+    let half = ui.dir.path().join("results.csv.part");
+    ui.until("the half file", |_, _| half.exists());
     ui.click("export-stop");
     ui.until_gone("Exporting");
     let folder = ui.dir.path().to_path_buf();
