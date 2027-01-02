@@ -13,7 +13,7 @@ use crate::ui::prompt::Confirm;
 use crate::ui::tokens::{height, space};
 use crate::ui::{self, access, notice, states};
 use cloud_core::Remote;
-use cloud_core::bigquery::{Job, Outcome};
+use cloud_core::bigquery::{Job, JobRef, Outcome};
 use cloud_core::format::{bytes, count, duration_ms, plural};
 use cloud_core::iam::file::table;
 use cloud_gcp::{JobFilter, JobPage};
@@ -256,6 +256,12 @@ impl History {
             page.update(cx, |p, cx| p.cancel_job(job.clone(), window, cx));
         };
         question.ask(send, window, cx);
+    }
+
+    /// The job whose panel is open.
+    pub fn open_job(&self) -> Option<&JobRef> {
+        let open = self.open.as_deref()?;
+        self.jobs.iter().find(|j| j.name.id == open).map(|j| &j.name)
     }
 
     fn cancel_job(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) {

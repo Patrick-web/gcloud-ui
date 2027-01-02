@@ -116,6 +116,19 @@ pub fn bigquery(project: &str, dataset: Option<&str>, table: Option<&str>) -> St
     url
 }
 
+/// A query job in BigQuery, with its result.
+pub fn bigquery_job(project: &str, location: Option<&str>, job: &str) -> String {
+    let name = match location {
+        Some(location) => format!("bq:{location}:{job}"),
+        None => format!("bq::{job}"),
+    };
+    format!(
+        "{BASE}/bigquery?project={}&j={}&page=queryresults",
+        encode(project),
+        encode(&name)
+    )
+}
+
 /// Who has access to the project.
 pub fn access(project: &str) -> String {
     format!("{BASE}/iam-admin/iam?project={}", encode(project))

@@ -189,3 +189,11 @@ wait 900
 !photo bigquery/history-cancel
 click id:confirm-cancel
 wait 400
+
+# Cmd+K finds datasets and tables.
+key cmd-k
+wait 500
+type sales
+wait 1500
+!photo bigquery/palette
+key escape

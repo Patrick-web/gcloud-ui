@@ -8116,26 +8116,39 @@
     {
      "id": "Q070",
      "text": "Datasets and tables are found with Cmd+K",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:cmd_k_finds_datasets_and_tables",
+      "screen:docs/screens/bigquery/palette-light-1440.png"
+     ]
     },
     {
      "id": "Q071",
      "text": "A console link to the table or job is offered",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_console_opens_at_the_table_or_the_job"
+     ]
     },
     {
      "id": "Q072",
      "text": "Every new label has an explanation",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:the_facts_of_a_table_and_of_a_job_are_explained",
+      "screen:docs/screens/bigquery/details-light-1440.png"
+     ]
     },
     {
      "id": "Q073",
      "text": "Both sizes, both looks, and the keyboard alone",
-     "passes": false,
-     "evidence": []
+     "passes": true,
+     "evidence": [
+      "test:everything_is_reached_with_the_keyboard_alone",
+      "screen:docs/screens/bigquery/palette-dark-1000.png",
+      "screen:docs/screens/bigquery/history-job-light-1440.png",
+      "screen:docs/screens/bigquery/details-dark-1000.png"
+     ]
     }
    ]
   }

@@ -45,7 +45,7 @@ The fixes were made after those reviews. Tests and breaks cover them, and all ne
 
 ## What to build next
 
-BigQuery has a plan, `docs/tools/bigquery-plan.md`, that is **not to be built until the user asks**.
+BigQuery is built (2 January 2027) from `docs/tools/bigquery-plan.md`, with its design in `docs/tools/bigquery.md` and behaviours Q001 to Q073. **Not reviewed:** a fresh agent reviews it next, as `docs/reviews/bigquery-1.md`.
 
 Secret Manager is built (1 January 2027), in columns, with its design in `docs/tools/secrets.md` and behaviours V001 to V080. Its independent review comes next, as `docs/reviews/secrets-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
 

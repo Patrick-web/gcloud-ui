@@ -252,7 +252,9 @@ impl TableDoc {
             let at = OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)).ok()?;
             Some(date_time(&at.format(&Rfc3339).ok()?, ui::local_offset()))
         };
-        let mut facts = Facts::default().fact("Type", table.name.kind.word());
+        let mut facts = Facts::default()
+            .explained(cloud_core::explain::bigquery)
+            .fact("Type", table.name.kind.word());
         if let Some(rows) = table.rows {
             facts = facts.fact("Rows", count(rows));
         }

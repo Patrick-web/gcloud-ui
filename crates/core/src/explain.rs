@@ -369,6 +369,30 @@ pub fn card(bar: &str, name: &str) -> Option<&'static Card> {
     CARDS.iter().find(|c| c.bar == bar && named(c))
 }
 
+/// What a fact about a BigQuery table or query job means.
+pub fn bigquery(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "Type" => "A table holds rows. A view is a saved query that reads from tables each time.",
+        "Rows" => "How many rows it holds. Rows that arrived in the last minutes may not be counted yet.",
+        "Size" => "How much data it holds. A query that reads every column reads about this much.",
+        "Location" => "Where the data is kept. A query can only join data from one location.",
+        "Partitioning" => "How the table is cut into parts. Filtering on this column makes a query read less.",
+        "Clustering" => "The columns the rows are sorted by. Filtering on them can make a query read less.",
+        "Expires" => "When the table is removed by itself.",
+        "Created" => "When it first existed.",
+        "Changed" => "When its data or its settings last changed.",
+        "Description" => "What the people who made it wrote about it.",
+        "State" => "Where the job is: waiting, running, finished well, failed or cancelled.",
+        "Started" => "When the job began.",
+        "User" => "Who ran the query.",
+        "Billed" => "How much data you pay for. At least 10 MB for each table that was read.",
+        "Duration" => "How long it took from start to end.",
+        "Cache" => "The result of the same query was still kept, so nothing was read or billed again.",
+        "Job ID" => "The name Google gave this run. Use it to find the run in logs or the console.",
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

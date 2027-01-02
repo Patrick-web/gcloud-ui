@@ -863,3 +863,135 @@ fn a_running_job_is_cancelled_after_a_question(cx: &mut TestAppContext) {
     assert_eq!(ui.fake.count("/cancel"), 1);
     ui.until_text("Cancelled");
 }
+
+// Fitting in.
+
+/// Waits for the palette to offer it first.
+fn until_offered(ui: &mut Ui, starts: &str) {
+    ui.until(starts, |w, _| {
+        let first = w.find_all_by_role(Role::ListBoxOption);
+        first
+            .first()
+            .is_some_and(|o| o.label().is_some_and(|l| l.starts_with(starts)))
+    });
+}
+
+#[gpui_kit::test]
+fn cmd_k_finds_datasets_and_tables(cx: &mut TestAppContext) {
+    let mut ui = open(cx);
+    // A table of a dataset that was never opened.
+    ui.press("cmd-k");
+    ui.input("frankfurt_logs.order");
+    ui.settle();
+    until_offered(&mut ui, "frankfurt_logs.order");
+    ui.press("enter");
+    until_id(&mut ui, "table-name");
+
+    let before = lines(&mut ui).len();
+    ui.press("cmd-k");
+    ui.input("analytics");
+    until_offered(&mut ui, "analytics BigQuery dataset");
+    ui.press("enter");
+    ui.until("the dataset's tables", |w, _| {
+        w.find_all_by_role(Role::TreeItem).len() > before
+    });
+}
+
+#[gpui_kit::test]
+fn the_console_opens_at_the_table_or_the_job(cx: &mut TestAppContext) {
+    let leads = |ui: &mut Ui| {
+        ui.press("cmd-shift-o");
+        ui.cx.opened_url().unwrap()
+    };
+    let console = "https://console.cloud.google.com/bigquery";
+    let mut ui = table("sales", "orders", cx);
+    assert_eq!(
+        leads(&mut ui),
+        format!("{console}?project={PROD}&p={PROD}&d=sales&t=orders&page=table")
+    );
+
+    ui.press("cmd-y");
+    until_id(&mut ui, "job-count");
+    assert_eq!(leads(&mut ui), format!("{console}?project={PROD}"));
+    open_first_job(&mut ui);
+    let url = leads(&mut ui);
+    let job = format!("{console}?project={PROD}&j=bq%3AEU%3Aearlier_000&page=queryresults");
+    assert_eq!(url, job);
+}
+
+#[gpui_kit::test]
+fn the_facts_of_a_table_and_of_a_job_are_explained(cx: &mut TestAppContext) {
+    let explained = |ui: &mut Ui, names: &[&str]| {
+        for name in names {
+            let help = cloud_core::explain::bigquery(name);
+            assert!(help.is_some(), "{name} has no explanation");
+            let id: &'static str =
+                Box::leak(format!("fact-{}-name", name.to_lowercase().replace(' ', "-")).into_boxed_str());
+            let found = ui.find(id).unwrap_or_else(|| panic!("{id} is not on screen"));
+            assert_eq!(found.description(), help, "{name}");
+        }
+    };
+    let mut ui = table("sales", "orders", cx);
+    ui.click_label("Details");
+    until_id(&mut ui, "fact-type");
+    explained(
+        &mut ui,
+        &[
+            "Type",
+            "Rows",
+            "Size",
+            "Location",
+            "Partitioning",
+            "Clustering",
+            "Expires",
+        ],
+    );
+    ui.press("cmd-y");
+    until_id(&mut ui, "job-count");
+    open_first_job(&mut ui);
+    explained(
+        &mut ui,
+        &["State", "Started", "User", "Billed", "Duration", "Location", "Job ID"],
+    );
+}
+
+#[gpui_kit::test]
+fn everything_is_reached_with_the_keyboard_alone(cx: &mut TestAppContext) {
+    let mut ui = open(cx);
+    ui.press("cmd-k");
+    ui.input("sales.customers");
+    until_offered(&mut ui, "sales.customers");
+    ui.press("enter");
+    until_id(&mut ui, "table-name");
+
+    ui.press("cmd-t");
+    ui.settle();
+    ui.input("SELECT * FROM sales.customers");
+    ui.settle();
+    ui.press("cmd-enter");
+    until_id(&mut ui, "export");
+
+    ui.press("cmd-y");
+    until_id(&mut ui, "job-count");
+    ui.press("down");
+    ui.press("enter");
+    until_id(&mut ui, "open-job");
+    ui.press("escape");
+    ui.until("the panel shut", |w, _| w.try_find("open-job").is_none());
+    ui.press("cmd-t");
+    ui.settle();
+    assert!(ui.find("run-query").is_some(), "a new query from the history");
+}
+
+#[gpui_kit::test]
+fn stopping_a_slow_history_keeps_the_page(cx: &mut TestAppContext) {
+    let mut ui = open(cx);
+    fail(&ui.fake, "/jobs", FaultKind::Slow(20_000), None);
+    ui.press("cmd-y");
+    ui.until_label("Stop refreshing");
+    ui.click_label("Stop refreshing");
+    ui.until("the reading stopped", |w, _| {
+        w.find_all_by_label("Stop refreshing").is_empty()
+    });
+    assert!(ui.find("search-jobs").is_some());
+}

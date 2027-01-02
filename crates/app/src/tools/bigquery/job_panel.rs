@@ -101,6 +101,7 @@ impl JobPanel {
         let started = when(job.started.or(job.created));
         let started = started.map_or_else(|| "Unknown".into(), |t| at_time(t, ui::local_offset()));
         let mut facts = Facts::default()
+            .explained(cloud_core::explain::bigquery)
             .fact("State", word(job.outcome()))
             .fact("Started", started)
             .fact("User", job.user.clone().unwrap_or_else(|| "Not shown to you".into()))

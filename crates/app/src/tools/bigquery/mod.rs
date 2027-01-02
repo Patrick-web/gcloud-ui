@@ -109,7 +109,12 @@ impl Tool for BigQuery {
 
     fn feed_palette(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription {
         let catalog = self.0.read(cx).common.catalog.clone();
-        cx.observe(&catalog, move |_, cx| changed(cx))
+        // The tables are listed too, so that those of unopened datasets are found.
+        catalog.update(cx, |c, cx| c.need_all_tables(cx));
+        cx.observe(&catalog, move |catalog, cx| {
+            catalog.update(cx, |c, cx| c.need_all_tables(cx));
+            changed(cx)
+        })
     }
 
     fn palette_gap(&self, cx: &App) -> Option<String> {

@@ -84,7 +84,7 @@
 | storage | new look finished, passed round 5, its findings fixed but one part |
 | registry | built, every behaviour proven, passed review 4 |
 | pubsub | built (stages 2 and 3 of `docs/build-bigquery-pubsub.md`): lists, pages, Access, Peek, Publish and sending dead letters again; not reviewed |
-| bigquery | explorer, table page and editor (stage 7 of `docs/build-bigquery-pubsub.md`, Q001-Q027 except Q023); running, export and history are stage 8; not reviewed |
+| bigquery | explorer, table page, editor, running, export, job history and Cmd+K (stages 6 to 8 of `docs/build-bigquery-pubsub.md`, Q001-Q073); not reviewed |
 | scheduler | built, every behaviour proven, passed review 3, its two medium findings fixed since |
 
 ## Artifact Registry (2026-12-30)
@@ -196,6 +196,14 @@ The log filters now stand in a panel at the left. Done and photographed. Next: i
 ## Pub/Sub, messages (2 January 2027)
 
 The Messages tab (peek), Publish on a topic and "Send again" for dead letters are built, with tests and breaks in `scripts/mutants/pubsub.toml`. All behaviours P001 to P070 pass. Some Pub/Sub tests older than this stage were never run against a break of their own. Copying anything out of a message no longer saves it: a list column can be private, and that holds for a cell, a whole row, the keyboard and the menu. **Not reviewed yet:** a fresh agent reviews the whole tool, as `docs/reviews/pubsub-1.md`. The checks with a real login are in `docs/VERIFY_WITH_REAL_GCP.md`.
+
+## BigQuery (2 January 2027)
+
+Built, read only: explorer, table page with schema and preview, editor with an estimate and a limit, running with Stop, results with sort, copy and export, job history with cancel, Cmd+K and console links. Tests in `crates/app/tests/bigquery.rs`, faults in `scripts/mutants/bigquery.toml`, photos from `scripts/drive/bigquery.txt`.
+
+Next: an independent review by a fresh agent, as `docs/reviews/bigquery-1.md`. Then the checks with a real login in `docs/VERIFY_WITH_REAL_GCP.md`.
+
+Not covered: Stop pressed while the job is still starting has no test of its own. The tests of the running group and of the history were written after the code, so that they notice faults rests on the mutants.
 
 ## Decisions for the user to check
 
@@ -606,6 +614,8 @@ The Messages tab (peek), Publish on a topic and "Send again" for dead letters ar
 350. (BigQuery) The history filters (text and state) look only at the jobs loaded so far, and the count says how many that is.
 351. (BigQuery) The history opens with cmd+Y or its tab. Which of Data and History was shown is not remembered.
 352. (BigQuery) Cancelling a job asks first, and in a production project asks for the project name, also for your own job.
+353. (BigQuery) Cmd+K reads the first page of tables of up to 50 datasets when it opens, so tables of unopened datasets are found. Listing costs nothing.
+354. (BigQuery) The facts of a table and of a job say what they mean when pointed at. Column headers of the history carry the same names and have no explanation of their own. BigQuery has no Learn links: no BigQuery lesson is in the app.
 
 ## Review of the release additions
 

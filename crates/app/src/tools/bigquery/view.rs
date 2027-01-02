@@ -362,6 +362,12 @@ impl BigQueryView {
         self.explorer.update(cx, |e, cx| e.focus_search(window, cx));
     }
 
+    /// The explorer with this dataset open.
+    fn open_dataset(&mut self, dataset: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_explorer(window, cx);
+        self.explorer.update(cx, |e, cx| e.reveal(dataset, cx));
+    }
+
     fn toggle_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let inside = self.explorer.focus_handle(cx).contains_focused(window, cx);
         self.memory.explorer = !self.memory.explorer;
@@ -399,6 +405,13 @@ impl BigQueryView {
     }
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        // With the history in front, the query of a tab behind it is left alone.
+        if self.shown == View::History
+            && let Some((history, _)) = &self.history
+        {
+            history.update(cx, |h, cx| _ = crate::ui::desk::Page::cancel(h, cx));
+            return;
+        }
         self.common.catalog.update(cx, |c, cx| {
             c.cancel();
             cx.notify();
@@ -642,27 +655,50 @@ pub fn path(view: &Entity<BigQueryView>, cx: &App) -> Vec<PathPart> {
 pub fn palette(view: &Entity<BigQueryView>, cx: &App) -> Vec<PaletteEntry> {
     let catalog = view.read(cx).common.catalog.read(cx);
     let tables = catalog.listings.values().flat_map(|l| &l.tables);
-    tables
-        .map(|table| {
-            let (view, found) = (view.downgrade(), table.clone());
-            PaletteEntry {
-                label: ui::id(format!("{}.{}", table.dataset, table.id)),
-                detail: format!("BigQuery {}", table.kind.word().to_lowercase()).into(),
-                icon: super::state::icon(table.kind),
-                production: false,
-                keys: None,
-                page: None,
-                leads: Leads::Run(Rc::new(move |window, cx| {
-                    view.update(cx, |v, cx| v.open_table(&found, true, window, cx)).ok();
-                })),
-            }
-        })
-        .collect()
+    let datasets = catalog.datasets.get().into_iter().flatten().map(|dataset| {
+        let (view, id) = (view.downgrade(), dataset.id.clone());
+        PaletteEntry {
+            label: ui::id(dataset.id.clone()),
+            detail: "BigQuery dataset".into(),
+            icon: IconName::Database,
+            production: false,
+            keys: None,
+            page: None,
+            leads: Leads::Run(Rc::new(move |window, cx| {
+                view.update(cx, |v, cx| v.open_dataset(&id, window, cx)).ok();
+            })),
+        }
+    });
+    let tables = tables.map(|table| {
+        let (view, found) = (view.downgrade(), table.clone());
+        PaletteEntry {
+            label: ui::id(format!("{}.{}", table.dataset, table.id)),
+            detail: format!("BigQuery {}", table.kind.word().to_lowercase()).into(),
+            icon: super::state::icon(table.kind),
+            production: false,
+            keys: None,
+            page: None,
+            leads: Leads::Run(Rc::new(move |window, cx| {
+                view.update(cx, |v, cx| v.open_table(&found, true, window, cx)).ok();
+            })),
+        }
+    });
+    datasets.chain(tables).collect()
 }
 
 pub fn console_url(view: &Entity<BigQueryView>, cx: &App) -> String {
     let now = view.read(cx);
     let project = &now.common.project;
+    if now.shown == View::History {
+        return match now
+            .history
+            .as_ref()
+            .and_then(|(history, _)| history.read(cx).open_job())
+        {
+            Some(job) => console::bigquery_job(project, job.location.as_deref(), &job.id),
+            None => console::bigquery(project, None, None),
+        };
+    }
     match now.memory.tabs.active().map(|t| &t.doc) {
         Some(Doc::Table { dataset, table, .. }) => console::bigquery(project, Some(dataset), Some(table)),
         _ => console::bigquery(project, None, None),

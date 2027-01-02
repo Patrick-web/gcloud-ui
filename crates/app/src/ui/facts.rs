@@ -49,6 +49,7 @@ impl<T: Into<SharedString>> From<T> for Fact {
 pub struct Facts {
     lines: Vec<(SharedString, Fact)>,
     wide: bool,
+    explain: Option<fn(&str) -> Option<&'static str>>,
 }
 
 impl Facts {
@@ -60,6 +61,12 @@ impl Facts {
     /// Above those that are there already.
     pub fn first(mut self, name: impl Into<SharedString>, fact: impl Into<Fact>) -> Self {
         self.lines.insert(0, (name.into(), fact.into()));
+        self
+    }
+
+    /// A name that `explain` knows says what it means when it is pointed at.
+    pub fn explained(mut self, explain: fn(&str) -> Option<&'static str>) -> Self {
+        self.explain = Some(explain);
         self
     }
 
@@ -78,7 +85,8 @@ impl RenderOnce for Facts {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = roles(cx).quiet;
         let names = if self.wide { width::FACT_WIDE } else { width::FACT };
-        let rows = self.lines.into_iter().map(|(name, fact)| {
+        let explain = self.explain;
+        let rows = self.lines.into_iter().map(move |(name, fact)| {
             let id = ui::id(format!("fact-{}", name.to_lowercase().replace(' ', "-")));
             let (said, shown) = match fact {
                 Fact::Text(text) => (text.clone(), div().child(text).into_any_element()),
@@ -118,7 +126,18 @@ impl RenderOnce for Facts {
                 .w_full()
                 .items_start()
                 .gap(space::MD)
-                .child(div().flex_none().w(names).text_color(quiet).child(name))
+                .child(
+                    div()
+                        .id(ui::id(format!("{id}-name")))
+                        .test_support()
+                        .flex_none()
+                        .w(names)
+                        .text_color(quiet)
+                        .when_some(explain.and_then(|e| e(&name)), |named, help| {
+                            named.aria_description(help).tooltip(ui::tip(help))
+                        })
+                        .child(name),
+                )
                 .child(
                     div()
                         .id(ui::id(format!("{id}-value")))

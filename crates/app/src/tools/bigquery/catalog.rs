@@ -8,6 +8,9 @@ use cloud_gcp::TablePage;
 use gpui_kit::Context;
 use std::collections::BTreeMap;
 
+/// How many datasets the palette reads the tables of, so that opening it stays light.
+const PALETTE_DATASETS: usize = 50;
+
 /// The tables of one dataset, as far as they were read.
 #[derive(Default)]
 pub struct Listing {
@@ -50,6 +53,15 @@ impl Catalog {
         let listing = self.listings.get(dataset);
         if listing.is_none_or(|l| l.load.value.is_idle()) {
             self.list(dataset, None, cx);
+        }
+    }
+
+    /// For the palette: the first page of every dataset, of up to `PALETTE_DATASETS`.
+    pub fn need_all_tables(&mut self, cx: &mut Context<Self>) {
+        let datasets = self.datasets.get().into_iter().flatten();
+        let ids: Vec<String> = datasets.take(PALETTE_DATASETS).map(|d| d.id.clone()).collect();
+        for id in ids {
+            self.need_tables(&id, cx);
         }
     }
 

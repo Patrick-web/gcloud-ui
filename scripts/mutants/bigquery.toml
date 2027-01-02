@@ -172,3 +172,49 @@ file = "crates/app/src/tools/bigquery/history.rs"
 find = '''sql: job.sql.clone(),'''
 replace = '''sql: String::new(),'''
 tests = ["a_jobs_sql_opens"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/view.rs"
+find = '''datasets.chain(tables).collect()'''
+replace = '''let _ = datasets.count();
+    tables.collect()'''
+tests = ["cmd_k_finds_datasets"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/mod.rs"
+find = '''catalog.update(cx, |c, cx| c.need_all_tables(cx));
+        cx.observe'''
+replace = '''cx.observe'''
+tests = ["cmd_k_finds_datasets"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/view.rs"
+find = '''Some(job) => console::bigquery_job(project, job.location.as_deref(), &job.id),'''
+replace = '''Some(_) => console::bigquery(project, None, None),'''
+tests = ["the_console_opens"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/table_doc.rs"
+find = '''.explained(cloud_core::explain::bigquery)
+'''
+replace = '''
+'''
+tests = ["the_facts_of_a_table"]
+
+[[mutant]]
+file = "crates/app/src/ui/facts.rs"
+find = '''named.aria_description(help).tooltip(ui::tip(help))'''
+replace = '''named.tooltip(ui::tip(help))'''
+tests = ["the_facts_of_a_table"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/view.rs"
+find = '''.on_action(cx.listener(|this, _: &ShowHistory, window, cx| this.show(View::History, window, cx)));'''
+replace = ''';'''
+tests = ["keyboard_alone"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/view.rs"
+find = '''history.update(cx, |h, cx| _ = crate::ui::desk::Page::cancel(h, cx));'''
+replace = '''let _ = history;'''
+tests = ["stopping_a_slow_history"]
