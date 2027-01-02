@@ -577,8 +577,8 @@ fn a_running_query_shows_its_time_and_stops_in_the_cloud(cx: &mut TestAppContext
 }
 
 /// A query whose start is answered late, and stopped before that.
-fn stopped_while_starting(lost: bool, cx: &mut TestAppContext) -> Ui<'_> {
-    let mut ui = written("SELECT * FROM sales.orders", cx);
+fn stopped_while_starting<'a>(sql: &str, lost: bool, cx: &'a mut TestAppContext) -> Ui<'a> {
+    let mut ui = written(sql, cx);
     ui.until_text("Reads");
     ui.fake.hold_jobs();
     // The dry run of the question and the one of the client come before the start.
@@ -601,7 +601,7 @@ fn stopped_while_starting(lost: bool, cx: &mut TestAppContext) -> Ui<'_> {
 
 #[gpui_kit::test]
 fn stop_while_the_job_is_starting_cancels_it(cx: &mut TestAppContext) {
-    let mut ui = stopped_while_starting(false, cx);
+    let mut ui = stopped_while_starting("SELECT * FROM sales.orders", false, cx);
     ui.until_text("The query was stopped");
     assert_eq!(ui.fake.count("/cancel"), 1);
     assert_eq!(ran(&ui).len(), 1);
@@ -609,9 +609,17 @@ fn stop_while_the_job_is_starting_cancels_it(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn stop_while_starting_cancels_the_job_even_when_the_answer_is_lost(cx: &mut TestAppContext) {
-    let mut ui = stopped_while_starting(true, cx);
+    let mut ui = stopped_while_starting("SELECT * FROM sales.orders", true, cx);
     ui.until_text("The query was stopped");
     assert_eq!(ui.fake.count("/cancel"), 1);
+}
+
+#[gpui_kit::test]
+fn a_regional_job_is_cancelled_where_it_runs_when_the_answer_is_lost(cx: &mut TestAppContext) {
+    // No location is chosen: the estimate says where the job will run.
+    let mut ui = stopped_while_starting("SELECT * FROM frankfurt_logs.requests", true, cx);
+    ui.until_text("The query was stopped");
+    assert_eq!(ui.fake.count("/cancel?location=europe-west3"), 1);
 }
 
 #[gpui_kit::test]

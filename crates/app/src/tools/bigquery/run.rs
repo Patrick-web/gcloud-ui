@@ -50,6 +50,7 @@ enum Retry {
     Check(Query),
     Send(Query, JobId),
     Poll(JobRef),
+    Cancel(JobRef),
     Fetch(Job),
 }
 
@@ -149,6 +150,20 @@ impl Runs {
         use Phase::*;
         matches!(self.phase, Checking | Starting | Queued(_) | Running(_) | Fetching)
     }
+}
+
+/// A job that isn't found was never started, but only if it was looked for where it would run.
+fn never_started(job: &JobRef, error: &CloudError) -> bool {
+    job.location.is_some() && error.kind == ErrorKind::NotFound
+}
+
+/// A job that wasn't found without its location says nothing about whether it runs.
+fn may_still_run(mut error: CloudError) -> CloudError {
+    if error.kind == ErrorKind::NotFound {
+        error.kind = ErrorKind::Unexpected;
+        error.detail = "The job may still be running and billing. Look for it in the job history.".into();
+    }
+    error
 }
 
 /// The word at a position that the message names, within a statement.
@@ -304,6 +319,8 @@ impl QueryDoc {
         if let Some(why) = not_a_select(&estimate.statement) {
             return self.phase(Phase::Refused(why), cx);
         }
+        // With an automatic location the job is later found, and cancelled, only where it ran.
+        query.location = query.location.or(estimate.location.clone());
         let Some(reads) = estimate.bytes.filter(|_| estimate.over(query.maximum_bytes)) else {
             return self.send(query, JobId::new(), cx);
         };
@@ -486,9 +503,11 @@ impl QueryDoc {
             async move { api.cancel(&asked).await },
             move |this, answer, cx| match answer {
                 Ok(job) => this.heard(job, cx),
-                // No such job: it was never started.
-                Err(e) if matches!(e.kind, ErrorKind::NotFound) => this.phase(Phase::Stopped, cx),
-                Err(e) => this.phase(Phase::Failed(Box::new(e), Box::new(Retry::Poll(job))), cx),
+                Err(e) if never_started(&job, &e) => this.phase(Phase::Stopped, cx),
+                Err(e) => {
+                    let e = may_still_run(e);
+                    this.phase(Phase::Failed(Box::new(e), Box::new(Retry::Cancel(job))), cx)
+                }
             },
             cx,
         );
@@ -503,6 +522,7 @@ impl QueryDoc {
             Retry::Check(query) => self.check(query, window.window_handle(), cx),
             Retry::Send(query, id) => self.send(query, id, cx),
             Retry::Poll(job) => self.poll(job, cx),
+            Retry::Cancel(job) => self.cancel_job(job, cx),
             Retry::Fetch(job) => self.fetch(job, cx),
         }
     }
@@ -786,5 +806,25 @@ impl QueryDoc {
                 .children(grid)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_job_looked_for_where_it_runs_was_never_started() {
+        let mut job = JobRef {
+            project: "northwind-prod-4481".into(),
+            id: "job".into(),
+            location: None,
+        };
+        let missing = CloudError::new(ErrorKind::NotFound, "Not found: Job");
+        assert!(!never_started(&job, &missing));
+        assert!(may_still_run(missing.clone()).detail.contains("may still be running"));
+        job.location = Some("europe-west3".into());
+        assert!(never_started(&job, &missing));
+        assert!(!never_started(&job, &CloudError::new(ErrorKind::Offline, "")));
     }
 }

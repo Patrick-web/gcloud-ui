@@ -224,3 +224,9 @@ file = "crates/app/src/tools/bigquery/run.rs"
 find = '''Err(_) if this.runs.stopping => this.cancel_job('''
 replace = '''Err(_) if false => this.cancel_job('''
 tests = ["stop_while_starting_cancels_the_job_even_when_the_answer_is_lost"]
+
+[[mutant]]
+file = "crates/app/src/tools/bigquery/run.rs"
+find = '''query.location = query.location.or(estimate.location.clone());'''
+replace = '''let _ = &estimate.location;'''
+tests = ["a_regional_job_is_cancelled_where_it_runs"]
