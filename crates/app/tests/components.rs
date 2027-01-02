@@ -744,15 +744,23 @@ fn the_query_screen_formats_and_saves(cx: &mut TestAppContext) {
     let mut ui = components(cx);
     ui.click("piece-query");
     ui.click("format");
-    assert!(ui.settings().saved_queries.is_empty());
+    assert!(ui.settings().queries.is_empty());
     ui.click("save-query");
     ui.until_text("Save the query");
     ui.input("Invented one");
     ui.press("enter");
     ui.until_text("Saved as “Invented one”");
-    let saved = &ui.settings().saved_queries["northwind-sample"][0];
+    let saved = ui.settings().saved("sample", "northwind-sample")[0].clone();
     assert_eq!(saved.sql, "SELECT * from invented where id = 1");
     assert_eq!(saved.database, "invented");
+}
+
+#[gpui_kit::test]
+fn the_kept_queries_are_listed_and_a_saved_one_opens(cx: &mut TestAppContext) {
+    let mut ui = components(cx);
+    assert!(ui.shows("No queries yet"));
+    ui.click("saved-Invented report");
+    assert!(ui.shows("Opened: select * from invented"));
 }
 
 /// A public piece of `ui/` that the screen doesn't show is one that nobody finds or looks at.
@@ -786,6 +794,7 @@ fn every_shared_piece_is_on_the_screen() {
         "Sheet",         // no drawing: what is written into a file
         "About",         // no drawing: what the export question says about the rows
         "Form",          // a choice of the export question
+        "Shelf",         // whose queries, see `sample_queries`
         "Sink",          // no drawing: the file while it is written
         "Source",        // what a tool says about its rows, see `sample_rows`
         "lacks",         // no drawing: the words in a file that is not complete
@@ -829,6 +838,7 @@ fn every_shared_piece_is_on_the_screen() {
         "export",
         "rows_file",
         "query",
+        "queries",
         "grid",
         "row_panel",
     ] {

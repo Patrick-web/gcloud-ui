@@ -4,6 +4,7 @@
 //! that test fails when a public piece of `ui/` is missing here.
 
 use super::sample_grid::{self, Sample};
+use super::sample_queries;
 use super::sample_query;
 use super::sample_rows;
 use crate::clock;
@@ -126,6 +127,7 @@ pub struct Components {
     exporter: Entity<Exporter>,
     query: Entity<sample_query::Sample>,
     query_shown: bool,
+    queries: Entity<sample_queries::Sample>,
     /// A picture that is there, one that is on its way, and a file without one.
     stills: Entity<Stills>,
     later: Entity<SharedString>,
@@ -266,6 +268,7 @@ impl Components {
             exporter: cx.new(|_| Exporter::default()),
             query: cx.new(|cx| sample_query::Sample::new(window, cx)),
             query_shown: false,
+            queries: cx.new(|cx| sample_queries::Sample::new(window, cx)),
             wrapped,
             two_lines,
             columns: cx.new(|cx| {
@@ -1084,7 +1087,7 @@ impl Components {
             )
             .child(
                 specimen("rows_file::ask with Exporter: rows to a file, as the tool writes them", cx)
-                    .child(Button::new("piece-rows").label("Export invented rows…").on_click(cx.listener(
+                    .child(Button::new("piece-rows").fitted().label("Export invented rows…").on_click(cx.listener(
                         |this, _, window, cx| rows_file::ask(&this.exporter, sample_rows::Sample, window, cx),
                     )))
                     .child(self.exporter.clone()),
@@ -1092,7 +1095,7 @@ impl Components {
             .child(
                 specimen("query::Script, toolbar, format and save: the screen of a query", cx)
                     // The editor keeps Tab for itself, so it is only there when asked for.
-                    .child(Button::new("piece-query").label("Show a query").on_click(cx.listener(
+                    .child(Button::new("piece-query").fitted().label("Show a query").on_click(cx.listener(
                         |this, _, _, cx| {
                             this.query_shown = !this.query_shown;
                             cx.notify();
@@ -1101,6 +1104,10 @@ impl Components {
                     .when(self.query_shown, |s| {
                         s.child(div().w_full().h(space::XXL * 8.).child(self.query.clone()))
                     }),
+            )
+            .child(
+                specimen("queries::History, and queries::line for a saved one", cx)
+                    .child(div().w_full().h(space::XXL * 8.).child(self.queries.clone())),
             )
             .child(specimen("Listing", cx).child(self.listing.clone()))
             .child(specimen("Listing: wrapped lines, marks and a tail", cx).child(self.wrapped.clone()))

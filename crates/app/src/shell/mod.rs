@@ -12,6 +12,7 @@ mod path;
 pub mod questions;
 mod rail;
 mod sample_grid;
+mod sample_queries;
 mod sample_query;
 mod sample_rows;
 mod settings_view;

@@ -7,7 +7,6 @@ mod explorer;
 mod export;
 mod filters;
 mod grid;
-mod history;
 mod long_work;
 mod offers;
 mod params;
@@ -20,7 +19,6 @@ mod plan_view;
 mod query_doc;
 mod read_as;
 mod results;
-mod saved;
 mod schema_view;
 mod selected;
 mod session;
@@ -33,6 +31,7 @@ mod view;
 use super::{Tool, ToolInfo};
 use crate::state::PaletteEntry;
 use crate::tools::PathPart;
+use crate::ui::queries::Shelf;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyView, App, AppContext as _, Entity, Subscription, Window};
 use std::rc::Rc;
@@ -57,6 +56,15 @@ pub struct Common {
     pub project: Rc<str>,
     pub catalog: Entity<catalog::Catalog>,
     pub prefs: Entity<state::Prefs>,
+}
+
+/// Where the queries of this project are kept.
+fn shelf(common: &Common) -> Shelf {
+    Shelf {
+        tool: INFO.id,
+        project: common.project.to_string().into(),
+        place: "database",
+    }
 }
 
 struct Spanner(Entity<SpannerView>);

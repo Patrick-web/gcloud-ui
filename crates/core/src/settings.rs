@@ -82,6 +82,17 @@ pub struct SavedQuery {
     pub database: String,
 }
 
+/// The tool whose history and saved queries have fields of their own, from before there were others.
+const FIRST_TOOL: &str = "spanner";
+
+/// The queries that one tool keeps, by project.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Queries {
+    pub history: BTreeMap<String, Vec<HistoryEntry>>,
+    pub saved: BTreeMap<String, Vec<SavedQuery>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -98,6 +109,8 @@ pub struct Settings {
     pub keep_history: bool,
     pub history: BTreeMap<String, Vec<HistoryEntry>>,
     pub saved_queries: BTreeMap<String, Vec<SavedQuery>>,
+    /// The same two for the other tools, by tool id. Read them with `history` and `saved`.
+    pub queries: BTreeMap<String, Queries>,
     pub download_folder: Option<String>,
     /// The domains of the own people. `None` is the one of whoever is signed in.
     pub domains: Option<Vec<String>>,
@@ -206,6 +219,7 @@ impl Default for Settings {
             keep_history: true,
             history: BTreeMap::new(),
             saved_queries: BTreeMap::new(),
+            queries: BTreeMap::new(),
             download_folder: None,
             domains: None,
         }
@@ -282,15 +296,68 @@ impl Settings {
         self.font_size = (self.font_size + steps as f32).clamp(12.0, 24.0);
     }
 
+    /// The queries of a tool that ran in a project, newest first.
+    pub fn history(&self, tool: &str, project: &str) -> &[HistoryEntry] {
+        let all = match tool {
+            FIRST_TOOL => Some(&self.history),
+            _ => self.queries.get(tool).map(|q| &q.history),
+        };
+        all.and_then(|h| h.get(project)).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn saved(&self, tool: &str, project: &str) -> &[SavedQuery] {
+        let all = match tool {
+            FIRST_TOOL => Some(&self.saved_queries),
+            _ => self.queries.get(tool).map(|q| &q.saved),
+        };
+        all.and_then(|s| s.get(project)).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn saved_mut(&mut self, tool: &str, project: &str) -> &mut Vec<SavedQuery> {
+        let all = match tool {
+            FIRST_TOOL => &mut self.saved_queries,
+            _ => &mut self.queries.entry(tool.to_string()).or_default().saved,
+        };
+        all.entry(project.to_string()).or_default()
+    }
+
+    fn history_of(&mut self, tool: &str) -> &mut BTreeMap<String, Vec<HistoryEntry>> {
+        match tool {
+            FIRST_TOOL => &mut self.history,
+            _ => &mut self.queries.entry(tool.to_string()).or_default().history,
+        }
+    }
+
     /// Newest first. Running the same statement again moves it to the top.
-    pub fn remember_query(&mut self, project: &str, entry: HistoryEntry) {
+    pub fn remember_query(&mut self, tool: &str, project: &str, entry: HistoryEntry) {
         if !self.keep_history {
             return;
         }
-        let list = self.history.entry(project.to_string()).or_default();
+        let list = self.history_of(tool).entry(project.to_string()).or_default();
         list.retain(|e| !(e.sql == entry.sql && e.database == entry.database));
         list.insert(0, entry);
         list.truncate(MAX_HISTORY);
+    }
+
+    pub fn forget_query(&mut self, tool: &str, project: &str, entry: &HistoryEntry) {
+        if let Some(list) = self.history_of(tool).get_mut(project) {
+            list.retain(|e| e != entry);
+        }
+    }
+
+    pub fn forget_history(&mut self, tool: &str, project: &str) {
+        self.history_of(tool).remove(project);
+    }
+
+    /// Of every tool and project.
+    pub fn forget_all_history(&mut self) {
+        self.history.clear();
+        self.queries.values_mut().for_each(|q| q.history.clear());
+    }
+
+    pub fn history_len(&self) -> usize {
+        let others = self.queries.values().flat_map(|q| q.history.values());
+        self.history.values().chain(others).map(Vec::len).sum()
     }
 
     /// Reads settings; `None` means the text is damaged.
@@ -440,6 +507,34 @@ mod tests {
     }
 
     #[test]
+    fn queries_of_old_settings_stay_and_those_of_other_tools_stand_apart() {
+        let old = r#"{
+            "history": {"p": [{"sql": "select 1", "database": "d", "at": "", "elapsed_ms": 3, "outcome": "1 row", "ok": true}]},
+            "saved_queries": {"p": [{"name": "One", "sql": "select 2", "database": "d"}]}
+        }"#;
+        let mut s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.history("spanner", "p")[0].sql, "select 1");
+        assert_eq!(s.saved("spanner", "p")[0].name, "One");
+        assert!(s.history("other", "p").is_empty() && s.saved("other", "p").is_empty());
+
+        let mut entry = s.history["p"][0].clone();
+        entry.sql = "select 3".into();
+        s.remember_query("other", "p", entry.clone());
+        let one = s.saved_queries["p"][0].clone();
+        s.saved_mut("other", "p").push(one);
+        assert_eq!((s.history["p"].len(), s.history_len()), (1, 2));
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(again.history("other", "p"), [entry.clone()]);
+
+        s.forget_query("other", "p", &entry);
+        assert!(s.history("other", "p").is_empty());
+        s.remember_query("other", "p", entry);
+        s.forget_all_history();
+        assert_eq!(s.history_len(), 0);
+        assert_eq!((s.saved("spanner", "p").len(), s.saved("other", "p").len()), (1, 1));
+    }
+
+    #[test]
     fn history_moves_repeats_to_the_top_and_can_be_off() {
         let e = |sql: &str| HistoryEntry {
             sql: sql.into(),
@@ -451,12 +546,12 @@ mod tests {
         };
         let mut s = Settings::default();
         for q in ["one", "two", "one"] {
-            s.remember_query("p", e(q));
+            s.remember_query("spanner", "p", e(q));
         }
         let list: Vec<_> = s.history["p"].iter().map(|h| h.sql.as_str()).collect();
         assert_eq!(list, ["one", "two"]);
         s.keep_history = false;
-        s.remember_query("p", e("three"));
+        s.remember_query("spanner", "p", e("three"));
         assert_eq!(s.history["p"].len(), 2);
     }
 }

@@ -878,7 +878,7 @@ impl Session {
             ok: !matches!(o.phase, Phase::Failed(_)),
         };
         let project = self.common.project.clone();
-        AppState::edit_settings(cx, |s| s.remember_query(&project, entry));
+        AppState::edit_settings(cx, |s| s.remember_query(super::INFO.id, &project, entry));
     }
 }
 

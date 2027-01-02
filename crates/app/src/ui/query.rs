@@ -5,6 +5,7 @@ use crate::state::AppState;
 use crate::ui::actions::{FormatSql, Save};
 use crate::ui::controls::Fitted as _;
 use crate::ui::prompt::{self, Confirm};
+use crate::ui::queries::Shelf;
 use crate::ui::roles::roles;
 use crate::ui::split::{Span, Split};
 use crate::ui::tokens::space;
@@ -199,8 +200,8 @@ impl Script {
 pub trait Writes: Sized + 'static {
     fn script(&self) -> &Script;
     fn script_mut(&mut self) -> &mut Script;
-    /// The project that its saved queries are kept for.
-    fn project(&self) -> String;
+    /// Where its saved queries are kept.
+    fn shelf(&self) -> Shelf;
     /// Where it runs, as it is kept with a saved query.
     fn place(&self) -> String;
     /// The same SQL, laid out anew.
@@ -230,11 +231,11 @@ pub fn save<V: Writes>(view: &mut V, window: &mut Window, cx: &mut Context<V>) {
     }
     let view = cx.entity();
     let done = move |name: String, window: &mut Window, cx: &mut App| {
-        let project = view.read(cx).project();
+        let shelf = view.read(cx).shelf();
         let taken = AppState::settings(cx)
-            .saved_queries
-            .get(&project)
-            .is_some_and(|l| l.iter().any(|q| q.name == name));
+            .saved(shelf.tool, &shelf.project)
+            .iter()
+            .any(|q| q.name == name);
         if !taken {
             view.update(cx, |view, cx| save_as(view, name, window, cx));
             return;
@@ -257,9 +258,9 @@ fn save_as<V: Writes>(view: &mut V, name: String, window: &mut Window, cx: &mut 
         sql: view.script().text(cx),
         database: view.place(),
     };
-    let project = view.project();
+    let shelf = view.shelf();
     AppState::edit_settings(cx, |s| {
-        let list = s.saved_queries.entry(project).or_default();
+        let list = s.saved_mut(shelf.tool, &shelf.project);
         match list.iter_mut().find(|q| q.name == name) {
             Some(old) => *old = query,
             None => list.push(query),

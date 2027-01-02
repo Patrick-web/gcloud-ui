@@ -2,11 +2,10 @@
 
 use super::Common;
 use super::actions::*;
-use super::history::{History, QueryEvent};
-use super::saved;
 use super::state::{Group, Listed, Part, Row, rows};
 use crate::state::AppState;
 use crate::ui::controls::search_field;
+use crate::ui::queries::{self, History, QueryEvent};
 use crate::ui::tokens::{height, space};
 use crate::ui::{self, states};
 use cloud_core::Remote;
@@ -76,6 +75,16 @@ pub struct Explorer {
 
 impl EventEmitter<ExplorerEvent> for Explorer {}
 
+impl queries::Listed for Explorer {
+    fn asked(&mut self, event: QueryEvent, cx: &mut Context<Self>) {
+        cx.emit(ExplorerEvent::Query(event));
+    }
+
+    fn set_cursor(&mut self, index: usize) {
+        self.cursor = Some(index);
+    }
+}
+
 impl Focusable for Explorer {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -85,7 +94,7 @@ impl Focusable for Explorer {
 impl Explorer {
     pub fn new(common: Common, database: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a table or query"));
-        let history = cx.new(|cx| History::new(common.clone(), window, cx));
+        let history = cx.new(|cx| History::new(super::shelf(&common), window, cx));
         let subscriptions = vec![
             cx.subscribe_in(
                 &history,
@@ -152,10 +161,6 @@ impl Explorer {
         }
     }
 
-    pub(super) fn set_cursor(&mut self, index: usize) {
-        self.cursor = Some(index);
-    }
-
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
         match self.in_history {
             true => self.history.update(cx, |h, cx| h.focus_search(window, cx)),
@@ -189,12 +194,12 @@ impl Explorer {
 
     fn arrange(&mut self, cx: &App) {
         let at = self.cursor.and_then(|c| self.rows.get(c)).cloned();
-        let ran = AppState::settings(cx).history.get(&*self.common.project);
+        let ran = AppState::settings(cx).history(super::INFO.id, &self.common.project);
         let schema = self.common.catalog.read(cx).ready_schema(&self.database);
         let all = Listed {
             schema: schema.as_deref(),
-            saved: &saved::of(&self.common, cx),
-            ran: ran.map_or(0, Vec::len),
+            saved: &queries::of(&super::shelf(&self.common), cx),
+            ran: ran.len(),
         };
         self.rows = rows(all, &self.query(cx), &self.folded);
         self.cursor = at.and_then(|row| self.rows.iter().position(|r| r.is(&row)));
@@ -276,7 +281,7 @@ impl Explorer {
                 enter,
             }),
             Some(Row::Group { group, .. }) => self.fold(group, None, cx),
-            Some(Row::Saved(query)) => cx.emit(ExplorerEvent::Query(saved::open(&query))),
+            Some(Row::Saved(query)) => cx.emit(ExplorerEvent::Query(queries::open(&query))),
             Some(Row::History(_)) => self.show_panel(Panel::History, window, cx),
             Some(Row::Page(part, _)) => cx.emit(ExplorerEvent::Page(part)),
             Some(Row::NoneSaved) | None => {}
@@ -323,13 +328,13 @@ impl Explorer {
                     .into_any_element()
             }
             Row::Saved(query) => {
-                let at = saved::Place {
+                let at = queries::Place {
                     index,
                     chosen: self.front == Some(Front::Saved(query.name.clone())),
                     at_cursor,
                     keyboard,
                 };
-                saved::line(&self.common, query, at, cx)
+                queries::line(&super::shelf(&self.common), query, at, cx)
             }
             Row::NoneSaved => {
                 let text = cloud_core::platform::on_mac("Cmd+S keeps a query here", "Ctrl+S keeps a query here");

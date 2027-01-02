@@ -15,6 +15,7 @@ use crate::ui::actions::{FormatSql, Save};
 use crate::ui::controls::Fitted as _;
 use crate::ui::notice;
 use crate::ui::prompt::{Confirm, Later};
+use crate::ui::queries::Shelf;
 use crate::ui::query::{self, Script, Writes};
 use cloud_core::format::{plural, short_name};
 use cloud_core::spanner::request::{Param, explain, word_at};
@@ -728,8 +729,8 @@ impl Writes for QueryDoc {
         &mut self.script
     }
 
-    fn project(&self) -> String {
-        self.common.project.to_string()
+    fn shelf(&self) -> Shelf {
+        super::shelf(&self.common)
     }
 
     fn place(&self) -> String {

@@ -1,6 +1,7 @@
 //! An invented query for the Components screen: what a tool has to say about its own.
 
 use crate::ui::actions::{FormatSql, Save};
+use crate::ui::queries::Shelf;
 use crate::ui::query::{self, Script, Writes};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::v_flex;
@@ -29,8 +30,12 @@ impl Writes for Sample {
         &mut self.script
     }
 
-    fn project(&self) -> String {
-        "northwind-sample".into()
+    fn shelf(&self) -> Shelf {
+        Shelf {
+            tool: "sample",
+            project: "northwind-sample".into(),
+            place: "database",
+        }
     }
 
     fn place(&self) -> String {

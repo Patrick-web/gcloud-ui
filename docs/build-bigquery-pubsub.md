@@ -8,9 +8,9 @@ Sources: `docs/tools/pubsub-plan.md`, `docs/tools/bigquery-plan.md`, `AGENTS.md`
 |---|---|---|
 | 1 | Pub/Sub: facts, design `docs/tools/pubsub.md`, behaviours, core, client, stand-in | done |
 | 2 | Pub/Sub: lists, topic and subscription pages, Access | done |
-| 3 | Pub/Sub: peek, publish, replay, Cmd+K, faults, photos | next |
-| 4 | BigQuery part A, steps A1-A3 (shared grid and row panel) | |
-| 5 | BigQuery part A, steps A4-A6 (export, query screen, history) | |
+| 3 | Pub/Sub: peek, publish, replay, Cmd+K, faults, photos | done |
+| 4 | BigQuery part A, steps A1-A3 (shared grid and row panel) | done |
+| 5 | BigQuery part A, steps A4-A6 (export, query screen, history) | done |
 | 6 | BigQuery: facts, design, behaviours, client, stand-in | |
 | 7 | BigQuery: explorer, table page, editor (Q001-Q027) | |
 | 8 | BigQuery: running, export, history, fitting in (Q030-Q073) | |

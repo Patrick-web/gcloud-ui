@@ -34,6 +34,7 @@ pub mod page;
 pub mod passing;
 mod phosphor;
 pub mod prompt;
+pub mod queries;
 pub mod query;
 pub mod roles;
 pub mod row;

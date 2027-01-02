@@ -1,16 +1,16 @@
-//! The queries that ran. It takes the place of the list in the side column until one goes back.
+//! The queries of a tool that are kept: those that ran, as a list that takes the place of the side column
+//! until one goes back, and the saved ones, as lines of that column.
 
-use super::Common;
-use super::actions::*;
 use crate::state::AppState;
+use crate::ui::actions::{CursorDown, CursorUp, OpenCursor};
 use crate::ui::controls::Fitted as _;
 use crate::ui::controls::{icon_button, search_field};
 use crate::ui::prompt::Confirm;
 use crate::ui::row::Row;
 use crate::ui::tokens::{TextStyle as _, space};
-use crate::ui::{self, states};
+use crate::ui::{self, notice, prompt, states};
 use cloud_core::format::{ago, duration_ms, parse_time, short_name};
-use cloud_core::settings::HistoryEntry;
+use cloud_core::settings::{HistoryEntry, SavedQuery};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -19,10 +19,18 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Role, ScrollStrategy, Subscription,
-    TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Role, ScrollStrategy, SharedString,
+    Subscription, TestSupportExt as _, UniformListScrollHandle, Window, div, uniform_list,
 };
 use time::OffsetDateTime;
+
+/// Whose queries, and what the tool calls the place that one runs in.
+#[derive(Clone)]
+pub struct Shelf {
+    pub tool: &'static str,
+    pub project: SharedString,
+    pub place: &'static str,
+}
 
 #[derive(Clone)]
 pub enum QueryEvent {
@@ -55,7 +63,7 @@ fn fits(e: &HistoryEntry, query: &str) -> bool {
 }
 
 pub struct History {
-    common: Common,
+    shelf: Shelf,
     search: Entity<InputState>,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
@@ -67,7 +75,7 @@ pub struct History {
 impl EventEmitter<QueryEvent> for History {}
 
 impl History {
-    pub fn new(common: Common, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(shelf: Shelf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a query"));
         let subscriptions = vec![
             cx.observe_global::<AppState>(|this: &mut Self, cx| this.arrange(cx)),
@@ -79,7 +87,7 @@ impl History {
             }),
         ];
         Self {
-            common,
+            shelf,
             search,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -109,8 +117,8 @@ impl History {
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let query = self.search.read(cx).value().to_string();
-        let all = AppState::settings(cx).history.get(&*self.common.project);
-        let lines: Vec<_> = all.into_iter().flatten().filter(|e| fits(e, &query)).cloned().collect();
+        let all = AppState::settings(cx).history(self.shelf.tool, &self.shelf.project);
+        let lines: Vec<_> = all.iter().filter(|e| fits(e, &query)).cloned().collect();
         if lines != self.lines {
             let at = self.cursor.and_then(|c| self.lines.get(c)).cloned();
             self.cursor = at.and_then(|a| lines.iter().position(|l| *l == a));
@@ -144,27 +152,19 @@ impl History {
     }
 
     fn delete(&mut self, entry: &HistoryEntry, cx: &mut Context<Self>) {
-        let project = self.common.project.to_string();
-        AppState::edit_settings(cx, |s| {
-            if let Some(list) = s.history.get_mut(&project) {
-                list.retain(|e| e != entry);
-            }
-        });
+        let (tool, project) = (self.shelf.tool, &self.shelf.project);
+        AppState::edit_settings(cx, |s| s.forget_query(tool, project, entry));
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let project = self.common.project.to_string();
+        let (tool, project) = (self.shelf.tool, self.shelf.project.clone());
         Confirm::new("Delete the whole history?", "Delete")
             .text(format!(
                 "Every query that ran in {project} is taken off this list. Saved queries stay."
             ))
             .danger()
             .ask(
-                move |_, cx| {
-                    AppState::edit_settings(cx, |s| {
-                        s.history.remove(&project);
-                    })
-                },
+                move |_, cx| AppState::edit_settings(cx, |s| s.forget_history(tool, &project)),
                 window,
                 cx,
             );
@@ -237,15 +237,12 @@ impl Render for History {
         let muted = cx.theme().muted_foreground;
         let settings = AppState::settings(cx);
         let off = !settings.keep_history;
-        let has_any = settings
-            .history
-            .get(&*self.common.project)
-            .is_some_and(|l| !l.is_empty());
+        let has_any = !settings.history(self.shelf.tool, &self.shelf.project).is_empty();
         let nothing = self.lines.is_empty().then(|| match has_any {
             true => states::empty(
                 IconName::SearchX,
                 "No query matches",
-                "The search looks in the text, the name and the database.",
+                &format!("The search looks in the text, the name and the {}.", self.shelf.place),
                 cx,
             ),
             false if off => states::empty(
@@ -338,4 +335,142 @@ impl Render for History {
                     .into_any_element(),
             })
     }
+}
+
+// The saved ones
+
+/// A side column with lines of saved queries in it.
+pub trait Listed: Sized + 'static {
+    /// A saved query was chosen, renamed or deleted.
+    fn asked(&mut self, event: QueryEvent, cx: &mut Context<Self>);
+    /// The line that the keyboard goes on from.
+    fn set_cursor(&mut self, index: usize);
+}
+
+/// Those of this project, by name.
+pub fn of(shelf: &Shelf, cx: &App) -> Vec<SavedQuery> {
+    let mut all = AppState::settings(cx).saved(shelf.tool, &shelf.project).to_vec();
+    all.sort_by_key(|q| q.name.to_lowercase());
+    all
+}
+
+fn edit(shelf: &Shelf, cx: &mut App, change: impl FnOnce(&mut Vec<SavedQuery>)) {
+    AppState::edit_settings(cx, |s| change(s.saved_mut(shelf.tool, &shelf.project)));
+}
+
+pub fn open(query: &SavedQuery) -> QueryEvent {
+    QueryEvent::Open {
+        database: query.database.clone(),
+        sql: query.sql.clone(),
+        saved_as: Some(query.name.clone()),
+    }
+}
+
+fn delete<V: Listed>(view: &mut V, shelf: Shelf, query: SavedQuery, window: &mut Window, cx: &mut Context<V>) {
+    edit(&shelf, cx, |all| all.retain(|q| q.name != query.name));
+    let gone = QueryEvent::Renamed {
+        from: query.name.clone(),
+        to: None,
+    };
+    view.asked(gone, cx);
+    let text = format!("Deleted “{}”", query.name);
+    let back = move |_: &mut Window, cx: &mut App| {
+        let query = query.clone();
+        edit(&shelf, cx, |all| {
+            if !all.iter().any(|q| q.name == query.name) {
+                all.push(query);
+            }
+        });
+    };
+    notice::done_with(text, "Undo", back, window, cx);
+}
+
+fn rename<V: Listed>(shelf: Shelf, old: String, window: &mut Window, cx: &mut Context<V>) {
+    let (view, name) = (cx.entity(), old.clone());
+    let done = move |new: String, window: &mut Window, cx: &mut App| {
+        if new != old && of(&shelf, cx).iter().any(|q| q.name == new) {
+            notice::warn(format!("There is already a saved query “{new}”"), window, cx);
+            return;
+        }
+        edit(&shelf, cx, |all| {
+            if let Some(q) = all.iter_mut().find(|q| q.name == old) {
+                q.name = new.clone();
+            }
+        });
+        let renamed = QueryEvent::Renamed {
+            from: old.clone(),
+            to: Some(new),
+        };
+        view.update(cx, |view, cx| view.asked(renamed, cx));
+    };
+    prompt::name("Rename the saved query", "Name", name, "Rename", done, window, cx);
+}
+
+/// How the line stands in the list.
+pub struct Place {
+    pub index: usize,
+    pub chosen: bool,
+    pub at_cursor: bool,
+    pub keyboard: bool,
+}
+
+pub fn line<V: Listed>(shelf: &Shelf, query: SavedQuery, at: Place, cx: &mut Context<V>) -> AnyElement {
+    let sql = query.sql.split_whitespace().collect::<Vec<_>>().join(" ");
+    let database = short_name(&query.database);
+    let (index, name) = (at.index, query.name.clone());
+    let to_rename = (shelf.clone(), name.clone());
+    let to_delete = (shelf.clone(), query.clone());
+    let (opens, copies) = (open(&query), query.sql.clone());
+    let from_menu = opens.clone();
+    let view = cx.entity();
+    Row::new(
+        format!("saved-{name}"),
+        name.clone(),
+        format!("{name}, {sql}, {database}"),
+    )
+    .role(Role::TreeItem)
+    .icon(IconName::Bookmark)
+    .chosen(at.chosen)
+    .keyboard(at.keyboard)
+    .button(
+        icon_button(("rename-query", index), IconName::Pencil, format!("Rename {name}"))
+            .xsmall()
+            .tooltip("Rename")
+            .on_click(cx.listener(move |_: &mut V, _, window, cx| {
+                cx.stop_propagation();
+                let (shelf, name) = to_rename.clone();
+                rename(shelf, name, window, cx)
+            })),
+    )
+    .button(
+        icon_button(("delete-query", index), IconName::Trash, format!("Delete {name}"))
+            .xsmall()
+            .tooltip("Delete")
+            .on_click(cx.listener(move |view: &mut V, _, window, cx| {
+                cx.stop_propagation();
+                let (shelf, query) = to_delete.clone();
+                delete(view, shelf, query, window, cx)
+            })),
+    )
+    .cursor(at.at_cursor)
+    .draw(cx)
+    .tooltip(ui::tip(format!("{database}: {sql}")))
+    .on_click(cx.listener(move |this, _, _, cx| {
+        this.set_cursor(index);
+        this.asked(opens.clone(), cx);
+    }))
+    .context_menu(move |menu, _, _| {
+        let (view, opens, sql) = (view.clone(), from_menu.clone(), copies.clone());
+        menu.item(
+            PopupMenuItem::new("Open in a new tab")
+                .icon(IconName::SquareTerminal)
+                .on_click(move |_, _, cx| view.update(cx, |view, cx| view.asked(opens.clone(), cx))),
+        )
+        .item(
+            PopupMenuItem::new("Copy the SQL")
+                .icon(IconName::Copy)
+                .on_click(move |_, _, cx| ui::copy("Query", sql.clone(), cx)),
+        )
+    })
+    .into_any_element()
 }

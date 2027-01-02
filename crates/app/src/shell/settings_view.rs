@@ -216,7 +216,7 @@ impl Settings {
 
     fn queries(&self, cx: &App) -> Section {
         let s = AppState::settings(cx);
-        let kept: usize = s.history.values().map(Vec::len).sum();
+        let kept = s.history_len();
         let keep = Switch::new("keep-history")
             .accessibility_label("Keep query history")
             .checked(s.keep_history)
@@ -238,7 +238,7 @@ impl Settings {
                     .fitted()
                     .outline()
                     .label(format!("Clear {}", plural(kept as i64, "query", "queries")))
-                    .on_click(|_, _, cx| AppState::edit_settings(cx, |s| s.history.clear()));
+                    .on_click(|_, _, cx| AppState::edit_settings(cx, |s| s.forget_all_history()));
                 section.child(Setting::new("Clear query history", "Saved queries stay.", clear))
             })
     }

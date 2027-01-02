@@ -3,7 +3,6 @@
 use super::actions::*;
 use super::explorer::{Panel, page_icon, page_title};
 use super::picker::Picked;
-use super::saved;
 use super::state::{Doc, MANAGE};
 use super::view::{Page, SpannerView};
 use crate::state::{AppState, Leads, PaletteEntry, PalettePage};
@@ -311,8 +310,8 @@ impl SpannerView {
     fn offer_saved(&self, out: &mut Offers, cx: &App) {
         let settings = AppState::settings(cx);
         let project: &str = &self.common.project;
-        for q in settings.saved_queries.get(project).into_iter().flatten() {
-            let open = saved::open(q);
+        for q in settings.saved(super::INFO.id, project) {
+            let open = crate::ui::queries::open(q);
             out.add(
                 q.name.clone(),
                 format!("Saved query on {}", short_name(&q.database)),
