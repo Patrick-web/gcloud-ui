@@ -228,7 +228,12 @@ Stop pressed while the job is still starting is tested, also when the answer to 
 - **Cloud Run review 3, still open**: one column takes most of the width, and a task's reason for failing is cut at 1000 wide (9).
 - **Cloud Run review 4** (1 January 2027), the last round. Did not pass: States 3, all others 4. Fixed afterwards, so **no reviewer has seen the fix**: a region that stops answering keeps what was read of it, in the lists, Cmd+K and the open page, and says it was read earlier (1, 2). The banner has tests but no photo.
 - **Cloud Run review 4, still open**: a refused job list names the services permission, which comes from the stand-in (3); Enter does nothing on "Reveal", Space does (4); the task page does not name the run or its status (5); 300 revisions show only a spinner for seconds (6); Enter on a revision always compares, with no way to see one older revision's settings (7); the chosen revision is lost after a comparison (8); Settings has a focus ring and a row highlight (9); the row menu covers its row (10); a slow first load has no visible stop at once (11).
-- **Two Cloud Run tests time out on a busy Mac** (the ones that open the service with 300 revisions). They pass alone, and did so before today's changes.
+- **Failing and flaky tests, fixed on 2 January 2027.** No limit was raised and nothing was retried.
+  - The two Cloud Run tests: the patterns that find secrets were compiled again for every setting of every revision, so a service with 300 revisions took 5 to 10 seconds to open. Each is compiled once now.
+  - `only_who_knows_the_secret_is_answered`: the test sent its request in pieces, and the refusal closed the connection under the later pieces (769 of 3,000 runs failed under load, 0 after).
+  - `an_export_of_results_can_be_stopped`: the stand-in ignores "drip" for BigQuery, so nothing held the export back and it could finish before the click. The second page is held back now.
+  - `the_place_in_a_lesson_is_kept`: tests began before the sign-in was checked, when there is no rail yet. The harness waits for it. A second kind of failure, seen in one full run (the place read "Not started"), did not come back in thousands of runs, and its cause is not known.
+  - `changes_are_exported_with_who_what_and_from_where` expected the year 2026, and failed from 2 January 2027 on.
 
 - **Logs filter panel now follows Supabase** (your picture, 1 January 2027): plain group names with the arrow at the end, bordered lists, square tick boxes, and one time button. The six quick times moved into the card that button opens. A count that is not known stays blank rather than 0.
 

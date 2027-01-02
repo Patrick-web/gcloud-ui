@@ -41,7 +41,7 @@ Not to be started now: the user decided on 2 January 2027 that reviews wait unti
 - See the app with made-up data and no login: `zsh scripts/build-drive.sh`, then `python3 scripts/drive.py --socket`.
 - Start the real app with your own login: `cargo run --release -p gcloud-ui`. Only you do this, never an agent.
 - The icon: open `docs/icon/index.html` in a browser, choose, press "Download SVG", then run `zsh scripts/icon.sh ~/Downloads/gcloud-ui-icon.svg` and build again. `zsh scripts/bundle.sh` makes "GCloud UI.app" in `target/`.
-- The full check: `zsh scripts/check.sh`. On 2 January 2027 format, clippy and the release build passed, and it ended with "CHECK FAIL" for review scores and missing reviews, and for two Cloud Run tests (`hundreds_of_revisions_are_all_counted`, `a_service_with_the_sign_in_check_off_is_said_to_be_open`): they run out of their 10 seconds in the full suite and pass when the Cloud Run tests run alone. `only_who_knows_the_secret_is_answered` (fakecloud) and `the_place_in_a_lesson_is_kept` failed once in the full suite and passed alone.
+- The full check: `zsh scripts/check.sh`. On 2 January 2027 format, clippy, 1,999 tests (none failed) and the release build passed. It still ends with "CHECK FAIL": review scores and missing reviews, and F068 (foundation 81 of 82, see "Open behaviours"). The tests that failed or were flaky before are fixed (causes in `docs/PROGRESS.md`). The speed tests of long lists and large pictures can still fail on a very busy Mac.
 
 ## Where each tool stands
 
