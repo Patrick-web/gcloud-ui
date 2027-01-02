@@ -268,18 +268,30 @@ impl TokenSource for Gcloud {
 mod tests {
     use super::*;
     use crate::Runtime;
-    use std::os::unix::fs::PermissionsExt;
 
     /// A stand-in for gcloud. Tests never run the real one.
     fn script(dir: &Path, body: &str) -> PathBuf {
         let path = dir.join("gcloud");
-        std::fs::write(
+        write_program(
             &path,
-            format!("#!/bin/sh\necho \"$@\" >> {}/calls\n{body}\n", dir.display()),
-        )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            &format!("#!/bin/sh\necho \"$@\" >> {}/calls\n{body}\n", dir.display()),
+        );
         path
+    }
+
+    /// Writes a file that is then run. Another process writes it: while this one has it open for
+    /// writing, a test beside this one can start a program, which takes the open file along for a
+    /// moment, and Linux then refuses to run it ("text file busy").
+    fn write_program(path: &Path, text: &str) {
+        use std::io::Write;
+        let mut writer = std::process::Command::new("/bin/sh")
+            .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+            .arg(path)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writer.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success());
     }
 
     fn calls(dir: &Path) -> usize {
